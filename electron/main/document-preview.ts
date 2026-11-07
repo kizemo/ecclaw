@@ -269,6 +269,13 @@ interface PdfDocument {
   getPageIndex?(ref: unknown): Promise<number>
   /** 文档元数据（Info 字典）；pdfjs 有 → 可选 + 运行时兜底 */
   getMetadata?(): Promise<{ info?: Record<string, unknown> }>
+  /**
+   * 标记信息（catalog 的 /MarkInfo）：pdfjs 有 → 可选 + 运行时兜底。
+   * pdfjs 把它解析成 `Map([["Marked", true]])`，不是普通对象。
+   */
+  getMarkInfo?(): Promise<Map<string, unknown> | { Marked?: boolean } | null>
+  /** 页码标签（catalog 的 /PageLabels）：pdfjs 有 → 可选 + 运行时兜底 */
+  getPageLabels?(): Promise<string[] | null>
   /** 内嵌附件（catalog 的 /Names /EmbeddedFiles）；pdfjs 有 → 可选 + 运行时兜底 */
   getAttachments?(): Promise<
     Map<string, { filename?: string; rawFilename?: string; description?: string }> | null
@@ -540,6 +547,8 @@ const DOCX_DIAGRAM_RE = /^word\/diagrams\/data\d*\.xml$/
 const DOCX_EMBEDDING_RE = /^word\/embeddings\/[^/]+$/
 /** 自定义 XML 数据部件（customXml/itemN.xml；itemProps 只是元数据，不算） */
 const DOCX_CUSTOM_XML_RE = /^customXml\/item\d*\.xml$/
+/** 主题部件（word/theme/themeN.xml：配色与主题字体） */
+const DOCX_THEME_RE = /^word\/theme\/theme\d*\.xml$/
 /** 最多读几个 OLE 嵌入对象（防大文件里塞一堆） */
 const MAX_DOCX_EMBEDDINGS = 20
 
@@ -691,6 +700,8 @@ interface DocxParts {
   customXml: Array<{ name: string; xml: string }>
   /** 内嵌图片部件：zip 内路径 → 字节（读文件头拿原生像素） */
   media: Record<string, Uint8Array>
+  /** 主题部件（word/theme/themeN.xml）：配色与主题字体 */
+  theme: string
   coreProps: string
   appProps: string
   customProps: string
@@ -1980,6 +1991,10 @@ function extractDocxText(parts: DocxParts): string {
     blocks.push(line)
   }
 
+  // 主题（word/theme/themeN.xml）：配色与主题字体（与 PPTX 同一套解析）
+  const themeLine = pptxThemeLine(parts.theme)
+  if (themeLine) blocks.push(themeLine)
+
   // 页面设置（纸张 / 方向 / 页边距）：来自 w:sectPr，没有就不出这一行
   blocks.push(...docxPageSetupLines(parts.document))
 
@@ -2081,6 +2096,7 @@ function readDocxParts(filePath: string): DocxParts {
       DOCX_CHART_RE.test(n) ||
       DOCX_DIAGRAM_RE.test(n) ||
       DOCX_CUSTOM_XML_RE.test(n) ||
+      DOCX_THEME_RE.test(n) ||
       (DOCX_EMBEDDING_RE.test(n) ? embeddingCount++ < MAX_DOCX_EMBEDDINGS : false) ||
       (DOCX_MEDIA_RE.test(n) ? mediaCount++ < MAX_DOCX_MEDIA : false)
   )
@@ -2122,6 +2138,7 @@ function readDocxParts(filePath: string): DocxParts {
     embeddings,
     customXml,
     media,
+    theme: dec(files[names.find((n) => DOCX_THEME_RE.test(n)) ?? '']),
     coreProps: dec(files[DOC_CORE_PROPS_ENTRY]),
     appProps: dec(files[DOC_APP_PROPS_ENTRY]),
     customProps: dec(files[DOC_CUSTOM_PROPS_ENTRY])
@@ -2573,6 +2590,10 @@ const XLSX_DRAWING_RE = /^xl\/drawings\/drawing\d*\.xml$/
 const XLSX_DRAWING_RELS_RE = /^xl\/drawings\/_rels\/drawing\d*\.xml\.rels$/
 /** 数据透视表部件（xl/pivotTables/pivotTableN.xml） */
 const XLSX_PIVOT_RE = /^xl\/pivotTables\/pivotTable\d*\.xml$/
+/** 主题部件（xl/theme/themeN.xml：配色与主题字体） */
+const XLSX_THEME_RE = /^xl\/theme\/theme\d*\.xml$/
+/** 内嵌图片部件（xl/media/*：工作表里插的图） */
+const XLSX_MEDIA_RE = /^xl\/media\/[^/]+$/
 const XLSX_PERSONS_ENTRY = 'xl/persons/person.xml'
 /** 外部链接部件（xl/externalLinks/externalLinkN.xml） */
 const XLSX_EXT_LINK_RE = /^xl\/externalLinks\/externalLink\d*\.xml$/
@@ -3415,6 +3436,34 @@ function pptxAnimationMark(slideXml: string): string {
  * 行尾带超链接 `[链接: …]` 与批注 `[批注(作者): …]`，
  * 末尾挂这一页的演讲者备注 `[备注] …`。
  */
+/**
+ * 幻灯片尺寸（presentation.xml 的 p:sldSz，EMU）。
+ * 输出 `[幻灯片尺寸] 25.4×19.05cm(4:3)`；认不出常见比例就只给尺寸。
+ */
+function pptxSlideSizeLine(presentationXml: string): string {
+  const tag = /<p:sldSz\b([^>]*?)\/?>/.exec(presentationXml)?.[1] ?? ''
+  const cx = Number(/\bcx="(\d+)"/.exec(tag)?.[1] ?? '')
+  const cy = Number(/\bcy="(\d+)"/.exec(tag)?.[1] ?? '')
+  if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx <= 0 || cy <= 0) return ''
+  const w = Number((cx / 360000).toFixed(2))
+  const h = Number((cy / 360000).toFixed(2))
+  const ratio = cx / cy
+  const common: Array<[string, number]> = [
+    ['4:3', 4 / 3],
+    ['16:9', 16 / 9],
+    ['16:10', 16 / 10],
+    ['1:1', 1]
+  ]
+  const hit = common.find(([, r]) => Math.abs(ratio - r) < 0.02)
+  return `[幻灯片尺寸] ${w}×${h}cm${hit ? `(${hit[0]})` : ''}`
+}
+
+/** 隐藏幻灯片：幻灯片根元素 `show="0"`（放映时跳过这一页） */
+function pptxSlideHiddenMark(slideXml: string): string {
+  const root = /<p:sld\b[^>]*>/.exec(slideXml)?.[0] ?? ''
+  return /\bshow="0"/.test(root) ? '(隐藏)' : ''
+}
+
 export function extractPptxText(filePath: string): string {
   const parts = readPptxParts(filePath)
   const meta = docPropsLines(parts.coreProps, parts.appProps, parts.customProps).join('\n')
@@ -3423,7 +3472,7 @@ export function extractPptxText(filePath: string): string {
   blocks.push(...pptxTemplateLines(parts))
   pptxSlideOrder(parts).forEach((slide, i) => {
     const ctx = pptxRenderCtx(parts, slide)
-    const lines = [`[幻灯片 ${i + 1}]`, ...pptxSlideBlocks(slide.xml, ctx)]
+    const lines = [`[幻灯片 ${i + 1}${pptxSlideHiddenMark(slide.xml)}]`, ...pptxSlideBlocks(slide.xml, ctx)]
     // 切换 / 动画：这一页放映时怎么出来的（不可再生信息）
     const transition = pptxTransitionMark(slide.xml)
     if (transition) lines.push(transition)
@@ -3442,7 +3491,8 @@ export function extractPptxText(filePath: string): string {
   })
   const body = normalizeText(blocks.join('\n\n'))
   const themeLine = pptxThemeLine(parts.theme)
-  const top = [meta, themeLine].filter((s) => s !== '').join('\n')
+  const sizeLine = pptxSlideSizeLine(parts.presentation)
+  const top = [meta, themeLine, sizeLine].filter((s) => s !== '').join('\n')
   return top ? `${top}\n${body}` : body
 }
 
@@ -5611,6 +5661,8 @@ const MAX_MERGE_RANGES = 30
 const MAX_XLSX_GEOMETRY = 30
 /** 最多输出多少个隐藏行/列 */
 const MAX_XLSX_HIDDEN = 50
+/** 最多读多少个内嵌图片部件（防畸形工作簿塞一堆图） */
+const MAX_XLSX_MEDIA = 60
 /** 最多输出多少个表格列名 */
 const MAX_XLSX_TABLE_COLS = 30
 
@@ -5903,7 +5955,94 @@ function parseXlsxMergeCells(sheetXml: string): string {
   return `[合并单元格] ${shown}${refs.length > MAX_MERGE_RANGES ? ` …(共${refs.length}处)` : ''}`
 }
 
+/**
+ * 工作表标签颜色（sheetPr/tabColor）。
+ * 只认显式 rgb（ARGB：前两位是 alpha，丢掉）；theme / indexed 颜色不报（不猜）。
+ */
+function xlsxTabColorLine(sheetXml: string): string {
+  const tag = /<(?:[\w.-]+:)?tabColor\b([^>]*?)\/?>/.exec(sheetXml)?.[1] ?? ''
+  const rgb = /\brgb="([0-9A-Fa-f]{6,8})"/.exec(tag)?.[1]
+  if (!rgb) return ''
+  const hex = (rgb.length === 8 ? rgb.slice(2) : rgb).toUpperCase()
+  return `[标签色] ${hex}`
+}
+
+/**
+ * 行分组（大纲级别 outlineLevel）：按级别把连续行并成段。
+ * 输出 `[行分组] 级别1 行2-5 · 级别2 行3-4`。
+ */
+function xlsxOutlineLevelLine(sheetXml: string): string {
+  const byLevel = new Map<number, number[]>()
+  for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?row\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    const level = Number(/\boutlineLevel="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const row = Number(/\br="(\d+)"/.exec(attrs)?.[1] ?? '')
+    if (!Number.isFinite(level) || level <= 0) continue
+    if (!Number.isFinite(row) || row <= 0) continue
+    const rows = byLevel.get(level) ?? []
+    rows.push(row)
+    byLevel.set(level, rows)
+  }
+  if (byLevel.size === 0) return ''
+  const parts: string[] = []
+  for (const level of [...byLevel.keys()].sort((a, b) => a - b)) {
+    const rows = [...new Set(byLevel.get(level) ?? [])].sort((a, b) => a - b)
+    const segs: string[] = []
+    let start = rows[0]
+    let prev = rows[0]
+    for (let i = 1; i <= rows.length; i++) {
+      const cur = rows[i]
+      if (cur !== prev + 1) {
+        segs.push(start === prev ? `行${start}` : `行${start}-${prev}`)
+        start = cur
+      }
+      prev = cur
+    }
+    parts.push(`级别${level} ${segs.join(' · ')}`)
+  }
+  return `[行分组] ${parts.join(' · ')}`
+}
+
+/**
+ * 工作表里的内嵌图片：sheet → drawing → media。
+ * 输出 `[图片: image1.png (2.54×2.54cm · 100×100px · 39DPI)]`（与 DOCX/PPTX 同一口径）。
+ */
+function xlsxSheetImageLines(
+  relEntries: RelEntry[],
+  entries: Record<string, Uint8Array>
+): string[] {
+  const out: string[] = []
+  const drawingRel = relEntries.find((e) => e.type.endsWith('/drawing'))
+  if (!drawingRel || isExternalTarget(drawingRel.target)) return out
+  const drawingPath = resolveRelTarget('xl/worksheets', drawingRel.target)
+  const drawingXml = decodeEntry(entries[drawingPath]) ?? ''
+  if (!drawingXml) return out
+  const drawingRelsPath = drawingPath.replace(/([^/]+)$/, '_rels/$1.rels')
+  const drawingRels = parseRels(decodeEntry(entries[drawingRelsPath]) ?? '')
+  for (const m of drawingXml.matchAll(/<(?:[\w.-]+:)?pic\b([\s\S]*?)<\/(?:[\w.-]+:)?pic>/g)) {
+    const picXml = m[0]
+    const embed = /<(?:[\w.-]+:)?blip\b[^>]*?\br:embed="([^"]*)"/.exec(picXml)?.[1]
+    const target = embed ? drawingRels.get(embed) : undefined
+    if (!target || isExternalTarget(target)) continue
+    const mediaPath = resolveRelTarget('xl/drawings', target)
+    const bytes = entries[mediaPath]
+    if (!bytes) continue
+    const ext = /<(?:[\w.-]+:)?ext\b[^>]*?\bcx="(\d+)"[^>]*?\bcy="(\d+)"/.exec(picXml)
+    const px = imagePixelSize(bytes)
+    // 显示尺寸（EMU）读不到时只给原生像素，不让整条标记消失
+    const suffix =
+      ext && Number(ext[1]) > 0 && Number(ext[2]) > 0
+        ? imageSizeSuffix(Number(ext[1]), Number(ext[2]), px)
+        : px
+          ? ` (${px.w}×${px.h}px)`
+          : ''
+    out.push(`[图片: ${path.basename(mediaPath)}${suffix}]`)
+  }
+  return out
+}
+
 export function extractXlsxText(filePath: string): string {
+  let mediaCount = 0
   const entries = readZipEntries(
     filePath,
     (n) =>
@@ -5921,6 +6060,8 @@ export function extractXlsxText(filePath: string): string {
       XLSX_DRAWING_RE.test(n) ||
       XLSX_DRAWING_RELS_RE.test(n) ||
       XLSX_PIVOT_RE.test(n) ||
+      XLSX_THEME_RE.test(n) ||
+      (XLSX_MEDIA_RE.test(n) ? mediaCount++ < MAX_XLSX_MEDIA : false) ||
       XLSX_EXT_LINK_RE.test(n) ||
       XLSX_EXT_LINK_RELS_RE.test(n) ||
       XLSX_EMBEDDING_RE.test(n) ||
@@ -5987,6 +6128,12 @@ export function extractXlsxText(filePath: string): string {
     hiddenLine: string
     /** 打印设置（纸张 / 方向 / 页边距 / 页眉页脚） */
     printLine: string
+    /** 标签颜色（sheetPr/tabColor） */
+    tabColorLine: string
+    /** 行分组（outlineLevel 大纲级别） */
+    outlineLine: string
+    /** 内嵌图片（sheet → drawing → media） */
+    imageLines: string[]
     cellMap: Map<string, string>
   }
   const prepared: PreparedSheet[] = []
@@ -6046,6 +6193,9 @@ export function extractXlsxText(filePath: string): string {
       viewLine: parseXlsxViewFeatures(sheetXml),
       hiddenLine: parseXlsxHidden(sheetXml),
       printLine: parseXlsxPrintSetup(sheetXml),
+      tabColorLine: xlsxTabColorLine(sheetXml),
+      outlineLine: xlsxOutlineLevelLine(sheetXml),
+      imageLines: xlsxSheetImageLines(relEntries, entries),
       cellMap
     })
   }
@@ -6079,7 +6229,10 @@ export function extractXlsxText(filePath: string): string {
       p.hiddenLine,
       p.geometryLine,
       p.printLine,
-      p.protectionLine
+      p.protectionLine,
+      p.tabColorLine,
+      p.outlineLine,
+      ...p.imageLines
     ].filter((s) => s !== '')
     const tail = tailLines.length > 0 ? `\n${tailLines.join('\n')}` : ''
     // 图表与数据透视表：挂在所属工作表末尾
@@ -6098,7 +6251,9 @@ export function extractXlsxText(filePath: string): string {
   }
   const body = normalizeText(blocks.join('\n\n'))
   const wbProtLine = parseXlsxWorkbookProtection(workbook)
-  const top = [meta, definedLine, wbProtLine, extLinkLine].filter((s) => s !== '').join('\n')
+  const themeEntry = Object.keys(entries).find((n) => XLSX_THEME_RE.test(n)) ?? ''
+  const themeLine = pptxThemeLine(decodeEntry(entries[themeEntry]) ?? '')
+  const top = [meta, themeLine, definedLine, wbProtLine, extLinkLine].filter((s) => s !== '').join('\n')
   return top ? `${top}\n${body}` : body
 }
 
@@ -6296,6 +6451,51 @@ interface PdfPageBox {
  *   （30 页逐页列会变成一行巨无霸）。
  */
 const MAX_PDF_PAGE_SIZE_LIST = 8
+
+/** 最多列多少个页标签（页数多时归并） */
+const MAX_PDF_PAGE_LABELS = 20
+
+/**
+ * 标记信息（catalog 的 /MarkInfo）→ `[标记信息] 已标记`。
+ * 只有**已标记**（Tagged）的 PDF 才出这一行：未标记是常态，报出来全是噪声。
+ *
+ * pdfjs 的 `getMarkInfo()` 返回的是 `Map([["Marked", true]])`，不是普通对象 ——
+ * 直接读 `info.Marked` 永远拿到 undefined（踩过一次）。
+ */
+async function pdfMarkInfoLine(doc: PdfDocument): Promise<string> {
+  if (typeof doc.getMarkInfo !== 'function') return ''
+  try {
+    const info = await doc.getMarkInfo()
+    if (!info) return ''
+    const marked = info instanceof Map ? info.get('Marked') : info.Marked
+    return marked === true ? '[标记信息] 已标记' : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 页码标签（catalog 的 /PageLabels）→ `[页标签] 第1页=i · 第2页=ii`。
+ * 标签与页序一致（普通数字）就不报 —— 那种情况没有信息量。
+ */
+async function pdfPageLabelLine(doc: PdfDocument): Promise<string> {
+  if (typeof doc.getPageLabels !== 'function') return ''
+  try {
+    const labels = await doc.getPageLabels()
+    if (!Array.isArray(labels) || labels.length === 0) return ''
+    const diff: string[] = []
+    labels.forEach((label, i) => {
+      if (typeof label !== 'string' || label === '') return
+      if (label === String(i + 1)) return
+      diff.push(`第${i + 1}页=${label}`)
+    })
+    if (diff.length === 0) return ''
+    const shown = diff.slice(0, MAX_PDF_PAGE_LABELS)
+    return `[页标签] ${shown.join(' · ')}${diff.length > shown.length ? ` · …(共${diff.length}页)` : ''}`
+  } catch {
+    return ''
+  }
+}
 
 function pdfPageSizeLine(boxes: PdfPageBox[]): string {
   if (boxes.length === 0) return ''
@@ -6623,8 +6823,10 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     const attachmentLines = await pdfAttachmentLines(doc)
     const body = pages.map((p) => p.text).join('\n\n')
     const pageSizeLine = pdfPageSizeLine(pageBoxes)
+    const markInfoLine = await pdfMarkInfoLine(doc)
+    const pageLabelLine = await pdfPageLabelLine(doc)
     const structLine = pdfStructLine(structSummary)
-    const head = [infoLine, ...attachmentLines, pageSizeLine, structLine].filter(Boolean)
+    const head = [infoLine, ...attachmentLines, pageSizeLine, markInfoLine, pageLabelLine, structLine].filter(Boolean)
     return {
       ...base,
       pageCount: total,
