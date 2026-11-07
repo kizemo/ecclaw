@@ -1952,6 +1952,33 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
   无 `tabColor` / `outlineLevel` 的 XLSX 不出对应行；未标记 / 无 `/PageLabels` 的 PDF 不出对应行。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.57 DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好（第五十三阶段）
+
+一次补齐「结构旁证」缺口（PDF `/ViewerPreferences` 也在内；探针先证伪列作用域与 PPTX 备注尺寸）：
+
+- **DOCX 页眉页脚类型**：`sectPr` 的 `w:headerReference w:type` / `w:footerReference w:type`
+  → 默认仍是 `[页眉] …`（**旧输出逐字不变**），首页/偶数页标成 `[页眉(首页)] …` / `[页眉(偶数页)] …`；
+  开关注 `w:titlePg`（**在 sectPr 里**）与 `w:evenAndOddHeaders`（在 settings.xml 里）
+  → `[页眉页脚] 首页不同 · 奇偶页不同`。
+- **DOCX 页码格式 / 行号**：`w:pgNumType@w:fmt/@w:start` → `[页码格式] 起始3 · 格式小写罗马`；
+  `w:lnNumType` → `[行号] 每页连续`（`continuous` / `eachPage` / `newSection` 分别映射）。
+- **XLSX 打印区域 / 打印标题**：`_xlnm.Print_Area` / `_xlnm.Print_Titles`
+  → `[打印区域] PRINT!$A$1:$D$10`、`[打印标题] 行标题=PRINT!$1:$1 · 列标题=PRINT!$A:$A`；
+  值里表名单引号去掉，`$1:$1` 段认作行标题、`$A:$A` 段认作列标题。
+- **XLSX 隐藏定义名降噪**：`hidden="1"` 的 `_xlnm._FilterDatabase` 之类**不再进** `[定义名称]`。
+- **XLSX 表对象属性**：`tables/tableN.xml` → `[表格属性] 样式 TableStyleMedium2 · 表内筛选 A1:C10 · 表头1行`
+  （`tableStyleInfo@name` / `autoFilter@ref` / `headerRowCount` / `totalsRowCount`；每表一行，紧跟 `[表格]`）。
+- **XLSX 富文本分段**：`sharedStrings` 的 `<si><r><rPr>` → 单元格值后追加
+  `[富文本: 加粗加粗部分/普通部分]`（粗/斜/下划线/删除线/字号/颜色/上下标；超长段截断）。
+- **XLSX 视图扩展**：`sheetView` 的 `zoomScale` / `showGridLines` / `tabSelected` / `rightToLeft`
+  与 `selection` 并入既有 `[视图]` 行（缺省值不报；`A1` 默认选区不报）。
+- **PDF 文档语言 / 显示偏好**：catalog 的 `/Lang` 与 `/ViewerPreferences`
+  → `[文档语言] zh-CN`、`[显示偏好] 显示标题栏`；**必须在 `getDocument()` 之前扫原始字节**
+  （pdfjs 会转移 `data` 的底层缓冲区，之后读到的是空数组）。
+- **回归红线**：无 `headerReference` 的 DOCX 维持旧 `[页眉]` 输出；无 `titlePg`/`evenAndOddHeaders`
+  不出开关行；无对应 definedName 不出打印行；默认选区不出 `选中 A1`；未标记/无 `/Lang` 的 PDF 不出对应行。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库

@@ -343,6 +343,7 @@
 > **第五十阶段（PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置）已完成并真机验证（自测 **60/60** + e2e **39/39**；全量回归 **run83** 三十七套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase50-final-2026-11-07.md`。**
 > **第五十一阶段（DOCX 文档保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构）已完成并真机验证（自测 **56/56** + e2e **32/32**；全量回归 **run85** 三十八套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `4b2e780` + docs `26302eb`；交接见 `handoff-ecclaw-phase51-final-2026-11-07.md`。**
 > **第五十二阶段（DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签）已完成并真机验证（自测 **21/21** + e2e **21/21**；全量回归 **run87** 三十九套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `505987c` + docs `3125d30`；**选题四项均为 AskUserQuestion 超时自动选中的推荐项（未拿到用户显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase52-final-2026-11-07.md`。**
+> **第五十三阶段（DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好）已完成并真机验证（自测 **21/21** + e2e **17/17**；全量回归 **run88** 四十套，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：**选题已拿到用户显式勾选（不是超时自动选中）**；交接见 `handoff-ecclaw-phase53-final-2026-11-07.md`。
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1064,6 +1065,35 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 而落盘事件已累积到 observe+approval=2148 被截断，**既有环境红**，run81 起即红，与本阶段无关；
 phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
 未跑真站 phase3s / phase3q（红线）。
+
+## 第五十三阶段（2026-11-07）：DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · 用户显式勾选） | ✅ | 第五十二阶段 handoff §9 候选先重探（证伪 XLSX `localSheetId` 语义=已实现、PPTX `p:notesSz`/`p:defaultTextStyle`=python-pptx 模板默认噪声）→ 四项候选全做 + 补充三轴，**本轮已拿到用户显式勾选（不是超时自动选中）** |
+| 2 | XLSX 打印区域 / 打印标题 | ✅ | `_xlnm.Print_Area` / `_xlnm.Print_Titles` → `[打印区域] PRINT!$A$1:$D$3`、`[打印标题] 行标题=PRINT!$1:$1 · 列标题=PRINT!$A:$A`；表名单引号去掉，按段判行列 |
+| 3 | XLSX 隐藏定义名降噪 | ✅ | `hidden="1"` 的 `_xlnm._FilterDatabase` 不再进 `[定义名称]`（phase50/prot.xlsx 实测该行消失） |
+| 4 | DOCX 页眉页脚类型 | ✅ | `sectPr` 引用类型 → 默认维持 `[页眉]`，首页/偶数页标 `[页眉(首页)]` / `[页眉(偶数页)]`；**`w:titlePg` 在 sectPr、`w:evenAndOddHeaders` 在 settings.xml** → `[页眉页脚] 首页不同 · 奇偶页不同` |
+| 5 | DOCX 页码格式 / 行号 | ✅ | `w:pgNumType@fmt/start` → `[页码格式] 起始3 · 格式小写罗马`；`w:lnNumType` → `[行号] 每页连续` |
+| 6 | XLSX 表对象属性 | ✅ | `[表格属性] 样式 TableStyleMedium2 · 表内筛选 A1:C10 · 表头1行（· 汇总1行）`，每表一行紧跟 `[表格]` |
+| 7 | XLSX 富文本分段 | ✅ | `<si><r><rPr>` → `[富文本: 加粗加粗部分/普通部分]`（粗/斜/下划线/删除线/字号/颜色/上下标，超长截断） |
+| 8 | XLSX sheetView 三轴 | ✅ | `zoomScale` / `showGridLines` / `tabSelected` / `rightToLeft` + `selection` 并入 `[视图]`；缺省值不报、A1 默认选区不报 |
+| 9 | PDF 文档语言 + 显示偏好 | ✅ | catalog `/Lang`、`/ViewerPreferences` → `[文档语言] zh-CN` / `[显示偏好] 显示标题栏`；**必须在 `getDocument()` 前扫原始字节**（pdfjs 会转移 data 缓冲区） |
+| 10 | 回归红线 | ✅ | 无 `headerReference` 的 DOCX 维持旧 `[页眉]`（diff-sect.docx 实测）；无开关/打印名/非默认选区不出行；基线对拍 240 夹具 → **16 变化 / 224 不变**，变化全为新行（含 1 处隐藏名删除） |
+| 11 | e2e + 回归 | ✅ | `phase53-selftest.cjs` **21/21**、`phase53-e2e.cjs` **17/17**（真 Electron + MCP stdio；工具数仍 27）、`run88-*` **四十套**（唯一红 phase3r B3/C3 = 回放上限 2000 的既有环境红；phase4v 机器计数 0/0、实际 17/17）；未跑真站 phase3s/phase3q（红线） |
+
+**第五十三阶段实证发现**：
+- **`w:titlePg` 在 `sectPr` 里，不在 `settings.xml`** —— 两个页眉页脚开关分居两个部件；
+  按「settings 里有没有这个标签」判会误报：`flagOn()` 第一版把「标签不存在」当成了「标签存在且无 val」，
+  6 个 python-docx 夹具凭空多出 `[页眉页脚]` 行，基线对拍一眼抓到。
+- **pdfjs 会把 `data` 的底层 ArrayBuffer 转移走**：`getDocument({data})` 之后再扫原始字节读到的是空数组，
+  `/Lang`、`/ViewerPreferences` 必须**在 `getDocument()` 之前**扫完。
+- **`_xlnm.Print_Area`/`Print_Titles` 是普通（非 hidden）定义名**，隐藏降噪只该作用于 `hidden="1"` 的隐式名。
+- **默认选区 `A1` 是 openpyxl 每张表都会写的噪声**（`<selection activeCell="A1" sqref="A1"/>`），只有非默认才报。
+- **改主进程必须 `pnpm build` + 重启 Electron**；回归前 Electron 与套件脚本都带
+  `ECCLAW_LOCAL_PACKAGES_DIR=<userData>/platform-packages`（沿用 phase52 教训）。
 
 ## 第四十二阶段（2026-11-06）：docProps 扩展（app.xml + custom.xml） ✅
 
