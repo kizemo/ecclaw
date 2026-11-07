@@ -1850,6 +1850,39 @@ DOCX / PPTX 的图片只有 alt 文字、没有显示尺寸；图表看不出是
 
 ---
 
+### 5.54 PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置（第五十阶段）
+
+一次补齐八条「结构旁证」缺口（第四十九阶段 §5.53 候选清单 **全部做完，不选**，并扫出三条新轴）：
+PDF 只有摊平的文字流、看不出哪几行哪几列是表；DOCX 的格式修订看不出「谁把什么改成了什么」；
+图表只读缓存、读不到内嵌数据表；图片只有显示尺寸、没有原生分辨率；XLSX 的保护规则、列宽行高、
+冻结窗格全部看不见；DOCX 的纸张与页边距看不到。
+
+- **PDF 表格结构**：按 pdfjs text item 的 `transform` 坐标**重建行列** → 页尾追加
+  `[表格]` 块，行内用 ` | ` 连接（`A1 | B1 | C1`）。
+  判据 = 同一区域 **≥2 行 + 各行列数相同 + 各列起始 x 对齐（容差 6pt）**；
+  **只追加不删改**，正文文字流逐字保留；护栏：每页 ≤20 表 / 每表 ≤50 行 / 每行 ≤30 列。
+- **DOCX 格式修订**：`w:rPrChange` / `w:pPrChange` → `[格式修订+dave(2026-11-04T11:00:00Z): 斜体 → 粗体]`
+  （作者 + 日期 + 原属性 → 新属性）；**顺带修掉一个真 bug**：
+  取 `w:rPr` / `w:pPr` 的非贪婪正则会在 `w:rPrChange` 内层同名 `<w:rPr>` 处提前收尾 →
+  **旧属性被当成当前属性**（正文渲染成 `***粗斜体***`）。新增 `stripPropRevisions()` 先剥修订子元素。
+- **图表 externalData**：`<c:externalData>` → 内嵌工作簿（`xl/embeddings/*.xlsx`）→
+  按 `c:f` 公式回查系列名 / 类别 / 数值（`[图表系列] v1: c1=11, c2=22`）；
+  **chart 自己的 rels（`xl/charts/_rels/chartN.xml.rels`）必须单独读**，否则永远查不到。
+- **图片原生像素 + 有效 DPI**：`word/media` / `ppt/media` 里的 PNG / GIF / BMP / JPEG 头 →
+  `[图片: alt (8.89×6.67cm · 200×100px · 57DPI)]`；**有效 DPI <1 不输出 DPI**（1×1 像素夹具只出 `1×1px`）。
+- **XLSX 保护规则明细**：`<sheetProtection>` 里显式为 1 的属性 →
+  `[保护规则] 禁止编辑对象 · 禁止编辑方案 · 密码(SHA-512)`；
+  语义按 openpyxl `SheetProtection` docstring：**1 = 该操作被禁止 / 该对象已锁定**；**只报显式出现且为 1 的属性**。
+- **XLSX 行列尺寸**：`<cols>` / `<row ht>` → `[行列尺寸] 列宽 A=22.5 · B=13.75 · 行高 1=33pt`。
+- **XLSX 视图特征**：`<pane>` / `<autoFilter>` → `[视图] 冻结窗格 A2(冻结 1 行) · 自动筛选 A1:B2`。
+- **DOCX 页面设置**：`w:sectPr` → `[页面设置] A4 纵向 · 边距 上2.54cm 下2.54cm 左3.18cm 右3.18cm`。
+- **回归红线**：无表格的 PDF（`cn.pdf` / `plain.pdf` / `emb.pdf`）/ 无 rPrChange 的 DOCX /
+  无 sectPr 的 DOCX / 无 media 部件的 DOCX·PPTX / 无 sheetProtection / 无 mergeCells / 无 sheetView 的 XLSX →
+  输出**逐字不变**。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
+---
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -2052,7 +2085,24 @@ PPTX 母版/版式 `<a:t>` → `[母版] …` / `[版式: 名] …`（提示语�
 DOCX `<o:OLEObject>` → `[嵌入对象: ProgID → 部件 (N B)]`；`customXml/itemN.xml` → `[自定义XML] …`（空容器过滤）；
 文本框段落行尾 → `[文本框]`；外部链接 `<sheetDataSet>` → `(缓存值: A1=100)`；
 图表 `<c:dLbls>` / `<c:legend>` → `[图表标签] 数据标签: 数值 · 图例: 底部`；
-没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.52）。
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.52）、
+**DOCX 修订日期 / XLSX 合并单元格+工作表保护 / DOCX+PPTX 图片尺寸 / 图表次轴+类型**
+（DOCX `w:ins`/`w:del` 的 `w:date` → `[修订+alice(2026-11-01T08:30:00Z): …]`；
+XLSX `<mergeCells>` → `[合并单元格] A1:B2 · C5:E5`（上限 30，超出报总数）；
+`<sheetProtection>` → `[工作表 S1(受保护)]`；
+DOCX `wp:extent` / PPTX `a:xfrm/a:ext` → `[图片: alt (8.89×6.67cm)]`；
+多绘制组或非 clustered → `[图表类型] 组合: 堆积柱形 + 折线`，第二根 `valAx` → `次数值轴: 标题`；
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.53）、
+**PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置**
+（PDF 按 text item 坐标重建行列 → 页尾追加 `[表格]` 块，行内 ` | ` 连接，**只追加不删改**；
+DOCX `w:rPrChange`/`w:pPrChange` → `[格式修订+作者(日期): 原属性 → 新属性]`；
+图表 `<c:externalData>` 内嵌工作簿按 `c:f` 回查 → `[图表系列] v1: c1=11, c2=22`；
+图片原生像素 + 有效 DPI → `[图片: alt (8.89×6.67cm · 200×100px · 57DPI)]`；
+`<sheetProtection>` 明细 → `[保护规则] 禁止编辑对象 · 禁止编辑方案 · 密码(SHA-512)`；
+`<cols>`/`<row ht>` → `[行列尺寸] 列宽 A=22.5 · B=13.75 · 行高 1=33pt`；
+`<pane>`/`<autoFilter>` → `[视图] 冻结窗格 A2(冻结 1 行) · 自动筛选 A1:B2`；
+`w:sectPr` → `[页面设置] A4 纵向 · 边距 上2.54cm …`；
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.54）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，

@@ -340,6 +340,7 @@
 
 > **第四十八阶段（PDF 内嵌附件 / PPTX 母版版式文本 / DOCX OLE 嵌入对象 + 自定义 XML + 文本框标记 / XLSX 外部链接缓存值 / 图表数据标签与图例）已完成并真机验证（自测 **33/33** + e2e **34/34**；全量回归 **run81** 三十五套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4w-final-2026-11-07.md`。**
 > **第四十九阶段（DOCX 修订日期 / XLSX 合并单元格+工作表保护 / DOCX·PPTX 图片尺寸 / 图表次轴+类型）已完成并真机验证（自测 **35/35** + e2e **34/34**；全量回归 **run82** 三十六套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase49-final-2026-11-07.md`。**
+> **第五十阶段（PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置）已完成并真机验证（自测 **60/60** + e2e **39/39**；全量回归 **run83** 三十七套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase50-final-2026-11-07.md`。**
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -918,6 +919,55 @@ harness 机器计数漏计）、phase4m 改两条旧格式断言后补跑 **50/5
 （唯一红 phase3r B3/C3 = `host-events.ts:409` 回放 limit 上限 2000 而落盘事件已累积到 observe+approval=2031 被截断，
 **既有环境红**，run81 起即红，与本阶段无关；phase4v 机器计数显示 0/0、实际 17/17 通过 —— 该套日志行首是 `PASS: `
 而非 `[*] PASS`，机器正则漏计，run80 / run81 同样如此）。未跑真站 phase3s / phase3q（红线）。
+
+## 第五十阶段（2026-11-07）：PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · 候选全做不选） | ✅ | `phase50-probe.cjs` 实测 handoff §8 五条候选（PDF 表格 / XLSX 保护规则 / DOCX 格式修订 / 图表 externalData / 图片像素 DPI）**全部为真缺口**，另扫出三条新轴 F/G/H（XLSX 行列尺寸 / XLSX 视图特征 / DOCX 页面设置）**也全是真缺口** → 八条全做 |
+| 2 | PDF 表格结构重建 | ✅ | 新增 `pdfTableBlocks(items, viewport)`：按 pdfjs text item 的 `transform` 聚行（容差 3pt）→ 行内聚列（gap > max(4, 0.8×字号) 切格）→ 区域判据「≥2 行 + 各行列数相同 + 各列起始 x 对齐（容差 6pt）」→ 页尾追加 `[表格]` 块（行内 ` \| ` 连接）；**只追加不删改**，正文文字流逐字保留；护栏 每页 ≤20 表 / 每表 ≤50 行 / 每行 ≤30 列 |
+| 3 | DOCX 格式修订（含修 bug） | ✅ | `docxFormatRevisionMarks()` 读 `w:rPrChange` / `w:pPrChange` → `[格式修订+dave(2026-11-04T11:00:00Z): 斜体 → 粗体]`；**顺带修掉一个真 bug**：取 `w:rPr` / `w:pPr` 的非贪婪正则会在 `w:rPrChange` 内层同名 `<w:rPr>` 处提前收尾 → 旧属性被当成当前属性（正文渲染成 `***粗斜体***`）。新增 `stripPropRevisions()` 先剥 `w:rPrChange`/`w:pPrChange`/`w:tblPrChange`/`w:tcPrChange`/`w:trPrChange`/`w:sectPrChange` |
+| 4 | 图表 externalData 内嵌数据表 | ✅ | 新增 `XLSX_CHART_RELS_RE`（`xl/charts/_rels/chartN.xml.rels` **原先根本没被读**）→ `embeddedWorkbookIndex()` 索引 `xl/embeddings/*.xlsx` → `chartEmbeddedCells()` / `embeddedFormula()` / `embeddedRange()` 按 `c:f` 公式回查 → `[图表系列] v1: c1=11, c2=22` |
+| 5 | 图片原生像素 + 有效 DPI | ✅ | `imagePixelSize()` 读 PNG IHDR@16/20 大端 / GIF@6/8 小端 / BMP@18/22 小端有符号 / JPEG 扫段找 SOF0..SOF15 → `imageSizeSuffix()` → `[图片: alt (8.89×6.67cm · 200×100px · 57DPI)]`；**有效 DPI <1 不输出 DPI** |
+| 6 | XLSX 保护规则明细 | ✅ | `parseXlsxProtectionRules()` 按 openpyxl `SheetProtection` 语义（**1 = 该操作被禁止 / 该对象已锁定**）→ `[保护规则] 禁止编辑对象 · 禁止编辑方案 · 密码(SHA-512)`；**只报 XML 里显式出现且为 1 的属性**（不猜默认） |
+| 7 | XLSX 行列尺寸 | ✅ | `parseXlsxGeometry()` → `[行列尺寸] 列宽 A=22.5 · B=13.75 · 行高 1=33pt` |
+| 8 | XLSX 视图特征 | ✅ | `parseXlsxViewFeatures()` → `[视图] 冻结窗格 A2(冻结 1 行) · 自动筛选 A1:B2` |
+| 9 | DOCX 页面设置 | ✅ | `docxPaperName()` / `docxPageSetupLines()` 读 `w:sectPr` → `[页面设置] A4 纵向 · 边距 上2.54cm 下2.54cm 左3.18cm 右3.18cm` |
+| 10 | 回归红线 | ✅ | 9 条：无表格 PDF / 无 rPrChange 的 DOCX / 无 sectPr 的 DOCX / 无 media 的 DOCX·PPTX / 无 sheetProtection / 无 mergeCells / 无 sheetView / 无 cols·rows 的 XLSX / `phase4v/array.xlsx`+`phase4w/plainchart.xlsx` 逐字不变 |
+| 11 | e2e + 回归 | ✅ | `phase50-selftest.cjs` **60/60**、`phase50-e2e.cjs` **39/39**（真 Electron + MCP stdio；工具数仍 27）、`run83-*` 三十七套全绿；未跑真站 phase3s/phase3q（红线） |
+
+**第五十阶段实证发现**：
+- **非贪婪正则 + 内嵌属性元素 = 误读旧属性**（本阶段修掉的真 bug）：
+  DOCX 的 `w:rPrChange` / `w:pPrChange` 里都嵌着同名的旧 `w:rPr` / `w:pPr`，
+  非贪婪 `([\s\S]*?)` 会在**内层**闭合标签处提前收尾。凡是「读当前属性」都要先剥修订子元素。
+- **`xmlElements()` 的深度语义救了这个 bug**：它只返回**最外层**同名元素（栈式配对），
+  内层同名元素不会单独返回 → 正好用来区分「外层 rPr（含 rPrChange）」与「rPrChange 内层的旧 rPr」。
+- **chart 自己的 rels 不在图表 filter 里** → 必须单独加 `XLSX_CHART_RELS_RE`，
+  否则 `<c:externalData>` 永远查不到内嵌工作簿。
+- **内嵌表查不到时不能用空数组冲掉父工作簿结构** → 改成「父表有非空值用父表；否则用内嵌表；内嵌也空则保留父表原结构」。
+- **openpyxl `SheetProtection` 语义（本机 3.1.5 docstring 原文）**：
+  "True values mean that protection for the object or action is active This is the **default** when protection is active,
+  ie. users cannot do something" → 1 = **被禁止 / 已锁定**；前一组属性默认 true、后一组默认 false。
+- **twips→cm 必须用 `/566.929`**（与本文件既有缩进换算同一常量）；`/566.929133858` 会在 1800 twips 上撞 `toFixed` 边界。
+- **DPI 实测值**：DOCX 8.89cm/200px = **57DPI**、PPTX 12.7cm/200px = **40DPI**；
+  1×1 像素夹具（phase49 的 pic.docx / pic.pptx）**有效 DPI <1 不输出**，只出 `· 1×1px`。
+- **PDF 表格判据用「列起始 x 对齐」而不是「有 gap 就切列」**：两端对齐的正文每行字数不同、列起点必然错位；
+  真表格的每一列在所有行里都从同一个 x 起笔。这条判据让 `cn.pdf`（HTML 渲染的真实报价表）**不被误判**，
+  `phase50/table.pdf` 被正确识别 → 既有 PDF 夹具**逐字不变**。
+- **旧套件的逐字不变断言又过期两处**：phase49 的 `pic.docx` / `pic.pptx`（1×1 像素 PNG → 加 `· 1×1px`）、
+  phase4k 的 `struct4k.pptx`（→ 加 `· 1×1px · 1DPI`）→ **脚本级**把新后缀烘进期望字面量，**零产品改动**。
+- **扫描全量夹具才是定位旧套件红点的正确姿势**：handoff §3 预估「phase4n / phase49 受影响」，
+  实测 `n8-hidden.xlsx` **只被 `phase4n-probe.cjs`（探针）**引用、**不在任何计分套件里**；
+  真正要改的只有 phase49-e2e（2 处）与 phase4k-e2e（3 处）。
+
+**验证**：`phase50-selftest.cjs` **60/60**（含 9 条回归红线）；
+`phase50-e2e.cjs` **39/39**（真 Electron + MCP stdio；工具数仍 27）；
+全量回归 `run83-*` 三十七套全绿（唯一红 phase3r B3/C3 = `host-events.ts:409` 回放 limit 上限 2000
+而落盘事件已累积到 observe+approval=2031 被截断，**既有环境红**，run81 起即红，与本阶段无关；
+phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
+未跑真站 phase3s / phase3q（红线）。
 
 ## 第四十二阶段（2026-11-06）：docProps 扩展（app.xml + custom.xml） ✅
 
