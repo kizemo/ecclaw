@@ -224,6 +224,18 @@ interface PdfPage {
   render(opts: unknown): { promise: Promise<void> }
   /** 页内注释（链接 / 便笺 / 表单域）；pdfjs 有，别的实现可能没有 → 可选 + 运行时兜底 */
   getAnnotations?(): Promise<PdfAnnotation[]>
+  /** MediaBox（未缩放）：[x1, y1, x2, y2]；读不到就不给页面尺寸 */
+  view?: number[]
+  /** 页面旋转角（0 / 90 / 180 / 270） */
+  rotate?: number
+  /** 标签结构（pdfjs 6 起挂在**页**上，不是文档上）；没有这方法的实现就跳过 */
+  getStructTree?(): Promise<PdfStructNode>
+}
+/** PDF 标签结构节点（pdfjs StructTreeNode） */
+interface PdfStructNode {
+  role?: string
+  lang?: string
+  children?: PdfStructNode[]
 }
 interface PdfOutlineItem {
   title?: string
@@ -513,6 +525,7 @@ const DOCX_NUMBERING_ENTRY = 'word/numbering.xml'
 const DOCX_FOOTNOTES_ENTRY = 'word/footnotes.xml'
 /** 尾注部件（与 footnotes.xml 同构，w:endnote 换 w:footnote） */
 const DOCX_ENDNOTES_ENTRY = 'word/endnotes.xml'
+const DOCX_SETTINGS_ENTRY = 'word/settings.xml'
 const DOCX_HEADER_RE = /^word\/header\d*\.xml$/
 const DOCX_FOOTER_RE = /^word\/footer\d*\.xml$/
 const DOCX_RELS_ENTRY = 'word/_rels/document.xml.rels'
@@ -532,6 +545,10 @@ const MAX_DOCX_EMBEDDINGS = 20
 
 /** DOCX 内嵌图片部件（word/media/*）：读文件头拿原生像素 */
 const DOCX_MEDIA_RE = /^word\/media\/[^/]+$/
+/** 最多输出多少个书签名 */
+const MAX_DOCX_BOOKMARKS = 40
+/** 最多输出多少个块级内容控件 */
+const MAX_DOCX_CONTENT_CONTROLS = 20
 
 /** 最多读多少个图片部件（防止畸形文档把 zip 全解出来） */
 const MAX_DOCX_MEDIA = 60
@@ -658,6 +675,8 @@ interface DocxParts {
   numbering: string
   footnotes: string
   endnotes: string
+  /** 文档级设置（documentProtection 文档保护在这里） */
+  settings: string
   headers: string[]
   footers: string[]
   rels: string
@@ -1065,6 +1084,143 @@ function docxPageSetupLines(documentXml: string): string[] {
     if (parts.length > 0) out.push(`[页面设置] ${parts.join(' · ')}`)
   }
   return out
+}
+
+/**
+ * 文档保护（word/settings.xml 的 w:documentProtection）→ `[文档保护] 只读 · 已强制 · 密码(SHA-512)`
+ *
+ * - w:edit 决定「还能改什么」：readOnly=只读 / comments=仅批注 / trackedChanges=仅修订 / forms=仅填表；
+ * - w:enforcement="1" 才是真强制（只声明限制类型但没强制 → 不出这一行）；
+ * - 密码：现代写法是 w:algorithmName + w:hash，老式是 w:password。
+ */
+function docxProtectionLine(settingsXml: string): string {
+  if (!settingsXml) return ''
+  const attrs = /<w:documentProtection\b([^>]*?)\/?>/.exec(settingsXml)?.[1] ?? ''
+  if (!attrs) return ''
+  const pick = (name: string): string =>
+    decodeXmlEntities(new RegExp(`\\b(?:\\w+:)?${name}="([^"]*)"`).exec(attrs)?.[1] ?? '').trim()
+  const labels: Record<string, string> = {
+    readOnly: '只读',
+    comments: '仅批注',
+    trackedChanges: '仅修订',
+    forms: '仅填写表单',
+    none: '无限制'
+  }
+  const edit = pick('edit')
+  const parts: string[] = []
+  if (edit && labels[edit]) parts.push(labels[edit])
+  else if (edit) parts.push(edit)
+  const enforcement = pick('enforcement')
+  if (enforcement === '1' || enforcement === 'true') parts.push('已强制')
+  const algo = pick('algorithmName')
+  if (pick('hash')) parts.push(`密码(${algo || '已设置'})`)
+  else if (pick('password')) parts.push('密码(已设置)')
+  if (parts.length === 0) return ''
+  return `[文档保护] ${parts.join(' · ')}`
+}
+
+/**
+ * 书签（w:bookmarkStart@w:name）→ `[书签] SalesTotal · _Ref1`
+ *
+ * - 按文档出现顺序去重；
+ * - Word 的自动书签 `_GoBack`（记录光标位置）不是文档内容，跳过；
+ * - `_Ref…` 这类交叉引用书签要留着：REF 域就是指向它们的。
+ */
+function docxBookmarkLine(documentXml: string): string {
+  const names: string[] = []
+  const seen = new Set<string>()
+  for (const m of documentXml.matchAll(/<w:bookmarkStart\b([^>]*?)\/?>/g)) {
+    const name = decodeXmlEntities(
+      /\b(?:\w+:)?name="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? ''
+    ).trim()
+    if (!name || name === '_GoBack' || seen.has(name)) continue
+    seen.add(name)
+    names.push(name)
+  }
+  if (names.length === 0) return ''
+  const shown = names.slice(0, MAX_DOCX_BOOKMARKS).join(' · ')
+  return `[书签] ${shown}${names.length > MAX_DOCX_BOOKMARKS ? ` …(共${names.length}个)` : ''}`
+}
+
+/** 内容控件（w:sdt）的类型标记（sdtPr 里的第一个类型子元素） */
+const DOCX_SDT_TYPES: Array<[RegExp, string]> = [
+  [/<w:date\b/i, '日期'],
+  [/<w:dropDownList\b/i, '下拉列表'],
+  [/<w:comboBox\b/i, '组合框'],
+  [/<w:checkbox\b/i, '复选框'],
+  [/<w:picture\b/i, '图片'],
+  [/<w:docPartObj\b/i, '文档部件'],
+  [/<w:citation\b/i, '引用'],
+  [/<w:bibliography\b/i, '参考文献'],
+  [/<w:equation\b/i, '公式'],
+  [/<w:group\b/i, '分组'],
+  [/<w:richText\b/i, '富文本'],
+  [/<w:text\b/i, '文本']
+]
+
+/** 一个内容控件的关键信息 */
+interface DocxContentControl {
+  alias: string
+  tag: string
+  type: string
+  /** 块级控件（sdtContent 里含段落或表格）→ 单独成行；行内控件 → 挂在段落末尾 */
+  block: boolean
+}
+
+/** w:sdt 元素 → 别名 / 标签 / 类型 / 是否块级 */
+function docxContentControl(sdtXml: string): DocxContentControl {
+  const pr = /<w:sdtPr\b[^>]*>([\s\S]*?)<\/w:sdtPr>/.exec(sdtXml)?.[1] ?? ''
+  const alias = decodeXmlEntities(
+    /<w:alias\b[^>]*\b(?:\w+:)?val="([^"]*)"/.exec(pr)?.[1] ?? ''
+  ).trim()
+  const tag = decodeXmlEntities(
+    /<w:tag\b[^>]*\b(?:\w+:)?val="([^"]*)"/.exec(pr)?.[1] ?? ''
+  ).trim()
+  let type = ''
+  for (const [re, label] of DOCX_SDT_TYPES) {
+    if (re.test(pr)) {
+      type = label
+      break
+    }
+  }
+  const content = /<w:sdtContent\b[^>]*>([\s\S]*?)<\/w:sdtContent>/.exec(sdtXml)?.[1] ?? ''
+  const block = /<w:p[\s>]/.test(content) || /<w:tbl[\s>]/.test(content)
+  return { alias, tag, type, block }
+}
+
+/** 内容控件的显示名：`客户名称(cust_name,文本)` */
+function docxContentControlLabel(c: DocxContentControl): string {
+  const extra: string[] = []
+  if (c.tag && c.alias && c.tag !== c.alias) extra.push(c.tag)
+  if (c.type) extra.push(c.type)
+  const tail = extra.length > 0 ? `(${extra.join(',')})` : ''
+  const name = c.alias || c.tag
+  if (name) return `${name}${tail}`
+  return c.type ? `(${c.type})` : '(无标题)'
+}
+
+/** 段落里的行内内容控件 → 标记（`[内容控件: 客户名称(cust_name,文本)]`） */
+function docxContentControlMarks(paragraph: string): string[] {
+  const out: string[] = []
+  for (const el of xmlElements(paragraph, 'sdt')) {
+    const c = docxContentControl(el.body)
+    if (c.block) continue
+    out.push(`[内容控件: ${docxContentControlLabel(c)}]`)
+  }
+  return out
+}
+
+/** 块级内容控件 → 文档级一行（`[内容控件] 客户名称(cust_name,文本) · 日期(dt,日期)`） */
+function docxContentControlLine(documentXml: string): string {
+  const labels: string[] = []
+  for (const el of xmlElements(documentXml, 'sdt')) {
+    const c = docxContentControl(el.body)
+    if (!c.block) continue
+    labels.push(docxContentControlLabel(c))
+    if (labels.length >= MAX_DOCX_CONTENT_CONTROLS) break
+  }
+  if (labels.length === 0) return ''
+  return `[内容控件] ${labels.join(' · ')}`
 }
 
 function docxImageAlt(attrs: string): string {
@@ -1585,6 +1741,8 @@ function docxExtras(paragraph: string, ctx: DocxRenderCtx): string {
   parts.push(...docxOleMarks(paragraph, ctx))
   // 文本框（w:txbxContent / wps:txbx）：内容已经在正文里，只是丢了「这是文本框」这个标记
   if (/<w:txbxContent\b|<wps:txbx\b/.test(paragraph)) parts.push('[文本框]')
+  // 行内内容控件（w:sdt）：正文在，但「这段是哪个控件」这个信息丢了
+  parts.push(...docxContentControlMarks(paragraph))
   return parts.length > 0 ? ` ${parts.join(' ')}` : ''
 }
 
@@ -1783,6 +1941,11 @@ function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   }
   const out = [line(rows[0]), `| ${Array(cols).fill('---').join(' | ')} |`]
   for (const row of rows.slice(1)) out.push(line(row))
+  // 重复标题行（首行 trPr 里的 w:tblHeader）：跨页时这一行会重复出现
+  const firstRow = docxChildElements(tableXml, ['w:tr'])[0]
+  if (firstRow && /<w:tblHeader\b/.test(firstRow.body)) {
+    return '[重复标题行] 表头跨页重复\n' + out.join('\n')
+  }
   return out.join('\n')
 }
 
@@ -1819,6 +1982,18 @@ function extractDocxText(parts: DocxParts): string {
 
   // 页面设置（纸张 / 方向 / 页边距）：来自 w:sectPr，没有就不出这一行
   blocks.push(...docxPageSetupLines(parts.document))
+
+  // 文档保护（settings.xml 的 w:documentProtection）：只读 / 仅批注 / 仅修订
+  const protection = docxProtectionLine(parts.settings)
+  if (protection) blocks.push(protection)
+
+  // 书签（交叉引用与跳转的锚点）
+  const bookmarks = docxBookmarkLine(parts.document)
+  if (bookmarks) blocks.push(bookmarks)
+
+  // 块级内容控件（w:sdt）：别名叫什么、标签是什么
+  const contentControls = docxContentControlLine(parts.document)
+  if (contentControls) blocks.push(contentControls)
 
   // 页眉（多个部件可能内容重复，去重）
   const seen = new Set<string>()
@@ -1896,6 +2071,7 @@ function readDocxParts(filePath: string): DocxParts {
       n === DOCX_NUMBERING_ENTRY ||
       n === DOCX_FOOTNOTES_ENTRY ||
       n === DOCX_ENDNOTES_ENTRY ||
+      n === DOCX_SETTINGS_ENTRY ||
       n === DOCX_RELS_ENTRY ||
       n === DOCX_COMMENTS_ENTRY ||
       n === DOCX_COMMENTS_EXTENDED_ENTRY ||
@@ -1936,6 +2112,7 @@ function readDocxParts(filePath: string): DocxParts {
     numbering: dec(files[DOCX_NUMBERING_ENTRY]),
     footnotes: dec(files[DOCX_FOOTNOTES_ENTRY]),
     endnotes: dec(files[DOCX_ENDNOTES_ENTRY]),
+    settings: dec(files[DOCX_SETTINGS_ENTRY]),
     headers: names.filter((n) => DOCX_HEADER_RE.test(n)).sort().map((n) => dec(files[n])),
     footers: names.filter((n) => DOCX_FOOTER_RE.test(n)).sort().map((n) => dec(files[n])),
     rels: dec(files[DOCX_RELS_ENTRY]),
@@ -2506,6 +2683,7 @@ const PPTX_LAYOUT_RE = /^ppt\/slideLayouts\/slideLayout\d+\.xml$/
 
 /** PPTX 内嵌图片部件（ppt/media/*）：读文件头拿原生像素 */
 const PPTX_MEDIA_RE = /^ppt\/media\/[^/]+$/
+const PPTX_THEME_RE = /^ppt\/theme\/theme\d*\.xml$/
 
 /** 最多读多少个图片部件（防止畸形文档把 zip 全解出来） */
 const MAX_PPTX_MEDIA = 60
@@ -2531,6 +2709,8 @@ interface PptxParts {
   graphics: Record<string, string>
   /** 内嵌图片部件：zip 内路径 → 字节（读文件头拿原生像素） */
   media: Record<string, Uint8Array>
+  /** 主题部件（ppt/theme/themeN.xml）：配色与字体 */
+  theme: string
   /** docProps/core.xml 原文 */
   coreProps: string
   /** docProps/app.xml 原文 */
@@ -2963,6 +3143,7 @@ function readPptxParts(filePath: string): PptxParts {
       PPTX_DIAGRAM_RE.test(n) ||
       PPTX_MASTER_RE.test(n) ||
       PPTX_LAYOUT_RE.test(n) ||
+      PPTX_THEME_RE.test(n) ||
       (PPTX_MEDIA_RE.test(n) ? mediaCount++ < MAX_PPTX_MEDIA : false) ||
       n === DOC_CORE_PROPS_ENTRY || n === DOC_APP_PROPS_ENTRY || n === DOC_CUSTOM_PROPS_ENTRY
   )
@@ -3014,6 +3195,7 @@ function readPptxParts(filePath: string): PptxParts {
     authors,
     graphics,
     media,
+    theme: dec(files[names.find((n) => PPTX_THEME_RE.test(n)) ?? '']),
     coreProps: dec(files[DOC_CORE_PROPS_ENTRY]),
     appProps: dec(files[DOC_APP_PROPS_ENTRY]),
     customProps: dec(files[DOC_CUSTOM_PROPS_ENTRY])
@@ -3091,6 +3273,142 @@ function pptxGraphicMarkMap(relsXml: string, graphics: Record<string, string>): 
   return map
 }
 
+/** 主题配色项（a:clrScheme 的子元素） */
+const PPTX_THEME_COLORS: Array<[string, string]> = [
+  ['dk1', '深1'],
+  ['lt1', '浅1'],
+  ['dk2', '深2'],
+  ['lt2', '浅2'],
+  ['accent1', '强调1'],
+  ['accent2', '强调2'],
+  ['accent3', '强调3'],
+  ['accent4', '强调4'],
+  ['accent5', '强调5'],
+  ['accent6', '强调6'],
+  ['hlink', '超链接'],
+  ['folHlink', '已访问']
+]
+
+/** 幻灯片切换类型 → 中文名（p: 与 p14: 两代都收） */
+const PPTX_TRANSITION_NAMES: Record<string, string> = {
+  blinds: '百叶窗',
+  checker: '棋盘格',
+  circle: '圆形',
+  comb: '梳齿',
+  cover: '覆盖',
+  cut: '切入',
+  diamond: '菱形',
+  dissolve: '溶解',
+  fade: '淡入淡出',
+  newsflash: '快速闪烁',
+  plus: '十字',
+  pull: '拉动',
+  push: '推进',
+  random: '随机',
+  randomBar: '随机条',
+  split: '分割',
+  strips: '条形',
+  wedge: '楔形',
+  wheel: '轮形',
+  wipe: '擦除',
+  zoom: '缩放',
+  ripple: '波纹',
+  glitter: '闪烁',
+  honeycomb: '蜂窝',
+  vortex: '旋涡',
+  pan: '平移',
+  ferris: '飞轮',
+  reveal: '显露',
+  conveyor: '传送带',
+  rotate: '旋转',
+  window: '窗口',
+  doors: '门',
+  box: '方块',
+  shutter: '卷帘',
+  flip: '翻转',
+  gallery: '画廊'
+}
+
+/**
+ * 主题（ppt/theme/themeN.xml）→ `[主题] 配色 强调1 4472C4 · … · 字体 标题 Calibri Light / 正文 Calibri]`
+ *
+ * - 颜色两种写法：`<a:srgbClr val>` 直接取，`<a:sysClr>` 取 lastClr（系统色的实际值）；
+ * - 字体取 majorFont（标题）/ minorFont（正文）的 latin typeface（空的不出）。
+ */
+function pptxThemeLine(themeXml: string): string {
+  if (!themeXml) return ''
+  const parts: string[] = []
+  const scheme = /<a:clrScheme\b[^>]*>([\s\S]*?)<\/a:clrScheme>/.exec(themeXml)?.[1] ?? ''
+  const colors: string[] = []
+  for (const [tag, label] of PPTX_THEME_COLORS) {
+    const body = new RegExp(`<a:${tag}\\b[^>]*>([\\s\\S]*?)</a:${tag}>`).exec(scheme)?.[1] ?? ''
+    if (!body) continue
+    const srgb = /<a:srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(body)?.[1]
+    const sys = /<a:sysClr\b[^>]*\blastClr="([0-9A-Fa-f]{6})"/.exec(body)?.[1]
+    const hex = (srgb ?? sys ?? '').toUpperCase()
+    if (!hex) continue
+    colors.push(`${label} ${hex}`)
+  }
+  if (colors.length > 0) parts.push(`配色 ${colors.join(' · ')}`)
+  const fontScheme = /<a:fontScheme\b[^>]*>([\s\S]*?)<\/a:fontScheme>/.exec(themeXml)?.[1] ?? ''
+  const latinFont = (which: string): string => {
+    const body = new RegExp(`<a:${which}\\b[^>]*>([\\s\\S]*?)</a:${which}>`).exec(fontScheme)?.[1] ?? ''
+    return decodeXmlEntities(/<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(body)?.[1] ?? '').trim()
+  }
+  const fonts: string[] = []
+  const major = latinFont('majorFont')
+  const minor = latinFont('minorFont')
+  if (major) fonts.push(`标题 ${major}`)
+  if (minor) fonts.push(`正文 ${minor}`)
+  if (fonts.length > 0) parts.push(`字体 ${fonts.join(' / ')}`)
+  if (parts.length === 0) return ''
+  return `[主题] ${parts.join(' · ')}`
+}
+
+/**
+ * 幻灯片切换（p:transition）→ `[切换] 淡入淡出(fade) · 慢速]`
+ *
+ * p14 的新切换（波纹 / 蜂窝…）包在 mc:AlternateContent 里，一并认；
+ * advTm 有值 = 定时自动切换，advClick=0 = 不随单击切换。
+ */
+function pptxTransitionMark(slideXml: string): string {
+  const m = /<p:transition\b([^>]*?)(?:\/>|>([\s\S]*?)<\/p:transition>)/.exec(slideXml)
+  if (!m) return ''
+  const attrs = m[1] ?? ''
+  const body = m[2] ?? ''
+  const parts: string[] = []
+  for (const [name, label] of Object.entries(PPTX_TRANSITION_NAMES)) {
+    if (new RegExp(`<(?:\\w+:)?${name}\\b`).test(body)) {
+      parts.push(`${label}(${name})`)
+      break
+    }
+  }
+  const spd = /\bspd="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  if (spd === 'slow') parts.push('慢速')
+  else if (spd === 'med') parts.push('中速')
+  else if (spd === 'fast') parts.push('快速')
+  const advTm = /\badvTm="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  if (advTm) parts.push(`定时切换(${advTm}ms)`)
+  else if (/\badvClick="(?:0|false)"/i.test(attrs)) parts.push('不随单击切换')
+  if (parts.length === 0) parts.push('有切换效果')
+  return `[切换] ${parts.join(' · ')}`
+}
+
+/** 幻灯片动画（p:timing 里的 animEffect）→ `[动画] fade×2 · wipe(left)]` */
+function pptxAnimationMark(slideXml: string): string {
+  const timing = /<p:timing\b[^>]*>([\s\S]*?)<\/p:timing>/.exec(slideXml)?.[1] ?? ''
+  if (!timing) return ''
+  const counts = new Map<string, number>()
+  for (const m of timing.matchAll(/<p:animEffect\b([^>]*?)\/?>/g)) {
+    const filter = /\bfilter="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? ''
+    const label = filter || '动画'
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  if (counts.size === 0) return ''
+  const shown = [...counts.entries()].map(([k, v]) => (v > 1 ? `${k}×${v}` : k)).join(' · ')
+  return `[动画] ${shown}`
+}
+
 /**
  * PPTX → 文本。
  * 一页一个块：`[幻灯片 N]` + 形状文字 + 表格（Markdown 管道表）+ 图片 alt，
@@ -3106,6 +3424,11 @@ export function extractPptxText(filePath: string): string {
   pptxSlideOrder(parts).forEach((slide, i) => {
     const ctx = pptxRenderCtx(parts, slide)
     const lines = [`[幻灯片 ${i + 1}]`, ...pptxSlideBlocks(slide.xml, ctx)]
+    // 切换 / 动画：这一页放映时怎么出来的（不可再生信息）
+    const transition = pptxTransitionMark(slide.xml)
+    if (transition) lines.push(transition)
+    const animation = pptxAnimationMark(slide.xml)
+    if (animation) lines.push(animation)
     // 挂不到形状上的批注 → 该页末尾（备注仍在最后）
     const orphans: PptxComment[] = ctx.loose.slice()
     ctx.comments.forEach((cs, id) => {
@@ -3118,7 +3441,9 @@ export function extractPptxText(filePath: string): string {
     blocks.push(lines.join('\n'))
   })
   const body = normalizeText(blocks.join('\n\n'))
-  return meta ? `${meta}\n${body}` : body
+  const themeLine = pptxThemeLine(parts.theme)
+  const top = [meta, themeLine].filter((s) => s !== '').join('\n')
+  return top ? `${top}\n${body}` : body
 }
 
 /** XLSX 的 sharedStrings：`<si>` 一条，`<t>` 多段要拼起来 */
@@ -4780,7 +5105,15 @@ function parseXlsxTableLine(tableXml: string): string {
   const name = pick('name') || pick('displayName')
   if (!name) return ''
   const ref = pick('ref')
-  return ref ? `${name} (${ref})` : name
+  // 表头列名（tableColumns）：ListObject 的列名是不可再生信息（表里看到的只是数据行）
+  const cols: string[] = []
+  for (const m of tableXml.matchAll(/<tableColumn\b([^>]*?)\/?>/g)) {
+    const colName = decodeXmlEntities(/\bname="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? '').trim()
+    if (colName) cols.push(colName)
+    if (cols.length >= MAX_XLSX_TABLE_COLS) break
+  }
+  const colPart = cols.length > 0 ? ` · 列 ${cols.join('|')}` : ''
+  return ref ? `${name} (${ref})${colPart}` : `${name}${colPart}`
 }
 
 /** xl/persons/person.xml → personId → 显示名 */
@@ -5276,6 +5609,10 @@ const MAX_MERGE_RANGES = 30
 
 /** 行列尺寸 / 视图 / 保护规则每类最多上报多少项（超出只报已取的） */
 const MAX_XLSX_GEOMETRY = 30
+/** 最多输出多少个隐藏行/列 */
+const MAX_XLSX_HIDDEN = 50
+/** 最多输出多少个表格列名 */
+const MAX_XLSX_TABLE_COLS = 30
 
 /**
  * 工作表保护规则（sheetProtection）→ `[保护规则] 禁止格式化单元格 · …`
@@ -5393,6 +5730,168 @@ function parseXlsxViewFeatures(sheetXml: string): string {
   return parts.length > 0 ? `[视图] ${parts.join(' · ')}` : ''
 }
 
+/**
+ * 隐藏行列（row@hidden="1" / col@hidden="1"）→ `[隐藏] 行 1,3 · 列 B`
+ *
+ * 隐藏的行/列**内容照样抽出来**（不丢数据），但要标出来 ——
+ * agent 得知道哪几行/几列是作者藏起来的（常见于「只给管理层看」的表）。
+ */
+function parseXlsxHidden(sheetXml: string): string {
+  const rows: string[] = []
+  for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?row\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    if (!/\bhidden="(?:1|true)"/i.test(attrs)) continue
+    const r = /\br="(\d+)"/.exec(attrs)?.[1] ?? ''
+    if (r) rows.push(r)
+    if (rows.length >= MAX_XLSX_HIDDEN) break
+  }
+  const cols: string[] = []
+  for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?col\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    if (!/\bhidden="(?:1|true)"/i.test(attrs)) continue
+    const min = Number(/\bmin="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const max = Number(/\bmax="(\d+)"/.exec(attrs)?.[1] ?? '')
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) continue
+    if (max - min >= MAX_XLSX_GEOMETRY) continue
+    for (let c = min; c <= max; c++) cols.push(colLetters(c - 1))
+    if (cols.length >= MAX_XLSX_HIDDEN) break
+  }
+  const parts: string[] = []
+  if (rows.length > 0) parts.push(`行 ${rows.join(',')}`)
+  if (cols.length > 0) parts.push(`列 ${cols.join(',')}`)
+  return parts.length > 0 ? `[隐藏] ${parts.join(' · ')}` : ''
+}
+
+/** Excel 纸张编号 → 名称（认不出的不猜） */
+const XLSX_PAPER_NAMES: Record<string, string> = {
+  '1': 'Letter',
+  '5': 'Legal',
+  '8': 'A3',
+  '9': 'A4',
+  '11': 'A5'
+}
+
+/** 页眉页脚里的格式代码 → 可读文字（位置码 &C/&L/&R 直接丢） */
+const XLSX_HEADER_FOOTER_CODES: Record<string, string> = {
+  '&C': '',
+  '&L': '',
+  '&R': '',
+  '&P': '页码',
+  '&N': '总页数',
+  '&D': '日期',
+  '&T': '时间',
+  '&Z': '文件名'
+}
+
+/**
+ * 页眉/页脚文本 → 去掉格式代码的可读串
+ *
+ * 注意**先解实体再剥代码**：XML 里写的是 `&amp;C`（& 本身被转义过），
+ * 先剥会把 `&a` 当成未知代码吃掉，剩下的 `mp;CHEADER_TEXT` 是乱的。
+ */
+function xlsxHeaderFooterText(xml: string): string {
+  return decodeXmlEntities(xml)
+    .replace(/&[A-Za-z]/g, (m) => (m in XLSX_HEADER_FOOTER_CODES ? XLSX_HEADER_FOOTER_CODES[m] : m))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * 打印设置（pageSetup / pageMargins / headerFooter / printOptions）
+ * → `[打印设置] 横向 · A4 · 页边距 上1.9cm 下1.9cm 左1.78cm 右1.78cm · 页眉 HEADER_TEXT`
+ *
+ * - 纸张按 paperSize 编号认（A4=9 / Letter=1 …），认不出就只给方向；
+ * - 页边距单位是**英寸** → cm（1 inch = 2.54 cm），去尾零；
+ * - 页眉页脚里的 &P（页码）/&D（日期）这类代码翻成中文，位置码（&C/&L/&R）丢掉。
+ *
+ * 判据：**只有真存在打印配置（pageSetup / printOptions / headerFooter）才出这一行**。
+ * openpyxl 存的每个文件都带 pageMargins（还是它自己的默认值 0.75/1），只按边距出行
+ * 会给大批文件平白各加一行噪声 —— 和空 `<workbookProtection/>` 同一类坑。
+ */
+function parseXlsxPrintSetup(sheetXml: string): string {
+  const hasPrintConfig =
+    /<(?:[\w.-]+:)?pageSetup\b/.test(sheetXml) ||
+    /<(?:[\w.-]+:)?printOptions\b/.test(sheetXml) ||
+    /<(?:[\w.-]+:)?headerFooter\b/.test(sheetXml)
+  if (!hasPrintConfig) return ''
+  const parts: string[] = []
+  const setup = /<(?:[\w.-]+:)?pageSetup\b([^>]*?)\/?>/.exec(sheetXml)?.[1] ?? ''
+  if (setup) {
+    const orient = /\borientation="([^"]*)"/.exec(setup)?.[1] ?? ''
+    if (orient === 'landscape') parts.push('横向')
+    else if (orient === 'portrait') parts.push('纵向')
+    const paperSize = /\bpaperSize="([^"]*)"/.exec(setup)?.[1] ?? ''
+    const paper = XLSX_PAPER_NAMES[paperSize]
+    if (paper) parts.push(paper)
+    const fitW = /\bfitToWidth="([^"]*)"/.exec(setup)?.[1] ?? ''
+    const fitH = /\bfitToHeight="([^"]*)"/.exec(setup)?.[1] ?? ''
+    if (fitW && fitW !== '0') parts.push(`适合${fitW}页宽`)
+    if (fitH && fitH !== '0' && fitH !== '1') parts.push(`适合${fitH}页高`)
+  }
+  const margins = /<(?:[\w.-]+:)?pageMargins\b([^>]*?)\/?>/.exec(sheetXml)?.[1] ?? ''
+  if (margins) {
+    const inch = (name: string): number | null => {
+      const raw = new RegExp(`\\b${name}="([^"]*)"`).exec(margins)?.[1]
+      if (raw === undefined) return null
+      const n = Number(raw)
+      return Number.isFinite(n) ? n : null
+    }
+    const edges: Array<[string, string]> = [
+      ['top', '上'],
+      ['bottom', '下'],
+      ['left', '左'],
+      ['right', '右']
+    ]
+    const shown: string[] = []
+    for (const [name, label] of edges) {
+      const v = inch(name)
+      if (v === null) continue
+      shown.push(`${label}${(v * 2.54).toFixed(2).replace(/\.?0+$/, '')}cm`)
+    }
+    if (shown.length > 0) parts.push(`页边距 ${shown.join(' ')}`)
+  }
+  const opts = /<(?:[\w.-]+:)?printOptions\b([^>]*?)\/?>/.exec(sheetXml)?.[1] ?? ''
+  if (opts) {
+    if (/\bhorizontalCentered="(?:1|true)"/i.test(opts)) parts.push('水平居中')
+    if (/\bverticalCentered="(?:1|true)"/i.test(opts)) parts.push('垂直居中')
+    if (/\bgridLines="(?:1|true)"/i.test(opts)) parts.push('打印网格')
+    if (/\bheadings="(?:1|true)"/i.test(opts)) parts.push('打印标题行')
+  }
+  const hf = /<(?:[\w.-]+:)?headerFooter\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?headerFooter>/.exec(sheetXml)?.[1] ?? ''
+  if (hf) {
+    const header = xlsxHeaderFooterText(/<(?:\w+:)?oddHeader\b[^>]*>([\s\S]*?)<\/(?:\w+:)?oddHeader>/.exec(hf)?.[1] ?? '')
+    const footer = xlsxHeaderFooterText(/<(?:\w+:)?oddFooter\b[^>]*>([\s\S]*?)<\/(?:\w+:)?oddFooter>/.exec(hf)?.[1] ?? '')
+    if (header) parts.push(`页眉 ${header}`)
+    if (footer) parts.push(`页脚 ${footer}`)
+  }
+  return parts.length > 0 ? `[打印设置] ${parts.join(' · ')}` : ''
+}
+
+/**
+ * 工作簿保护（workbook.xml 的 w:workbookProtection）→ `[工作簿保护] 结构已锁定 · 密码(SHA-512)`
+ *
+ * 只报**真带属性**的：openpyxl 默认会写一个空的 `<workbookProtection/>`（什么也没锁），
+ * 照报会给大批文件各加一行噪声。
+ */
+function parseXlsxWorkbookProtection(workbookXml: string): string {
+  const attrs = /<(?:[\w.-]+:)?workbookProtection\b([^>]*?)\/?>/.exec(workbookXml)?.[1] ?? ''
+  if (!attrs) return ''
+  const on = (name: string): boolean => {
+    const v = new RegExp(`\\b(?:\\w+:)?${name}="([^"]*)"`).exec(attrs)?.[1]
+    return v === '1' || v === 'true'
+  }
+  const parts: string[] = []
+  if (on('lockStructure')) parts.push('结构已锁定')
+  if (on('lockWindows')) parts.push('窗口已锁定')
+  const algo = /\b(?:\w+:)?algorithmName="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  const hash = /\b(?:\w+:)?hashValue="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  const legacy = /\b(?:\w+:)?workbookPassword="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  if (hash) parts.push(`密码(${algo || '已设置'})`)
+  else if (legacy) parts.push('密码(已设置)')
+  if (parts.length === 0) return ''
+  return `[工作簿保护] ${parts.join(' · ')}`
+}
+
 /** 合并单元格（mergeCell ref）→ `[合并单元格] A1:B2 · C5:E5`；没有部件 → 空串 */
 function parseXlsxMergeCells(sheetXml: string): string {
   const refs: string[] = []
@@ -5484,6 +5983,10 @@ export function extractXlsxText(filePath: string): string {
     geometryLine: string
     /** 视图特征（冻结窗格 / 自动筛选） */
     viewLine: string
+    /** 隐藏行列标记 */
+    hiddenLine: string
+    /** 打印设置（纸张 / 方向 / 页边距 / 页眉页脚） */
+    printLine: string
     cellMap: Map<string, string>
   }
   const prepared: PreparedSheet[] = []
@@ -5518,7 +6021,8 @@ export function extractXlsxText(filePath: string): string {
     const extras = xlsxCellExtras(links, comments, threaded)
     const cellMap = new Map<string, string>()
     const rows = parseXlsxSheet(sheetXml, shared, styles, date1904, extras, cellMap)
-    // 表格对象：rels 里 Type 结尾 /table 的部件（一表可多个，「 · 」拼一行）
+    // 表格对象：rels 里 Type 结尾 /table 的部件（一表可多个，**每个表一行**：
+    // 多个表挤在一行里、每表又带自己的列名，' · ' 分隔会看不出列名属于哪个表）
     const tableFrags: string[] = []
     for (const e of relEntries) {
       if (!e.type.endsWith('/table') || isExternalTarget(e.target)) continue
@@ -5533,13 +6037,15 @@ export function extractXlsxText(filePath: string): string {
       sheetXml,
       relEntries,
       rows,
-      tableLine: tableFrags.length > 0 ? `[表格] ${tableFrags.join(' · ')}\n` : '',
+      tableLine: tableFrags.map((f) => `[表格] ${f}\n`).join(''),
       dvLine: parseXlsxDataValidations(sheetXml),
       mergeLine: parseXlsxMergeCells(sheetXml),
       protectedMark: /<(?:[\w.-]+:)?sheetProtection\b/.test(sheetXml) ? '(受保护)' : '',
       protectionLine: parseXlsxProtectionRules(sheetXml),
       geometryLine: parseXlsxGeometry(sheetXml),
       viewLine: parseXlsxViewFeatures(sheetXml),
+      hiddenLine: parseXlsxHidden(sheetXml),
+      printLine: parseXlsxPrintSetup(sheetXml),
       cellMap
     })
   }
@@ -5566,9 +6072,15 @@ export function extractXlsxText(filePath: string): string {
   }
   for (const p of prepared) {
     if (p.rows.length === 0) continue
-    const tailLines = [p.dvLine, p.mergeLine, p.viewLine, p.geometryLine, p.protectionLine].filter(
-      (s) => s !== ''
-    )
+    const tailLines = [
+      p.dvLine,
+      p.mergeLine,
+      p.viewLine,
+      p.hiddenLine,
+      p.geometryLine,
+      p.printLine,
+      p.protectionLine
+    ].filter((s) => s !== '')
     const tail = tailLines.length > 0 ? `\n${tailLines.join('\n')}` : ''
     // 图表与数据透视表：挂在所属工作表末尾
     const graphicLines = xlsxSheetGraphics(
@@ -5585,7 +6097,8 @@ export function extractXlsxText(filePath: string): string {
     blocks.push(`[工作表 ${p.name}${stateMark}]\n${p.tableLine}${p.rows.join('\n')}${tail}${graphicTail}`)
   }
   const body = normalizeText(blocks.join('\n\n'))
-  const top = [meta, definedLine, extLinkLine].filter((s) => s !== '').join('\n')
+  const wbProtLine = parseXlsxWorkbookProtection(workbook)
+  const top = [meta, definedLine, wbProtLine, extLinkLine].filter((s) => s !== '').join('\n')
   return top ? `${top}\n${body}` : body
 }
 
@@ -5750,6 +6263,114 @@ function pdfInfoLine(info: Record<string, unknown>): string {
 }
 
 /** 文档元数据（Info 字典）→ 一行；没有 getMetadata 的实现 / 读失败都返回空串 */
+/** PDF 纸张名（按点匹配，容差 2pt） */
+function pdfPaperName(w: number, h: number): string {
+  const papers: Array<[string, number, number]> = [
+    ['A3', 842, 1191],
+    ['A4', 595, 842],
+    ['A5', 420, 595],
+    ['Letter', 612, 792],
+    ['Legal', 612, 1008]
+  ]
+  const a = Math.min(w, h)
+  const b = Math.max(w, h)
+  for (const [name, pw, ph] of papers) {
+    if (Math.abs(a - pw) <= 2 && Math.abs(b - ph) <= 2) return name
+  }
+  return ''
+}
+
+/** 一页的版面信息（MediaBox 尺寸 + 旋转） */
+interface PdfPageBox {
+  page: number
+  w: number
+  h: number
+  rotate: number
+}
+
+/**
+ * 页面尺寸（每页 MediaBox + /Rotate）→ `[页面尺寸] A4 纵向(595×842pt) · 共 3 页`
+ *
+ * - 尺寸按**显示口径**给：旋转 90/270 时宽高互换（读者看到的就是换过之后的）；
+ * - 所有页一样 → 合并成一行；不一样 → 页数少时逐页列，页数多时按尺寸归并计数
+ *   （30 页逐页列会变成一行巨无霸）。
+ */
+const MAX_PDF_PAGE_SIZE_LIST = 8
+
+function pdfPageSizeLine(boxes: PdfPageBox[]): string {
+  if (boxes.length === 0) return ''
+  const desc = (b: PdfPageBox): string => {
+    const rot = ((Math.round(b.rotate) % 360) + 360) % 360
+    const swap = rot === 90 || rot === 270
+    const w = Math.round(swap ? b.h : b.w)
+    const h = Math.round(swap ? b.w : b.h)
+    const name = pdfPaperName(w, h)
+    const orient = w >= h ? '横向' : '纵向'
+    const rotPart = rot === 0 ? '' : `·旋转${rot}°`
+    return `${name ? `${name} ` : ''}${orient}${rotPart}(${w}×${h}pt)`
+  }
+  const first = desc(boxes[0])
+  const uniform = boxes.every((b) => desc(b) === first)
+  if (uniform) return `[页面尺寸] ${first} · 共 ${boxes.length} 页`
+  if (boxes.length <= MAX_PDF_PAGE_SIZE_LIST) {
+    return `[页面尺寸] ${boxes.map((b) => `第${b.page}页 ${desc(b)}`).join(' · ')}`
+  }
+  const counts = new Map<string, number>()
+  for (const b of boxes) {
+    const d = desc(b)
+    counts.set(d, (counts.get(d) ?? 0) + 1)
+  }
+  const merged = [...counts.entries()].map(([d, n]) => `${d}×${n}页`).join(' · ')
+  return `[页面尺寸] 共 ${boxes.length} 页 · ${merged}`
+}
+
+/** 标签结构统计（跨页合并） */
+interface PdfStructSummary {
+  lang: string
+  roles: Map<string, number>
+  th: number
+  td: number
+}
+
+/** 结构树里不计入角色计数的容器角色 */
+const PDF_STRUCT_SKIP_ROLES = new Set(['Root', 'NonStruct', 'Document', 'Part', 'TR', 'TH', 'TD'])
+
+/** 递归统计结构节点：角色计数 + 表头格/数据格 + 语言 */
+function pdfStructWalk(node: PdfStructNode, out: PdfStructSummary): void {
+  for (const child of node.children ?? []) {
+    const role = child.role ?? ''
+    // Root / NonStruct / Document 是容器（Document 上挂语言）；TR/TH/TD 的数量
+    // 已经在 Table 的「表头/数据」里体现，不再单列，免得噪声。
+    if (role && !PDF_STRUCT_SKIP_ROLES.has(role)) {
+      out.roles.set(role, (out.roles.get(role) ?? 0) + 1)
+    }
+    if (role === 'TH') out.th++
+    if (role === 'TD') out.td++
+    if (child.lang && !out.lang) out.lang = child.lang
+    pdfStructWalk(child, out)
+  }
+}
+
+/**
+ * 标签结构（pdfjs 的 getStructTree）→ `[标签结构] 语言 zh-CN · H1×1 · P×2 · Table×1(表头5 数据10)]`
+ *
+ * - 没有结构树（未标记 PDF）→ 不出这一行；
+ * - Root / NonStruct 是容器，不计数。
+ */
+function pdfStructLine(summary: PdfStructSummary): string {
+  if (summary.roles.size === 0) return ''
+  const parts: string[] = []
+  if (summary.lang) parts.push(`语言 ${summary.lang}`)
+  const roles: string[] = []
+  for (const [role, n] of summary.roles) {
+    if (role === 'Table') roles.push(`Table×${n}(表头${summary.th} 数据${summary.td})`)
+    else roles.push(`${role}×${n}`)
+  }
+  if (roles.length > 0) parts.push(roles.join(' · '))
+  if (parts.length === 0) return ''
+  return `[标签结构] ${parts.join(' · ')}`
+}
+
 async function pdfMetadataLine(doc: PdfDocument): Promise<string> {
   if (typeof doc.getMetadata !== 'function') return ''
   try {
@@ -5942,10 +6563,30 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     const take = Math.min(end - start + 1, maxPages)
     const lastPage = start + take - 1
     const pages: DocumentPreviewPage[] = []
+    const pageBoxes: PdfPageBox[] = []
+    const structSummary: PdfStructSummary = { lang: '', roles: new Map(), th: 0, td: 0 }
     let chars = infoLine.length
     let truncated = false
     for (let i = start; i <= lastPage; i++) {
       const page = await doc.getPage(i)
+      // 页面尺寸（MediaBox + 旋转）：多尺寸/横竖混排的文档要靠这个才看得出来
+      if (Array.isArray(page.view) && page.view.length >= 4) {
+        pageBoxes.push({
+          page: i,
+          w: Math.abs(page.view[2] - page.view[0]),
+          h: Math.abs(page.view[3] - page.view[1]),
+          rotate: typeof page.rotate === 'number' ? page.rotate : 0
+        })
+      }
+      // 标签结构（未标记的 PDF 没有这棵树 → 读不到就跳过）
+      if (typeof page.getStructTree === 'function') {
+        try {
+          const tree = await page.getStructTree()
+          if (tree) pdfStructWalk(tree, structSummary)
+        } catch {
+          /* 结构树读不出来不影响正文 */
+        }
+      }
       const content = await page.getTextContent()
       let text = itemsToText(content.items)
       // 第五十阶段：PDF 表格结构重建（按坐标还原行列）
@@ -5981,7 +6622,9 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     // 内嵌附件（不可再生信息：正文里看不到，只能从附件里读）
     const attachmentLines = await pdfAttachmentLines(doc)
     const body = pages.map((p) => p.text).join('\n\n')
-    const head = [infoLine, ...attachmentLines].filter(Boolean)
+    const pageSizeLine = pdfPageSizeLine(pageBoxes)
+    const structLine = pdfStructLine(structSummary)
+    const head = [infoLine, ...attachmentLines, pageSizeLine, structLine].filter(Boolean)
     return {
       ...base,
       pageCount: total,
