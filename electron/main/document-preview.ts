@@ -208,6 +208,11 @@ export function detectDocumentKind(filePath: string): DocumentKind {
 interface PdfTextItem {
   str?: string
   hasEOL?: boolean
+  /** 文字矩阵 [a,b,c,d,e,f]：e/f 是 x/y 位置（PDF 用户空间，原点在左下，y 向上） */
+  transform?: number[]
+  /** 该文本项的渲染宽度 / 高度（pt） */
+  width?: number
+  height?: number
 }
 interface PdfViewport {
   width: number
@@ -337,6 +342,145 @@ function normalizeText(text: string): string {
     .trim()
 }
 
+/* ------------------------------ PDF 表格重建 ------------------------------ */
+
+/** 参与表格重建的文本片段（坐标齐全的 pdfjs text item） */
+interface PdfTableRun {
+  /** 文本内容 */
+  str: string
+  /** 左边缘 x（PDF 用户空间） */
+  x: number
+  /** 渲染宽度（pt） */
+  width: number
+  /** 字号（pt），用来定列间距阈值 */
+  size: number
+  /** 距页面顶部的距离（pt，越大越靠上） */
+  top: number
+}
+
+/** 表格单元格：文本 + 该列的起始 x（列对齐判据要用） */
+interface PdfTableCell {
+  text: string
+  x: number
+}
+
+/** 单页表格护栏：防止畸形 PDF 把预览撑爆 */
+const MAX_PDF_TABLES = 20
+const MAX_PDF_TABLE_ROWS = 50
+const MAX_PDF_TABLE_COLS = 30
+
+/**
+ * PDF 表格结构重建：把「按行摊平的文字」还原成行列。
+ *
+ * 为什么用「列起始 x 对齐」判定表格：两端对齐的正文每行字数不同，
+ * 列起点必然错位；真表格的每一列在所有行里都从同一个 x 起笔。
+ * 这条判据能把正文段落与真表格区分开，避免整页正文被误判成一张大表。
+ *
+ * 只做「追加」不做「删除」：正文行原样保留，表格块另起一段补在后面；
+ * 没有表格的 PDF 输出与改造前逐字节一致。
+ */
+function pdfTableBlocks(items: unknown[], viewport: PdfViewport): string[] {
+  const runs: PdfTableRun[] = []
+  for (const raw of items as PdfTextItem[]) {
+    const str = typeof raw.str === 'string' ? raw.str : ''
+    if (!str.trim()) continue
+    const tf = raw.transform
+    if (!Array.isArray(tf) || tf.length < 6) continue
+    const x = Number(tf[4])
+    const y = Number(tf[5])
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    const width = Number(raw.width)
+    runs.push({
+      str,
+      x,
+      width: Number.isFinite(width) ? width : 0,
+      size: Math.abs(Number(tf[3])) || Math.abs(Number(tf[0])) || 10,
+      top: viewport.height - y
+    })
+  }
+  if (runs.length === 0) return []
+
+  // 聚行：同一基线的文字 top 相差不超过 3pt；锚点固定取本行第一项，避免行内漂移
+  const rowRuns: PdfTableRun[][] = []
+  for (const run of runs) {
+    const cur = rowRuns[rowRuns.length - 1]
+    if (cur && Math.abs(run.top - cur[0].top) <= 3) cur.push(run)
+    else rowRuns.push([run])
+  }
+
+  // 聚列：行内按 x 升序；与前一段文字的右边界拉开超过阈值就另起一格
+  const rowCells: PdfTableCell[][] = []
+  for (const row of rowRuns) {
+    const sorted = [...row].sort((a, b) => a.x - b.x)
+    const cells: PdfTableCell[] = []
+    let buf = ''
+    let cellX = sorted[0]?.x ?? 0
+    let prev: PdfTableRun | null = null
+    for (const run of sorted) {
+      if (prev) {
+        const gap = run.x - (prev.x + prev.width)
+        if (gap > Math.max(4, 0.8 * run.size)) {
+          cells.push({ text: buf.trim(), x: cellX })
+          buf = ''
+          cellX = run.x
+        }
+      } else {
+        cellX = run.x
+      }
+      // 拉丁词之间补空格（PDF 里词间空格常被丢掉），中文之间直接相连
+      if (prev && /[A-Za-z0-9]$/.test(prev.str) && /^[A-Za-z0-9]/.test(run.str)) buf += ' '
+      buf += run.str
+      prev = run
+    }
+    cells.push({ text: buf.trim(), x: cellX })
+    rowCells.push(cells)
+  }
+
+  // 分区：≥2 格的行才算候选表行，连续的候选行构成一个区域
+  const regions: PdfTableCell[][][] = []
+  let region: PdfTableCell[][] = []
+  for (const cells of rowCells) {
+    if (cells.length >= 2) region.push(cells)
+    else if (region.length > 0) {
+      regions.push(region)
+      region = []
+    }
+  }
+  if (region.length > 0) regions.push(region)
+
+  const blocks: string[] = []
+  for (const regionRows of regions) {
+    if (regionRows.length < 2) continue
+    const cols = regionRows[0].length
+    if (regionRows.some((r) => r.length !== cols)) continue
+    // 列起始 x 对齐：首行与末行逐列比（容差 6pt）——这是区分真表格与正文的关键判据
+    const first = regionRows[0]
+    const last = regionRows[regionRows.length - 1]
+    let aligned = true
+    for (let k = 0; k < cols; k++) {
+      if (Math.abs(first[k].x - last[k].x) > 6) {
+        aligned = false
+        break
+      }
+    }
+    if (!aligned) continue
+
+    const lines: string[] = ['[表格]']
+    for (const cells of regionRows.slice(0, MAX_PDF_TABLE_ROWS)) {
+      let line = cells
+        .slice(0, MAX_PDF_TABLE_COLS)
+        .map((c) => c.text)
+        .join(' | ')
+      if (cells.length > MAX_PDF_TABLE_COLS) line += ` | ...(共${cells.length}列)`
+      lines.push(line)
+    }
+    if (regionRows.length > MAX_PDF_TABLE_ROWS) lines.push(`...(共${regionRows.length}行)`)
+    blocks.push(normalizeText(lines.join('\n')))
+    if (blocks.length >= MAX_PDF_TABLES) break
+  }
+  return blocks
+}
+
 /* ------------------------------ DOCX 抽取 ------------------------------ */
 
 function decodeXmlEntities(raw: string): string {
@@ -385,6 +529,12 @@ const DOCX_EMBEDDING_RE = /^word\/embeddings\/[^/]+$/
 const DOCX_CUSTOM_XML_RE = /^customXml\/item\d*\.xml$/
 /** 最多读几个 OLE 嵌入对象（防大文件里塞一堆） */
 const MAX_DOCX_EMBEDDINGS = 20
+
+/** DOCX 内嵌图片部件（word/media/*）：读文件头拿原生像素 */
+const DOCX_MEDIA_RE = /^word\/media\/[^/]+$/
+
+/** 最多读多少个图片部件（防止畸形文档把 zip 全解出来） */
+const MAX_DOCX_MEDIA = 60
 /** 自定义 XML 正文最多显示多少字符 */
 const MAX_CUSTOM_XML_CHARS = 400
 
@@ -520,6 +670,8 @@ interface DocxParts {
   embeddings: Record<string, number>
   /** 自定义 XML 数据部件：部件名 → xml 原文 */
   customXml: Array<{ name: string; xml: string }>
+  /** 内嵌图片部件：zip 内路径 → 字节（读文件头拿原生像素） */
+  media: Record<string, Uint8Array>
   coreProps: string
   appProps: string
   customProps: string
@@ -723,7 +875,9 @@ interface DocxParaProps {
 
 /** 段落属性：标题级别 / 列表编号（只看段落自己的 pPr） */
 function docxParagraphProps(paragraph: string, styles: Map<string, DocxStyleInfo>): DocxParaProps {
-  const pPr = /<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/.exec(paragraph)?.[1] ?? ''
+  // pPr 里嵌着 pPrChange 时，非贪婪正则会在**内层旧 pPr** 的 </w:pPr> 处提前收尾
+  // → 旧属性被当成当前属性（段落会渲染成错误的标题级别）。先剥掉修订子元素再取。
+  const pPr = /<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/.exec(stripPropRevisions(paragraph))?.[1] ?? ''
   const styleId = /\bw:pStyle\b[^>]*\bw:val="([^"]*)"/.exec(pPr)?.[1] ?? ''
   let headingLevel = styles.get(styleId)?.headingLevel ?? null
   if (headingLevel === null) {
@@ -751,6 +905,168 @@ function docxToggleOn(rPr: string, tag: string): boolean {
 }
 
 /** 图片（wp:docPr）的替代文字：descr 优先、title 兜底；都空不输出（name 是「图片 N」这类噪音） */
+/**
+ * 剥掉属性里的**修订子元素**（w:rPrChange / w:pPrChange …）。
+ * 它们内层的 <w:rPr> / <w:pPr> 记的是**旧属性**，不能当当前属性读
+ * —— 不剥会把旧格式当成当前格式（格式修订文档的正文会被渲染错）。
+ */
+function stripPropRevisions(props: string): string {
+  return props.replace(
+    /<w:(?:rPr|pPr|tblPr|tcPr|trPr|sectPr)Change\b[^>]*?(?:\/>|>[\s\S]*?<\/w:(?:rPr|pPr|tblPr|tcPr|trPr|sectPr)Change>)/g,
+    ''
+  )
+}
+
+/** run 属性摘要（格式修订的新旧对比用） */
+function docxRunPropSummary(rPr: string): string {
+  const out: string[] = []
+  if (docxToggleOn(rPr, 'w:b')) out.push('粗体')
+  if (docxToggleOn(rPr, 'w:i')) out.push('斜体')
+  if (docxToggleOn(rPr, 'w:u')) out.push('下划线')
+  if (docxToggleOn(rPr, 'w:strike')) out.push('删除线')
+  const sz = /\bw:sz\b[^>]*?\bw:val="(\d+)"/.exec(rPr)?.[1]
+  if (sz) out.push(`字号${Number(sz) / 2}pt`)
+  const color = /<w:color\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1]
+  if (color && color.toLowerCase() !== 'auto') out.push(`颜色${color}`)
+  const hl = /<w:highlight\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1]
+  if (hl) out.push(`高亮${hl}`)
+  return out.join('+')
+}
+
+/** 段落属性摘要（格式修订的新旧对比用） */
+function docxParaPropSummary(pPr: string): string {
+  const out: string[] = []
+  const jc = /<w:jc\b[^>]*?\bw:val="([^"]*)"/.exec(pPr)?.[1] ?? ''
+  if (jc) {
+    const names: Record<string, string> = {
+      both: '两端对齐',
+      center: '居中',
+      right: '右对齐',
+      left: '左对齐',
+      start: '左对齐',
+      end: '右对齐'
+    }
+    out.push(names[jc] ?? `对齐${jc}`)
+  }
+  const ind = /<w:ind\b([^>]*)>/.exec(pPr)?.[1] ?? ''
+  const left = /\b(?:w:)?left="(-?\d+)"/.exec(ind)?.[1]
+  if (left) out.push(`左缩进${Number((Number(left) / 566.929).toFixed(2))}cm`)
+  const style = /\bw:pStyle\b[^>]*?\bw:val="([^"]*)"/.exec(pPr)?.[1]
+  if (style) out.push(`样式${style}`)
+  const numId = /\bw:numId\b[^>]*?\bw:val="([^"]*)"/.exec(pPr)?.[1]
+  if (numId) out.push(`编号${numId}`)
+  return out.join('+')
+}
+
+/**
+ * 段落里的**格式修订**标记：`[格式修订+alice(2026-11-03T10:00:00Z): 原属性 → 新属性]`。
+ *
+ * w:rPrChange = run 属性改过，w:pPrChange = 段落属性改过；
+ * 两者内层的 rPr / pPr 是**旧属性**，与当前属性对比后给出差异。
+ */
+function docxFormatRevisionMarks(paragraph: string): string[] {
+  const out: string[] = []
+  const push = (attrs: string, oldProps: string, newProps: string): void => {
+    if (!oldProps && !newProps) return
+    const author = /\bw:author="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    const date = /\bw:date="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    out.push(
+      `[格式修订+${author}${date ? `(${date})` : ''}: ${oldProps || '无格式'} → ${newProps || '无格式'}]`
+    )
+  }
+  for (const el of xmlElements(paragraph, 'rPr')) {
+    const change = xmlElements(el.body, 'rPrChange')[0]
+    if (!change) continue
+    const oldProps = docxRunPropSummary(
+      stripPropRevisions(xmlElements(change.body, 'rPr')[0]?.body ?? '')
+    )
+    const newProps = docxRunPropSummary(stripPropRevisions(el.body))
+    push(change.open, oldProps, newProps)
+  }
+  for (const el of xmlElements(paragraph, 'pPr')) {
+    const change = xmlElements(el.body, 'pPrChange')[0]
+    if (!change) continue
+    const oldProps = docxParaPropSummary(
+      stripPropRevisions(xmlElements(change.body, 'pPr')[0]?.body ?? '')
+    )
+    const newProps = docxParaPropSummary(stripPropRevisions(el.body))
+    push(change.open, oldProps, newProps)
+  }
+  return out
+}
+
+/** 纸张类型（按 twips 匹配，容差 2 twips；横竖都试） */
+function docxPaperName(w: number, h: number): string {
+  const papers: Array<[string, number, number]> = [
+    ['A3', 16838, 23811],
+    ['A4', 11906, 16838],
+    ['A5', 8391, 11906],
+    ['Letter', 12240, 15840],
+    ['Legal', 12240, 20160]
+  ]
+  const a = Math.min(w, h)
+  const b = Math.max(w, h)
+  for (const [name, pw, ph] of papers) {
+    if (Math.abs(a - pw) <= 2 && Math.abs(b - ph) <= 2) return name
+  }
+  return ''
+}
+
+/**
+ * 页面设置（w:sectPr）：纸张 + 方向 + 页边距 → `[页面设置] A4 纵向 · 边距 上2.54cm …`
+ *
+ * - 纸张按 pgSz 的 twips 匹配（A4 = 11906×16838），横向页宽高互换也认；
+ * - 页边距 twips → cm（1cm = 566.929 twips），去尾零；
+ * - 没有 sectPr（也没有 pgSz/pgMar）→ 不出这一行（旧口径逐字不变）。
+ */
+function docxPageSetupLines(documentXml: string): string[] {
+  const out: string[] = []
+  for (const sect of xmlElements(documentXml, 'sectPr')) {
+    const pgSz = xmlElements(sect.body, 'pgSz')[0]
+    const pgMar = xmlElements(sect.body, 'pgMar')[0]
+    const parts: string[] = []
+    if (pgSz) {
+      const w = Number(/\bw:w="(\d+)"/.exec(pgSz.open)?.[1] ?? '')
+      const h = Number(/\bw:h="(\d+)"/.exec(pgSz.open)?.[1] ?? '')
+      if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+        const name = docxPaperName(w, h)
+        const orient = /\borient="landscape"/.test(pgSz.open)
+          ? '横向'
+          : h > w
+            ? '纵向'
+            : h < w
+              ? '横向'
+              : ''
+        parts.push([name, orient].filter(Boolean).join(' '))
+      }
+    }
+    if (pgMar) {
+      const margin = (tag: string): string => {
+        const raw = new RegExp(`\\b${tag}="(-?\\d+)"`).exec(pgMar.open)?.[1]
+        if (raw === undefined) return ''
+        const cm = Number(raw) / 566.929
+        if (!Number.isFinite(cm)) return ''
+        return `${Number(cm.toFixed(2))}cm`
+      }
+      const top = margin('top')
+      const bottom = margin('bottom')
+      const left = margin('left')
+      const right = margin('right')
+      const seg = [
+        top && `上${top}`,
+        bottom && `下${bottom}`,
+        left && `左${left}`,
+        right && `右${right}`
+      ]
+        .filter(Boolean)
+        .join(' ')
+      if (seg) parts.push(`边距 ${seg}`)
+    }
+    if (parts.length > 0) out.push(`[页面设置] ${parts.join(' · ')}`)
+  }
+  return out
+}
+
 function docxImageAlt(attrs: string): string {
   const pick = (name: string): string =>
     decodeXmlEntities(
@@ -766,32 +1082,134 @@ function emuToCm(emu: number): string {
 }
 
 /**
- * 图片显示尺寸：取 docPr **之前**最近的 wp:extent（schema 顺序 extent 先于 docPr）。
- * 读不到（老式 v:imagedata 等）→ 空串，输出与旧口径逐字一致。
+ * 图片原生像素尺寸（PNG / JPEG / GIF / BMP）；只读文件头，不解码像素。
+ * 认不出格式 / 读不到 → null（输出与旧口径逐字一致）。
  */
-function docxImageSize(runBody: string, docPrIndex: number): string {
+function imagePixelSize(bytes: Uint8Array): { w: number; h: number } | null {
+  if (bytes.length < 16) return null
+  const u8 = bytes
+  const view = (): DataView => new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
+  // PNG：8 字节签名 + IHDR（宽高各 4 字节大端，偏移 16 / 20）
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 && u8.length >= 24) {
+    const w = view().getUint32(16)
+    const h = view().getUint32(20)
+    return w > 0 && h > 0 ? { w, h } : null
+  }
+  // GIF：'GIF8x' + 宽高各 2 字节小端（偏移 6 / 8）
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46 && u8.length >= 10) {
+    const w = view().getUint16(6, true)
+    const h = view().getUint16(8, true)
+    return w > 0 && h > 0 ? { w, h } : null
+  }
+  // BMP：'BM' + 宽高各 4 字节小端有符号（偏移 18 / 22）
+  if (u8[0] === 0x42 && u8[1] === 0x4d && u8.length >= 26) {
+    const w = view().getInt32(18, true)
+    const h = Math.abs(view().getInt32(22, true))
+    return w > 0 && h > 0 ? { w, h } : null
+  }
+  // JPEG：扫段找 SOF0..SOF15（跳过 DHT / DAC / RST）
+  if (u8[0] === 0xff && u8[1] === 0xd8) {
+    let i = 2
+    while (i + 9 < u8.length) {
+      if (u8[i] !== 0xff) {
+        i++
+        continue
+      }
+      const marker = u8[i + 1]
+      if (marker === 0xff) {
+        i++
+        continue
+      }
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
+        i += 2
+        continue
+      }
+      const len = (u8[i + 2] << 8) | u8[i + 3]
+      const isSof =
+        marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
+      if (isSof) {
+        const h = view().getUint16(i + 5)
+        const w = view().getUint16(i + 7)
+        return w > 0 && h > 0 ? { w, h } : null
+      }
+      i += 2 + len
+    }
+  }
+  return null
+}
+
+/**
+ * 图片尺寸后缀：`(8.89×6.67cm)`；读到原生像素时追加 ` · 200×100px` 与有效 DPI。
+ * 没有像素信息时逐字等于旧口径（回归红线）。
+ */
+function imageSizeSuffix(cx: number, cy: number, px: { w: number; h: number } | null): string {
+  const w = emuToCm(cx)
+  const h = emuToCm(cy)
+  if (!w || !h) return ''
+  const parts = [`${w}×${h}cm`]
+  if (px) {
+    parts.push(`${px.w}×${px.h}px`)
+    const dpi = Math.round(px.w / (Number(w) / 2.54))
+    if (dpi >= 1) parts.push(`${dpi}DPI`)
+  }
+  return ` (${parts.join(' · ')})`
+}
+
+/**
+ * 图片显示尺寸（EMU）：取 docPr **之前**最近的 wp:extent（schema 顺序 extent 先于 docPr）。
+ * 读不到（老式 v:imagedata 等）→ null，输出与旧口径逐字一致。
+ */
+function docxImageExtent(runBody: string, docPrIndex: number): { cx: number; cy: number } | null {
   let last: RegExpExecArray | null = null
   for (const m of runBody.matchAll(/<(?:[\w.-]+:)?extent\b[^>]*?\bcx="(\d+)"[^>]*?\bcy="(\d+)"/g)) {
     if ((m.index ?? 0) < docPrIndex) last = m
     else break
   }
-  if (!last) return ''
-  const w = emuToCm(Number(last[1]))
-  const h = emuToCm(Number(last[2]))
-  return w && h ? ` (${w}×${h}cm)` : ''
+  if (!last) return null
+  return { cx: Number(last[1]), cy: Number(last[2]) }
+}
+
+/** 图片引用的关系 id（a:blip@r:embed / v:imagedata@r:id） */
+function docxImageRelId(runBody: string): string {
+  const blip = /<(?:[\w.-]+:)?blip\b[^>]*?\br:embed="([^"]*)"/.exec(runBody)
+  if (blip) return blip[1] ?? ''
+  const old = /<(?:[\w.-]+:)?imagedata\b[^>]*?\br:id="([^"]*)"/.exec(runBody)
+  return old?.[1] ?? ''
+}
+
+/**
+ * 正文 rels → 图片关系 id → 原生像素尺寸。
+ * 图片部件在 word/media/ 下，靠 rels 的 image 关系落到具体文件；读不出像素就没有这条。
+ */
+function docxMediaPixels(
+  rels: string,
+  media: Record<string, Uint8Array>
+): Map<string, { w: number; h: number }> {
+  const map = new Map<string, { w: number; h: number }>()
+  for (const e of parseRelEntries(rels)) {
+    if (!e.type.endsWith('/image')) continue
+    if (isExternalTarget(e.target)) continue
+    const bytes = media[resolveRelTarget('word', e.target)]
+    if (!bytes) continue
+    const px = imagePixelSize(bytes)
+    if (px) map.set(e.id, px)
+  }
+  return map
 }
 
 /** 段落里的 run（按文档顺序）：文本 + 粗体/斜体标记 + 脚注/尾注引用角标 + 图片替代文字 */
 function docxRuns(
   paragraph: string,
   footnoteNumbers: Map<string, number>,
-  endnoteNumbers: Map<string, number>
+  endnoteNumbers: Map<string, number>,
+  media?: Map<string, { w: number; h: number }>
 ): DocxRun[] {
   const runs: DocxRun[] = []
   const re = /<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g
   for (const m of paragraph.matchAll(re)) {
     const body = m[1]
-    const rPr = /<w:rPr(?:\s[^>]*)?>([\s\S]*?)<\/w:rPr>/.exec(body)?.[1] ?? ''
+    // rPr 里的 w:rPrChange 记的是**旧属性**，先剥掉再读开关（否则旧格式会被当成当前格式）
+    const rPr = /<w:rPr(?:\s[^>]*)?>([\s\S]*?)<\/w:rPr>/.exec(stripPropRevisions(body))?.[1] ?? ''
     const bold = docxToggleOn(rPr, 'w:b')
     const italic = docxToggleOn(rPr, 'w:i')
     let text = ''
@@ -814,7 +1232,11 @@ function docxRuns(
           const m = /<(?:[\w.-]+:)?cNvPr\b([^>]*)>/.exec(body)
           if (m) alt = decodeXmlEntities(/\bdescr="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? '').trim()
         }
-        if (alt) text += `[图片: ${alt}${docxImageSize(body, t.index ?? 0)}]`
+        if (alt) {
+          const extent = docxImageExtent(body, t.index ?? 0)
+          const px = media?.get(docxImageRelId(body)) ?? null
+          text += `[图片: ${alt}${extent ? imageSizeSuffix(extent.cx, extent.cy, px) : ''}]`
+        }
       }
     }
     runs.push({ text, bold, italic })
@@ -864,6 +1286,8 @@ interface DocxRenderCtx {
   graphics: Map<string, string[]>
   /** r:id → OLE 嵌入对象（部件名 / 字节数；ProgID 在正文标签上） */
   oleObjects: Map<string, { name: string; size: number | null }>
+  /** r:id → 图片原生像素（读不到就没有这条） */
+  media: Map<string, { w: number; h: number }>
 }
 
 /**
@@ -876,7 +1300,7 @@ function renderDocxParagraph(
   structure: boolean
 ): string {
   const props = docxParagraphProps(paragraph, ctx.styles)
-  const text = docxRunsText(docxRuns(paragraph, ctx.footnoteNumbers, ctx.endnoteNumbers))
+  const text = docxRunsText(docxRuns(paragraph, ctx.footnoteNumbers, ctx.endnoteNumbers, ctx.media))
   const extras = docxExtras(paragraph, ctx)
   if (!text.trim()) return extras.trim()
   if (!structure) return text.trim() + extras
@@ -1143,6 +1567,8 @@ function docxOleMarks(paragraph: string, ctx: DocxRenderCtx): string[] {
 /** 段落末尾附加的修订 / 链接 / 批注（含回复）/ 域代码 / 嵌入对象 / 文本框标记（没有就返回空串） */
 function docxExtras(paragraph: string, ctx: DocxRenderCtx): string {
   const parts: string[] = docxRevisionMarks(paragraph)
+  // 格式修订（run / 段落属性改过）：`[格式修订+作者(日期): 原属性 → 新属性]`
+  parts.push(...docxFormatRevisionMarks(paragraph))
   for (const target of docxHyperlinkTargets(paragraph, ctx.hyperlinks)) {
     parts.push(`[链接: ${target}]`)
   }
@@ -1379,7 +1805,8 @@ function extractDocxText(parts: DocxParts): string {
     commentThread: threads.thread,
     commentReplyIds: threads.replies,
     graphics: docxGraphicMarkMap(parts.rels, parts.graphics),
-    oleObjects: docxOleObjects(parts.rels, parts.embeddings)
+    oleObjects: docxOleObjects(parts.rels, parts.embeddings),
+    media: docxMediaPixels(parts.rels, parts.media)
   }
   const footnotes = parseDocxNotes(parts.footnotes, 'footnote')
   const endnotes = parseDocxNotes(parts.endnotes, 'endnote')
@@ -1389,6 +1816,9 @@ function extractDocxText(parts: DocxParts): string {
   for (const line of docPropsLines(parts.coreProps, parts.appProps, parts.customProps)) {
     blocks.push(line)
   }
+
+  // 页面设置（纸张 / 方向 / 页边距）：来自 w:sectPr，没有就不出这一行
+  blocks.push(...docxPageSetupLines(parts.document))
 
   // 页眉（多个部件可能内容重复，去重）
   const seen = new Set<string>()
@@ -1457,6 +1887,7 @@ function readZipEntries(filePath: string, match: (name: string) => boolean): Rec
 /** 解出 DOCX 要用的部件（正文 + 样式 + 编号 + 脚注尾注 + 页眉页脚 + 批注含回复 + 嵌入对象 + 自定义 XML，拒绝 zip 炸弹） */
 function readDocxParts(filePath: string): DocxParts {
   let embeddingCount = 0
+  let mediaCount = 0
   const files = readZipEntries(
     filePath,
     (n) =>
@@ -1474,7 +1905,8 @@ function readDocxParts(filePath: string): DocxParts {
       DOCX_CHART_RE.test(n) ||
       DOCX_DIAGRAM_RE.test(n) ||
       DOCX_CUSTOM_XML_RE.test(n) ||
-      (DOCX_EMBEDDING_RE.test(n) ? embeddingCount++ < MAX_DOCX_EMBEDDINGS : false)
+      (DOCX_EMBEDDING_RE.test(n) ? embeddingCount++ < MAX_DOCX_EMBEDDINGS : false) ||
+      (DOCX_MEDIA_RE.test(n) ? mediaCount++ < MAX_DOCX_MEDIA : false)
   )
   const entry = files[DOCX_ENTRY]
   if (!entry) throw new Error(`缺少 ${DOCX_ENTRY}，不是有效的 DOCX 文件`)
@@ -1495,6 +1927,9 @@ function readDocxParts(filePath: string): DocxParts {
     .filter((n) => DOCX_CUSTOM_XML_RE.test(n))
     .sort()
     .map((n) => ({ name: path.basename(n), xml: dec(files[n]) }))
+  // 内嵌图片：字节（只读文件头拿原生像素）
+  const media: Record<string, Uint8Array> = {}
+  for (const n of names.filter((n) => DOCX_MEDIA_RE.test(n))) media[n] = files[n]
   return {
     document: dec(entry),
     styles: dec(files[DOCX_STYLES_ENTRY]),
@@ -1509,6 +1944,7 @@ function readDocxParts(filePath: string): DocxParts {
     graphics,
     embeddings,
     customXml,
+    media,
     coreProps: dec(files[DOC_CORE_PROPS_ENTRY]),
     appProps: dec(files[DOC_APP_PROPS_ENTRY]),
     customProps: dec(files[DOC_CUSTOM_PROPS_ENTRY])
@@ -1953,6 +2389,7 @@ const XLSX_TABLES_RE = /^xl\/tables\/table\d+\.xml$/
 const XLSX_THREADED_COMMENTS_RE = /^xl\/threadedComments\/[^/]+\.xml$/
 /** 图表部件（xl/charts/chartN.xml） */
 const XLSX_CHART_RE = /^xl\/charts\/chart\d*\.xml$/
+const XLSX_CHART_RELS_RE = /^xl\/charts\/_rels\/chart\d*\.xml\.rels$/
 /** 绘图部件（xl/drawings/drawingN.xml，工作表里的图表挂在它下面） */
 const XLSX_DRAWING_RE = /^xl\/drawings\/drawing\d*\.xml$/
 /** 绘图部件自己的 rels（drawing → chart 是第二层关系） */
@@ -1964,6 +2401,9 @@ const XLSX_PERSONS_ENTRY = 'xl/persons/person.xml'
 const XLSX_EXT_LINK_RE = /^xl\/externalLinks\/externalLink\d*\.xml$/
 /** 外部链接部件的关系（目标文件路径在这里） */
 const XLSX_EXT_LINK_RELS_RE = /^xl\/externalLinks\/_rels\/externalLink\d*\.xml\.rels$/
+
+/** XLSX 内嵌工作簿（图表 externalData 指向的 xlsx 包） */
+const XLSX_EMBEDDING_RE = /^xl\/embeddings\/[^/]+$/
 /** 外部链接缓存值最多显示几个单元格 */
 const MAX_EXT_LINK_CACHE = 20
 
@@ -2064,6 +2504,12 @@ const PPTX_MASTER_RE = /^ppt\/slideMasters\/slideMaster\d+\.xml$/
 /** 版式部件（ppt/slideLayouts/slideLayoutN.xml） */
 const PPTX_LAYOUT_RE = /^ppt\/slideLayouts\/slideLayout\d+\.xml$/
 
+/** PPTX 内嵌图片部件（ppt/media/*）：读文件头拿原生像素 */
+const PPTX_MEDIA_RE = /^ppt\/media\/[^/]+$/
+
+/** 最多读多少个图片部件（防止畸形文档把 zip 全解出来） */
+const MAX_PPTX_MEDIA = 60
+
 /** 只是占位的形状类型：页码 / 日期 / 页眉页脚（抽出来是噪音，不是内容） */
 const PPTX_SKIP_PLACEHOLDERS = new Set(['sldNum', 'dt', 'hdrFtr', 'ftr'])
 
@@ -2083,6 +2529,8 @@ interface PptxParts {
   authors: Record<string, string>
   /** 图形部件（图表 / SmartArt）：zip 内路径 → xml */
   graphics: Record<string, string>
+  /** 内嵌图片部件：zip 内路径 → 字节（读文件头拿原生像素） */
+  media: Record<string, Uint8Array>
   /** docProps/core.xml 原文 */
   coreProps: string
   /** docProps/app.xml 原文 */
@@ -2117,13 +2565,30 @@ function pptxPictureAlt(picXml: string): string {
   return decodeXmlEntities(descr).trim()
 }
 
-/** 图片显示尺寸：p:pic 里 a:ext 的 cx/cy（EMU→cm）；读不到 → 空串（旧口径逐字不变） */
-function pptxPictureSize(picXml: string): string {
+/** 图片显示尺寸：p:pic 里 a:ext 的 cx/cy（EMU→cm）+ 原生像素；读不到 → 空串（旧口径逐字不变） */
+function pptxPictureSize(picXml: string, media?: Map<string, { w: number; h: number }>): string {
   const m = /<(?:[\w.-]+:)?ext\b[^>]*?\bcx="(\d+)"[^>]*?\bcy="(\d+)"/.exec(picXml)
   if (!m) return ''
-  const w = emuToCm(Number(m[1]))
-  const h = emuToCm(Number(m[2]))
-  return w && h ? ` (${w}×${h}cm)` : ''
+  const rid = /<(?:[\w.-]+:)?blip\b[^>]*?\br:embed="([^"]*)"/.exec(picXml)?.[1] ?? ''
+  const px = rid ? media?.get(rid) ?? null : null
+  return imageSizeSuffix(Number(m[1]), Number(m[2]), px)
+}
+
+/** 幻灯片 rels → 图片关系 id → 原生像素尺寸 */
+function pptxMediaPixels(
+  relsXml: string,
+  media: Record<string, Uint8Array>
+): Map<string, { w: number; h: number }> {
+  const map = new Map<string, { w: number; h: number }>()
+  for (const e of parseRelEntries(relsXml)) {
+    if (!e.type.endsWith('/image')) continue
+    if (isExternalTarget(e.target)) continue
+    const bytes = media[resolveRelTarget('ppt/slides', e.target)]
+    if (!bytes) continue
+    const px = imagePixelSize(bytes)
+    if (px) map.set(e.id, px)
+  }
+  return map
 }
 
 /* ---------------------- PPTX 链接 / 批注 ---------------------- */
@@ -2150,6 +2615,8 @@ interface PptxRenderCtx {
   loose: PptxComment[]
   /** r:id → 图表 / SmartArt 标记行 */
   graphics: Map<string, string[]>
+  /** r:id → 图片原生像素（读不到就没有这条） */
+  media: Map<string, { w: number; h: number }>
 }
 
 /** slide rels 里的外部超链接：rId → URL（内部跳转 / 内部部件不进） */
@@ -2427,7 +2894,7 @@ function pptxTreeBlocks(treeXml: string, ctx: PptxRenderCtx): string[] {
       blocks.push(...graphicRefMarks(child.body, ctx.graphics))
     } else {
       const alt = pptxPictureAlt(child.body)
-      if (alt) blocks.push(`[图片: ${alt}${pptxPictureSize(child.body)}]`)
+      if (alt) blocks.push(`[图片: ${alt}${pptxPictureSize(child.body, ctx.media)}]`)
     }
     if (child.tag === 'p:graphicFrame') continue
     const marks = pptxShapeLinkMarks(child.body, ctx.links)
@@ -2481,6 +2948,7 @@ function slideNo(name: string): number {
 
 /** 解出 PPTX 要用的部件（幻灯片 + 幻灯片 rels + 备注页） */
 function readPptxParts(filePath: string): PptxParts {
+  let mediaCount = 0
   const files = readZipEntries(
     filePath,
     (n) =>
@@ -2495,6 +2963,7 @@ function readPptxParts(filePath: string): PptxParts {
       PPTX_DIAGRAM_RE.test(n) ||
       PPTX_MASTER_RE.test(n) ||
       PPTX_LAYOUT_RE.test(n) ||
+      (PPTX_MEDIA_RE.test(n) ? mediaCount++ < MAX_PPTX_MEDIA : false) ||
       n === DOC_CORE_PROPS_ENTRY || n === DOC_APP_PROPS_ENTRY || n === DOC_CUSTOM_PROPS_ENTRY
   )
   const dec = (u: Uint8Array | undefined): string =>
@@ -2512,6 +2981,9 @@ function readPptxParts(filePath: string): PptxParts {
   for (const n of names.filter((n) => PPTX_CHART_RE.test(n) || PPTX_DIAGRAM_RE.test(n))) {
     graphics[n] = dec(files[n])
   }
+  // 内嵌图片：字节（只读文件头拿原生像素）
+  const media: Record<string, Uint8Array> = {}
+  for (const n of names.filter((n) => PPTX_MEDIA_RE.test(n))) media[n] = files[n]
   const slides = slideNames
     .sort((a, b) => slideNo(a) - slideNo(b))
     .map((name) => ({
@@ -2541,6 +3013,7 @@ function readPptxParts(filePath: string): PptxParts {
     comments,
     authors,
     graphics,
+    media,
     coreProps: dec(files[DOC_CORE_PROPS_ENTRY]),
     appProps: dec(files[DOC_APP_PROPS_ENTRY]),
     customProps: dec(files[DOC_CUSTOM_PROPS_ENTRY])
@@ -2595,7 +3068,8 @@ function pptxRenderCtx(parts: PptxParts, slide: PptxParts['slides'][number]): Pp
     comments,
     used: new Set<string>(),
     loose,
-    graphics: pptxGraphicMarkMap(slide.rels, parts.graphics)
+    graphics: pptxGraphicMarkMap(slide.rels, parts.graphics),
+    media: pptxMediaPixels(slide.rels, parts.media)
   }
 }
 
@@ -4609,6 +5083,83 @@ function parseXlsxSheet(
  * 日期还原：单元格 `s="i"` → `xl/styles.xml` 的 cellXfs[i] → numFmtId → 是日期/时间格式就把序列号转成日期。
  */
 /**
+ * 内嵌工作簿（xlsx 字节流）→ 单元格索引（`Sheet1!B1` → 单元格文本）。
+ * 图表的 externalData 指向的就是这种内嵌包：图表里的公式引的是**内嵌表**的单元格。
+ */
+function embeddedWorkbookIndex(bytes: Uint8Array): Map<string, string> {
+  const map = new Map<string, string>()
+  let entries: Record<string, Uint8Array>
+  try {
+    entries = unzipSync(bytes, { filter: (f) => f.originalSize <= MAX_ENTRY_BYTES })
+  } catch {
+    return map
+  }
+  const shared = parseSharedStrings(decodeEntry(entries['xl/sharedStrings.xml']))
+  const styles = parseXlsxStyles(decodeEntry(entries['xl/styles.xml']) ?? '')
+  const workbook = decodeEntry(entries['xl/workbook.xml']) ?? ''
+  const date1904 = /<workbookPr[^>]*\bdate1904="(?:1|true)"/i.test(workbook)
+  const rels = parseRels(decodeEntry(entries['xl/_rels/workbook.xml.rels']))
+  const sheets: Array<{ name: string; path: string }> = []
+  for (const m of workbook.matchAll(/<sheet\s[^>]*\/>/g)) {
+    const tag = m[0]
+    const name = /\bname="([^"]*)"/.exec(tag)?.[1] ?? ''
+    const rId = /\br:id="([^"]*)"/.exec(tag)?.[1]
+    const target = rId ? rels.get(rId) : undefined
+    if (!target) continue
+    sheets.push({ name: decodeXmlEntities(name), path: resolveRelTarget('xl', target) })
+  }
+  if (sheets.length === 0) {
+    for (const p of Object.keys(entries).filter((n) => XLSX_SHEET_RE.test(n)).sort()) {
+      sheets.push({ name: p.replace(/^xl\/worksheets\//, '').replace(/\.xml$/, ''), path: p })
+    }
+  }
+  for (const s of sheets) {
+    const xml = decodeEntry(entries[s.path]) ?? ''
+    if (!xml) continue
+    const cellMap = new Map<string, string>()
+    parseXlsxSheet(xml, shared, styles, date1904, new Map(), cellMap)
+    for (const [ref, value] of cellMap) map.set(`${s.name}!${ref}`, value)
+  }
+  return map
+}
+
+/** 图表 externalData：chart 部件自己的 rels → 内嵌工作簿 → 单元格索引 */
+function chartEmbeddedCells(
+  chartXml: string,
+  chartRelsXml: string,
+  entries: Record<string, Uint8Array>
+): Map<string, string> {
+  const empty = new Map<string, string>()
+  const rid = /<(?:[\w.-]+:)?externalData\b[^>]*?\br:id="([^"]*)"/.exec(chartXml)?.[1] ?? ''
+  if (!rid) return empty
+  const target = parseRels(chartRelsXml).get(rid)
+  if (!target || isExternalTarget(target)) return empty
+  const bytes = entries[resolveRelTarget('xl/charts', target)]
+  if (!bytes) return empty
+  return embeddedWorkbookIndex(bytes)
+}
+
+/** 内嵌工作簿里的单格回查（图表公式 → 单元格文本） */
+function embeddedFormula(index: Map<string, string>, formula: string): string {
+  if (index.size === 0) return ''
+  const parsed = parseChartFormula(formula)
+  if (!parsed) return ''
+  return index.get(`${parsed.sheet}!${parsed.ref}`) ?? ''
+}
+
+/** 内嵌工作簿里的区间回查（图表公式 → 逐格文本） */
+function embeddedRange(index: Map<string, string>, formula: string): string[] {
+  if (index.size === 0) return []
+  const parsed = parseChartRange(formula)
+  if (!parsed) return []
+  const out: string[] = []
+  for (const ref of expandCellRange(parsed.start, parsed.end)) {
+    out.push(index.get(`${parsed.sheet}!${ref}`) ?? '')
+  }
+  return out
+}
+
+/**
  * 工作表里的图表与数据透视表标记。
  *
  * 图表要过两层关系：工作表 → xl/drawings/drawingN.xml → xl/charts/chartN.xml；
@@ -4633,10 +5184,22 @@ function xlsxSheetGraphics(
       const rid = /\br:id="([^"]*)"/.exec(m[1] ?? '')?.[1]
       const target = rid ? drawingRels.get(rid) : undefined
       if (!target || isExternalTarget(target)) continue
+      const chartPath = resolveRelTarget('xl/drawings', target)
+      const chartXml = decodeEntry(entries[chartPath]) ?? ''
+      // 图表的 externalData（内嵌工作簿）：父工作簿回查不到时用它兜底
+      const chartRelsPath = chartPath.replace(/([^/]+)$/, '_rels/$1.rels')
+      const embedded = chartEmbeddedCells(chartXml, decodeEntry(entries[chartRelsPath]) ?? '', entries)
       const marks = chartMarkerLines(
-        decodeEntry(entries[resolveRelTarget('xl/drawings', target)]) ?? '',
-        resolveFormula,
-        resolveRange
+        chartXml,
+        (formula: string): string =>
+          (resolveFormula ? resolveFormula(formula) : '') || embeddedFormula(embedded, formula),
+        (formula: string): string[] => {
+          const parent = resolveRange ? resolveRange(formula) : []
+          if (parent.some((v) => v !== '')) return parent
+          const fromEmbedded = embeddedRange(embedded, formula)
+          // 内嵌表也查不到时保留父工作簿的结果（点数结构不变，旧输出逐字一致）
+          return fromEmbedded.length > 0 ? fromEmbedded : parent
+        }
       )
       if (marks.length > 0) out.push(...marks)
     }
@@ -4711,6 +5274,125 @@ function xlsxExtLinkCached(xml: string): string {
 /** 合并单元格区域上报上限（超出只报总数） */
 const MAX_MERGE_RANGES = 30
 
+/** 行列尺寸 / 视图 / 保护规则每类最多上报多少项（超出只报已取的） */
+const MAX_XLSX_GEOMETRY = 30
+
+/**
+ * 工作表保护规则（sheetProtection）→ `[保护规则] 禁止格式化单元格 · …`
+ *
+ * 语义（ECMA-376 + openpyxl SheetProtection 文档）：属性值为 1 = 该项**保护生效**，
+ * 也就是「用户不能做这件事」；objects / scenarios 为 1 = 对象 / 方案已锁定。
+ * 只报 XML 里**显式出现**且为 1 的属性（没写出来的按默认值，不猜）。
+ */
+function parseXlsxProtectionRules(sheetXml: string): string {
+  const el = /<(?:[\w.-]+:)?sheetProtection\b([^>]*?)\/?>/.exec(sheetXml)
+  if (!el) return ''
+  const attrs = el[1] ?? ''
+  const isOn = (name: string): boolean => {
+    const v = new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1]
+    return v === '1' || v === 'true'
+  }
+  const labels: Array<[string, string]> = [
+    ['objects', '编辑对象'],
+    ['scenarios', '编辑方案'],
+    ['formatCells', '格式化单元格'],
+    ['formatColumns', '格式化列'],
+    ['formatRows', '格式化行'],
+    ['insertColumns', '插入列'],
+    ['insertRows', '插入行'],
+    ['insertHyperlinks', '插入超链接'],
+    ['deleteColumns', '删除列'],
+    ['deleteRows', '删除行'],
+    ['selectLockedCells', '选择锁定单元格'],
+    ['selectUnlockedCells', '选择未锁定单元格'],
+    ['sort', '排序'],
+    ['autoFilter', '自动筛选'],
+    ['pivotTables', '数据透视表']
+  ]
+  const parts: string[] = []
+  for (const [name, label] of labels) {
+    if (isOn(name)) parts.push(`禁止${label}`)
+  }
+  const algo = /\balgorithmName="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  const hash = /\bhashValue="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  const legacy = /\bpassword="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  if (hash) parts.push(`密码(${algo || '已设置'})`)
+  else if (legacy) parts.push('密码(已设置)')
+  if (parts.length === 0) return ''
+  return `[保护规则] ${parts.join(' · ')}`
+}
+
+/**
+ * 行列尺寸（cols 的 width / row 的 ht）→ `[行列尺寸] 列宽 A=22.5 · B=13.75 · 行高 1=33pt`
+ *
+ * - 列宽单位是「字符数」（最大数字宽度），行高单位是磅（pt），原样给出；
+ * - `<col min max>` 跨多列时按列字母逐列展开；畸形范围不展开。
+ */
+function parseXlsxGeometry(sheetXml: string): string {
+  const colParts: string[] = []
+  for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?col\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    const min = Number(/\bmin="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const max = Number(/\bmax="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const width = /\bwidth="([\d.]+)"/.exec(attrs)?.[1] ?? ''
+    if (!width || !Number.isFinite(min) || !Number.isFinite(max)) continue
+    const count = max - min + 1
+    if (count <= 0 || count > MAX_XLSX_GEOMETRY) continue
+    for (let c = min; c <= max; c++) {
+      colParts.push(`${colLetters(c - 1)}=${width}`)
+      if (colParts.length >= MAX_XLSX_GEOMETRY) break
+    }
+    if (colParts.length >= MAX_XLSX_GEOMETRY) break
+  }
+  const rowParts: string[] = []
+  for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?row\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? ''
+    const r = /\br="(\d+)"/.exec(attrs)?.[1] ?? ''
+    const ht = /\bht="([\d.]+)"/.exec(attrs)?.[1] ?? ''
+    if (!r || !ht) continue
+    rowParts.push(`${r}=${ht}pt`)
+    if (rowParts.length >= MAX_XLSX_GEOMETRY) break
+  }
+  const parts: string[] = []
+  if (colParts.length > 0) parts.push(`列宽 ${colParts.join(' · ')}`)
+  if (rowParts.length > 0) parts.push(`行高 ${rowParts.join(' · ')}`)
+  return parts.length > 0 ? `[行列尺寸] ${parts.join(' · ')}` : ''
+}
+
+/**
+ * 视图特征（冻结窗格 / 自动筛选）→ `[视图] 冻结窗格 A2（冻结 1 行） · 自动筛选 A1:B2`
+ *
+ * - 冻结窗格看 `<pane state="frozen">` 的 xSplit（列数）/ ySplit（行数）与 topLeftCell；
+ * - 自动筛选看 `<autoFilter ref="…">`。
+ */
+function parseXlsxViewFeatures(sheetXml: string): string {
+  const parts: string[] = []
+  const pane = /<(?:[\w.-]+:)?pane\b([^>]*?)\/?>/.exec(sheetXml)
+  if (pane) {
+    const attrs = pane[1] ?? ''
+    const state = /\bstate="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    const topLeft = /\btopLeftCell="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    const xSplit = Number(/\bxSplit="(\d+)"/.exec(attrs)?.[1] ?? '0')
+    const ySplit = Number(/\bySplit="(\d+)"/.exec(attrs)?.[1] ?? '0')
+    if (state === 'frozen' || state === 'frozenSplit' || xSplit > 0 || ySplit > 0) {
+      const dim = [
+        xSplit > 0 ? `${xSplit} 列` : '',
+        ySplit > 0 ? `${ySplit} 行` : ''
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      const head = topLeft ? `冻结窗格 ${topLeft}` : '冻结窗格'
+      parts.push(dim ? `${head}（冻结 ${dim}）` : head)
+    }
+  }
+  const af = /<(?:[\w.-]+:)?autoFilter\b([^>]*?)\/?>/.exec(sheetXml)
+  if (af) {
+    const ref = /\bref="([^"]*)"/.exec(af[1] ?? '')?.[1] ?? ''
+    if (ref) parts.push(`自动筛选 ${ref}`)
+  }
+  return parts.length > 0 ? `[视图] ${parts.join(' · ')}` : ''
+}
+
 /** 合并单元格（mergeCell ref）→ `[合并单元格] A1:B2 · C5:E5`；没有部件 → 空串 */
 function parseXlsxMergeCells(sheetXml: string): string {
   const refs: string[] = []
@@ -4736,11 +5418,13 @@ export function extractXlsxText(filePath: string): string {
       XLSX_TABLES_RE.test(n) ||
       XLSX_THREADED_COMMENTS_RE.test(n) ||
       XLSX_CHART_RE.test(n) ||
+      XLSX_CHART_RELS_RE.test(n) ||
       XLSX_DRAWING_RE.test(n) ||
       XLSX_DRAWING_RELS_RE.test(n) ||
       XLSX_PIVOT_RE.test(n) ||
       XLSX_EXT_LINK_RE.test(n) ||
       XLSX_EXT_LINK_RELS_RE.test(n) ||
+      XLSX_EMBEDDING_RE.test(n) ||
       n === XLSX_PERSONS_ENTRY ||
       n === DOC_CORE_PROPS_ENTRY || n === DOC_APP_PROPS_ENTRY || n === DOC_CUSTOM_PROPS_ENTRY
   )
@@ -4794,6 +5478,12 @@ export function extractXlsxText(filePath: string): string {
     mergeLine: string
     /** 工作表保护标记：sheetProtection 部件存在 → (受保护) */
     protectedMark: string
+    /** 工作表保护规则明细 */
+    protectionLine: string
+    /** 行列尺寸（列宽 / 行高） */
+    geometryLine: string
+    /** 视图特征（冻结窗格 / 自动筛选） */
+    viewLine: string
     cellMap: Map<string, string>
   }
   const prepared: PreparedSheet[] = []
@@ -4847,6 +5537,9 @@ export function extractXlsxText(filePath: string): string {
       dvLine: parseXlsxDataValidations(sheetXml),
       mergeLine: parseXlsxMergeCells(sheetXml),
       protectedMark: /<(?:[\w.-]+:)?sheetProtection\b/.test(sheetXml) ? '(受保护)' : '',
+      protectionLine: parseXlsxProtectionRules(sheetXml),
+      geometryLine: parseXlsxGeometry(sheetXml),
+      viewLine: parseXlsxViewFeatures(sheetXml),
       cellMap
     })
   }
@@ -4873,7 +5566,9 @@ export function extractXlsxText(filePath: string): string {
   }
   for (const p of prepared) {
     if (p.rows.length === 0) continue
-    const tailLines = [p.dvLine, p.mergeLine].filter((s) => s !== '')
+    const tailLines = [p.dvLine, p.mergeLine, p.viewLine, p.geometryLine, p.protectionLine].filter(
+      (s) => s !== ''
+    )
     const tail = tailLines.length > 0 ? `\n${tailLines.join('\n')}` : ''
     // 图表与数据透视表：挂在所属工作表末尾
     const graphicLines = xlsxSheetGraphics(
@@ -5253,6 +5948,17 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
       let text = itemsToText(content.items)
+      // 第五十阶段：PDF 表格结构重建（按坐标还原行列）
+      // 只在真的认出表格时追加 [表格] 块；没有表格时正文逐字节不变
+      try {
+        const tableBlocks = pdfTableBlocks(content.items, page.getViewport({ scale: 1 }))
+        if (tableBlocks.length > 0) {
+          const tableText = tableBlocks.join('\n\n')
+          text = text ? `${text}\n\n${tableText}` : tableText
+        }
+      } catch {
+        /* 表格重建读不出坐标不影响正文 */
+      }
       // 注释 / 链接 / 表单域（pdfjs 的 getAnnotations；没有这个方法的实现就跳过）
       if (typeof page.getAnnotations === 'function') {
         try {
