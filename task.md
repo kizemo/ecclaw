@@ -342,6 +342,7 @@
 > **第四十九阶段（DOCX 修订日期 / XLSX 合并单元格+工作表保护 / DOCX·PPTX 图片尺寸 / 图表次轴+类型）已完成并真机验证（自测 **35/35** + e2e **34/34**；全量回归 **run82** 三十六套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase49-final-2026-11-07.md`。**
 > **第五十阶段（PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置）已完成并真机验证（自测 **60/60** + e2e **39/39**；全量回归 **run83** 三十七套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase50-final-2026-11-07.md`。**
 > **第五十一阶段（DOCX 文档保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构）已完成并真机验证（自测 **56/56** + e2e **32/32**；全量回归 **run85** 三十八套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `4b2e780` + docs `26302eb`；交接见 `handoff-ecclaw-phase51-final-2026-11-07.md`。**
+> **第五十二阶段（DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签）已完成并真机验证（自测 **21/21** + e2e **21/21**；全量回归 **run87** 三十九套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：**选题四项均为 AskUserQuestion 超时自动选中的推荐项（未拿到用户显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase52-final-2026-11-07.md`。**
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1015,6 +1016,53 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 而落盘事件已累积到 observe+approval=2148 被截断，**既有环境红**，run81 起即红，与本阶段无关；
 phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
 旧套件逐字断言过期五处（phase4s×3、phase4p×2）已**改脚本**（不改产品）。
+未跑真站 phase3s / phase3q（红线）。
+
+## 第五十二阶段（2026-11-07）：DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · 候选全做不选） | ⚠️ | `phase52-scan-parts.cjs` 扫全量 **227** 个夹具（zip 部件清单 + 60 条新轴特征）+ `phase52-probe3.cjs` / `phase52-probe4.cjs` 细粒度实测 → **证伪 5 条伪缺口**（DOCX 移动修订 phase4m 已做 / DOCX 分栏 3 个夹具全是 `w:cols` 无 `num`=单栏默认噪声 / XLSX 冻结窗格·自动筛选 phase50 已出 `[视图]` / PPTX 版式名已出 `[版式: …]` / PDF 页标签在既有 12 个 PDF 夹具里都没有 `/PageLabels`）→ 确认 **7 条真缺口**。**选题用 AskUserQuestion，四问全部是「超时自动选中推荐项」，未拿到用户显式勾选** |
+| 2 | DOCX 主题 | ✅ | `word/theme/theme1.xml` → `[主题] 配色 深1 000000 · … · 字体 标题 Calibri / 正文 Cambria`；与 PPTX 主题共用 `pptxThemeLine()` |
+| 3 | XLSX 主题 | ✅ | `xl/theme/theme1.xml` → 同口径（标题 Cambria / 正文 Calibri）；落在 `[文档信息]` 之后 |
+| 4 | PPTX 幻灯片尺寸 | ✅ | `presentation.xml` 的 `p:sldSz` → `[幻灯片尺寸] 33.87×19.05cm(16:9)`；EMU ÷ 360000 → cm，比例容差 0.02 匹配 4:3/16:9/16:10/1:1 |
+| 5 | PPTX 隐藏页 | ✅ | **`show="0"` 挂在幻灯片根元素 `<p:sld show="0">`**（不在 presentation.xml）→ 页标题出 `[幻灯片 2(隐藏)]` |
+| 6 | XLSX 标签色 | ✅ | `<tabColor rgb="FFFF0000">` → `[标签色] FF0000`（ARGB 去 alpha，只认显式 rgb） |
+| 7 | XLSX 行分组 | ✅ | `<row outlineLevel="1">` → `[行分组] 级别1 行2-5 · 级别2 行7`（按级别把连续行并成段） |
+| 8 | XLSX 内嵌图片 | ✅ | sheet → drawing → media 三跳 rels → `[图片: image1.png (120×80px)]`；读不到显示尺寸时**只给原生像素，不让整条标记消失** |
+| 9 | PDF 标记信息 | ✅ | pdfjs `doc.getMarkInfo()` → `[标记信息] 已标记`；**只有已标记才出行**（未标记是常态，报出来全是噪声） |
+| 10 | PDF 页标签 | ✅ | `doc.getPageLabels()` → `[页标签] 第1页=i · 第2页=ii`；标签与页序一致（普通数字）就不报 |
+| 11 | 回归红线 | ✅ | 7 条：无主题部件的 DOCX/XLSX 不出主题行；无 `sldSz`/`show="0"` 的 PPTX 不出对应行；无 `tabColor`/`outlineLevel` 的 XLSX 不出对应行；未标记/无 `/PageLabels` 的 PDF 不出对应行 |
+| 12 | e2e + 回归 | ✅ | `phase52-selftest.cjs` **21/21**、`phase52-e2e.cjs` **21/21**（真 Electron + MCP stdio；工具数仍 27）、`run87-*` **三十九套**（唯一红 phase3r B3/C3 = 回放上限 2000 的既有环境红；phase4v 机器计数 0/0、实际 17/17）；未跑真站 phase3s/phase3q（红线） |
+
+**第五十二阶段实证发现**：
+- **pdfjs 的 `getMarkInfo()` 返回的是 `Map([["Marked", true]])`**，不是普通对象 ——
+  直接读 `info.Marked` 永远拿到 undefined（第一版自测 21 条里就挂在这一条上）。
+- **PPTX 隐藏页的 `show="0"` 在幻灯片根元素 `<p:sld show="0">` 上**，
+  不在 `presentation.xml`（探针最初去 presentation.xml 里找，差点判成伪缺口）。
+- **既有夹具里 openpyxl 的 `xl/theme/theme1.xml` 有 19 个、python-docx 的 `word/theme/theme1.xml` 有 3 个**，
+  也就是说主题是**真实存在但一直没输出**的一类信息（不是造出来的需求）。
+- **改了主进程 ≠ 跑起来就变**：Electron 跑的是 `out/`（`pnpm build` 的产物），不是 `electron/` 源码 ——
+  只 `npx tsc` 编到 `C:/Temp/ecclaw-verify/tsout` 的话，自测会绿、真机 e2e 会全红。
+  改完主进程必须 **`pnpm build` + 重启 Electron**。
+- **回归前 Electron 的 env 要和套件脚本对齐**：phase3u-e2e 硬编码默认读
+  `com.dabiai.desktop/platform-packages`，而 Electron 默认写 `<userData>/platform-packages`
+  （`ecclaw/platform-packages`）—— 两边不一致时 A4「current.json 指针正确」会假红。
+  拉起 Electron 与跑回归都带上 `ECCLAW_LOCAL_PACKAGES_DIR=<userData>/platform-packages` 即可对齐。
+- **基线 vs 现状全量 diff 仍是定位旧套件红点的正确姿势**：
+  编译 `HEAD` 版到 `tsout-base`（`paths.ts` / `shared/types.ts` 要一起编，否则 `require('./paths')` 找不到）
+  与现状逐夹具对拍 → **235 个夹具 → 42 个变化 / 193 个不变**，
+  变化全是新口径新增行（19 个 xlsx 多 `[主题]`、3 个 docx 多 `[主题]`、12 个 pptx 多 `[幻灯片尺寸]`）。
+- **老套件的逐字字面量会随新口径过期**：本轮 `phase4k-selftest.cjs` 两处（`[图片: …]` 那行
+  在第五十阶段加了 `· 1×1px · 1DPI` 一直没同步）→ **只改脚本断言，不改产品**（沿用 phase49/50/51 先例）。
+
+**验证**：`phase52-selftest.cjs` **21/21**（含 7 条回归红线）；
+`phase52-e2e.cjs` **21/21**（真 Electron + MCP stdio；工具数仍 27）；
+全量回归 `run87-*` 三十九套（唯一红 phase3r B3/C3 = `host-events.ts:409` 回放 limit 上限 2000
+而落盘事件已累积到 observe+approval=2148 被截断，**既有环境红**，run81 起即红，与本阶段无关；
+phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
 未跑真站 phase3s / phase3q（红线）。
 
 ## 第四十二阶段（2026-11-06）：docProps 扩展（app.xml + custom.xml） ✅

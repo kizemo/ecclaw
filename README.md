@@ -1925,6 +1925,35 @@ PPTX 看不出主题配色字体、看不出切换与动画；PDF 看不出每�
 
 ---
 
+### 5.56 DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签（第五十二阶段）
+
+一次补齐 **7 条**「结构旁证」缺口（第五十一阶段 §5.55 候选清单全部做完，不选；探针先证伪 5 条伪缺口）：
+
+DOCX/XLSX 看不出主题配色与字体；PPTX 看不出画布多大、看不出哪页放映时被跳过；
+XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF 看不出是否 Tagged、看不出页码标签。
+
+- **DOCX 主题**：`word/theme/theme1.xml` → `[主题] 配色 深1 000000 · … · 字体 标题 Calibri / 正文 Cambria`；
+  与 PPTX 主题**共用同一个 `pptxThemeLine()`**（只是配色槽位名不同）。
+- **XLSX 主题**：`xl/theme/theme1.xml` → 同上口径（openpyxl 默认写标题 Cambria / 正文 Calibri）。
+- **PPTX 幻灯片尺寸**：`presentation.xml` 的 `p:sldSz` → `[幻灯片尺寸] 25.4×19.05cm(4:3)`；
+  EMU ÷ 360000 → cm，比例容差 0.02 匹配 4:3 / 16:9 / 16:10 / 1:1，匹配不上就只给尺寸不给比例。
+- **PPTX 隐藏页**：**`show="0"` 挂在幻灯片根元素 `<p:sld show="0">` 上**（不在 `presentation.xml`）
+  → 页标题出 `[幻灯片 2(隐藏)]`。
+- **XLSX 标签色**：`<tabColor rgb="FFFF0000">` → `[标签色] FF0000`（ARGB 去 alpha，只认显式 rgb）。
+- **XLSX 行分组**：`<row outlineLevel="1">` → `[行分组] 级别1 行2-5 · 级别2 行7`（按级别把连续行并成段）。
+- **XLSX 内嵌图片**：sheet → drawing → media 三跳 rels → `[图片: image1.png (120×80px)]`；
+  读不到显示尺寸（EMU）时**只给原生像素，不让整条标记消失**。
+- **PDF 标记信息**：pdfjs 的 **`doc.getMarkInfo()`** → `[标记信息] 已标记`；
+  **返回的是 `Map([["Marked", true]])` 不是普通对象**（直接读 `.Marked` 永远 undefined）；
+  **只有已标记才出行**（未标记是常态，报出来全是噪声）。
+- **PDF 页标签**：`doc.getPageLabels()` → `[页标签] 第1页=i · 第2页=ii`；
+  标签与页序一致（普通数字）就不报 —— 那种情况没有信息量。
+- **回归红线**：无主题部件的 DOCX/XLSX 不出主题行；无 `sldSz` / 无 `show="0"` 的 PPTX 不出对应行；
+  无 `tabColor` / `outlineLevel` 的 XLSX 不出对应行；未标记 / 无 `/PageLabels` 的 PDF 不出对应行。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
+---
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
