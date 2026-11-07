@@ -1,8 +1,7 @@
 # ecclaw 第五十一阶段 · 最终交接（2026-11-07）
 
-> **状态：产品代码已完成并验证（自测 56/56、e2e 32/32）；全量回归 run84 **38/38 套全部跑完**，
-> 唯一红是 phase3r 的 2 条既有环境红；phase4s / phase4p 改过断言后已复跑转绿；
-> 提交已完成（feat `4b2e780` + docs `26302eb` + 回填 hash 一条）。**
+> **状态：产品代码已完成并验证（自测 56/56、e2e 32/32）；全量回归 **run85 38/38 套全绿**，
+> 唯一红是 phase3r 的 2 条既有环境红；提交已完成（feat `4b2e780` + docs `26302eb` + 回填 hash 一条）。**
 > 下一会话**先读本文件**，不要重做已验证的部分。
 
 - 基线：仓库 main@`f14dd0e`（phase50 docs）+ `de628eb`（phase50 feat）
@@ -21,7 +20,7 @@
 | `tsc` 编译 | ✅ | 修掉一处 `dec('')` 类型错误（应传 `Uint8Array`） |
 | `phase51-selftest.cjs` | ✅ **56/56** | 含 13 条回归红线 |
 | `phase51-e2e.cjs` | ✅ **32/32** | 真 Electron + MCP stdio；**MCP 工具数仍 27** |
-| 全量回归 `rerun-and-regress84.cjs` | ✅ **38/38 全跑完** | 见 §2 |
+| 全量回归 `rerun-and-regress85.cjs` | ✅ **38/38 全绿** | 见 §2 |
 | 收口文档 | ✅ | README §5.55 / task.md 状态段+交付表 / 项目记忆 `ecclaw_phase51_struct_evidence.md` + MEMORY.md 索引 / 本文件 / `prompt-ecclaw-phase51-next.md` |
 | 提交 | ✅ | feat `4b2e780` + docs `26302eb` + docs 回填 hash 一条 |
 
@@ -29,16 +28,18 @@
 
 ## 2. 回归现状（**下一会话第一件事就是看这里**）
 
-`run84-summary.txt` **38/38 套全部跑完**。结果：
+`run85-summary.txt` **38/38 套全绿**（唯一红是 phase3r 的 2 条既有环境红）。结果：
 
 | 套件 | 结果 | 说明 |
 |---|---|---|
 | phase51 | PASS=32 FAIL=0 | 新套件 ✅ |
-| phase50 / phase49 / phase4w / phase4v / phase4u / phase4t / phase4r / phase4q / phase4o / phase4n / phase4m / phase4l / phase4k / phase4j / phase4i / phase4h / phase4g / phase4f / phase4e / phase4d / phase4c / phase4b / phase4a / phase3z / phase3y / phase3x / phase3w / phase3v / phase3u / phase3t / phase3p / phase3o / phase3m / sse | FAIL=0 | 全绿（phase3o 44/44、phase3m 69/69、sse 14/14 末三套也绿） |
+| phase50 / phase49 / phase4w / phase4v / phase4u / phase4t / phase4s / phase4r / phase4q / phase4p / phase4o / phase4n / phase4m / phase4l / phase4k / phase4j / phase4i / phase4h / phase4g / phase4f / phase4e / phase4d / phase4c / phase4b / phase4a / phase3z / phase3y / phase3x / phase3w / phase3v / phase3u / phase3t / phase3p / phase3o / phase3m / sse | FAIL=0 | 全绿（phase4s **36/36**、phase4p **23/23**；末三套 phase3o 44/44、phase3m 69/69、sse 14/14 也绿） |
 | **phase3r** | PASS=29 **FAIL=2** | **既有环境红**：B3/C3 = `host-events.ts:409` 回放 limit 上限 2000，落盘事件累积到 observe+approval=2148 被截断。run81 起即红，**与本阶段无关，别追** |
 | phase4v | PASS=0 FAIL=0（实际 17/17） | 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计，**不是红** |
-| **phase4s** | run84 里 PASS=35 FAIL=1 → **改断言后复跑 36/36 ✅** | 断言过期（多表拼接 → 每表一行） |
-| **phase4p** | run84 里 PASS=19 FAIL=3 → **改断言后复跑 23/23 ✅** | 断言过期（PDF 正文前多了 `[页面尺寸]` 行） |
+
+> **run84 与 run85 的关系**：run84 是**改断言之前**启动的旧实例（后台跑着的时候才改的 phase4s/phase4p 脚本），
+> 它的 summary 里 phase4s/phase4p 仍显示红；run85 是断言修复后的干净整轮 → **以 run85 为准**。
+> 整轮只要约 3 分钟（38 套），下轮可以直接整轮重跑。
 
 **改过并已复跑转绿的旧套件脚本（4 个文件 / 5 处断言，只改脚本不改产品）**：
 
@@ -143,7 +144,7 @@ F1 PDF 页面尺寸旋转 / F2 PDF 标签结构与语言。
 - 探针：`phase51-probe.cjs` / `phase51-probe2.cjs` / `phase51-scan-features.cjs`
 - 自测：`phase51-selftest.cjs` **56/56**
 - e2e：`phase51-e2e.cjs` **32/32**
-- 回归：`rerun-and-regress84.cjs`（三十八套，产物前缀 `run84-*`，摘要 `run84-summary.txt`）
+- 回归：`rerun-and-regress85.cjs`（三十八套，产物前缀 `run85-*`，摘要 `run85-summary.txt`；整轮约 3 分钟）
 - **基线对拍**（新增，好用）：`p51diff.cjs` —— 把 `HEAD` 版编到 `tsout-base`（连 `paths.ts` / `shared/types.ts` 一起编，
   否则运行时 `require('./paths')` 找不到）与现状逐夹具比输出 → **227 夹具：31 变化 / 196 不变**，
   **直接定位要改的旧断言，零猜测**。比信 handoff 预估准（预估只说 PDF + 几个 PPTX，实际还有 XLSX 表格列名）。
