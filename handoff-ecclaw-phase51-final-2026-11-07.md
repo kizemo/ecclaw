@@ -1,8 +1,8 @@
 # ecclaw 第五十一阶段 · 最终交接（2026-11-07）
 
 > **状态：产品代码已完成并验证（自测 56/56、e2e 32/32）；全量回归 run84 **38/38 套全部跑完**，
-> 唯一红是 phase3r 的 2 条既有环境红；phase4s / phase4p 改过断言后已复跑转绿。
-> 只剩：提交两条 commit + 回填 feat hash。**
+> 唯一红是 phase3r 的 2 条既有环境红；phase4s / phase4p 改过断言后已复跑转绿；
+> 提交已完成（feat `4b2e780` + docs `26302eb` + 回填 hash 一条）。**
 > 下一会话**先读本文件**，不要重做已验证的部分。
 
 - 基线：仓库 main@`f14dd0e`（phase50 docs）+ `de628eb`（phase50 feat）
@@ -23,7 +23,7 @@
 | `phase51-e2e.cjs` | ✅ **32/32** | 真 Electron + MCP stdio；**MCP 工具数仍 27** |
 | 全量回归 `rerun-and-regress84.cjs` | ✅ **38/38 全跑完** | 见 §2 |
 | 收口文档 | ✅ | README §5.55 / task.md 状态段+交付表 / 项目记忆 `ecclaw_phase51_struct_evidence.md` + MEMORY.md 索引 / 本文件 / `prompt-ecclaw-phase51-next.md` |
-| 提交 | ❌ **没做** | 见 §3 第 1 步 |
+| 提交 | ✅ | feat `4b2e780` + docs `26302eb` + docs 回填 hash 一条 |
 
 ---
 
@@ -66,21 +66,13 @@ NODE_PATH=F:/soft/00selfmade/ecclaw/node_modules node phase4p-selftest.cjs   # 1
 
 ---
 
-## 3. 下一会话必做（**只剩提交 + 回填 hash，别重跑已验证的**）
+## 3. 提交（**已完成**，本阶段收口）
 
-1. **精确提交**（两条，**不 amend**，**禁 `git add -A`**）：
-   ```bash
-   cd F:/soft/00selfmade/ecclaw
-   git add electron/main/document-preview.ts
-   git commit -m "feat(document-preview): DOCX 保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构（第五十一阶段）"
-   git add README.md task.md handoff-ecclaw-phase51-final-2026-11-07.md prompt-ecclaw-phase51-next.md
-   git commit -m "docs: 第五十一阶段收口（README §5.55 / task.md / handoff / prompt），run84 全量回归绿（feat 见上一条）"
-   ```
-   **不要提交**：`openclaw.json` / `host-bridge.json` / `C:\Temp\*` /
-   `handoff-2026-11-07.md`（hook 占位）/ `handoff-ecclaw-phase50-p2-2026-11-07.md` /
-   `handoff-ecclaw-phase50-wip-2026-11-07.md` / `handoff-ecclaw-phase51-wip-2026-11-07.md`（过程稿，可留可清，清理前问用户）。
-
-2. **把 feat 的 hash 回填**到 task.md 状态段与本文件（phase50 的先例：docs 提交里写上 feat hash）。
+- 仓库 main@`f14dd0e`（phase50 docs）+ `de628eb`（phase50 feat）为基线。
+- 本阶段提交：**feat 一条（`4b2e780`）+ docs 一条（`26302eb`）+ docs 回填 hash 一条**（不 amend，禁 `git add -A`）。
+- **不要提交**：`openclaw.json` / `host-bridge.json` / `C:\Temp\*` /
+  `handoff-2026-11-07.md`（hook 占位）/ `handoff-ecclaw-phase50-p2-2026-11-07.md` /
+  `handoff-ecclaw-phase50-wip-2026-11-07.md` / `handoff-ecclaw-phase51-wip-2026-11-07.md`（过程稿，可留可清，清理前问用户）。
 
 ---
 
