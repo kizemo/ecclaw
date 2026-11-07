@@ -1881,6 +1881,48 @@ PDF 只有摊平的文字流、看不出哪几行哪几列是表；DOCX 的格�
   输出**逐字不变**。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.55 DOCX 保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构（第五十一阶段）
+
+一次补齐 **12 条**「结构旁证」缺口（第五十阶段 §5.54 候选清单全部做完，不选；探针先证伪 4 条伪缺口）：
+
+DOCX 看不出文档被锁、看不出交叉引用锚在哪、看不出内容控件的元数据、看不出表头是否跨页重复；
+XLSX 看不出哪些行列被藏、看不出打印时怎么排、看不出工作簿被锁、看不出表对象的列名；
+PPTX 看不出主题配色字体、看不出切换与动画；PDF 看不出每页多大、看不出标签结构与语言。
+
+- **DOCX 文档保护**：`word/settings.xml` 的 `w:documentProtection` →
+  `[文档保护] 只读 · 已强制 · 密码(已设置)`（新部件要单独进 zip filter）。
+- **DOCX 书签**：`w:bookmarkStart` → `[书签] SalesTotal · _Ref1`；
+  **`_GoBack` 是 Word 记光标位置的自动书签要跳过**，`_Ref…` 是 REF 域的锚点要留。
+- **DOCX 内容控件**：`w:sdt` 的 alias / tag / 类型 →
+  块级（`w:sdtContent` 里有 `w:p` / `w:tbl`）出 `[内容控件] 客户名称(cust_name,文本)` 独立成行，
+  行内（挂段落里）出 `[内容控件: 日期(dt,日期)]` 挂在段末。
+- **DOCX 重复标题行**：首行 `w:trPr/w:tblHeader` → 表格块前置 `[重复标题行] 表头跨页重复`。
+- **XLSX 隐藏行列**：`<row hidden="1">` / `<col hidden="1>` → `[隐藏] 行 1,3 · 列 B`；
+  **内容照出**（不丢数据），只加标记。
+- **XLSX 打印设置**：`pageSetup` / `pageMargins` / `printOptions` / `headerFooter` →
+  `[打印设置] 横向 · A4 · 适合1页宽 · 页边距 上1.91cm … · 水平居中 · 打印网格 · 页眉 HEADER_TEXT · 页脚 PAGE 页码`；
+  页眉页脚格式代码 `&P/&N/&D/&T` 翻成中文、位置码 `&C/&L/&R` 丢掉，
+  **解实体必须先于剥代码**（XML 里写的是 `&amp;C`，先剥会把 `&a` 当未知代码吃掉）。
+  **判据收紧**：只有真存在打印配置（pageSetup / printOptions / headerFooter）才出行 ——
+  openpyxl 存的每个文件都带 pageMargins，只按边距出行会给大批文件平白加一行噪声。
+- **XLSX 工作簿保护**：`xl/workbook.xml` 的 `w:workbookProtection` → `[工作簿保护] 结构已锁定 · 密码(已设置)`；
+  **只报真带属性的** —— openpyxl 默认写一个空的 `<workbookProtection/>`（什么也没锁）。
+- **XLSX 表格列名**：`tableColumn@name` → `[表格] 销售明细表 (A1:C10) · 列 日期|金额|状态`；
+  **一个表一行**（多个表挤一行、各带自己的列名会看不出列名属于哪个表）。
+- **PPTX 主题**：`ppt/theme/themeN.xml` → `[主题] 配色 强调1 4472C4 · … · 字体 标题 Calibri Light / 正文 Calibri`。
+- **PPTX 切换与动画**：`p:transition` / `p:timing` → `[切换] 淡入淡出(fade) · 慢速` / `[动画] fade`。
+- **PDF 页面尺寸与旋转**：每页 MediaBox + `/Rotate` → `[页面尺寸] A4 纵向(595×842pt) · 共 3 页`；
+  尺寸按**显示口径**给（旋转 90°/270° 时宽高互换）；尺寸不一致时逐页列，
+  **页数多（>8）改按尺寸归并计数**（30 页逐页列会变成一行巨无霸）。
+- **PDF 标签结构与语言**：pdfjs 的 **`page.getStructTree()`**（挂在**页**上，document 上是 undefined）
+  → `[标签结构] 语言 zh-CN · H1×1 · P×2 · Table×1(表头5 数据10)`；
+  节点字段是 **`role`**（不是 type），语言 `lang` 在 `Document` 节点上，
+  容器角色 `Root` / `NonStruct` / `Document` 与 `TR`/`TH`/`TD` 不计入角色计数。
+- **回归红线**：无保护 / 无书签 / 无控件 / 无 tblHeader 的 DOCX 逐字不变；
+  无 hidden / 无真实 workbookProtection / 只有默认页边距的 XLSX 不出对应行；
+  无切换动画的 PPTX 不出对应行；无标签树的 PDF 不出标签结构行。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库

@@ -341,6 +341,7 @@
 > **第四十八阶段（PDF 内嵌附件 / PPTX 母版版式文本 / DOCX OLE 嵌入对象 + 自定义 XML + 文本框标记 / XLSX 外部链接缓存值 / 图表数据标签与图例）已完成并真机验证（自测 **33/33** + e2e **34/34**；全量回归 **run81** 三十五套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4w-final-2026-11-07.md`。**
 > **第四十九阶段（DOCX 修订日期 / XLSX 合并单元格+工作表保护 / DOCX·PPTX 图片尺寸 / 图表次轴+类型）已完成并真机验证（自测 **35/35** + e2e **34/34**；全量回归 **run82** 三十六套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase49-final-2026-11-07.md`。**
 > **第五十阶段（PDF 表格结构 / DOCX 格式修订 / 图表内嵌数据表 / 图片原生像素 / XLSX 保护规则·行列尺寸·视图 / DOCX 页面设置）已完成并真机验证（自测 **60/60** + e2e **39/39**；全量回归 **run83** 三十七套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase50-final-2026-11-07.md`。**
+> **第五十一阶段（DOCX 文档保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构）已完成并真机验证（自测 **56/56** + e2e **32/32**；全量回归 **run84** 三十八套收尾，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase51-final-2026-11-07.md`。**
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -967,6 +968,53 @@ harness 机器计数漏计）、phase4m 改两条旧格式断言后补跑 **50/5
 全量回归 `run83-*` 三十七套全绿（唯一红 phase3r B3/C3 = `host-events.ts:409` 回放 limit 上限 2000
 而落盘事件已累积到 observe+approval=2031 被截断，**既有环境红**，run81 起即红，与本阶段无关；
 phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
+未跑真站 phase3s / phase3q（红线）。
+
+## 第五十一阶段（2026-11-07）：DOCX 文档保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · 候选全做不选） | ✅ | `phase51-probe.cjs` / `phase51-probe2.cjs` 对合成夹具 + 既有真实夹具逐条实测，`phase51-scan-features.cjs` 扫全量 **227** 个夹具的静态特征 → **证伪 4 条伪缺口**（XLSX 表格对象早已实现只缺列名 / 18 个既有夹具的 `<workbookProtection/>` 全是空元素 / 隐藏行列内容照出只缺标记 / PDF 每页都有 MediaBox 只是没输出）→ 确认 **10 条真缺口**，用户**显式勾选**四组全做 + 三项边角全纳入 → **12 条口径** |
+| 2 | DOCX 文档保护 | ✅ | `word/settings.xml`（新部件进 zip filter）的 `w:documentProtection` → `[文档保护] 只读 · 已强制 · 密码(已设置)` |
+| 3 | DOCX 书签 | ✅ | `w:bookmarkStart` → `[书签] SalesTotal · _Ref1`；`_GoBack`（Word 自动书签）跳过、`_Ref…`（REF 域锚点）保留 |
+| 4 | DOCX 内容控件 | ✅ | `w:sdt` 的 alias/tag/类型：块级（`w:sdtContent` 含 `w:p`/`w:tbl`）出 `[内容控件] 客户名称(cust_name,文本)` 独立成行；行内出 `[内容控件: 日期(dt,日期)]` 挂段末 |
+| 5 | DOCX 重复标题行 | ✅ | 首行 `w:trPr/w:tblHeader` → 表格块前置 `[重复标题行] 表头跨页重复` |
+| 6 | XLSX 隐藏行列 | ✅ | `<row hidden="1">` / `<col hidden="1">` → `[隐藏] 行 1 · 列 B`；**内容照出不丢数据** |
+| 7 | XLSX 打印设置 | ✅ | `pageSetup`/`pageMargins`/`printOptions`/`headerFooter` → `[打印设置] 横向 · A4 · 适合1页宽 · 页边距 上1.91cm … · 页眉 HEADER_TEXT · 页脚 PAGE 页码`；**只有真存在打印配置才出行**（openpyxl 每个文件都带 pageMargins，只按边距出行会给 17 个既有夹具平白加噪声行） |
+| 8 | XLSX 工作簿保护 | ✅ | `xl/workbook.xml` 的 `w:workbookProtection` → `[工作簿保护] 结构已锁定 · 密码(已设置)`；**空元素不报** |
+| 9 | XLSX 表格列名 | ✅ | `tableColumn@name` → `[表格] 销售明细表 (A1:C10) · 列 日期|金额|状态`；**一个表一行** |
+| 10 | PPTX 主题 | ✅ | `ppt/theme/themeN.xml` → `[主题] 配色 深1 000000 · … · 强调1 4F81BD · … · 字体 标题 Calibri / 正文 Calibri` |
+| 11 | PPTX 切换与动画 | ✅ | `p:transition` / `p:timing` → `[切换] 淡入淡出(fade) · 慢速` / `[动画] fade` |
+| 12 | PDF 页面尺寸与旋转 | ✅ | 每页 MediaBox + `/Rotate` → `[页面尺寸] A4 纵向(595×842pt) · 共 3 页`；**按显示口径**（旋转 90° 宽高互换）；页数 >8 改按尺寸归并计数 |
+| 13 | PDF 标签结构与语言 | ✅ | pdfjs **`page.getStructTree()`**（挂在页上）→ `[标签结构] 语言 zh-CN · H1×1 · P×2 · Table×1(表头5 数据10)` |
+| 14 | 回归红线 | ✅ | 13 条：无保护/书签/控件/tblHeader 的 DOCX 逐字不变；无 hidden/真实保护/只有默认页边距的 XLSX 不出对应行；无切换动画的 PPTX 不出对应行；无标签树的 PDF 不出标签结构行 |
+| 15 | e2e + 回归 | ✅ | `phase51-selftest.cjs` **56/56**、`phase51-e2e.cjs` **32/32**（真 Electron + MCP stdio；工具数仍 27）、`run84-*` 三十八套（唯一红 phase3r B3/C3 = 回放上限 2000 的既有环境红）；未跑真站 phase3s/phase3q（红线） |
+
+**第五十一阶段实证发现**：
+- **探针先证伪，能省一整轮白干**：四条候选里三条是「已经有数据、只缺标记」，一条（XLSX 表格对象）**早已实现**——
+  只按候选清单直接开工会写出重复实现。
+- **「有元素」≠「有内容」**：18 个既有 XLSX 夹具命中 `<workbookProtection/>`，但全是 openpyxl 写的**空元素**
+  （什么也没锁）→ 照报会给大批文件各加一行噪声。**必须「真带属性才报」**。
+- **openpyxl 每个文件都写 `pageMargins`**（还是它自己的默认值 0.75/1）→ 打印设置必须
+  **「有 pageSetup / printOptions / headerFooter 才出行」**，否则 17 个既有夹具平白多一行。
+- **XML 里解实体必须先于剥格式代码**：页眉页脚写的是 `&amp;CHEADER_TEXT`，
+  先剥 `/&[A-Za-z]/` 会把 `&a` 当未知代码吃掉，剩下 `mp;CHEADER_TEXT` 是乱的。
+- **pdfjs 6.5.438 的 `getStructTree()` 挂在**页**上**（`page.getStructTree()`），
+  document 上是 undefined；节点字段是 **`role`**（不是 type），语言 `lang` 在 `Document` 节点上。
+- **`w:sdt` 块级 vs 行内**：看 `w:sdtContent` 里有没有 `<w:p>` / `<w:tbl>`。
+- **一个表一行**：多个表挤一行、每表又带自己的列名，`· ` 分隔看不出列名属于哪个表。
+- **多页 PDF 的页面尺寸行要有上限**：30 页逐页列是一行巨无霸 → 页数 >8 改按尺寸归并计数。
+- **基线 vs 现状全量 diff 是定位旧套件红点的正确姿势**：编译 `HEAD` 版到 `tsout-base` 与现状逐夹具对拍，
+  **227 个夹具 → 31 个变化 / 196 个不变**，直接锁定要改的断言（phase4s 两处、phase4p 三处），**零猜测**。
+
+**验证**：`phase51-selftest.cjs` **56/56**（含 13 条回归红线）；
+`phase51-e2e.cjs` **32/32**（真 Electron + MCP stdio；工具数仍 27）；
+全量回归 `run84-*` 三十八套（唯一红 phase3r B3/C3 = `host-events.ts:409` 回放 limit 上限 2000
+而落盘事件已累积到 observe+approval=2148 被截断，**既有环境红**，run81 起即红，与本阶段无关；
+phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
+旧套件逐字断言过期五处（phase4s×3、phase4p×2）已**改脚本**（不改产品）。
 未跑真站 phase3s / phase3q（红线）。
 
 ## 第四十二阶段（2026-11-06）：docProps 扩展（app.xml + custom.xml） ✅
