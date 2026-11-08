@@ -346,6 +346,7 @@
 > **第五十三阶段（DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好）已完成并真机验证（自测 **21/21** + e2e **17/17**；全量回归 **run88** 四十套，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `b435b62` + docs `55fe31b`；**选题已拿到用户显式勾选（不是超时自动选中）**；交接见 `handoff-ecclaw-phase53-final-2026-11-07.md`。
 > **第五十四阶段（XLSX 条件格式语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型）已完成并真机验证（自测 **34/34** + e2e **20/20**；全量回归 **run89** 四十套，三处红均为既有环境失败，与本阶段无关）**：feat `3712e68` + docs `ab8431f`；**选题由探针铁证自行拍板（本轮用户未显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase54-final-2026-11-08.md`。
 > **第五十五阶段（XLSX 图形类条件格式：色阶 / 数据条 / 图标集）已完成并真机验证（自测 **11/11** + e2e **8/8**；全量回归 **run90** 四十二套、累计 **1305** PASS，三处红均为既有环境失败 + 一处瞬时红复跑即绿，与本阶段无关）**：feat `4c657cb` + docs `bc018f4`；**选题由探针铁证自行拍板（本轮用户未显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase55-final-2026-11-08.md`。
+> **第五十六阶段（DOCX 正文段落格式：对齐 / 缩进 / 间距行距 → 行尾标记 `[段落格式: …]`）已完成并真机验证（自测 **21/21** + e2e **12/12**；全量回归 **run91** 四十二套、累计 **1335** PASS，红点均为既有环境失败（phase3r B3/C3 复跑 29/2 与 run90 基线一致、phase4s 表格对象、phase4v 计数正则）+ 一轮 Electron 被挤掉致 phase3p/3r 环境红（复跑 45/45、29/2 定性），与本阶段无关）**：feat `0a76123` + docs `【DOCS】`；**选题按探针铁证 + 用户明示「直接推进」拍板（未逐项勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase56-final-2026-11-08.md`。
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1098,6 +1099,33 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   `[表格样式]` → 14 条 FAIL 全是位移；应更新 EXPECT（+2 行，16→18），不是把产品输出改回去。
 - **改主进程必须 `pnpm build` + 重启 Electron**；回归前 Electron 与套件脚本都带
   `ECCLAW_LOCAL_PACKAGES_DIR=<userData>/platform-packages`；fixture server **8898 + 8897 两个都要起**。
+
+## 第五十六阶段（2026-11-08）：DOCX 正文段落格式行尾标记（对齐 / 缩进 / 间距行距） ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · **用户明示「直接推进」未逐项勾选**） | ⚠️ | 探针只扫 `word/document.xml` 正文级 + `ppt/slides/*.xml` 幻灯片级（styles.xml 同名轴单列，防 python-docx 模板默认误判）→ DOCX 正文级 `w:jc` 仅 fmtrev.docx 2 处、`w:ind`/`w:spacing` 等 **0 命中** ⇒ 造新夹具 `para.docx` 补铁证（现状输出实测**全部丢失**）+ `ctrl56.docx` 逐字红线控制文件；PPTX `p:transition` 证伪（已实现 `[切换]`）、`a:bodyPr` 方向/旋转幻灯片级 0 命中 ⇒ 副轴暂缓 |
+| 2 | 对齐 `w:jc` | ✅ | center/right/both/end → `居中/右对齐/两端对齐`；**left/start 默认值不出**（fmtrev 的 jc:left 即负例，防噪声） |
+| 3 | 缩进 `w:ind` | ✅ | **两代属性名都认**（`left\|start`、`right\|end`、`firstLine`、`hanging`），twips ÷566.929 → cm 两位小数去尾零，0/缺省跳过 |
+| 4 | 间距行距 `w:spacing` | ✅ | `before/after`÷20 → `段前Xpt/段后Xpt`；中文 Word `beforeLines/afterLines`÷100 优先 → `段前1.5行`；`line`+`lineRule`：auto/缺省 → `行距X倍`(÷240)、exact → `固定行距Xpt`(÷20)、atLeast → `最小行距Xpt` |
+| 5 | 落位与防串扰 | ✅ | **行尾内联** ` [段落格式: …]`（先例 PPTX `[链接:…]`/XLSX `[颜色:…]`），只在正文循环接线 ⇒ 表格/页眉页脚/脚注天然不带；取 pPr 前 `stripPropRevisions()` 剥 `w:pPrChange` 防旧属性误报 |
+| 6 | 回归红线 | ✅ | 新夹具 `ctrl56.docx`（无段落级直接格式）输出**逐字不变**；fmtrev 只多出 `[段落格式: 居中]` **一处**；phase50-e2e 对 fmtrev 全是 includes/计数断言 ⇒ **无需更新 EXPECT**（预判会红，实测不红） |
+| 7 | 基线对拍 | ✅ | `git show HEAD:` 编译 `tsout-head56`（需把 fflate 实体复制进验证目录 node_modules 才过类型）→ **251 夹具：变化仅 fmtrev + para（预期）**，「删除行」只是行尾追加标记造成的旧行文本变化，**零内容删除** |
+| 8 | e2e + 回归 | ✅ | `phase56-selftest.cjs` **21/21**、`phase56-e2e.cjs` **12/12**（真 Electron + MCP stdio；**工具数仍 27**）、`run91-*` **四十二套 / 累计 1335 PASS**（红点均为既有环境失败：phase3r B3/C3 复跑 29/2 与 run90 一致、phase4s 一条、phase4v 计数正则；phase3p/3r 各有一次 Electron 被挤掉的环境红，复跑即绿）；未跑真站 phase3s/phase3q（红线） |
+
+**第五十六阶段实证发现**：
+- **行尾内联标记会让对拍出现「删除行」**：原行文本变成旧行删除+新行添加一对，**与独立新增行的判定口径不同**——
+  要人工核对「删除行 + `[段落格式: …]` = 新增行」才判无内容丢失，不能只看 `badRemoved` 计数。
+- **`start-electron.ps1` 里的 `ECCLAW_LOCAL_PACKAGES_DIR` 是旧兜底路径**（`com.dabiai.desktop`），
+  与回归口径（`Roaming/ecclaw/platform-packages`）不一致 ⇒ 启动 Electron 要**手动带对齐 env**，否则 phase3u A4 假红。
+- **tsc 基线编译在验证目录缺 fflate 类型**：`head-src` 下 tsc 沿目录向上找 node_modules，验证目录里只有 electron stub
+  ⇒ `cp -rL` 把仓库 node_modules/fflate 实体复制过去即可（pnpm symlink 要 -L 解引用）。
+- **后台命令会被后来的后台任务挤掉**：Electron 用 `run_in_background` 起会被 system-reminder 停止（本轮 phase3r
+  因此环境性连崩 2 条）⇒ 长驻进程用 **PowerShell `Start-Process` 脱离会话**启动。
+- **范围外轴要显式写进断言负例**：para.docx 里 contextualSpacing/textAlignment/tabs 段落「不出标记」也各断言一条，
+  防止后人把范围外轴顺手做出来而无感。
 
 ## 第五十五阶段（2026-11-08）：XLSX 图形类条件格式（色阶 / 数据条 / 图标集） ✅
 

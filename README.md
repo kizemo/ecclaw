@@ -2020,6 +2020,31 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
 
 ---
 
+### 5.60 DOCX 正文段落格式（对齐 / 缩进 / 间距行距）行尾标记（第五十六阶段）
+
+作者直接写在段落 `w:pPr` 上的显式排版意图，Markdown 抽取后彻底丢失（探针实测：既有 93 个 docx
+夹具正文级 `w:ind`/`w:spacing` 零命中，全靠新夹具 `para.docx` 补铁证）：
+
+- **行尾内联标记**：正文段落行尾追加 ` [段落格式: 居中 · 左缩进1cm · 段前12pt 行距1.5倍]`，
+  先例 = PPTX 行尾 `[链接:…]`、XLSX `[颜色:…]`（比独立行省一半行数）。只作用于**正文循环**，
+  表格单元格 / 页眉页脚 / 脚注路径不接线，天然不受影响。
+- **对齐 `w:jc`**：center/right/both/end 出标记；**left/start 是默认值不出**（防噪声——
+  `fmtrev.docx` 的 `jc:left` 即负例）。
+- **缩进 `w:ind`**：两代属性名都认（`left|start`、`right|end`、`firstLine`、`hanging`），
+  twips ÷566.929 → cm 两位小数去尾零；0/缺省跳过。
+- **间距行距 `w:spacing`**：`before/after` twips÷20 → `段前Xpt/段后Xpt`；中文 Word 的
+  `beforeLines/afterLines`（100=1 行）优先 → `段前1.5行`；`line`+`lineRule`：
+  auto/缺省 → `行距X倍`（line/240）、exact → `固定行距Xpt`（line/20）、atLeast → `最小行距Xpt`。
+- **修订防串扰**：取 pPr 前先 `stripPropRevisions()` 剥 `w:pPrChange`，旧属性不会被当当前格式误报。
+- **范围外**（探针有夹具但价值弱/0 命中）：tabs、contextualSpacing、textAlignment、framePr、
+  cnfStyle、tblCaption/tblDescription、PPTX bodyPr 方向/旋转（副轴暂缓）。
+- **回归红线**：无任何段落级直接格式的控制夹具输出逐字不变；基线对拍 251 夹具 → 变化面
+  仅 `fmtrev.docx`（行尾多 `[段落格式: 居中]` 一处）与新夹具，零内容删除；
+  phase50 既有断言（includes/计数式）不受影响。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
+---
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -2250,7 +2275,12 @@ catalog `/PageMode` → `[显示模式] 大纲`；Highlight/Underline/StrikeOut 
 `[图形条件格式] A1: 色阶(3色: F8696B→FFEB84→63BE7B) · B1: 数据条(638EC6) · C1: 图标集(3TrafficLights1)`；
 这类规则不带 `dxfId`，旧口径整条跳过 ⇒ agent 看得见渐变/图标却不知道是什么规则；
 新行只做描述、不参与着色，与 `[条件格式]` 行互不覆盖；
-没有图形规则的文档输出逐字不变；工具数仍 27，见 §5.59）。
+没有图形规则的文档输出逐字不变；工具数仍 27，见 §5.59）、
+**DOCX 正文段落格式行尾标记**（段落 `w:pPr` 上的显式 `w:jc`/`w:ind`/`w:spacing` →
+行尾追加 ` [段落格式: 居中 · 左缩进1cm · 段前12pt 行距1.5倍]`；left/start 默认值不出、
+缩进两代属性名（left|start / right|end）都认、中文 Word 按行间距优先、
+取 pPr 前剥 pPrChange 防旧格式串扰；无直接格式的段落逐字不变；
+工具数仍 27，见 §5.60）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
