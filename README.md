@@ -2105,6 +2105,40 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
   秒级自测 20/20；e2e 19/19（真 Electron + MCP stdio，工具数仍 27）；run93 全量回归见 task.md 交付表。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.63 XLSX 单元格对齐 + 单元格边框 + DOCX 段落边框（第五十九阶段）
+
+**选题来源：用户显式勾选 A + B + C 三轴，输出粒度勾「工作表级汇总行」**（不是超时自动选中）。
+
+**探针（真实档，只读扫描 `F:\soft` 90 个 docx+xlsx）**：本轮**证伪四条**——
+DOCX `w:tabs` 制表位（唯一命中档 66 处全是默认 840twip 左制表位网格，零信息量）、
+DOCX `tblBorders`/`tcBorders`（真实档 0 命中 / 仅 3 处空边框）、XLSX `gradFill`（0 命中，只存在于主题样式表）、
+「run 容器吞文本」假设（`smartTag`/`fldSimple`/`hyperlink`/`sdt` 里的文本全已取到）。
+铁证：4 个真实规格表 `cellXfs` 的 `<alignment>` 命中 25/25、20/20、16/18、16/18；
+`borderId` 集 0–10、带样式 border 定义 10–15 个/文件（含 thin/medium/double/斜线表头）；DOCX `w:pBdr` 仅 `15333.docx` 29 处且只 1 种配置。
+
+- **A. XLSX 单元格对齐 → `[单元格对齐] 垂直居中 78格 · 水平居中 12格`**：
+  扩展 `parseXlsxStyles`，给 `cellXfs` 每个 xf 记一份 `<alignment>` 非默认项；
+  `horizontal` → 水平左/中/右/填充/两端/跨列居中/分散，`vertical` → 垂直顶/居中/两端/分散，
+  `wrapText=1` → 自动换行，`indent=n` → 缩进n，`textRotation` → 旋转n°（255 → 竖排文字）。
+  **默认值一律不出**（horizontal 缺省/general、vertical 缺省或 bottom、wrapText=0、indent=0）；
+  统计单位是 **sheetData 里实际存在的单元格**（`<c>` 的 `s` 索引 → xf）。
+- **B. XLSX 单元格边框 → `[单元格边框] 四周细线 120格 · 斜线(左上→右下) 2格`**：
+  `xf@borderId` → `<borders>` 第 N 个 `<border>`，四边 + diagonal 的 `style`/`color@rgb`；
+  四边同款压成 `四周细线`，仅左右同款压成 `竖线细线`，混合逐边 `上细线+下细线`；
+  `diagonalUp|diagonalDown` → `斜线(左上→右下)` / `斜线(左下→右上)`；
+  非黑非白同色追加 `(红)` 色名；`<border/>` 空定义不计。
+- **C. DOCX 段落边框 → 并入既有 `[段落格式: …]`**：段落 `w:pPr/w:pBdr` 的 top/left/bottom/right，
+  线型 `val`（single/double/dashed/dotted/…）、粗细 `w:sz/8` pt（`sz=4` → 0.5pt）、非 auto 颜色名；
+  四边同款压成 `四边框实线(0.5pt)`，不同款逐边 `上框双线(1pt·红)`；`nil`/`none` 不算；逐段落输出，不做文档级汇总。
+- **落位**：两条汇总行与 `[行列尺寸]` / `[视图]` 同位置，插在 `[行列尺寸]` 之后；
+  按格数降序、最多 6 项，超出标 `…(共N项)`；两者都有才各出一行，全默认 → 都不出（保住「无新部件文档输出逐字不变」）。
+- **解析避坑**：`<xf/>` 空自闭合必须逐条切（`matchAll(/<xf[\s\S]*?<\/xf>/)` 会吞掉）；
+  `<border>` 的边有自闭合 `<left/>` 与成对 `<left></left>` 两种写法（Mac Excel 写后者）；
+  颜色在边的子元素 `<color rgb=…/>` 里，不在 `<left>` 标签属性上。
+- **验证**：秒级自测 29/29（合成 xlsx + docx 夹具 + 4 个真实规格表）；基线对拍 74 夹具 → 变化 5 · 不变 69 · **新增行 10 · 零删除行**；
+  **剥标记 + 去空白后基线行零丢失**；e2e 22/22（真 Electron + MCP stdio，工具数仍 27）；run94 全量回归见 task.md 交付表。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库
@@ -2352,7 +2386,12 @@ PPTX `p:ph` → `[占位符: 标题]`、`a:xfrm` → `[几何: 位置:2.54×2.54
 挂在 `[图片: …]` 行尾，四边全 0 不出；`<w:br w:type="page"/>` → `[分页]`（旧正则匹配不上带属性的 br，
 等于整段被丢掉）；`xdr:twoCellAnchor`/`oneCellAnchor` → ` · 位置: C1:D3` 挂在 `[图表: …]`/`[图片: …]` 行尾，
 缺 from/to 不猜；另修 rels 只认自闭合导致 Mac Excel 的 xlsx 图片/链接/图表全丢的真 bug）；
-剥标记后基线行零丢失；工具数仍 27，见 §5.62）。
+剥标记后基线行零丢失；工具数仍 27，见 §5.62）、
+**XLSX 单元格对齐 + 单元格边框 + DOCX 段落边框**（`cellXfs` 的 `<alignment>` → 工作表级
+`[单元格对齐] 垂直居中 3658格 · 自动换行 31格`（默认值不出）；`xf@borderId` → `<borders>` 四边/斜线 →
+`[单元格边框] 四周细线 46格 · 斜线(左上→右下) 2格`（四边同款压缩、非黑色同色附色名）；
+DOCX `w:pPr/w:pBdr` → 段落格式行尾 `四边框实线(0.5pt)`（`sz` 是八分之一磅，四边同款压缩）；
+按格数降序最多 6 项，全默认不出行；工具数仍 27，见 §5.63）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
