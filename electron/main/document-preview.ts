@@ -4185,6 +4185,53 @@ function xlsxConditionalFormatLine(rules: XlsxCfRule[]): string {
   return `[条件格式] ${shown.join(' · ')}${items.length > MAX_XLSX_CF_RULES ? ` …(共${items.length}条)` : ''}`
 }
 
+/**
+ * 图形类条件格式（色阶 / 数据条 / 图标集）→ `[图形条件格式] A1:A5: 色阶(3色: F8696B→FFEB84→63BE7B)`
+ *
+ * 这些规则**不带 dxfId**（它们不设文字颜色，只在格子上画图形）⇒ 上一版 `parseConditionalFormatting`
+ * 直接跳过它们 —— agent 看到格子有渐变/图标，却不知道是什么规则。
+ * 这里只做**描述**：逐格配色对图形类不适用（`matchCfRule` 仍 fail-safe 跳过），不参与着色。
+ */
+const XLSX_GRAPHIC_CF_TYPES = new Set(['colorScale', 'dataBar', 'iconSet'])
+
+/** 图形类规则 → 可读描述（认不出的返回 ''，不猜） */
+function xlsxGraphicCfDesc(type: string, body: string): string {
+  if (type === 'colorScale') {
+    const colors: string[] = []
+    for (const m of body.matchAll(/<color\b[^>]*\brgb="([0-9A-Fa-f]{8})"/g)) colors.push(m[1].slice(2).toUpperCase())
+    return colors.length ? `色阶(${colors.length}色: ${colors.join('→')})` : '色阶'
+  }
+  if (type === 'dataBar') {
+    const rgb = /<color\b[^>]*\brgb="([0-9A-Fa-f]{8})"/.exec(body)?.[1]
+    return rgb ? `数据条(${rgb.slice(2).toUpperCase()})` : '数据条'
+  }
+  if (type === 'iconSet') {
+    const name = /\biconSet="([^"]*)"/.exec(body)?.[1] ?? ''
+    return name ? `图标集(${name})` : '图标集'
+  }
+  return ''
+}
+
+/** 工作表里的图形类条件格式 → `[图形条件格式] A1:A5: 色阶(3色: …) · B1:B5: 数据条(…)` */
+function xlsxGraphicCfLine(xml: string): string {
+  const items: string[] = []
+  for (const block of xml.matchAll(/<conditionalFormatting\b([^>]*)>([\s\S]*?)<\/conditionalFormatting>/g)) {
+    const ranges = parseSqref(/\bsqref="([^"]*)"/.exec(block[1] ?? '')?.[1] ?? '')
+    if (ranges.length === 0) continue
+    for (const rm of (block[2] ?? '').matchAll(/<cfRule\b([^>]*?)(?:\/>|>([\s\S]*?)<\/cfRule>)/g)) {
+      const type = /\btype="([^"]*)"/.exec(rm[1] ?? '')?.[1] ?? ''
+      if (!XLSX_GRAPHIC_CF_TYPES.has(type)) continue
+      const desc = xlsxGraphicCfDesc(type, rm[2] ?? '')
+      if (!desc) continue
+      const range = xlsxCfRangesText(ranges)
+      items.push(range ? `${range}: ${desc}` : desc)
+    }
+  }
+  if (items.length === 0) return ''
+  const shown = items.slice(0, MAX_XLSX_CF_RULES)
+  return `[图形条件格式] ${shown.join(' · ')}${items.length > MAX_XLSX_CF_RULES ? ` …(共${items.length}条)` : ''}`
+}
+
 function cfFormulaValue(formula: string): string {
   const text = formula.trim()
   if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
@@ -6631,6 +6678,8 @@ export function extractXlsxText(filePath: string): string {
     filterLine: string
     /** 条件格式规则清单（条件语义，不只是颜色） */
     cfLine: string
+    /** 图形类条件格式（色阶 / 数据条 / 图标集） */
+    cfGraphicLine: string
     /** 隐藏行列标记 */
     hiddenLine: string
     /** 打印设置（纸张 / 方向 / 页边距 / 页眉页脚） */
@@ -6701,6 +6750,7 @@ export function extractXlsxText(filePath: string): string {
       viewLine: parseXlsxViewFeatures(sheetXml),
       filterLine: parseXlsxFilterConditions(sheetXml),
       cfLine: xlsxConditionalFormatLine(parseConditionalFormatting(sheetXml)),
+      cfGraphicLine: xlsxGraphicCfLine(sheetXml),
       hiddenLine: parseXlsxHidden(sheetXml),
       printLine: parseXlsxPrintSetup(sheetXml),
       tabColorLine: xlsxTabColorLine(sheetXml),
@@ -6738,6 +6788,7 @@ export function extractXlsxText(filePath: string): string {
       p.viewLine,
       p.filterLine,
       p.cfLine,
+      p.cfGraphicLine,
       p.hiddenLine,
       p.geometryLine,
       p.printLine,
