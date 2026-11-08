@@ -2074,6 +2074,37 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
   （phase4k 的 PPTX 逐字位置锁死断言按新输出更新 EXPECT，不是改产品）。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.62 DOCX 图片裁剪 + DOCX 显式分页符 + XLSX 图形锚定位置（第五十八阶段）
+
+**选题来源：AskUserQuestion 超时自动选中 A + B + C 三轴**（默认推荐项被自动勾选 ——
+**不是用户显式勾选，也不是「直接推进」**，收官交接里必须显著标注这一点）。
+
+**探针转向真实世界文档**：`F:\soft` 下全量普查 **67 docx / 23 xlsx / 112 PDF**（只读扫描，不改不提交）；
+本轮**已证伪**：`w:caps` / `w:smallCaps`（真实档全是 `w:val="0"` = 关）、`w:vanish` / `w:sym` /
+`w:noBreakHyphen` / `w:oMath` / `w:tblCaption` / `w:tblDescription` / `w:framePr`（0 命中）、
+浮动图片 `wp:anchor`（真实用户档 0 命中）、XLSX 单元格富文本（已实现 `[富文本: …]`）、
+条件格式 / 数据验证 / 迷你图（真实 xlsx 0 命中）；PDF 的加密 / 旋转 / 页面尺寸 / 域 / 标签
+**已全部实现**，本轮不重复做；**PPTX 出局**（全机含 `C:\Users\Duanyi` 找不到任何真实 .pptx）。
+
+- **A. DOCX 图片裁剪**：`pic:blipFill/a:srcRect` 的 l/t/r/b 是**千分比**（`l="5441"` → 5.441%）→
+  ` · 裁剪: 左5.4% 上16.6% 右3% 下4.9%`，挂在既有 `[图片: …]` 行尾；四边全 0 = 没裁 → 不出；
+  只报非 0 的边（四舍五入后为 0 的边一并丢掉，避免出现 `下0%` 这种自相矛盾的写法）；
+  srcRect 位于 `wp:docPr` **之后**，一个 run 多图时取 docPr 之后最近的那个；
+  **只对已有 alt 的图片生效**（没 alt 的图片本来就不出 `[图片: …]` 行，裁剪随之不可见 —— 已知边界）。
+- **B. DOCX 显式分页符**：`<w:br w:type="page"/>` → `[分页]`；**旧正则 `<w:(tab|br|cr)\s*\/>`
+  匹配不上带属性的 br，等于整段被丢掉**（真 bug）→ 改成 `<w:(tab|br|cr)\b([^>]*?)\/>`；
+  其余 `w:br` 仍是换行；只作用于正文段落路径（表格单元格 / 脚注 / 页眉走 `docxParagraphText`，行为不变）。
+- **C. XLSX 图形锚定位置**：`xdr:twoCellAnchor` / `xdr:oneCellAnchor` 的 from/to（col/row 0 基）→
+  ` · 位置: C1:D3`，挂在 `[图表: …]` / `[图片: …]` 行尾；oneCellAnchor 没有 `to` → 只报起始格；
+  **锚点缺 from/to → 不猜**（不报位置，也不拿 0/0 凑成 A1）。
+- **D. rels 解析修复（探针发现的真 bug，非选题）**：`parseRelEntries` 原来只认自闭合
+  `<Relationship …/>`，而 Mac Excel 写的是 `<Relationship …></Relationship>`（用户自己的
+  `Ma31(M-Rex4)规格表-中文版.xlsx` 就是这种）→ **整张 rels 表被忽略 → 该文件的图片 / 链接 / 图表全丢**；
+  改成按开始标签认（`<Relationships …>` 根标签不会误配）。属**放宽识别**，只会多出输出、不会少。
+- **验证**：基线对拍 263 夹具 → 变化 12 · 不变 251；**剥标记 + 去空白后基线行零丢失**（15 个文件全 OK）；
+  秒级自测 20/20；e2e 19/19（真 Electron + MCP stdio，工具数仍 27）；run93 全量回归见 task.md 交付表。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库
@@ -2316,7 +2347,12 @@ catalog `/PageMode` → `[显示模式] 大纲`；Highlight/Underline/StrikeOut 
 底纹 / 高亮 / 下划线 / 删除线 / 上下标 / 着重号并成行内标记（黑白文字色不报，`w:sz`/`w:rFonts` 不取）；
 DOCX 表格首行 `w:tcW` → `[表格列宽] 1.52cm · 1.52cm · …`；
 PPTX `p:ph` → `[占位符: 标题]`、`a:xfrm` → `[几何: 位置:2.54×2.54cm · 尺寸:5.08×7.62cm]`；
-剥标记后基线行零丢失；工具数仍 27，见 §5.61）。
+剥标记后基线行零丢失；工具数仍 27，见 §5.61）、
+**DOCX 图片裁剪 + 显式分页符 + XLSX 图形锚定位置**（`a:srcRect` 千分比 → ` · 裁剪: 左5.4% 上16.6% 右3% 下4.9%`
+挂在 `[图片: …]` 行尾，四边全 0 不出；`<w:br w:type="page"/>` → `[分页]`（旧正则匹配不上带属性的 br，
+等于整段被丢掉）；`xdr:twoCellAnchor`/`oneCellAnchor` → ` · 位置: C1:D3` 挂在 `[图表: …]`/`[图片: …]` 行尾，
+缺 from/to 不猜；另修 rels 只认自闭合导致 Mac Excel 的 xlsx 图片/链接/图表全丢的真 bug）；
+剥标记后基线行零丢失；工具数仍 27，见 §5.62）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
