@@ -164,5 +164,21 @@
    把「一条诊断 = 一行（序号 + 结论 + 建议）」标准写进诊断段 SQL
    （`concat(lpad(x.seq::text,2,'0'),' 结论：',x.concl, chr(10),'建议：',chr(10), array_to_string(x.advs, chr(10)||'· '))`）。
    **未 commit、未上 prod。**
+   **主会话已补验（详见该仓库 `handoff-诊断建议段范式推广4页-结构改造-2026-11-09.md` §6.5）**：
+   mdcheck **4/4 通过**、h2 计数 **4/4 相符**、`validate_page_sql.py` 实跑 prod PG **36/36 blocks OK**
+   （四个 `*_insight` 块语法与执行均通过；返回 0 行属预期 —— `{{ shop.filter }}` 替换成 `1=1`，
+   而单店守卫 `one.c = 1` 要真实店名参数）。
+   **仍未验**：Playwright 真渲染（本地 SSR 18081 返的是**旧 build**，需先重建再起 SSR）；
+   **prod 未部署**。
+
+> **📌 本文件 §8 的补验结论是收尾后补写的、尚未提交**（写它时本会话已撞上 ctx 硬闸门 160K，只放行 Write/Edit，
+> 无法 `git commit`）。下一会话顺手补一条：
+> `git add handoff-ecclaw-phase55-final-2026-11-08.md && git commit -m "docs: 补第五十五阶段 handoff 的 data-analysis 补验结论"`。
+> （**ecclaw 主线本身已全部提交完毕**，4 条 commit 见 §1，不受此影响。）
+2b. **⚠️ 关于 `static/shop-nav.js`**：它当前的改动**不是**「12px→14px / 13.5px→14px」那版，而是
+   **item6（2026-11-09）站级化那版** —— 类名 `ptl-diag*` → `sb-diag*`、小标题/结论/建议列表**全部 16px**
+   （prod 实测正文 `<p>` = 16px）、CSS 注入提到站级、渲染器改全站 `MutationObserver`。
+   ⇒ **用户原始诉求（标题与建议列表 = 正文字号 + 标准样式推广到所有页面）已由这版 JS/CSS 满足**，
+   4 页 SQL 是「数据侧按同一范式产出」的另一半。**别再回改成 14px。**
 3. **未做**：prod 部署。改 `static/shop-nav.js` 必 bump nginx `?v=`；改 prod `.md` 必「备份 → diff → scp → 验收」。
    **prod 是共享环境，部署前先问用户。**
