@@ -924,6 +924,8 @@ interface DocxRun {
   text: string
   bold: boolean
   italic: boolean
+  /** 字符级强调标记（颜色/底纹/高亮/下划线/删除线/上下标/着重号），没有则空串 */
+  mark?: string
 }
 
 /** rPr 里某个开关是否打开（`<w:b/>` 开、`<w:b w:val="0"/>` 关） */
@@ -962,6 +964,84 @@ function docxRunPropSummary(rPr: string): string {
   const hl = /<w:highlight\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1]
   if (hl) out.push(`高亮${hl}`)
   return out.join('+')
+}
+
+/**
+ * 十六进制颜色 → 中文色名（按色相分桶；低饱和度算灰）。
+ * 认不出就回空串，调用方退回输出 hex。
+ */
+function hexColorName(hex: string): string {
+  const h = hex.trim().replace(/^#/, '')
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return ''
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  if (d === 0) {
+    if (max === 0) return '黑'
+    if (max === 255) return '白'
+    if (max < 70) return '深灰'
+    if (max < 180) return '灰'
+    return '浅灰'
+  }
+  if (d < 25) return max < 110 ? '深灰' : '灰'
+  let hue = 0
+  if (max === r) hue = ((g - b) / d) % 6
+  else if (max === g) hue = (b - r) / d + 2
+  else hue = (r - g) / d + 4
+  hue *= 60
+  if (hue < 0) hue += 360
+  if (hue < 15) return '红'
+  if (hue < 45) return '橙'
+  if (hue < 70) return '黄'
+  if (hue < 165) return '绿'
+  if (hue < 195) return '青'
+  if (hue < 255) return '蓝'
+  if (hue < 290) return '紫'
+  if (hue < 345) return '粉'
+  return '红'
+}
+
+/**
+ * run 级「强调」属性 → 行内标记（如 `红字·底纹:蓝·下划线`）。
+ * 只取作者显式标注的强调项：文字颜色 / 底纹 / 高亮 / 下划线 / 删除线 / 上下标 / 着重号。
+ * 字号（每 run 都带）、字体（模板默认）不取 —— 全是噪声。
+ * 黑色文字（000000）是默认色，不报；auto 也不报。
+ */
+function docxRunCharMark(rPr: string): string {
+  const out: string[] = []
+  const color = /<w:color\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1] ?? ''
+  // 黑色（默认）与白色（深底表头/反白的配色补偿）不报：前者是默认，后者是表格样式的对比色，都不是语义标注
+  if (color && color.toLowerCase() !== 'auto' && !['000000', 'FFFFFF'].includes(color.toUpperCase())) {
+    const name = hexColorName(color)
+    out.push(name ? `${name}字` : `颜色:${color}`)
+  }
+  const fill = /<w:shd\b[^>]*?\bw:fill="([^"]*)"/.exec(rPr)?.[1] ?? ''
+  if (fill && fill.toLowerCase() !== 'auto' && fill.toUpperCase() !== 'FFFFFF') {
+    const name = hexColorName(fill)
+    out.push(name ? `底纹:${name}` : `底纹:${fill}`)
+  }
+  const hl = /<w:highlight\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1] ?? ''
+  if (hl && hl !== 'none') {
+    const map: Record<string, string> = {
+      yellow: '黄', green: '绿', cyan: '青', magenta: '品红', blue: '蓝', red: '红',
+      darkBlue: '深蓝', darkGreen: '深绿', darkCyan: '深青', darkMagenta: '深品红',
+      darkYellow: '褐', darkGray: '深灰', lightGray: '浅灰', black: '黑', white: '白'
+    }
+    out.push(`高亮:${map[hl] ?? hl}`)
+  }
+  const uTag = /<w:u\b([^>]*)\/?>/.exec(rPr)?.[1] ?? ''
+  const uVal = /\bw:val="([^"]*)"/.exec(uTag)?.[1]
+  if (uVal !== undefined && uVal !== 'none') out.push('下划线')
+  if (docxToggleOn(rPr, 'w:strike') || docxToggleOn(rPr, 'w:dstrike')) out.push('删除线')
+  const va = /<w:vertAlign\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1] ?? ''
+  if (va === 'superscript') out.push('上标')
+  else if (va === 'subscript') out.push('下标')
+  const em = /<w:em\b[^>]*?\bw:val="([^"]*)"/.exec(rPr)?.[1] ?? ''
+  if (em && em !== 'none') out.push('着重号')
+  return out.join('·')
 }
 
 /** 段落属性摘要（格式修订的新旧对比用） */
@@ -1518,28 +1598,42 @@ function docxRuns(
         }
       }
     }
-    runs.push({ text, bold, italic })
+    runs.push({ text, bold, italic, mark: docxRunCharMark(rPr) })
   }
   return runs
 }
 
-/** run 序列 → 文本（粗体 `**x**`、斜体 `*x*`、粗斜体 `***x***`） */
+/** run 序列 → 文本（粗体 `**x**`、斜体 `*x*`、粗斜体 `***x***`；字符强调行内标记 `[红字·底纹:蓝]`） */
 function docxRunsText(runs: DocxRun[]): string {
   const parts: string[] = []
   let i = 0
   while (i < runs.length) {
     const head = runs[i]
+    const headMark = head.mark ?? ''
     let text = head.text
     let j = i + 1
-    while (j < runs.length && runs[j].bold === head.bold && runs[j].italic === head.italic) {
+    while (
+      j < runs.length &&
+      runs[j].bold === head.bold &&
+      runs[j].italic === head.italic &&
+      (runs[j].mark ?? '') === headMark
+    ) {
       text += runs[j].text
       j++
     }
     if (text) {
-      if (head.bold && head.italic) parts.push(`***${text}***`)
-      else if (head.bold) parts.push(`**${text}**`)
-      else if (head.italic) parts.push(`*${text}*`)
-      else parts.push(text)
+      let s: string
+      if (head.bold && head.italic) s = `***${text}***`
+      else if (head.bold) s = `**${text}**`
+      else if (head.italic) s = `*${text}*`
+      else s = text
+      // 标记跟在强调符之外；整组只有空白就不挂标记（免得出现孤零零的 [红字]）
+      // 标记后紧跟标点时不留空格（否则中文里会出现 `**注意** :xxx` 的脏空格）
+      if (headMark && /\S/.test(text)) {
+        const tight = /^\s*[,.!?;:、，。；：！？」』）】》·…]/.test(runs[j]?.text ?? '')
+        s += tight ? `[${headMark}]` : ` [${headMark}]`
+      }
+      parts.push(s)
     }
     i = j
   }
@@ -2175,8 +2269,32 @@ function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   if (styleLine) head.push(styleLine)
   const firstRow = docxChildElements(tableXml, ['w:tr'])[0]
   if (firstRow && /<w:tblHeader\b/.test(firstRow.body)) head.push('[重复标题行] 表头跨页重复')
+  const widthLine = docxTableWidthLine(tableXml, cols)
+  if (widthLine) head.push(widthLine)
   if (head.length > 0) return head.join('\n') + '\n' + out.join('\n')
   return out.join('\n')
+}
+
+/**
+ * 表格首行的各列宽度（w:tcPr/w:tcW@w，dxa twips → cm）。
+ * 列数与渲染出来的列数对不上（首行有合并单元格），或列宽类型不齐（auto / pct），就不出这一行。
+ */
+function docxTableWidthLine(tableXml: string, cols: number): string {
+  const first = docxChildElements(tableXml, ['w:tr'])[0]
+  if (!first) return ''
+  const cells = docxChildElements(first.body, ['w:tc'])
+  if (cells.length !== cols) return ''
+  const widths: string[] = []
+  for (const cell of cells) {
+    const tcPr = /<w:tcPr(?:\s[^>]*)?>([\s\S]*?)<\/w:tcPr>/.exec(cell.body)?.[1] ?? ''
+    const w = /<w:tcW\b([^>]*)\/?>/.exec(tcPr)?.[1] ?? ''
+    const type = /\bw:type="([^"]*)"/.exec(w)?.[1] ?? ''
+    const val = /\bw:w="(\d+)"/.exec(w)?.[1] ?? ''
+    if (type !== 'dxa' || !val || Number(val) <= 0) return ''
+    widths.push(`${Number((Number(val) / 566.929).toFixed(2))}cm`)
+  }
+  if (widths.length === 0) return ''
+  return `[表格列宽] ${widths.join(' · ')}`
 }
 
 /**
@@ -2978,6 +3096,53 @@ function pptxPlaceholderType(shapeXml: string): string {
   return /<p:ph\b[^>]*?\btype="([^"]*)"/.exec(shapeXml)?.[1] ?? ''
 }
 
+/** 占位符类型 → 中文标签（p:ph 没写 type 时按 OOXML 默认当「对象」；不是占位符就空串） */
+function pptxPlaceholderLabel(shapeXml: string): string {
+  if (!/<p:ph\b/.test(shapeXml)) return ''
+  const type = pptxPlaceholderType(shapeXml)
+  const map: Record<string, string> = {
+    title: '标题',
+    ctrTitle: '标题',
+    subTitle: '副标题',
+    body: '正文',
+    obj: '对象',
+    tbl: '表格',
+    chart: '图表',
+    clipArt: '剪贴画',
+    dgm: 'SmartArt',
+    media: '媒体',
+    pic: '图片',
+    sldImg: '幻灯片图片'
+  }
+  return map[type] ?? (type || '对象')
+}
+
+/** 形状几何：位置 / 尺寸 / 旋转（EMU → cm；rot 是 1/60000 度） */
+function pptxShapeGeometry(shapeXml: string): string {
+  const xfrmTag = /<a:xfrm\b[^>]*>/.exec(shapeXml)?.[0] ?? ''
+  const xfrm = /<a:xfrm\b[^>]*>([\s\S]*?)<\/a:xfrm>/.exec(shapeXml)?.[1] ?? ''
+  if (!xfrmTag && !xfrm) return ''
+  const parts: string[] = []
+  const offTag = /<a:off\b[^>]*\/?>/.exec(xfrm)?.[0] ?? ''
+  const extTag = /<a:ext\b[^>]*\/?>/.exec(xfrm)?.[0] ?? ''
+  const cm = (v: number): string => emuToCm(v) || '0'
+  const x = /\bx="(-?\d+)"/.exec(offTag)?.[1]
+  const y = /\by="(-?\d+)"/.exec(offTag)?.[1]
+  if (x !== undefined && y !== undefined) parts.push(`位置:${cm(Number(x))}×${cm(Number(y))}cm`)
+  const cx = /\bcx="(\d+)"/.exec(extTag)?.[1]
+  const cy = /\bcy="(\d+)"/.exec(extTag)?.[1]
+  if (cx !== undefined && cy !== undefined && Number(cx) > 0 && Number(cy) > 0) {
+    parts.push(`尺寸:${cm(Number(cx))}×${cm(Number(cy))}cm`)
+  }
+  const rot = /\brot="(-?\d+)"/.exec(xfrmTag)?.[1]
+  if (rot !== undefined) {
+    const deg = Math.round(Number(rot) / 60000)
+    if (deg) parts.push(`旋转${deg}°`)
+  }
+  if (parts.length === 0) return ''
+  return `[几何: ${parts.join(' · ')}]`
+}
+
 /** 图片替代文字（alt）：p:pic 的 cNvPr@descr；没有 descr 就不出噪音行 */
 function pptxPictureAlt(picXml: string): string {
   const nv = /<p:nvPicPr(?:\s[^>]*)?>[\s\S]*?<\/p:nvPicPr>/.exec(picXml)?.[0] ?? picXml
@@ -3342,6 +3507,12 @@ function pptxTreeBlocks(treeXml: string, ctx: PptxRenderCtx): string[] {
     }
     if (child.tag === 'p:graphicFrame') continue
     const marks = pptxShapeLinkMarks(child.body, ctx.links)
+    if (child.tag === 'p:sp') {
+      const geo = pptxShapeGeometry(child.body)
+      if (geo) marks.unshift(geo)
+      const ph = pptxPlaceholderLabel(child.body)
+      if (ph) marks.unshift(`[占位符: ${ph}]`)
+    }
     const id = pptxShapeId(child.body)
     if (id) {
       const cs = ctx.comments.get(id)
