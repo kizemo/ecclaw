@@ -990,6 +990,71 @@ function docxParaPropSummary(pPr: string): string {
 }
 
 /**
+ * 正文段落的**直接段落格式**行尾标记：` [段落格式: 居中 · 左缩进1cm · 段前12pt 行距1.5倍]`。
+ *
+ * 只看段落自身 pPr 上的作者显式格式（样式表默认不算），Markdown 抽取会丢这些信息。
+ * left/start 对齐是默认值**不出**（防噪声）；缩进 twips→cm、间距 twips→pt，
+ * 中文 Word 的「按行」间距（beforeLines/afterLines，100=1 行）优先于按磅值。
+ * 先例：PPTX 行尾 `[链接:…]`、XLSX `[颜色:…]`。
+ */
+function docxParaFormatMark(paragraph: string): string {
+  // 与 docxParagraphProps 同口径：先剥修订子元素，再取段落自己的 pPr（外层 pPr 在前，嵌套段落抢不到）
+  const pPr = /<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/.exec(stripPropRevisions(paragraph))?.[1] ?? ''
+  if (!pPr) return ''
+  const out: string[] = []
+  const jc = /<w:jc\b[^>]*?\bw:val="([^"]*)"/.exec(pPr)?.[1] ?? ''
+  const jcNames: Record<string, string> = { center: '居中', right: '右对齐', both: '两端对齐', end: '右对齐' }
+  if (jc && jcNames[jc]) out.push(jcNames[jc])
+  const ind = /<w:ind\b([^>]*)>/.exec(pPr)?.[1] ?? ''
+  const twipsToCm = (raw: string | undefined): string | null => {
+    if (raw === undefined || raw === '0') return null
+    const cm = Number((Number(raw) / 566.929).toFixed(2))
+    return Number.isFinite(cm) && cm !== 0 ? String(cm) : null
+  }
+  for (const [label, attrs] of [
+    ['左缩进', ['left', 'start']],
+    ['右缩进', ['right', 'end']],
+    ['首行缩进', ['firstLine']],
+    ['悬挂缩进', ['hanging']]
+  ] as Array<[string, string[]]>) {
+    for (const attr of attrs) {
+      const v = twipsToCm(new RegExp(`\\bw:${attr}="(-?\\d+)"`).exec(ind)?.[1])
+      if (v) {
+        out.push(`${label}${v}cm`)
+        break
+      }
+    }
+  }
+  const spacing = /<w:spacing\b([^>]*)>/.exec(pPr)?.[1] ?? ''
+  const linesToNum = (raw: string | undefined): string | null => {
+    if (raw === undefined || raw === '0') return null
+    const n = Number((Number(raw) / 100).toFixed(2))
+    return Number.isFinite(n) && n !== 0 ? String(n) : null
+  }
+  const beforeLines = linesToNum(/\bw:beforeLines="(-?\d+)"/.exec(spacing)?.[1])
+  if (beforeLines) out.push(`段前${beforeLines}行`)
+  else {
+    const before = /\bw:before="(-?\d+)"/.exec(spacing)?.[1]
+    if (before !== undefined && Number(before) > 0) out.push(`段前${Number(before) / 20}pt`)
+  }
+  const afterLines = linesToNum(/\bw:afterLines="(-?\d+)"/.exec(spacing)?.[1])
+  if (afterLines) out.push(`段后${afterLines}行`)
+  else {
+    const after = /\bw:after="(-?\d+)"/.exec(spacing)?.[1]
+    if (after !== undefined && Number(after) > 0) out.push(`段后${Number(after) / 20}pt`)
+  }
+  const line = /\bw:line="(-?\d+)"/.exec(spacing)?.[1]
+  if (line !== undefined && Number(line) > 0) {
+    const rule = /\bw:lineRule="([^"]*)"/.exec(spacing)?.[1] ?? 'auto'
+    if (rule === 'exact') out.push(`固定行距${Number(line) / 20}pt`)
+    else if (rule === 'atLeast') out.push(`最小行距${Number(line) / 20}pt`)
+    else out.push(`行距${Number((Number(line) / 240).toFixed(2))}倍`)
+  }
+  if (out.length === 0) return ''
+  return ` [段落格式: ${out.join(' · ')}]`
+}
+
+/**
  * 段落里的**格式修订**标记：`[格式修订+alice(2026-11-03T10:00:00Z): 原属性 → 新属性]`。
  *
  * w:rPrChange = run 属性改过，w:pPrChange = 段落属性改过；
@@ -2178,7 +2243,7 @@ function extractDocxText(parts: DocxParts): string {
       if (table) blocks.push(table)
     } else {
       const text = renderDocxParagraph(block.body, ctx, true)
-      if (text) blocks.push(text)
+      if (text) blocks.push(text + docxParaFormatMark(block.body))
       // 图表 / SmartArt：多行标记单独成块，排在所在段落之后
       blocks.push(...graphicRefMarks(block.body, ctx.graphics))
     }
