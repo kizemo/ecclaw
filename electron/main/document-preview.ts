@@ -1130,6 +1130,50 @@ function docxParaFormatMark(paragraph: string): string {
     else if (rule === 'atLeast') out.push(`最小行距${Number(line) / 20}pt`)
     else out.push(`行距${Number((Number(line) / 240).toFixed(2))}倍`)
   }
+  // 段落边框（w:pBdr）：线型 + 粗细（w:sz 是八分之一磅，sz=4 → 0.5pt）+ 非 auto 颜色；
+  // 四边同款压成 `四边框实线(0.5pt)`，否则逐边 `上框双线(1pt)`。
+  const pBdr = /<w:pBdr\b[^>]*>([\s\S]*?)<\/w:pBdr>/.exec(pPr)?.[1] ?? ''
+  if (pBdr) {
+    const lineNames: Record<string, string> = {
+      single: '实线',
+      double: '双线',
+      dashed: '虚线',
+      dotted: '点线',
+      thick: '粗线',
+      wave: '波浪线',
+      dotDash: '点划线',
+      dotDotDash: '双点划线',
+      triple: '三线',
+      dashSmallGap: '点划线',
+      thinThickSmallGap: '细粗线',
+      thickThinSmallGap: '粗细线'
+    }
+    const edgeDescs: Array<{ label: string; desc: string }> = []
+    for (const [side, label] of [
+      ['top', '上'],
+      ['left', '左'],
+      ['bottom', '下'],
+      ['right', '右']
+    ] as Array<[string, string]>) {
+      const m = new RegExp(`<w:${side}\\b([^>]*?)\\/?>`).exec(pBdr)
+      if (!m) continue
+      const attrs = m[1] ?? ''
+      const val = /\bw:val="([^"]*)"/.exec(attrs)?.[1] ?? ''
+      if (!val || val === 'nil' || val === 'none') continue
+      const sz = Number(/\bw:sz="(\d+)"/.exec(attrs)?.[1] ?? '')
+      const color = /\bw:color="([^"]*)"/.exec(attrs)?.[1] ?? ''
+      const bits: string[] = []
+      if (Number.isFinite(sz) && sz > 0) bits.push(`${sz / 8}pt`)
+      if (color && color.toLowerCase() !== 'auto') {
+        const name = hexColorName(color)
+        bits.push(name || color)
+      }
+      edgeDescs.push({ label, desc: `框${lineNames[val] ?? val}${bits.length > 0 ? `(${bits.join('·')})` : ''}` })
+    }
+    const descs = edgeDescs.map((e) => e.desc)
+    if (descs.length === 4 && new Set(descs).size === 1) out.push(`四边${descs[0]}`)
+    else for (const e of edgeDescs) out.push(`${e.label}${e.desc}`)
+  }
   if (out.length === 0) return ''
   return ` [段落格式: ${out.join(' · ')}]`
 }
@@ -4205,6 +4249,12 @@ interface XlsxStyles {
   cellXfFmtIds: number[]
   cellXfFontIds: number[]
   cellXfFillIds: number[]
+  /** 第 i 个 xf 的边框索引（`<border>` 在 `<borders>` 里的序号） */
+  cellXfBorderIds: number[]
+  /** 第 i 个 xf 的非默认对齐项（如 `['水平居中','垂直居中','自动换行']`；空数组 = 全默认） */
+  cellXfAligns: string[][]
+  /** `<borders>` 第 i 个 border 的归一化 key（如 `四周细线`；空串 = 无边框） */
+  borders: string[]
   fontColors: Array<string | null>
   fillColors: Array<string | null>
   dxfs: XlsxDxfColors[]
@@ -4220,6 +4270,8 @@ function parseXlsxStyles(xml: string): XlsxStyles {
   const cellXfFmtIds: number[] = []
   const cellXfFontIds: number[] = []
   const cellXfFillIds: number[] = []
+  const cellXfBorderIds: number[] = []
+  const cellXfAligns: string[][] = []
   const cellXfs = /<cellXfs(?:\s[^>]*)?>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? ''
   for (const m of cellXfs.matchAll(/<xf(?:\s[^>]*)?\/>|<xf(?:\s[^>]*)?>([\s\S]*?)<\/xf>/g)) {
     const id = Number(/\bnumFmtId="(\d+)"/.exec(m[0])?.[1] ?? '0')
@@ -4228,16 +4280,154 @@ function parseXlsxStyles(xml: string): XlsxStyles {
     cellXfFontIds.push(Number.isFinite(fontId) ? fontId : 0)
     const fillId = Number(/\bfillId="(\d+)"/.exec(m[0])?.[1] ?? '0')
     cellXfFillIds.push(Number.isFinite(fillId) ? fillId : 0)
+    const borderId = Number(/\bborderId="(\d+)"/.exec(m[0])?.[1] ?? '0')
+    cellXfBorderIds.push(Number.isFinite(borderId) ? borderId : 0)
+    // 成对的 xf 才能带 <alignment>；自闭合 xf 一定没有
+    cellXfAligns.push(m[1] ? parseXlsxAlignment(m[1]) : [])
   }
   return {
     numFmtCodes,
     cellXfFmtIds,
     cellXfFontIds,
     cellXfFillIds,
+    cellXfBorderIds,
+    cellXfAligns,
+    borders: parseXlsxBorders(xml),
     fontColors: parseFontColors(xml),
     fillColors: parseFillColors(xml),
     dxfs: parseDxfs(xml)
   }
+}
+
+/**
+ * xf 内 `<alignment>` → 非默认对齐项的标签清单。
+ * 默认值一律不出：horizontal 缺省/general、vertical 缺省/bottom、wrapText=0、indent=0、textRotation=0。
+ */
+function parseXlsxAlignment(xfInner: string): string[] {
+  const tag = /<alignment\b([^>]*?)\/?>/.exec(xfInner)?.[1] ?? ''
+  if (!tag) return []
+  const out: string[] = []
+  const hNames: Record<string, string> = {
+    left: '水平左',
+    center: '水平居中',
+    right: '水平右',
+    fill: '水平填充',
+    justify: '水平两端',
+    centerContinuous: '水平跨列居中',
+    distributed: '水平分散'
+  }
+  const h = /\bhorizontal="([^"]*)"/.exec(tag)?.[1] ?? ''
+  if (hNames[h]) out.push(hNames[h])
+  const vNames: Record<string, string> = {
+    top: '垂直顶',
+    center: '垂直居中',
+    justify: '垂直两端',
+    distributed: '垂直分散'
+  }
+  const v = /\bvertical="([^"]*)"/.exec(tag)?.[1] ?? ''
+  if (vNames[v]) out.push(vNames[v])
+  const wrap = /\bwrapText="([^"]*)"/.exec(tag)?.[1] ?? ''
+  if (wrap === '1' || wrap.toLowerCase() === 'true') out.push('自动换行')
+  const indent = Number(/\bindent="(\d+)"/.exec(tag)?.[1] ?? '0')
+  if (Number.isFinite(indent) && indent > 0) out.push(`缩进${indent}`)
+  const rot = Number(/\btextRotation="(\d+)"/.exec(tag)?.[1] ?? '0')
+  if (Number.isFinite(rot) && rot !== 0) out.push(rot === 255 ? '竖排文字' : `旋转${rot}°`)
+  return out
+}
+
+/** 边框线型 → 中文 */
+const XLSX_BORDER_STYLE_NAMES: Record<string, string> = {
+  thin: '细线',
+  medium: '中粗线',
+  thick: '粗线',
+  double: '双线',
+  dotted: '点线',
+  dashed: '虚线',
+  hair: '极细线',
+  mediumDashed: '中粗虚线',
+  dashDot: '点划线',
+  mediumDashDot: '中粗点划线',
+  dashDotDot: '双点划线',
+  mediumDashDotDot: '中粗双点划线',
+  slantDashDot: '斜点划线'
+}
+
+/**
+ * `<borders>` → 每条边框的归一化 key（按 `<border>` 出现顺序，与 xf@borderId 对应）。
+ *
+ * 边元素有自闭合 `<left/>` 与成对 `<left>…</left>` 两种写法（Mac Excel 写后者），
+ * 颜色在子元素里（`<left style="thin"><color rgb="FFFF0000"/></left>`）。
+ * 没有 style 的边不算；四边同款压成 `四周细线`，仅左右同款压成 `竖线细线`。
+ */
+function parseXlsxBorders(xml: string): string[] {
+  const block = /<borders(?:\s[^>]*)?>([\s\S]*?)<\/borders>/.exec(xml)?.[1] ?? ''
+  const out: string[] = []
+  for (const m of block.matchAll(/<border(?:\s[^>]*)?\/>|<border(?:\s[^>]*)?>([\s\S]*?)<\/border>/g)) {
+    const open = m[0]
+    const inner = m[1] ?? ''
+    const diagUp = /\bdiagonalUp="(?:1|true)"/i.test(open)
+    const diagDown = /\bdiagonalDown="(?:1|true)"/i.test(open)
+    const sides: Array<{ label: string; style: string; color: string }> = []
+    for (const [side, label] of [
+      ['left', '左'],
+      ['right', '右'],
+      ['top', '上'],
+      ['bottom', '下'],
+      ['diagonal', '斜']
+    ] as Array<[string, string]>) {
+      const em = new RegExp(
+        `<(?:[\\w.-]+:)?${side}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${side}>)`
+      ).exec(inner)
+      if (!em) continue
+      const attrs = em[1] ?? ''
+      const body = em[2] ?? ''
+      const style = /\bstyle="([^"]*)"/.exec(attrs)?.[1] ?? ''
+      if (!style || style === 'none') continue
+      const rgb = /\brgb="([0-9A-Fa-f]{6,8})"/.exec(attrs)?.[1] ?? /\brgb="([0-9A-Fa-f]{6,8})"/.exec(body)?.[1] ?? ''
+      const hex = rgb ? (rgb.length === 8 ? rgb.slice(2) : rgb).toUpperCase() : ''
+      sides.push({ label, style, color: hex })
+    }
+    out.push(xlsxBorderKey(sides, diagUp, diagDown))
+  }
+  return out
+}
+
+/** 一条边框的四边+斜线 → 归一化 key（`四周细线` / `竖线细线` / `上细线+下粗线` / `斜线(左上→右下)`） */
+function xlsxBorderKey(
+  sides: Array<{ label: string; style: string; color: string }>,
+  diagUp: boolean,
+  diagDown: boolean
+): string {
+  const named = (style: string): string => XLSX_BORDER_STYLE_NAMES[style] ?? style
+  const line = sides.filter((s) => s.label !== '斜')
+  const diag = sides.find((s) => s.label === '斜')
+  const pieces: string[] = []
+  // 颜色只在四边同色、且不是黑/白时标记（黑白是默认配色，不报）
+  const colors = new Set(line.map((s) => s.color).filter(Boolean))
+  const sameColor = colors.size === 1 ? [...colors][0] : ''
+  const colorSuffix =
+    sameColor && !['000000', 'FFFFFF'].includes(sameColor)
+      ? `(${hexColorName(sameColor) || sameColor})`
+      : ''
+  if (line.length === 4 && new Set(line.map((s) => `${s.style}|${s.color}`)).size === 1) {
+    pieces.push(`四周${named(line[0].style)}`)
+  } else if (
+    line.length === 2 &&
+    line.every((s) => s.label === '左' || s.label === '右') &&
+    line[0].style === line[1].style
+  ) {
+    pieces.push(`竖线${named(line[0].style)}`)
+  } else {
+    for (const label of ['上', '下', '左', '右']) {
+      const hit = line.find((s) => s.label === label)
+      if (hit) pieces.push(`${label}${named(hit.style)}`)
+    }
+  }
+  if (diag) {
+    const dir = diagUp && diagDown ? '交叉' : diagDown ? '左上→右下' : diagUp ? '左下→右上' : ''
+    pieces.push(`斜线${dir ? `(${dir})` : ''}`)
+  }
+  return pieces.length > 0 ? `${pieces.join('+')}${colorSuffix}` : ''
 }
 
 /** 单元格样式索引 → 静态字体色 / 底色（null = 默认，不输出） */
@@ -6786,6 +6976,51 @@ function parseXlsxMergeCells(sheetXml: string): string {
   return `[合并单元格] ${shown}${refs.length > MAX_MERGE_RANGES ? ` …(共${refs.length}处)` : ''}`
 }
 
+/** 样式汇总行每类最多报几项 */
+const MAX_XLSX_STYLE_SUMMARY = 6
+
+/** sheetData 里每个 `<c>` 的样式索引（缺 s 就是 0） */
+function xlsxCellStyleIndices(sheetXml: string): number[] {
+  const block = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(sheetXml)?.[1] ?? ''
+  const out: number[] = []
+  // 逐个切 `<c …>` 开始标签（兼容自闭合 / 成对），`\b` 防把 `<col>` 认成 `<c>`
+  for (const m of block.matchAll(/<c\b([^>]*?)\/?>/g)) {
+    const s = Number(/\bs="(\d+)"/.exec(m[1] ?? '')?.[1] ?? '0')
+    out.push(Number.isFinite(s) ? s : 0)
+  }
+  return out
+}
+
+/** 汇总行：`[标签] 项A 3格 · 项B 1格`，按格数降序、最多 6 项，超出标总数 */
+function xlsxStyleSummaryLine(label: string, counts: Map<string, number>): string {
+  const entries = [...counts.entries()]
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  if (entries.length === 0) return ''
+  const shown = entries.slice(0, MAX_XLSX_STYLE_SUMMARY).map(([k, n]) => `${k} ${n}格`)
+  const more = entries.length > MAX_XLSX_STYLE_SUMMARY ? ` …(共${entries.length}项)` : ''
+  return `[${label}] ${shown.join(' · ')}${more}`
+}
+
+/** 单元格对齐汇总 → `[单元格对齐] 垂直居中 78格 · 水平居中 12格`；全默认 → 空串 */
+function xlsxAlignSummary(styles: XlsxStyles, sheetXml: string): string {
+  const counts = new Map<string, number>()
+  for (const idx of xlsxCellStyleIndices(sheetXml)) {
+    for (const label of styles.cellXfAligns[idx] ?? []) counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  return xlsxStyleSummaryLine('单元格对齐', counts)
+}
+
+/** 单元格边框汇总 → `[单元格边框] 四周细线 120格 · 上中粗线 3格`；无边框 → 空串 */
+function xlsxBorderSummary(styles: XlsxStyles, sheetXml: string): string {
+  const counts = new Map<string, number>()
+  for (const idx of xlsxCellStyleIndices(sheetXml)) {
+    const key = styles.borders[styles.cellXfBorderIds[idx] ?? 0] ?? ''
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return xlsxStyleSummaryLine('单元格边框', counts)
+}
+
 /**
  * 工作表标签颜色（sheetPr/tabColor）。
  * 只认显式 rgb（ARGB：前两位是 alpha，丢掉）；theme / indexed 颜色不报（不猜）。
@@ -7001,6 +7236,10 @@ export function extractXlsxText(filePath: string): string {
     protectionLine: string
     /** 行列尺寸（列宽 / 行高） */
     geometryLine: string
+    /** 单元格对齐汇总（工作表级） */
+    alignLine: string
+    /** 单元格边框汇总（工作表级） */
+    borderLine: string
     /** 视图特征（冻结窗格 / 自动筛选） */
     viewLine: string
     /** 自动筛选的筛选条件（哪一列按什么筛） */
@@ -7076,6 +7315,8 @@ export function extractXlsxText(filePath: string): string {
       protectedMark: /<(?:[\w.-]+:)?sheetProtection\b/.test(sheetXml) ? '(受保护)' : '',
       protectionLine: parseXlsxProtectionRules(sheetXml),
       geometryLine: parseXlsxGeometry(sheetXml),
+      alignLine: xlsxAlignSummary(styles, sheetXml),
+      borderLine: xlsxBorderSummary(styles, sheetXml),
       viewLine: parseXlsxViewFeatures(sheetXml),
       filterLine: parseXlsxFilterConditions(sheetXml),
       cfLine: xlsxConditionalFormatLine(parseConditionalFormatting(sheetXml)),
@@ -7120,6 +7361,8 @@ export function extractXlsxText(filePath: string): string {
       p.cfGraphicLine,
       p.hiddenLine,
       p.geometryLine,
+      p.alignLine,
+      p.borderLine,
       p.printLine,
       p.protectionLine,
       p.tabColorLine,
