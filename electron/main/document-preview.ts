@@ -2056,6 +2056,34 @@ function docxCellSpan(cell: XmlElement): number {
  * 单元格里的内嵌表格：Markdown 无法再套一层管道表，按行摊平进所在格子
  * （每行一行、行内列以 ` \| ` 分隔），位置与内容都不丢。
  */
+/**
+ * 表格的套用样式（`w:tblPr/w:tblStyle` + `w:tblLook`）→ `[表格样式] TableGrid · 首行`
+ *
+ * 表格正文只给得出「有哪些格子」，给不出**作者套的是哪套表格样式**（TableGrid / LightShading…）。
+ * 没有 tblStyle 就不出这一行 —— Word 默认表格也可能带 tblLook，报出来全是噪声。
+ */
+function docxTableStyleLine(tableXml: string): string {
+  // w:tblPr 不是容器标签（DOCX_CONTAINER_TAGS 只收 tbl/tr/tc/p）→ 直接扫第一个 tblPr
+  const tblPr = /<w:tblPr\b[^>]*>([\s\S]*?)<\/w:tblPr>/.exec(tableXml)?.[1] ?? ''
+  const style = decodeXmlEntities(
+    /\b(?:w:)?val="([^"]*)"/.exec(/<w:tblStyle\b[^>]*>/.exec(tblPr)?.[0] ?? '')?.[1] ?? ''
+  ).trim()
+  if (!style) return ''
+  const parts: string[] = [style]
+  const look = /<w:tblLook\b([^>]*?)\/?>/.exec(tblPr)?.[1] ?? ''
+  if (look) {
+    const on = (name: string): boolean =>
+      new RegExp(`\\b(?:w:)?${name}="(?:1|true)"`).test(look)
+    if (on('firstRow')) parts.push('首行')
+    if (on('lastRow')) parts.push('末行')
+    if (on('firstColumn')) parts.push('首列')
+    if (on('lastColumn')) parts.push('末列')
+    if (/\b(?:w:)?noHBand="0"/.test(look)) parts.push('带状行')
+    if (/\b(?:w:)?noVBand="0"/.test(look)) parts.push('带状列')
+  }
+  return `[表格样式] ${parts.join(' · ')}`
+}
+
 function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   const rows: string[][] = []
   for (const row of docxChildElements(tableXml, ['w:tr'])) {
@@ -2076,11 +2104,13 @@ function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   }
   const out = [line(rows[0]), `| ${Array(cols).fill('---').join(' | ')} |`]
   for (const row of rows.slice(1)) out.push(line(row))
-  // 重复标题行（首行 trPr 里的 w:tblHeader）：跨页时这一行会重复出现
+  // 表头说明行：套用的表格样式 + 重复标题行（首行 trPr 里的 w:tblHeader，跨页会重复出现）
+  const head: string[] = []
+  const styleLine = docxTableStyleLine(tableXml)
+  if (styleLine) head.push(styleLine)
   const firstRow = docxChildElements(tableXml, ['w:tr'])[0]
-  if (firstRow && /<w:tblHeader\b/.test(firstRow.body)) {
-    return '[重复标题行] 表头跨页重复\n' + out.join('\n')
-  }
+  if (firstRow && /<w:tblHeader\b/.test(firstRow.body)) head.push('[重复标题行] 表头跨页重复')
+  if (head.length > 0) return head.join('\n') + '\n' + out.join('\n')
   return out.join('\n')
 }
 
@@ -3106,6 +3136,28 @@ function pptxCellGridSpan(cell: XmlElement): number {
  * - 横向 `gridSpan="N"`：内容只放首格，其余 N-1 格补空，后续列位因此与其它行对齐；
  * - 纵向 `rowSpan` / `hMerge` / `vMerge`：内容留在起始格，续格本身没有内容 → 输出空格。
  */
+/**
+ * 表格的排版开关（`a:tblPr` 的 firstRow / bandRow 等）→ `[表格样式] 首行 · 带状行`
+ *
+ * 与 DOCX 的 `w:tblStyle` 不同，PPTX 的 a:tblPr 不带样式名（只有「首行/带状行」这类开关），
+ * 但它说明作者**把哪一行当表头、要不要斑马纹** —— 我们渲染时一律拿首行当表头，
+ * 这一行给出的是作者的原意。
+ */
+function pptxTableStyleLine(tblXml: string): string {
+  const attrs = /<a:tblPr\b([^>]*?)\/?>/.exec(tblXml)?.[1] ?? ''
+  if (!attrs) return ''
+  const parts: string[] = []
+  const on = (name: string): boolean => new RegExp(`\\b${name}="(?:1|true)"`).test(attrs)
+  if (on('firstRow')) parts.push('首行')
+  if (on('lastRow')) parts.push('末行')
+  if (on('firstCol')) parts.push('首列')
+  if (on('lastCol')) parts.push('末列')
+  if (on('bandRow')) parts.push('带状行')
+  if (on('bandCol')) parts.push('带状列')
+  if (parts.length === 0) return ''
+  return `[表格样式] ${parts.join(' · ')}`
+}
+
 function pptxTableMarkdown(frameXml: string): string {
   const tbl = xmlChildElements(frameXml, PPTX_CONTAINER_TAGS, ['a:tbl'])[0]
   if (!tbl) return ''
@@ -3128,6 +3180,8 @@ function pptxTableMarkdown(frameXml: string): string {
   }
   const out = [line(rows[0]), `| ${Array(cols).fill('---').join(' | ')} |`]
   for (const row of rows.slice(1)) out.push(line(row))
+  const styleLine = pptxTableStyleLine(tbl.body)
+  if (styleLine) return styleLine + '\n' + out.join('\n')
   return out.join('\n')
 }
 
@@ -4030,6 +4084,105 @@ function parseConditionalFormatting(xml: string): XlsxCfRule[] {
     }
   }
   return out
+}
+
+/** cellIs 的比较运算符 → 中文（认不出的不猜） */
+const XLSX_CF_OPERATOR_TEXT: Record<string, string> = {
+  greaterThan: '大于',
+  lessThan: '小于',
+  greaterThanOrEqual: '不小于',
+  lessThanOrEqual: '不大于',
+  equal: '等于',
+  notEqual: '不等于'
+}
+
+/** 条件格式规则的适用区间 → 文本（`A1:C10`；多区间用逗号隔开） */
+function xlsxCfRangesText(ranges: XlsxCellRange[]): string {
+  return ranges
+    .map((r) => {
+      // XlsxCellRange 的列号是 0 基（colFromRef 返回 0 基），行号是 1 基
+      const c1 = colLetters(r.c1)
+      const c2 = colLetters(r.c2)
+      return r.c1 === r.c2 ? `${c1}${r.r1}` : `${c1}${r.r1}:${c2}${r.r2}`
+    })
+    .join(',')
+}
+
+/**
+ * 一条条件格式规则 → 可读条件描述（认不出的规则类型返回 ''，不猜）。
+ *
+ * 之前条件格式**只出颜色**（`[颜色:红]`）—— agent 看得见格子红，却不知道**为什么**红：
+ * 「大于 100」还是「包含'急'」还是「前 25%」，全丢了。规则语义是不可再生信息，补在这里。
+ */
+function xlsxCfRuleDesc(rule: XlsxCfRule): string {
+  const f = rule.formulas.map(cfFormulaValue)
+  const f1 = f[0] ?? ''
+  switch (rule.type) {
+    case 'cellIs': {
+      if (rule.operator === 'between') return f1 && f[1] ? `介于${f1}~${f[1]}` : `介于${f1}`
+      if (rule.operator === 'notBetween') return f1 && f[1] ? `不介于${f1}~${f[1]}` : `不介于${f1}`
+      const opText = XLSX_CF_OPERATOR_TEXT[rule.operator]
+      if (!opText) return ''
+      return f1 ? `${opText}${f1}` : opText
+    }
+    case 'containsText':
+      return rule.text ? `包含"${rule.text}"` : ''
+    case 'notContainsText':
+      return rule.text ? `不包含"${rule.text}"` : ''
+    case 'beginsWith':
+      return rule.text ? `开头是"${rule.text}"` : ''
+    case 'endsWith':
+      return rule.text ? `结尾是"${rule.text}"` : ''
+    case 'expression':
+      return f1 ? `公式=${f1}` : ''
+    case 'top10': {
+      const n = Number.isFinite(rule.rank) ? rule.rank : 10
+      if (rule.percent) return rule.bottom ? `后${n}%` : `前${n}%`
+      return rule.bottom ? `后${n}名` : `前${n}名`
+    }
+    case 'aboveAverage':
+      if (rule.aboveAverage) return rule.equalAverage ? '不低于均值' : '高于均值'
+      return rule.equalAverage ? '不高于均值' : '低于均值'
+    case 'duplicateValues':
+      return '重复值'
+    case 'uniqueValues':
+      return '唯一值'
+    case 'containsBlanks':
+      return '含空值'
+    case 'notContainsBlanks':
+      return '不含空值'
+    case 'containsErrors':
+      return '含错误值'
+    case 'notContainsErrors':
+      return '不含错误值'
+    case 'timePeriod':
+      return '时间段'
+    default:
+      return ''
+  }
+}
+
+/** 最多显示几条条件格式规则 */
+const MAX_XLSX_CF_RULES = 20
+
+/**
+ * 条件格式规则清单 → `[条件格式] A1:C10: 大于100 · B1:B9: 包含"急"`
+ *
+ * 只收**带 dxfId** 的规则（也就是真给单元格上色的那批）：
+ * colorScale / dataBar / iconSet 图形类规则不上文字颜色，报出来会让 agent 以为它生效了。
+ */
+function xlsxConditionalFormatLine(rules: XlsxCfRule[]): string {
+  const items: string[] = []
+  for (const rule of rules) {
+    const desc = xlsxCfRuleDesc(rule)
+    if (!desc) continue
+    const range = xlsxCfRangesText(rule.ranges)
+    const stop = rule.stopIfTrue ? '（命中即停）' : ''
+    items.push(range ? `${range}: ${desc}${stop}` : `${desc}${stop}`)
+  }
+  if (items.length === 0) return ''
+  const shown = items.slice(0, MAX_XLSX_CF_RULES)
+  return `[条件格式] ${shown.join(' · ')}${items.length > MAX_XLSX_CF_RULES ? ` …(共${items.length}条)` : ''}`
 }
 
 function cfFormulaValue(formula: string): string {
@@ -6065,6 +6218,69 @@ function parseXlsxViewFeatures(sheetXml: string): string {
   return parts.length > 0 ? `[视图] ${parts.join(' · ')}` : ''
 }
 
+/** 自动筛选的比较运算符 → 中文（认不出的不猜） */
+const XLSX_FILTER_OPERATOR_TEXT: Record<string, string> = {
+  equal: '等于',
+  notEqual: '不等于',
+  greaterThan: '大于',
+  lessThan: '小于',
+  greaterThanOrEqual: '不小于',
+  lessThanOrEqual: '不大于',
+  containsText: '包含',
+  notContainsText: '不包含',
+  beginsWith: '开头是',
+  endsWith: '结尾是',
+  between: '介于',
+  notBetween: '不介于'
+}
+
+/**
+ * 工作表级 `<autoFilter>` 里的**筛选条件** → `[筛选条件] B列 大于100 · C列 属于 甲|乙`
+ *
+ * `[视图] 自动筛选 A1:C10` 只说了「这片区域被筛选了」，没说**按什么筛**——
+ * 筛选条件同样是不可再生信息（agent 看到「只有 3 行可见」却不知道筛的是金额 > 100）。
+ *
+ * `colId` 是**相对筛选区起点的 0 基列号**，要加上 autoFilter ref 的起始列才是真实列号。
+ */
+function parseXlsxFilterConditions(sheetXml: string): string {
+  const block = /<(?:[\w.-]+:)?autoFilter\b([^>]*?)>([\s\S]*?)<\/(?:[\w.-]+:)?autoFilter>/.exec(sheetXml)
+  if (!block) return ''
+  const ref = /\bref="([^"]*)"/.exec(block[1] ?? '')?.[1] ?? ''
+  const inner = block[2] ?? ''
+  const startCol = /^\$?([A-Z]+)/.exec((ref.split(':')[0] ?? '').trim())?.[1] ?? ''
+  // colFromRef 返回 0 基列号
+  const startColNum = startCol ? colFromRef(startCol) : 0
+  const items: string[] = []
+  for (const fm of inner.matchAll(
+    /<(?:[\w.-]+:)?filterColumn\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?filterColumn>)/g
+  )) {
+    const attrs = fm[1] ?? ''
+    const body = fm[2] ?? ''
+    const colId = Number(/\bcolId="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const colLabel = Number.isFinite(colId) ? colLetters(startColNum + colId) : ''
+    const conds: string[] = []
+    for (const cm of body.matchAll(/<(?:[\w.-]+:)?customFilter\b([^>]*?)\/?>/g)) {
+      const opText = XLSX_FILTER_OPERATOR_TEXT[/\boperator="([^"]*)"/.exec(cm[1] ?? '')?.[1] ?? ''] ?? ''
+      if (!opText) continue
+      const val = decodeXmlEntities(/\bval="([^"]*)"/.exec(cm[1] ?? '')?.[1] ?? '').trim()
+      conds.push(val ? `${opText}${val}` : opText)
+    }
+    for (const fm2 of body.matchAll(
+      /<(?:[\w.-]+:)?filters\b([^>]*?)>([\s\S]*?)<\/(?:[\w.-]+:)?filters>/g
+    )) {
+      const vals: string[] = []
+      for (const vm of (fm2[2] ?? '').matchAll(/<(?:[\w.-]+:)?filter\b[^>]*\bval="([^"]*)"/g)) {
+        vals.push(decodeXmlEntities(vm[1] ?? ''))
+      }
+      if (vals.length > 0) conds.push(`属于${vals.join('|')}`)
+    }
+    if (conds.length === 0) continue
+    items.push(`${colLabel ? colLabel + '列' : '筛选列'} ${conds.join(' ')}`)
+  }
+  if (items.length === 0) return ''
+  return `[筛选条件] ${items.join(' · ')}`
+}
+
 /**
  * 隐藏行列（row@hidden="1" / col@hidden="1"）→ `[隐藏] 行 1,3 · 列 B`
  *
@@ -6411,6 +6627,10 @@ export function extractXlsxText(filePath: string): string {
     geometryLine: string
     /** 视图特征（冻结窗格 / 自动筛选） */
     viewLine: string
+    /** 自动筛选的筛选条件（哪一列按什么筛） */
+    filterLine: string
+    /** 条件格式规则清单（条件语义，不只是颜色） */
+    cfLine: string
     /** 隐藏行列标记 */
     hiddenLine: string
     /** 打印设置（纸张 / 方向 / 页边距 / 页眉页脚） */
@@ -6479,6 +6699,8 @@ export function extractXlsxText(filePath: string): string {
       protectionLine: parseXlsxProtectionRules(sheetXml),
       geometryLine: parseXlsxGeometry(sheetXml),
       viewLine: parseXlsxViewFeatures(sheetXml),
+      filterLine: parseXlsxFilterConditions(sheetXml),
+      cfLine: xlsxConditionalFormatLine(parseConditionalFormatting(sheetXml)),
       hiddenLine: parseXlsxHidden(sheetXml),
       printLine: parseXlsxPrintSetup(sheetXml),
       tabColorLine: xlsxTabColorLine(sheetXml),
@@ -6514,6 +6736,8 @@ export function extractXlsxText(filePath: string): string {
       p.dvLine,
       p.mergeLine,
       p.viewLine,
+      p.filterLine,
+      p.cfLine,
       p.hiddenLine,
       p.geometryLine,
       p.printLine,
@@ -6906,6 +7130,16 @@ const PDF_VIEWER_PREF_LABELS: Array<[string, string]> = [
   ['PickTrayByPDFSize', '按页面尺寸选纸']
 ]
 
+/** catalog 的 `/PageMode` → 打开文档时的显示模式（认不出的不猜） */
+const PDF_PAGE_MODE_TEXT: Record<string, string> = {
+  UseNone: '文档',
+  UseOutlines: '大纲',
+  UseThumbs: '缩略图',
+  FullScreen: '全屏',
+  UseOC: '可见内容',
+  UseAttachments: '附件'
+}
+
 /**
  * catalog 的 `/Lang` 与 `/ViewerPreferences` → `[文档语言] …` / `[显示偏好] …`
  *
@@ -6917,6 +7151,10 @@ function pdfCatalogInfoLines(bytes: Uint8Array): string[] {
   const lang = /\/Lang\s*(\((?:\\[\s\S]|[^\\()])*\)|<[0-9A-Fa-f\s]+>)/.exec(raw)?.[1] ?? ''
   const langText = lang ? pdfTextString(lang).trim() : ''
   if (langText) out.push(`[文档语言] ${langText}`)
+  // 打开时的显示模式（大纲 / 缩略图 / 全屏…）——目录型 PDF 的入口形态
+  const pageMode = /\/PageMode\s*\/(\w+)/.exec(raw)?.[1] ?? ''
+  const modeText = PDF_PAGE_MODE_TEXT[pageMode] ?? ''
+  if (modeText) out.push(`[显示模式] ${modeText}`)
   const vp = /\/ViewerPreferences\s*<<([\s\S]{0,800}?)(?:>>)/.exec(raw)?.[1] ?? ''
   if (!vp) return out
   const parts: string[] = []
@@ -6959,11 +7197,39 @@ async function pdfDestPage(doc: PdfDocument, dest: unknown): Promise<number | nu
 }
 
 /**
+ * 其它注释子类型 → 中文名（高亮 / 下划线 / 删除线 / 方框…）。
+ *
+ * 这些注释**类型本身就是信息**：Word / Acrobat 导出的批注多数是「高亮」或「删除线」，
+ * 之前一律被丢掉 —— agent 只看到正文，看不出作者划掉了哪段。
+ */
+const PDF_ANNOTATION_SUBTYPE_TEXT: Record<string, string> = {
+  Highlight: '高亮',
+  Underline: '下划线',
+  StrikeOut: '删除线',
+  Squiggly: '波浪线',
+  Square: '方框',
+  Circle: '圆形',
+  Line: '线条',
+  Polygon: '多边形',
+  PolyLine: '折线',
+  Stamp: '图章',
+  FileAttachment: '文件附件',
+  Sound: '声音',
+  Movie: '影片',
+  Screen: '屏幕',
+  PrinterMark: '打印标记',
+  TrapNet: '网络陷阱',
+  Watermark: '水印',
+  Redact: '密文'
+}
+
+/**
  * 一页的注释 / 链接 / 表单域 → 标记文本。
  *
  * - `Link` + `url` → `[链接: …]`；`Link` + `dest` → `[跳转: 第 N 页]`（页号解析不出就写「内部链接」）
  * - `Text` / `FreeText` 便笺 → `[注释(作者): 正文]`
  * - `Widget` 表单域 → `[表单: 字段名 = 已填值]`
+ * - 其它子类型（高亮 / 删除线…）→ `[标注(作者): 高亮]`
  *
  * 注释读不出来不影响正文（调用方 try/catch）。
  */
@@ -6989,6 +7255,14 @@ async function pdfAnnotationMarks(doc: PdfDocument, annots: PdfAnnotation[]): Pr
       const name = (a.fieldName ?? '').trim()
       const value = typeof a.fieldValue === 'string' ? a.fieldValue.trim() : ''
       if (name || value) out.push(`[表单: ${name}${value ? ` = ${value}` : ''}]`)
+      continue
+    }
+    const subtypeText = PDF_ANNOTATION_SUBTYPE_TEXT[subtype]
+    if (subtypeText) {
+      const contents = (a.contentsObj?.str ?? '').trim()
+      const author = (a.titleObj?.str ?? '').trim()
+      const body = contents ? `${subtypeText} · ${contents}` : subtypeText
+      out.push(author ? `[标注(${author}): ${body}]` : `[标注: ${body}]`)
       continue
     }
   }
