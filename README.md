@@ -1979,6 +1979,30 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
   不出开关行；无对应 definedName 不出打印行；默认选区不出 `选中 A1`；未标记/无 `/Lang` 的 PDF 不出对应行。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.58 XLSX 条件格式语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型（第五十四阶段）
+
+一次补齐「为什么」与「表格长什么样」两类缺口（探针先证伪 11 条伪候选）：
+
+- **XLSX 条件格式规则语义**（此前只出**颜色** —— agent 看得见红，却不知道为什么红）：
+  `conditionalFormatting` 的 `cfRule` → `[条件格式] A10: 大于100 · A12: 包含"急" · A14: 介于1~10 ·
+  A16: 大于100(命中即停) · A1: 前2名 · A13: 高于均值 · A28: 重复值 · D1: 公式=$E5>40`；
+  覆盖 cellIs（数值 / 文本 / 时间）、top10（rank / percent / bottom）、aboveAverage（含 equalAverage）、
+  duplicateValues / uniqueValues、expression（公式原文）；`stopIfTrue` 标「命中即停」；
+  多区间 sqref 用 `,` 连接；规则上限 20 条。
+- **XLSX 自动筛选条件**：`autoFilter/filterColumn` 的 `customFilters`（自定义比较）与 `filters`（值集合）
+  → `[筛选条件] B列 大于100 · C列 属于alice|bob`；与既有 `[视图] 自动筛选 A1:C5`（只说「被筛了」）互补。
+- **DOCX 表格样式**：`w:tblStyle@w:val` + `w:tblLook` 开关 → `[表格样式] TableGrid · 首行 · 首列 · 带状行`
+  （排在表格 markdown **前**，与 `[重复标题行]` 同级）。
+- **PPTX 表格样式**：`a:tblPr` 的 firstRow / lastRow / firstCol / lastCol / bandRow / bandCol
+  → `[表格样式] 首行 · 带状行`（PPTX 不带样式名，只有排版开关；同样排在表格前）。
+- **PDF 打开显示模式**：catalog 的 `/PageMode` → `[显示模式] 大纲`（`/UseOutlines`）/ `[显示模式] 全屏`（`/FullScreen`）。
+- **PDF 标注子类型**（此前只覆盖 Link / Text / Widget，其余子类型在 else 分支全丢）：
+  → `[标注(alice): 高亮 · review me]` / `[标注(bob): 下划线 · keep this]` / `[标注: 删除线 · obsolete]`。
+- **回归红线**：无 `cfRule` 的表不出 `[条件格式]`；无 `filterColumn` 不出 `[筛选条件]`；
+  无 `w:tblStyle` 的表格不出 `[表格样式]`；无 `/PageMode` 不出 `[显示模式]`；非标注子类型不出 `[标注]`；
+  旧输出逐字不变（基线对拍 248 夹具 → 18 变化全部是**新增行**，零删除）。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库
@@ -2200,7 +2224,13 @@ DOCX `w:rPrChange`/`w:pPrChange` → `[格式修订+作者(日期): 原属性 �
 `<cols>`/`<row ht>` → `[行列尺寸] 列宽 A=22.5 · B=13.75 · 行高 1=33pt`；
 `<pane>`/`<autoFilter>` → `[视图] 冻结窗格 A2(冻结 1 行) · 自动筛选 A1:B2`；
 `w:sectPr` → `[页面设置] A4 纵向 · 边距 上2.54cm …`；
-没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.54）。
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.54）、
+**XLSX 条件格式规则语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型**
+（`cfRule` → `[条件格式] A10: 大于100 · A12: 包含"急" · A1: 前2名 · A13: 高于均值 · D1: 公式=$E5>40`
+（此前只出颜色，条件本身全丢）；`autoFilter/filterColumn` → `[筛选条件] B列 大于100 · C列 属于alice|bob`；
+`w:tblStyle`+`w:tblLook` → `[表格样式] TableGrid · 首行 · 首列 · 带状行`；`a:tblPr` → `[表格样式] 首行 · 带状行`；
+catalog `/PageMode` → `[显示模式] 大纲`；Highlight/Underline/StrikeOut 等子类型 → `[标注(alice): 高亮 · review me]`；
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.58）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，

@@ -344,6 +344,7 @@
 > **第五十一阶段（DOCX 文档保护·书签·内容控件·重复标题行 / XLSX 隐藏行列·打印设置·工作簿保护·表格列名 / PPTX 主题·切换动画 / PDF 页面尺寸·标签结构）已完成并真机验证（自测 **56/56** + e2e **32/32**；全量回归 **run85** 三十八套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `4b2e780` + docs `26302eb`；交接见 `handoff-ecclaw-phase51-final-2026-11-07.md`。**
 > **第五十二阶段（DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签）已完成并真机验证（自测 **21/21** + e2e **21/21**；全量回归 **run87** 三十九套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `505987c` + docs `3125d30`；**选题四项均为 AskUserQuestion 超时自动选中的推荐项（未拿到用户显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase52-final-2026-11-07.md`。**
 > **第五十三阶段（DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好）已完成并真机验证（自测 **21/21** + e2e **17/17**；全量回归 **run88** 四十套，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `b435b62` + docs `55fe31b`；**选题已拿到用户显式勾选（不是超时自动选中）**；交接见 `handoff-ecclaw-phase53-final-2026-11-07.md`。
+> **第五十四阶段（XLSX 条件格式语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型）已完成并真机验证（自测 **34/34** + e2e **20/20**；全量回归 **run89** 四十套，三处红均为既有环境失败，与本阶段无关）**：feat `3712e68`；**选题由探针铁证自行拍板（本轮用户未显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase54-final-2026-11-08.md`。
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1065,6 +1066,37 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 而落盘事件已累积到 observe+approval=2148 被截断，**既有环境红**，run81 起即红，与本阶段无关；
 phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS: ` 而非 `[*] PASS`，机器正则漏计）。
 未跑真站 phase3s / phase3q（红线）。
+
+## 第五十四阶段（2026-11-08）：XLSX 条件格式语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · **用户未显式勾选**） | ⚠️ | 探针扫全量 240 既有夹具（DOCX 28 轴 / XLSX 30 轴 / PPTX 27 轴 / PDF 30 轴）；**证伪 11 条伪候选**（XLSX printOptions/headerFooter/autoFilter@ref=phase51 已实现、activeTab/firstSheet=全默认值噪声、calcPr/outlinePr=模板默认、PPTX notesSz/defaultTextStyle/sldSz@type/形状填充/bodyPr=不可靠、DOCX w:lang/defaultTabStop/docGrid/rsid/compat=python-docx 模板默认、DOCX hyperlink@anchor=已实现、PPTX p:bg=主题背景、PDF 全部 catalog 高级键=0 命中）→ 剩 6 条真缺口**全做**；**本轮选题由探针铁证自行拍板，用户未显式勾选** |
+| 2 | XLSX 条件格式规则语义 | ✅ | `conditionalFormatting/cfRule` → `[条件格式] A10: 大于100 · A12: 包含"急" · A14: 介于1~10 · A16: 大于100(命中即停) · A1: 前2名 · A6: 前25% · A13: 高于均值 · A28: 重复值 · A31: 唯一值 · D1: 公式=$E5>40`；cellIs（数值/文本/时间）、top10(rank/percent/bottom)、aboveAverage(含 equalAverage)、duplicate/unique、expression 全覆盖；多区间 sqref 用 `,` 连接；上限 20 条 |
+| 3 | XLSX 自动筛选条件 | ✅ | `autoFilter/filterColumn` 的 `customFilters` / `filters` → `[筛选条件] B列 大于100 · C列 属于alice|bob` |
+| 4 | DOCX 表格样式 | ✅ | `w:tblStyle@w:val` + `w:tblLook` 开关 → `[表格样式] TableGrid · 首行 · 首列 · 带状行`（排在表格 markdown 前） |
+| 5 | PPTX 表格样式 | ✅ | `a:tblPr` firstRow/lastRow/firstCol/lastCol/bandRow/bandCol → `[表格样式] 首行 · 带状行`（排在表格前） |
+| 6 | PDF 打开显示模式 | ✅ | catalog `/PageMode` → `[显示模式] 大纲`（UseOutlines）/ `[显示模式] 全屏`（FullScreen） |
+| 7 | PDF 标注子类型 | ✅ | `pdfAnnotationMarks` 补 else 分支 → `[标注(alice): 高亮 · review me]` / `[标注(bob): 下划线 · keep this]` / `[标注: 删除线 · obsolete]` |
+| 8 | 回归红线 | ✅ | 无 cfRule 不出 `[条件格式]`；无 filterColumn 不出 `[筛选条件]`；无 tblStyle 不出 `[表格样式]`；无 PageMode 不出 `[显示模式]`；非标注子类型不出 `[标注]`；**基线对拍 248 夹具 → 18 变化 / 230 不变，变化全为新增行、零删除** |
+| 9 | e2e + 回归 | ✅ | `phase54-selftest.cjs` **34/34**、`phase54-e2e.cjs` **20/20**（真 Electron + MCP stdio；工具数仍 27）、`run89-*` **四十套**；未跑真站 phase3s/phase3q（红线） |
+
+**第五十四阶段实证发现**：
+- **pdf.js 对 Highlight/Underline/StrikeOut 缺 `/QuadPoints` 会「静默丢弃」该注释** —— `page.getAnnotations()` 返回空数组、
+  **不报错**，看起来像「注释读不出来」。加 `/QuadPoints`（8 个数/组）后立刻读出来；`/AP` 外观流**不是**必需
+  （对照夹具 `a6-pdf-annots.pdf` 也没有 `/AP` 却能读）。定位手法：把 `/Subtype /Highlight` 换成 `/Text` 若能读出 → 即子类型专属过滤。
+- **DOCX 的 `w:tblPr` 不在 `DOCX_CONTAINER_TAGS`（`w:tbl|w:tr|w:tc|w:p`）** → `docxChildElements(tableXml, ['w:tblPr'])` **恒返回空**；
+  正确写法是直接正则 `/<w:tblPr\b[^>]*>([\s\S]*?)<\/w:tblPr>/`（取第一个 = 外层表）。
+- **`colFromRef` 返回 0 基列号，`colLetters` 也是 0 基** → `XlsxCellRange.c1/c2` 是 0 基、行号是 1 基；
+  列字母必须写 `colLetters(r.c1)`（写成 `r.c1 - 1` 会丢掉首列字母，输出 `1:C4`）。
+- **旧基线 `tsout-base` 比 HEAD 旧**（缺 phase53 的富文本/语言/表格属性）→ 基线对拍会被污染成假红；
+  正解是 `git show HEAD:electron/main/document-preview.ts` 重新编译成 `tsout-head` 再对拍。
+- **旧套件的位置锁死断言会因新增行整体位移**：phase4k 的 EXPECT 是逐行相等 + 行数，PPTX 表格前多一行
+  `[表格样式]` → 14 条 FAIL 全是位移；应更新 EXPECT（+2 行，16→18），不是把产品输出改回去。
+- **改主进程必须 `pnpm build` + 重启 Electron**；回归前 Electron 与套件脚本都带
+  `ECCLAW_LOCAL_PACKAGES_DIR=<userData>/platform-packages`；fixture server **8898 + 8897 两个都要起**。
 
 ## 第五十三阶段（2026-11-07）：DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好 ✅
 
