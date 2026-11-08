@@ -1528,6 +1528,43 @@ function docxImageExtent(runBody: string, docPrIndex: number): { cx: number; cy:
   return { cx: Number(last[1]), cy: Number(last[2]) }
 }
 
+/**
+ * 图片裁剪（`a:srcRect`）→ ` · 裁剪: 左5.4% 上16.6%`。
+ *
+ * - srcRect 的 l/t/r/b 是**千分比**（l="5441" → 5.441%），四边全 0 = 没裁 → 不出这一段；
+ * - srcRect 藏在 `pic:blipFill` 里，位置在 `wp:docPr` **之后**；一个 run 里有多张图时取 docPr 之后最近的那一个；
+ * - 只报非 0 的边（四边全裁才凑齐「左/上/右/下」）。
+ */
+function docxImageCrop(runBody: string, docPrIndex: number): string {
+  const re = /<(?:[\w.-]+:)?srcRect\b([^>]*?)\/?>/g
+  let picked: string | null = null
+  let m: RegExpExecArray | null
+  while ((m = re.exec(runBody))) {
+    if ((m.index ?? 0) >= docPrIndex) {
+      picked = m[1] ?? ''
+      break
+    }
+    if (picked === null) picked = m[1] ?? ''
+  }
+  if (picked === null) return ''
+  const num = (name: string): number => {
+    const v = Number(new RegExp(`\\b${name}="(\\d+)"`).exec(picked ?? '')?.[1] ?? '0')
+    return Number.isFinite(v) ? v : 0
+  }
+  const sides: Array<[string, number]> = [
+    ['左', num('l')],
+    ['上', num('t')],
+    ['右', num('r')],
+    ['下', num('b')]
+  ]
+  const parts = sides
+    .map(([k, v]) => [k, v / 1000] as [string, number])
+    .filter(([, pct]) => pct > 0 && Math.round(pct * 10) / 10 > 0)
+    .map(([k, pct]) => `${k}${pct.toFixed(1).replace(/\.0$/, '')}%`)
+  if (parts.length === 0) return ''
+  return ` · 裁剪: ${parts.join(' ')}`
+}
+
 /** 图片引用的关系 id（a:blip@r:embed / v:imagedata@r:id） */
 function docxImageRelId(runBody: string): string {
   const blip = /<(?:[\w.-]+:)?blip\b[^>]*?\br:embed="([^"]*)"/.exec(runBody)
@@ -1573,20 +1610,23 @@ function docxRuns(
     const italic = docxToggleOn(rPr, 'w:i')
     let text = ''
     const inner =
-      /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(tab|br|cr)\s*\/>|<w:footnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<w:endnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<wp:docPr\b([^>]*)>/g
+      /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(tab|br|cr)\b([^>]*?)\/>|<w:footnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<w:endnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<wp:docPr\b([^>]*)>/g
     for (const t of body.matchAll(inner)) {
       if (t[1] !== undefined) text += decodeXmlEntities(t[1])
       else if (t[2] === 'tab') text += '\t'
-      else if (t[2] !== undefined) text += '\n'
-      else if (t[3] !== undefined) {
-        const num = footnoteNumbers.get(t[3])
-        if (num) text += `[${num}]`
+      else if (t[2] !== undefined) {
+        // 显式分页符：`<w:br w:type="page"/>` 带属性，旧正则根本匹配不上（等于被整段丢掉）
+        const brType = /\bw:type="([^"]*)"/.exec(t[3] ?? '')?.[1] ?? ''
+        text += brType === 'page' ? '[分页]' : '\n'
       } else if (t[4] !== undefined) {
-        const num = endnoteNumbers.get(t[4])
+        const num = footnoteNumbers.get(t[4])
+        if (num) text += `[${num}]`
+      } else if (t[5] !== undefined) {
+        const num = endnoteNumbers.get(t[5])
         if (num) text += `[${num}]`
       } else {
         // alt 优先 wp:docPr（descr→title）；都空退读 pic:cNvPr@descr（WPS/LibreOffice 常见写法）
-        let alt = docxImageAlt(t[5] ?? '')
+        let alt = docxImageAlt(t[6] ?? '')
         if (!alt) {
           const m = /<(?:[\w.-]+:)?cNvPr\b([^>]*)>/.exec(body)
           if (m) alt = decodeXmlEntities(/\bdescr="([^"]*)"/.exec(m[1] ?? '')?.[1] ?? '').trim()
@@ -1594,7 +1634,8 @@ function docxRuns(
         if (alt) {
           const extent = docxImageExtent(body, t.index ?? 0)
           const px = media?.get(docxImageRelId(body)) ?? null
-          text += `[图片: ${alt}${extent ? imageSizeSuffix(extent.cx, extent.cy, px) : ''}]`
+          const crop = docxImageCrop(body, t.index ?? 0)
+          text += `[图片: ${alt}${extent ? imageSizeSuffix(extent.cx, extent.cy, px) : ''}${crop}]`
         }
       }
     }
@@ -2962,7 +3003,9 @@ interface RelEntry {
  */
 function parseRelEntries(xml: string): RelEntry[] {
   const out: RelEntry[] = []
-  for (const m of xml.matchAll(/<Relationship\s[^>]*\/>/g)) {
+  // 只认自闭合会漏掉一部分真实文档（Mac Excel 写的是 `<Relationship ...></Relationship>`）——
+  // 那类文档的整张 rels 表会被忽略，图片 / 链接 / 图表全丢。这里按**开始标签**认。
+  for (const m of xml.matchAll(/<Relationship\s[^>]*>/g)) {
     const id = /\bId="([^"]*)"/.exec(m[0])?.[1]
     const target = /\bTarget="([^"]*)"/.exec(m[0])?.[1]
     if (!id || !target) continue
@@ -6265,6 +6308,7 @@ function xlsxSheetGraphics(
     const drawingXml = decodeEntry(entries[drawingPath]) ?? ''
     const drawingRelsPath = drawingPath.replace(/([^/]+)$/, '_rels/$1.rels')
     const drawingRels = parseRels(decodeEntry(entries[drawingRelsPath]) ?? '')
+    const anchorPos = xlsxAnchorPositions(drawingXml)
     for (const m of drawingXml.matchAll(/<(?:[\w.-]+:)?chart\b([^>]*)/g)) {
       const rid = /\br:id="([^"]*)"/.exec(m[1] ?? '')?.[1]
       const target = rid ? drawingRels.get(rid) : undefined
@@ -6286,7 +6330,12 @@ function xlsxSheetGraphics(
           return fromEmbedded.length > 0 ? fromEmbedded : parent
         }
       )
-      if (marks.length > 0) out.push(...marks)
+      if (marks.length > 0) {
+        // 图表挂在工作表的哪个位置（xl/drawings 里的 twoCellAnchor）
+        const pos = anchorPos.get(rid ?? '')
+        if (pos) marks[0] += ` · 位置: ${pos}`
+        out.push(...marks)
+      }
     }
   }
   for (const m of sheetXml.matchAll(/<(?:[\w.-]+:)?pivotTablePart\b([^>]*)/g)) {
@@ -6789,6 +6838,48 @@ function xlsxOutlineLevelLine(sheetXml: string): string {
  * 工作表里的内嵌图片：sheet → drawing → media。
  * 输出 `[图片: image1.png (2.54×2.54cm · 100×100px · 39DPI)]`（与 DOCX/PPTX 同一口径）。
  */
+/**
+ * XLSX 图形锚定位置（xl/drawings/drawingN.xml）→ 关系 id → `B2:H20`。
+ *
+ * - `<xdr:twoCellAnchor>` 有 from/to 两个单元格 → `from:to`；
+ * - `<xdr:oneCellAnchor>` 只有 from → 只给起始格；
+ * - 锚定块里的图表（`c:chart@r:id`）与图片（`a:blip@r:embed`）共用一张表。
+ */
+function xlsxAnchorPositions(drawingXml: string): Map<string, string> {
+  const map = new Map<string, string>()
+  const re = /<(?:[\w.-]+:)?(twoCellAnchor|oneCellAnchor)\b([\s\S]*?)<\/(?:[\w.-]+:)?\1>/g
+  for (const m of drawingXml.matchAll(re)) {
+    const body = m[2] ?? ''
+    const cell = (which: 'from' | 'to'): string => {
+      const seg =
+        new RegExp(`<(?:[\\w.-]+:)?${which}\\b([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${which}>`).exec(body)?.[1] ?? ''
+      // 元素缺失时不能当成 0/0（oneCellAnchor 根本没有 <to>）→ 取不到就是取不到
+      const cm = /<(?:[\w.-]+:)?col\b[^>]*>(\d+)</.exec(seg)
+      const rm = /<(?:[\w.-]+:)?row\b[^>]*>(\d+)</.exec(seg)
+      if (!cm || !rm) return ''
+      const col = Number(cm[1])
+      const row = Number(rm[1])
+      if (!Number.isFinite(col) || !Number.isFinite(row)) return ''
+      return `${colLetters(col)}${row + 1}`
+    }
+    const from = cell('from')
+    const to = cell('to')
+    if (!from) continue
+    const pos = to && to !== from ? `${from}:${to}` : from
+    const ids: string[] = []
+    for (const im of body.matchAll(/<(?:[\w.-]+:)?chart\b([^>]*)/g)) {
+      const rid = /\br:id="([^"]*)"/.exec(im[1] ?? '')?.[1]
+      if (rid) ids.push(rid)
+    }
+    for (const im of body.matchAll(/<(?:[\w.-]+:)?blip\b([^>]*)/g)) {
+      const rid = /\br:embed="([^"]*)"/.exec(im[1] ?? '')?.[1]
+      if (rid) ids.push(rid)
+    }
+    for (const id of ids) if (!map.has(id)) map.set(id, pos)
+  }
+  return map
+}
+
 function xlsxSheetImageLines(
   relEntries: RelEntry[],
   entries: Record<string, Uint8Array>
@@ -6801,6 +6892,7 @@ function xlsxSheetImageLines(
   if (!drawingXml) return out
   const drawingRelsPath = drawingPath.replace(/([^/]+)$/, '_rels/$1.rels')
   const drawingRels = parseRels(decodeEntry(entries[drawingRelsPath]) ?? '')
+  const anchorPos = xlsxAnchorPositions(drawingXml)
   for (const m of drawingXml.matchAll(/<(?:[\w.-]+:)?pic\b([\s\S]*?)<\/(?:[\w.-]+:)?pic>/g)) {
     const picXml = m[0]
     const embed = /<(?:[\w.-]+:)?blip\b[^>]*?\br:embed="([^"]*)"/.exec(picXml)?.[1]
@@ -6818,7 +6910,8 @@ function xlsxSheetImageLines(
         : px
           ? ` (${px.w}×${px.h}px)`
           : ''
-    out.push(`[图片: ${path.basename(mediaPath)}${suffix}]`)
+    const pos = anchorPos.get(embed ?? '')
+    out.push(`[图片: ${path.basename(mediaPath)}${suffix}${pos ? ` · 位置: ${pos}` : ''}]`)
   }
   return out
 }
