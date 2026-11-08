@@ -345,6 +345,7 @@
 > **第五十二阶段（DOCX·XLSX 主题 / PPTX 幻灯片尺寸·隐藏页 / XLSX 标签色·行分组·内嵌图片 / PDF 标记信息·页标签）已完成并真机验证（自测 **21/21** + e2e **21/21**；全量回归 **run87** 三十九套全绿，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `505987c` + docs `3125d30`；**选题四项均为 AskUserQuestion 超时自动选中的推荐项（未拿到用户显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase52-final-2026-11-07.md`。**
 > **第五十三阶段（DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好）已完成并真机验证（自测 **21/21** + e2e **17/17**；全量回归 **run88** 四十套，唯一红 phase3r B3/C3 为回放上限 2000 的既有环境失败，与本阶段无关）**：feat `b435b62` + docs `55fe31b`；**选题已拿到用户显式勾选（不是超时自动选中）**；交接见 `handoff-ecclaw-phase53-final-2026-11-07.md`。
 > **第五十四阶段（XLSX 条件格式语义·筛选条件 / DOCX·PPTX 表格样式 / PDF 显示模式·标注子类型）已完成并真机验证（自测 **34/34** + e2e **20/20**；全量回归 **run89** 四十套，三处红均为既有环境失败，与本阶段无关）**：feat `3712e68` + docs `ab8431f`；**选题由探针铁证自行拍板（本轮用户未显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase54-final-2026-11-08.md`。
+> **第五十五阶段（XLSX 图形类条件格式：色阶 / 数据条 / 图标集）已完成并真机验证（自测 **11/11** + e2e **8/8**；全量回归 **run90** 四十二套、累计 **1305** PASS，三处红均为既有环境失败 + 一处瞬时红复跑即绿，与本阶段无关）**：feat `4c657cb`；**选题由探针铁证自行拍板（本轮用户未显式勾选，务必在交接里标注）**；交接见 `handoff-ecclaw-phase55-final-2026-11-08.md`。
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1097,6 +1098,33 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   `[表格样式]` → 14 条 FAIL 全是位移；应更新 EXPECT（+2 行，16→18），不是把产品输出改回去。
 - **改主进程必须 `pnpm build` + 重启 Electron**；回归前 Electron 与套件脚本都带
   `ECCLAW_LOCAL_PACKAGES_DIR=<userData>/platform-packages`；fixture server **8898 + 8897 两个都要起**。
+
+## 第五十五阶段（2026-11-08）：XLSX 图形类条件格式（色阶 / 数据条 / 图标集） ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · **用户未显式勾选**） | ⚠️ | 探针扫全量 **248** 既有夹具 × **77 轴**（DOCX 20 / PPTX 14 / XLSX 20 / PDF 23）→ 29 轴命中但绝大多数是噪声或已实现；**证伪 20 条伪候选**（PPTX 形状显式填充 0 命中 / DOCX 段落 `w:shd`·`pBdr`·`ind` 全在 styles.xml、document.xml 段落级 0 命中 / PDF `/Names` 是嵌入文件树不是命名目标 / PDF `/Rotate` 全 0 / PDF 高级 catalog 键全 0 命中 / XLSX `dPt`·`trendline`·`errorBars`·`protectedRanges`·`pivotCacheDefinition` 等 0 命中 / `tableStyleInfo`·`autoFilter`·`sheetPr` 已实现 / DOCX `moveFrom`·`moveTo` 已按插入删除处理 / PPTX `p:ph` 已有 `pptxPlaceholderType`）→ **只剩 1 条真缺口**（XLSX 图形类条件格式）；**本轮选题由探针铁证自行拍板，用户未显式勾选** |
+| 2 | XLSX 图形类条件格式 | ✅ | `cfRule@type=colorScale` / `dataBar` / `iconSet` → `[图形条件格式] A1: 色阶(3色: F8696B→FFEB84→63BE7B) · B1: 数据条(638EC6) · C1: 图标集(3TrafficLights1)`；色阶按 `<color rgb>` 出现顺序去 alpha 位大写并用 `→` 连接；数据条取第一个颜色；图标集只报 Excel 内置名（认不出不译不猜）；多区间 sqref 用 `,` 连接；上限 20 条 |
+| 3 | 与既有 `[条件格式]` 行解耦 | ✅ | 图形类规则**不带 `dxfId`** ⇒ 旧 `parseConditionalFormatting` 整条跳过；新行**只做描述、不参与着色**（`matchCfRule` 仍 fail-safe 跳过图形规则），两行互不覆盖 |
+| 4 | 回归红线 | ✅ | 无图形规则的表绝不出 `[图形条件格式]`（rangecf / tabcolor / zoom / DOCX / PDF 各验一遍）；旧的 `[条件格式]` 行**逐字不变**（colors / rangecf / probe-exp 三条全文比对）；箭头 `→` 实测仍是 **U+2192**（不被 NFKC 改写，单列码点断言） |
+| 5 | 基线对拍 | ✅ | `git show HEAD:` 编译出干净基线 `tsout-head55` → 逐夹具对拍 **248 夹具：4 变化 / 244 不变**，变化**全部是新增行**（colors.xlsx / probe-cfscale.xlsx / probe4j.xlsx / probe4m\d-cf.xlsx），**零删除行** |
+| 6 | e2e + 回归 | ✅ | `phase55-selftest.cjs` **11/11**、`phase55-e2e.cjs` **8/8**（真 Electron + MCP stdio；**工具数仍 27**）、`run90-*` **四十二套 / 累计 1305 PASS**；未跑真站 phase3s/phase3q（红线） |
+
+**第五十五阶段实证发现**：
+- **「不做」≠「不报」**：旧注释写的「图形类规则不上文字颜色，报出来会让 agent 以为它生效了」理由成立，
+  但**只做描述、不参与着色**两者不冲突 —— 描述行与着色判定彻底解耦即可。
+- **`→`（U+2192）不被 NFKC 归一化改写**（U+2192 无兼容分解）⇒ 实测码点不变。**自测里必须按实际输出写断言**，
+  另加一条独立码点断言，别靠推理。
+- **基线对拍要新建干净目录**：老 `tsout-head` 里留着上一阶段产物，`--outDir` 若写成 `tsout/main` 会多套一层 `main/`
+  ⇒ require 到旧文件 ⇒ **假绿**。正解：`git show HEAD:electron/main/document-preview.ts` 存进 `head-src/electron/main/`，
+  `--rootDir head-src/electron --outDir tsout-head55` ⇒ 输出落在 `tsout-head55/main/`。
+- **对拍脚本要显式跳过 `head-src` 目录**（它装的是 `.ts` 不是夹具，但会被 walk 扫到）。
+- **`cfRule` 两种形态要一起匹配**：图形类规则是成对标签 `<cfRule type="colorScale">…</cfRule>`，
+  普通规则常是自闭合 `<cfRule …/>`；正则 `/<cfRule\b([^>]*?)(?:\/>|>([\s\S]*?)<\/cfRule>)/g` 两者都吃。
+- **回归套件偶发「跑一半异常退出」**：run90 的 `phase4r` 在第 8 条 PASS 后异常退出（run89 同套件 26/26 全绿），
+  **单独复跑即 26/26 全绿** ⇒ 是 GUI/CDP 侧的瞬时问题，不是产品回归。**遇到先单独复跑再定性**。
 
 ## 第五十三阶段（2026-11-07）：DOCX 页眉页脚类型·页码格式·行号 / XLSX 打印语义·表对象属性·富文本·视图 / PDF 语言·显示偏好 ✅
 

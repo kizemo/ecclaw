@@ -2003,6 +2003,21 @@ XLSX 看不出标签页颜色、看不出行分组、看不出内嵌图片；PDF
   旧输出逐字不变（基线对拍 248 夹具 → 18 变化全部是**新增行**，零删除）。
 - **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.59 XLSX 图形类条件格式（色阶 / 数据条 / 图标集）（第五十五阶段）
+
+补上「不设文字颜色、只在格子上画图形」的那类条件格式（探针先证伪 20 条伪候选，只剩 1 条真缺口）：
+
+- **XLSX 图形类条件格式**：`conditionalFormatting` 里 `type="colorScale"` / `"dataBar"` / `"iconSet"` 的规则
+  → `[图形条件格式] A1: 色阶(3色: F8696B→FFEB84→63BE7B) · B1: 数据条(638EC6) · C1: 图标集(3TrafficLights1)`；
+  色阶取 `<color rgb="FFxxxxxx">` 依次去 alpha 位、转大写、用 `→` 连接；数据条取第一个颜色；
+  图标集只报 Excel 内置图标集名（`3TrafficLights1` 等，认不出不译不猜）；多区间 sqref 用 `,` 连接；上限 20 条。
+- **为什么单开一行**：这类规则**不带 `dxfId`**（它们不设文字颜色，只画图形）⇒ 旧的 `parseConditionalFormatting`
+  整条跳过，agent 看得见格子里有渐变/图标，却不知道是什么规则。新行**只做描述、不参与着色**
+  （`matchCfRule` 仍 fail-safe 跳过图形规则），与 `[条件格式]` 行互不覆盖、互不替代。
+- **回归红线**：无图形规则的表绝不出 `[图形条件格式]`；旧的 `[条件格式]` 行逐字不变
+  （基线对拍 248 夹具 → 4 变化全部是**新增行**、零删除）；箭头 `→` 仍是 U+2192（不被 NFKC 改写）。
+- **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库
@@ -2230,7 +2245,12 @@ DOCX `w:rPrChange`/`w:pPrChange` → `[格式修订+作者(日期): 原属性 �
 （此前只出颜色，条件本身全丢）；`autoFilter/filterColumn` → `[筛选条件] B列 大于100 · C列 属于alice|bob`；
 `w:tblStyle`+`w:tblLook` → `[表格样式] TableGrid · 首行 · 首列 · 带状行`；`a:tblPr` → `[表格样式] 首行 · 带状行`；
 catalog `/PageMode` → `[显示模式] 大纲`；Highlight/Underline/StrikeOut 等子类型 → `[标注(alice): 高亮 · review me]`；
-没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.58）。
+没有这些部件的文档输出逐字不变；工具数仍 27，见 §5.58）、
+**XLSX 图形类条件格式**（`cfRule` 的 `colorScale` / `dataBar` / `iconSet` →
+`[图形条件格式] A1: 色阶(3色: F8696B→FFEB84→63BE7B) · B1: 数据条(638EC6) · C1: 图标集(3TrafficLights1)`；
+这类规则不带 `dxfId`，旧口径整条跳过 ⇒ agent 看得见渐变/图标却不知道是什么规则；
+新行只做描述、不参与着色，与 `[条件格式]` 行互不覆盖；
+没有图形规则的文档输出逐字不变；工具数仍 27，见 §5.59）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
