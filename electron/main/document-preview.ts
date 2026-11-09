@@ -3331,14 +3331,52 @@ interface PptxParts {
   customProps: string
 }
 
-/** 形状（p:sp）里的文字：每个段落一行（段落里的超链接挂在该行末尾） */
-function pptxShapeLines(shapeXml: string, ctx?: PptxRenderCtx): string[] {
+/**
+ * 段落级结构格式 → `[段落格式: 层级2 · 居中]`
+ *
+ * PPTX 把段落属性写在 `<a:pPr>` 里：
+ * - `lvl` 是列表层级（**0 基**，`lvl="1"` 是第二级）；`lvl="0"` 就是第一级＝默认，不报；
+ * - `algn` 是对齐；左对齐（`l`）是默认，不报，只报居中 / 右对齐 / 两端对齐 / 分散对齐。
+ *
+ * 只看段落自己的 a:pPr，不做母版 / 版式的 lvlXpPr 继承解析 —— 继承出来的缩进对每页都一样，
+ * 报出来是噪音；**段落显式写的层级才是这一页自己的结构信息**。
+ */
+function pptxParaFormatMark(paragraph: string): string {
+  // 前缀容错：DrawingML 通常是 a:，但别把 <a:lvl1pPr> 误认成 pPr（前缀里不能含冒号）
+  const pPr = /<(?:([\w.-]+):)?pPr\b([^>]*?)(?:\/>|>)/.exec(paragraph)?.[2] ?? ''
+  if (!pPr) return ''
+  const out: string[] = []
+  const lvl = /\blvl="(\d+)"/.exec(pPr)?.[1]
+  if (lvl !== undefined && Number(lvl) >= 1) out.push(`层级${Number(lvl) + 1}`)
+  const algn = /\balgn="(\w+)"/.exec(pPr)?.[1] ?? ''
+  const algnNames: Record<string, string> = {
+    ctr: '居中',
+    r: '右对齐',
+    just: '两端对齐',
+    dist: '分散对齐'
+  }
+  if (algnNames[algn]) out.push(algnNames[algn])
+  if (out.length === 0) return ''
+  return `[段落格式: ${out.join(' · ')}]`
+}
+
+/**
+ * 形状（p:sp）里的文字：每个段落一行（段落里的超链接挂在该行末尾）
+ *
+ * paraFormat 为真时额外挂上段落的结构格式标记（层级 / 对齐）——
+ * 只对**幻灯片正文**开；备注页与母版 / 版式的文字是模板与讲稿，不标段落格式。
+ */
+function pptxShapeLines(shapeXml: string, ctx?: PptxRenderCtx, paraFormat = false): string[] {
   const lines: string[] = []
   for (const body of xmlChildElements(shapeXml, PPTX_CONTAINER_TAGS, ['p:txBody'])) {
     for (const para of xmlChildElements(body.body, PPTX_CONTAINER_TAGS, ['a:p'])) {
       const text = pptxParagraphText(para.body).trim()
       if (!text) continue
       const marks = ctx ? pptxLinkMarks(para.body, ctx.links) : []
+      if (paraFormat) {
+        const fmt = pptxParaFormatMark(para.body)
+        if (fmt) marks.unshift(fmt)
+      }
       lines.push(marks.length > 0 ? `${text} ${marks.join(' ')}` : text)
     }
   }
@@ -3747,7 +3785,7 @@ function pptxTreeBlocks(treeXml: string, ctx: PptxRenderCtx): string[] {
     const start = blocks.length
     if (child.tag === 'p:sp') {
       if (PPTX_SKIP_PLACEHOLDERS.has(pptxPlaceholderType(child.body))) continue
-      blocks.push(...pptxShapeLines(child.body, ctx))
+      blocks.push(...pptxShapeLines(child.body, ctx, true))
     } else if (child.tag === 'p:grpSp') {
       const tree = xmlChildElements(child.body, PPTX_CONTAINER_TAGS, ['p:spTree'])[0]
       if (tree) blocks.push(...pptxTreeBlocks(tree.body, ctx))
