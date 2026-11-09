@@ -2241,9 +2241,28 @@ function docxChildElements(content: string, wanted: string[]): XmlElement[] {
 }
 
 /**
+ * 单元格底纹（`w:tcPr/w:shd`）→ 行内标记 `[底纹:红]`。
+ *
+ * 只取单元格自身的 tcPr（与 docxCellSpan 同口径：嵌套表格的 tcPr 不参与）。
+ * 白色 / auto / 无填充是默认底色，不报 —— 表格样式自带的白底不是语义标注。
+ * 真实档里 run 级 `w:shd` 0 命中，底纹**全部**挂在单元格上（表头蓝底、评级色块），
+ * 所以这层信息此前完全丢失，agent 看不见表格的颜色编码。
+ */
+function docxCellShadeMark(cell: XmlElement): string {
+  const props = cell.body.match(/^\s*(<w:tcPr(?:\s[^>]*)?>[\s\S]*?<\/w:tcPr>)/)?.[1] ?? ''
+  const shd = /<w:shd\b([^>]*?)\/?>/.exec(props)?.[1] ?? ''
+  if (!shd) return ''
+  const fill = /\bw:fill="([^"]*)"/.exec(shd)?.[1] ?? ''
+  if (!fill || fill.toLowerCase() === 'auto' || fill.toUpperCase() === 'FFFFFF') return ''
+  const name = hexColorName(fill)
+  return `[底纹:${name || fill}]`
+}
+
+/**
  * 表格单元格 → 文本
  * - 自身段落：多段用空格连接（沿用既有口径）；
  * - 内嵌表格：每行占一行，行内各列用 ` | ` 连接（渲染时转义成 `\|`，仍落在同一个外层格子里）。
+ * - 单元格底纹：附在文本末尾 `[底纹:红]`（与 XLSX 的 `[颜色:…;底色:…]` 同一思路）。
  */
 function docxCellText(cell: XmlElement, ctx: DocxRenderCtx): string {
   const lines: string[] = []
@@ -2270,7 +2289,9 @@ function docxCellText(cell: XmlElement, ctx: DocxRenderCtx): string {
     }
   }
   flush()
-  return lines.join('\n')
+  const text = lines.join('\n')
+  const shade = docxCellShadeMark(cell)
+  return shade ? (text ? `${text} ${shade}` : shade) : text
 }
 
 /** Markdown 单元格转义：竖线要转义、换行变 <br> */
