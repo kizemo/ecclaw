@@ -2337,7 +2337,7 @@ phase3u A4 `current.json` 残留；phase4v 计数正则不匹配实为 17/17）�
 （就是同一份 `Inside Spirit X3.pptx` 的三份副本，各 +93 个标记）· **零删除行 · 剥标记后
 内容逐字不变 · PASS**；e2e **28/28**（真 Electron + MCP stdio，**工具数恒 27**；
 含 5 个既有 PPTX 夹具输出长度逐字不变 284/53/34/46/47、DOCX 字号标记 57 条仍在、
-第六十三阶段截断提示仍在）；run99 全量回归 **45 套**：新增/受影响套件全绿
+第六十三阶段截断提示仍在）；run99 全量回归 **51 套**：新增/受影响套件全绿
 （phase64 28/0、phase63 15/0、phase62 16/0、phase61 27/0、phase60 24/0…）。
 
 **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
@@ -2384,10 +2384,61 @@ slide45 那个 5 段的长等式本该 5 行，被拍成 1 行 130 字符。
 （就是同一份 `Inside Spirit X3.pptx` 的三份副本，各净增 4 个换行）·
 **剥标记去空白后内容逐字不变 · PASS**；e2e **22/22**（真 Electron + MCP stdio，**工具数恒 27**；
 含 5 个既有 PPTX 夹具输出长度逐字不变 284/53/34/46/47、DOCX 字号标记 57 条仍在、
-第六十三阶段截断提示仍在）；run100 全量回归 **51 套**：新增/受影响套件全绿
-（phase65 22/0、phase64 28/0、phase63 15/0、phase62 16/0、phase61 27/0…），累计 **1512** PASS
-（= run99 实测 50 套 / 1490 PASS + 本轮 22）
+第六十三阶段截断提示仍在）；run100 全量回归 **52 套**：新增/受影响套件全绿
+（phase65 22/0、phase64 28/0、phase63 15/0、phase62 16/0、phase61 27/0…），累计 **1526** PASS
+（= run99 实测 51 套 / 1504 PASS + 本轮 22；此前文档所记 run99「45 套 / 1504 PASS」系**漏计 `sse` 套件（14 PASS）**所致，本轮已按 `run100-summary.txt` 更正）
 （既有环境红与 run99 逐套逐条一致：phase3r B3/C3、phase4s、phase3u A4，与本阶段无关）。
+
+**范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
+### 5.70 PPTX run 级显式字体名行尾标记（第六十六阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令为「持续推进任务」，未逐项确认设计；
+> 按八步法第 2 步 + 第五十四/五十八/六十/六十一/六十二/六十三/六十四/六十五阶段先例自选，
+> **README §5.70 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**问题**（探针实测坐实，非猜测）：DOCX 侧第六十一阶段已能报 run 级字体名
+（`[字体:宋体]`，取正文部件**有可见文字** run 的众数作基准），**PPTX 侧全文没有任何字体输出** ——
+作者在 run 上显式写的字体名（`<a:rPr><a:latin typeface="Segoe"/></a:rPr>`）在 Markdown 抽取里
+被整个丢掉，agent 分辨不出某段文字用的哪个字体。**跨格式不对称**。
+
+真实档 `Inside Spirit X3.pptx`（117 页）实测：**82 处 run 级显式 `a:latin typeface="Segoe"`**
+（分布在 22 页：slide47 × 59 / slide113 × 24 / slide33 × 15 / slide6 × 9 …），另有
+**120 处主题引用 `+mn-lt`**（＝主题正文字体，属默认，不该报）。
+**选题前先做了前置验证**：三个主题部件（theme1/2/3）的 `majorFont` / `minorFont` 的 latin
+**全是 Calibri** → 显式 `Segoe` 与主题字体**确实不同**，不会被「等于默认」过滤光。
+
+**口径**（与 DOCX 侧 `[字体:宋体]` 对齐）：
+
+- 只认 **run 级** `<a:r><a:rPr>` 里的 `a:ea` / `a:latin` / `a:cs`，
+  优先级 中文 `a:ea` → 西文 `a:latin` → 复杂文种 `a:cs`（同 DOCX 的 eastAsia→ascii→cs）；
+- 主题引用 `+mj-lt` / `+mn-lt` **不报**（主题行 `[主题] … 字体 标题 X / 正文 Y` 已经报了）；
+- 与主题字体（major/minor latin）相同的 **不报**（那等于默认，报出来是噪音）；
+- 段落默认 `<a:pPr><a:lstStyle><a:defRPr>` 与段尾 `<a:endParaRPr>` 里的字体 **不报**
+  （模板默认 / 段落标记属性，不是这一段的实际格式）；
+- 空白 run 不参与判定；**整段带文字的 run 字体一致**时才报，混排段落不报（免得整行被打上错标签）。
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+- 新增 `pptxRunFontMark()` → `[字体:Segoe]`；新增 `pptxThemeLatinFonts()`（取**全部**主题部件的并集）；
+- `PptxParts` / `PptxRenderCtx` 各加一个 `themeFonts: Set<string>`，主题字体随渲染上下文下发；
+- `pptxShapeLines()` 在「幻灯片正文」开关下把字体标记挂在行尾，顺序恒为
+  **文本 → 段落格式 → 字体 → 链接 / 批注**（备注页与母版 / 版式不标）。
+
+**验证**：秒级自测 **18/18**（合成夹具 10 例：显式 Arial → `[字体:Arial]`；主题引用 /
+等于主题字体 / 段落默认 / 段尾属性 → 不报；中文 `a:ea` → `[字体:宋体]`；空白 run 不参与判定；
+同字体两 run → 一个标记；两字体混排 → 不报；真实档 **27 处 `[字体:Segoe]`**、主题引用与
+Calibri 都没进标记）；基线对拍（HEAD 现编 `tsout-head66`，自检含 `pptxParaFormatMark`、
+不含本轮 `pptxRunFontMark`）**100 个 Office 档（真实 88 + 合成 12）→ 逐字不变 96 · 有变化 4**
+（三份 `Inside Spirit X3.pptx` 副本各 27 处 + 新夹具 `font4n.pptx` 4 处）·
+**剥 `[字体:…]` 后与 HEAD 逐字相同 · 行数不变 · PASS**；e2e **25/25**
+（真 Electron + MCP stdio，**工具数恒 27**；含 5 个既有 PPTX 夹具输出长度逐字不变
+284/53/34/46/47、第六十四阶段段落格式标记 93 / 层级2 × 67 仍在、DOCX 字号标记 57 条仍在、
+第六十三阶段截断提示仍在）；run101 全量回归 **53 套**：新增/受影响套件全绿
+（phase66 25/0、phase65 22/0、phase64 28/0、phase63 15/0、phase62 16/0、phase61 27/0…），累计 **1551** PASS
+（= run100 实测 52 套 / 1526 PASS + 本轮 25；此前文档所记 run100「51 套 / 1512 PASS」系
+**漏计 `sse` 套件（14 PASS）**所致，本轮已按 `run101-summary.txt` 更正）；红点与 run100 **逐套逐条一致**
+（phase3r B3/C3、phase4s「表格对象·多表每表各一行」、phase3u A4 `current.json` 残留（phase4v 假 0 实 17/17）），与本阶段无关）。
 
 **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
@@ -2673,7 +2724,13 @@ DOCX `w:pPr/w:pBdr` → 段落格式行尾 `四边框实线(0.5pt)`（`sz` 是�
 （真实档首页标题本该两行，被拍成 `Inside Spirit X3Redesigning Boost.Spirit for C++11` 一行；
 117 页里 9 处 `<a:br>` **全是带子元素写法 → 命中率 0%**）；现两种写法都认、
 段落按换行拆开，表格单元格里的换行走 `<br>` 不撑坏管道表，与 DOCX 侧口径一致；
-工具数仍 27，见 §5.69）。
+工具数仍 27，见 §5.69）、
+**PPTX run 级显式字体名**（run 自己写的 `<a:rPr>` 里 `a:ea` / `a:latin` / `a:cs` →
+行尾 `[字体:Segoe]`，优先级 中文 → 西文 → 复杂文种，同 DOCX 侧 `[字体:宋体]` 口径；
+**主题引用 `+mj-lt`/`+mn-lt` 不报**（主题行已报主题字体）、**与主题字体相同的不报**、
+段落默认 `defRPr` 与段尾 `endParaRPr` 里的字体不报、空白 run 不参与判定、
+**整段字体一致**才报；补齐 DOCX 侧第六十一阶段早已有的字体标记在 PPTX 侧的对称缺口；
+工具数仍 27，见 §5.70）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
