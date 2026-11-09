@@ -352,6 +352,7 @@
 > **第五十九阶段（XLSX 单元格对齐 `[单元格对齐] …` + XLSX 单元格边框 `[单元格边框] …` + DOCX 段落边框 `四边框实线(0.5pt)`）已完成并真机验证（自测 **29/29** + e2e **22/22**；全量回归 **run94** 四十五套、累计 **1394** PASS，红点与 run93 逐套一致（phase3r B3/C3、phase4s 表格对象、phase3u A4 残留、phase4v 计数正则不匹配），与本阶段无关）**：**选题为用户显式勾选 A+B+C 三轴（AskUserQuestion 明勾），输出粒度勾「工作表级汇总行」**；本轮探针证伪 `w:tabs`（全是默认 840twip 网格）、DOCX 表格边框（0 命中）、XLSX `gradFill`（只在主题样式表）、run 容器吞文本（不成立）：feat `f948bf2` + docs `c862ddc`；交接见 `handoff-ecclaw-phase59-final-2026-11-08.md`。
 > **第六十阶段（DOCX 表格单元格底纹 `[底纹:红]`，逐格行内标记）已完成并真机验证（自测 **19/19** + e2e **24/24**；全量回归 **run95** 四十七套、累计 **1418** PASS，红点与 run94 **逐套逐条一致**（phase3r B3/C3、phase4s 表格对象·多表每表各一行、phase3u A4 `current.json` 残留；phase4v 计数正则不匹配实为 17/17 全绿），与本阶段无关）**：**选题为探针铁证自选 —— 不是用户显式勾选**（本轮由**定时任务无人值守**执行，`AskUserQuestion` 被客户端中止 `Tool permission request failed: AbortError`；该工具**不在** PreToolUse matcher 列表里 → 不是 hook 拦截，是「没人应答」；用户已在定时任务 prompt 里明示「持续推进任务…不要停止」→ 按八步法第 2 步 + 第五十四阶段先例按铁证自选，**README §5.64 / 本状态段 / handoff-final 三处均已显著标注**）；本轮探针**证伪六条**（XLSX `tableStyleInfo` 0 命中、XLSX 命名样式全是 Excel 内置样式、DOCX 段落级 `w:shd` 0 命中、`w:tcBorders` 仅 3 处空、`w:trHeight` 0 命中、`w:lang` 840 处只是模板级）；铁证：`w:shd` **95 处全部在 `<w:tcPr>`**（run 级 / 段落级 0 命中）→ 单元格级完全缺失、与 XLSX 侧 `[颜色:…;底色:…]` 跨格式不对称；基线对拍 68 夹具 · 新增底纹标记 77 · 零删除行：feat `69cf571` + docs `d202998`；交接见 `handoff-ecclaw-phase60-final-2026-11-09.md`。
 > **第六十一阶段（DOCX run 级「字号 + 字体名」行内标记 `[字号12pt]` / `[字体:宋体]`）已完成并真机验证（自测 **19/19** + e2e **27/27**；全量回归 **run96** 四十八套、累计 **1445** PASS，红点 4 条与 run95 **逐套逐条一致**（phase3r B3/C3、phase4s 表格对象·多表每表各一行、phase3u A4 `current.json` 残留；phase4v 实为 17/17 全绿），与本阶段无关）**：**选题为探针铁证自选 —— 不是用户显式勾选**（本轮由**定时任务无人值守**执行，`AskUserQuestion` 被客户端中止 `Tool permission request failed: AbortError`；该工具**不在** PreToolUse matcher 列表里 → 不是 hook 拦截，是「没人应答」；用户已在定时任务 prompt 里明示「持续推进任务…不要停止」→ 按八步法第 2 步 + 第五十四/五十八/六十阶段先例按铁证自选，**README §5.65 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：真实档 DOCX 内容部件 run 总数 **2210**、带显式 `w:sz` 的 **1895（86%）**（`10pt` 独占 1515）→ **逐 run 报字号是噪音灾难**；探针对比 7 种口径后采纳「**与全文众数相差 ≥2pt 才报**」（v0.4=57 / v0.5=15 / 易网络=4）；同轮**证伪九条**（`cnfStyle` / `tblCaption` / `tblDescription` / `tblLayout` / `tblCellSpacing` / `tblPrEx` / `framePr` / `quotePrefix` / `pivotButton` 全 0 命中）；基线对拍 70 夹具 · 字号标记 76 · **零删除行**：feat `322d4b5` + docs `08fe2a9`；交接见 `handoff-ecclaw-phase61-final-2026-11-09.md`。
+> **第六十二阶段（XLSX 命名空间前缀归一 —— 修「整本工作簿抽不出一个字」的真 bug）已完成并真机验证（秒级自测 **17/17** + e2e **16/16**，真 Electron + MCP stdio，**工具数仍 27**；全量回归 **run97** 逐套 PASS/FAIL 见 `C:\Temp\ecclaw-verify\run97-summary.txt`：**新增/受影响套件全绿**（phase62 16/0、phase61 27/0、phase60 24/0、phase59 22/0、phase58 19/0、phase57 19/0、phase56 12/0、phase55 8/0、phase54 20/0…），**既有环境红 3 处与 run96 逐条一致**（phase3r B3/C3、phase4s「表格对象·多表每表各一行」、phase3u A4 `current.json` 残留），phase4v 实为 17/17）**：**选题为探针铁证自选 —— 不是用户显式勾选**（本轮由**定时任务无人值守**执行，`AskUserQuestion` 被客户端中止 `Tool permission request failed: AbortError`；该工具**不在** PreToolUse matcher 列表里 → 不是 hook 拦截，是「没人应答」；用户已在定时任务 prompt 里明示「持续推进任务…不要停止」→ 按八步法第 2 步 + 第五十四/五十八/六十/六十一阶段先例按铁证自选，**README §5.66 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：`F:\soft` 下 20 个 xlsx 里 **17 个把 SpreadsheetML 主命名空间绑到 `x:` 前缀**（`<x:row>` / `<x:c>` / `<x:si>`…）→ 产品内部按**无前缀**元素名匹配 → **整本工作簿只剩 `[主题]` 一行**（`01_生意参谋商品日报模板.xlsx` 193 → 8492 字符，共新增 1036 行）；同轮**证伪**：PDF 真实档 119 个用产品同款参数加载 **119/119 全成功**（无加载失败 bug）、`getPermissions` / `getOptionalContentConfig` / `isLinearized` 在真实档上命中极少、命名空间前缀普查 32/33 命中但多是 `w:` / `a:` / `x14:` / `x15:` / `xcalcf:`（产品本就认）、PPTX 全机无真实 `.pptx`；交付：新增 `stripMainNsPrefix()`（**只**剥绑定到该 URI 的那一个前缀，`r:` / `x14:` / `x15:` / `mc:` / `xcalcf:` 原样保留）+ `normalizeXlsxEntries()`（`readZipEntries()` 与图表内嵌工作簿 `embeddedWorkbookIndex()` 两处入口都走）；基线对拍 88 夹具 · 逐字不变 73 · 有变化 15（全为带前缀模板、**全变长**）· 新增行 1036 · **零删除行 PASS**；交接见 `handoff-ecclaw-phase62-final-2026-11-09.md`。
 > **第四十七阶段（DOCX 域代码 + XLSX 公式范围 / 外部链接）已完成并真机验证（自测 **20/20** + e2e **17/17**；全量回归 **run80** 三十四套，唯一失败 phase3r C3 为事件库 >2000 条既有环境失败，与本阶段无关）**：交接见 `handoff-ecclaw-phase4v-final-2026-11-07.md`。**
 > **第四十六阶段（图表深度：坐标轴标题 / 类别 / 数值 + XLSX 隐藏表标记）已完成并真机验证（`phase4u-e2e.cjs` **43/43** 全绿 + 自测 **27/27**）**：
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1239,6 +1240,32 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **计数正则要匹配合并后的标记**：合并后是 `[蓝字·字号14pt]`，写 `/\[字号[\d.]+pt\]/` 会漏计 → 用 `/字号[\d.]+pt/`。
 - **老套件逐字断言会过期**：phase57 的两条精确行断言（`[蓝字]` / `[红字]`）因新增字号标记变红
   → **是套件过期、不是产品错**，更新 EXPECT 为 `[蓝字·字号18pt]` / `[红字·字号15pt]` 后 19/19 复绿。
+
+## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题（探针先行 · **探针铁证自选，非用户显式勾选**） | ✅ | 本轮由**定时任务无人值守**执行，`AskUserQuestion` 被客户端中止（`Tool permission request failed: AbortError`；该工具不在 PreToolUse matcher 列表里 → **不是 hook 拦截，是没人应答**）；用户已在定时任务 prompt 里明示「持续推进任务…不要停止」→ 按八步法第 2 步 + 第五十四/五十八/六十/六十一阶段先例按铁证自选，**已在 README §5.66 / 本状态段 / handoff-final 三处显著标注**；本轮探针**证伪四条**：PDF 真实档 119 个用产品同款参数加载 **119/119 全成功**（无「部分 PDF 加载失败」这类 bug）、`getPermissions` / `getOptionalContentConfig` / `isLinearized` 在真实档上命中极少（可选内容图层 1 个、线性化 19 个）、命名空间前缀普查 32/33 命中但绝大多数是 `w:` / `a:` / `x14:` / `x15:` / `xcalcf:`（产品本来就认）、PPTX 全机无真实 `.pptx` 证据源 |
+| 2 | 铁证（真实档，只读扫描 `F:\soft`） | ✅ | 20 个 xlsx 里 **17 个把 SpreadsheetML 主命名空间绑到 `x:` 前缀**（`<x:workbook>` / `<x:sheet>` / `<x:row>` / `<x:c>` / `<x:si>` / `<x:t>`）→ 产品内部一律按**无前缀**元素名匹配 → **整本工作簿抽不出一个字**，输出只剩 `[主题]` 一行；抽样 `01_生意参谋商品日报模板.xlsx`：修复前 **193 字符** → 修复后 **8492 字符** |
+| 3 | 交付：主命名空间前缀归一 | ✅ | 新增 `stripMainNsPrefix(xml, nsUri)`：**只**剥「绑定到指定 URI 的那一个前缀」的元素名前缀（`<x:` / `</x:`）；`r:`（关系）/ `x14:` / `x15:` / `mc:` / `xcalcf:` 等别的命名空间**原样保留** → 扩展元素不会被误认成主命名空间元素；新增 `normalizeXlsxEntries(entries)` 对 `xl/**/*.xml` 逐个归一；`readZipEntries()`（主入口）与图表内嵌工作簿 `embeddedWorkbookIndex()` **两处入口都走** → 内嵌 xlsx 一并受益 |
+| 4 | 口径边界（刻意不做的事） | ✅ | ① 只认 **SpreadsheetML 主命名空间**这一个 URI，`x:` 绑到**别的** URI 时**不剥**（负例断言守住）；② 主命名空间是**默认命名空间**（`xmlns="…"`）时元素本来就没前缀 → 原样返回、行为零变化；③ **DOCX / PPTX 的同类潜在缺口本轮不做** —— 真实档 DOCX 一律 `w:`（Word 自己写的）、PPTX 无真实档可验 → 没证据就不动（helper 已写成通用形，换 URI 即可复用） |
+| 5 | 真实语义落到输出 | ✅ | 17 个带 `x:` 前缀的真实 xlsx 全部从「只有 `[主题]` 一行」变成完整表格内容（193 → 4631~33918 字符，共新增 **1036** 行，如 `01_生意参谋商品日报模板.xlsx` 出 `[工作表 使用说明]` + 3 张表的完整行）；3 个无前缀真实 xlsx 输出**逐字不变**（Ma31 Specs 3349 / T8PRO 2629 / Ma31 中文版 2083 字符） |
+| 6 | 基线对拍 | ✅ | `git show HEAD:` 现编 `tsout-head62`（自检需含第六十一阶段特性 `docxRunSizeFontMark`、不含本轮 `stripMainNsPrefix`）→ **88 夹具：逐字不变 73 · 有变化 15（全为带前缀模板、**全变长**）· 新增行 1036 · 零删除行 PASS**；**剥标记 + 去空白后基线行零丢失（判无损 PASS）** |
+| 7 | e2e + 回归 | ✅ | `phase62-selftest.cjs` **17/17**、`phase62-e2e.cjs` **16/16**（真 Electron + MCP stdio；**工具数仍 27**）；`run97-*` 全量回归 **49 套**逐套 PASS/FAIL 见 `C:\Temp\ecclaw-verify\run97-summary.txt`：**新增/受影响套件全绿**（phase62 16/0、phase61 27/0、phase60 24/0、phase59 22/0、phase58 19/0、phase57 19/0、phase56 12/0、phase55 8/0、phase54 20/0、phase53 17/0…），其余 40+ 套亦全绿；**既有环境红 3 处与 run96 逐条一致**（phase3r B3/C3、phase4s「表格对象·多表每表各一行」、phase3u A4 `current.json` 残留），phase4v 实为 **17/17**（计数正则不匹配）；未跑真站 phase3s/phase3q（红线） |
+
+**第六十二阶段实证发现**：
+- **「静默丢内容」比「报错」更危险**：这批 xlsx 抽取**不报错**、不抛异常，只返回 `[主题]` 一行 ——
+  agent 看到的是「一份只有主题的空表」，完全意识不到内容全丢。**抽取类功能必须用真实档做「输出长度」体检**，
+  不能只验「有没有抛错」。
+- **标签命中数 ≠ 缺口**：32/33 个 Office 档带命名空间前缀，但绝大多数是产品本来就认的 `w:` / `a:` / `x14:`；
+  真正致命的只有「**主命名空间被绑到非默认前缀**」这一类（`x:`）。**先分清「前缀是谁的」再动手**。
+- **修法要选在最窄的漏斗上**：产品内部几十处正则都写死无前缀元素名；改一处正则不现实，
+  在**部件读取边界**统一归一（只剥指定 URI 的前缀）→ 一处改动覆盖全部下游正则，且不误伤别的命名空间。
+- **默认命名空间不用管**：元素本来就没前缀 → 只处理「显式前缀绑主命名空间」这一种即可，别过度设计。
+- **两个入口都要走同一个归一**：主入口 `readZipEntries()` 与图表内嵌工作簿 `embeddedWorkbookIndex()`
+  各读一次 zip —— 只改一处会让内嵌 xlsx 继续坏。
 
 ## 第五十八阶段（2026-11-08）：DOCX 图片裁剪 + DOCX 显式分页符 + XLSX 图形锚定位置 ✅
 
