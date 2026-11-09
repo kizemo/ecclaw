@@ -3328,6 +3328,8 @@ interface PptxParts {
   media: Record<string, Uint8Array>
   /** 主题部件（ppt/theme/themeN.xml）：配色与字体 */
   theme: string
+  /** 全部主题部件里的 latin 字体名（并集）：判断 run 显式字体是不是「等于默认」 */
+  themeFonts: Set<string>
   /** docProps/core.xml 原文 */
   coreProps: string
   /** docProps/app.xml 原文 */
@@ -3366,9 +3368,66 @@ function pptxParaFormatMark(paragraph: string): string {
 }
 
 /**
+ * 主题里的 majorFont / minorFont 拉丁字体名（多个主题部件取并集）。
+ *
+ * 用来判断 run 上的显式字体名是不是「等于默认」——与主题字体相同的不报。
+ */
+function pptxThemeLatinFonts(themes: string[]): Set<string> {
+  const out = new Set<string>()
+  for (const theme of themes) {
+    if (!theme) continue
+    const scheme = /<a:fontScheme\b[^>]*>([\s\S]*?)<\/a:fontScheme>/.exec(theme)?.[1] ?? ''
+    for (const which of ['majorFont', 'minorFont']) {
+      const body = new RegExp(`<a:${which}\\b[^>]*>([\\s\\S]*?)</a:${which}>`).exec(scheme)?.[1] ?? ''
+      const name = decodeXmlEntities(/<a:latin\b[^>]*\btypeface="([^"]*)"/.exec(body)?.[1] ?? '').trim()
+      if (name) out.add(name)
+    }
+  }
+  return out
+}
+
+/**
+ * run 级「显式字体名」→ 行尾标记（`[字体:Segoe]`）。
+ *
+ * PPTX 的字体有三个来源，只报作者**显式写在 run 上**的那一种：
+ * - 主题引用 `+mj-lt` / `+mn-lt` → 不报（主题行 `[主题] … 字体 标题 X / 正文 Y` 已经报了）；
+ * - 段落默认 `<a:pPr><a:lstStyle><a:defRPr>` → 不报（那是模板默认，不是这一段的实际格式）；
+ * - run 自己的 `<a:rPr><a:latin typeface="Segoe"/>` → 报（Markdown 抽取会把它丢掉）。
+ *
+ * 口径与 DOCX 的 `[字体:宋体]` 一致（第六十一阶段）：
+ * - 字体名优先级 中文 a:ea → 西文 a:latin → 复杂文种 a:cs（DOCX 侧是 eastAsia→ascii→cs，同序）；
+ * - 与主题字体（major/minor latin）相同的不报（那等于默认，报出来是噪音）；
+ * - 空白 run 不参与判定；**整段带文字的 run 字体一致**时才报，混排的段落不报（免得误导）。
+ */
+function pptxRunFontMark(paragraph: string, themeFonts: Set<string>): string {
+  const fonts: string[] = []
+  for (const rm of paragraph.matchAll(/<a:r(?:\s[^>]*)?>([\s\S]*?)<\/a:r>/g)) {
+    const text = /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/.exec(rm[1])?.[1] ?? ''
+    if (!decodeXmlEntities(text).trim()) continue
+    const rPr = /<a:rPr(?:\s[^>]*)?>([\s\S]*?)<\/a:rPr>/.exec(rm[1])?.[1] ?? ''
+    if (!rPr) {
+      fonts.push('')
+      continue
+    }
+    const pick = (tag: string): string =>
+      new RegExp(`<a:${tag}\\b[^>]*?\\btypeface="([^"]*)"`).exec(rPr)?.[1] ?? ''
+    const name = pick('ea') || pick('latin') || pick('cs')
+    if (!name || name.startsWith('+') || themeFonts.has(name)) {
+      fonts.push('')
+      continue
+    }
+    fonts.push(name)
+  }
+  if (fonts.length === 0) return ''
+  const distinct = [...new Set(fonts)]
+  if (distinct.length !== 1 || !distinct[0]) return ''
+  return `[字体:${distinct[0]}]`
+}
+
+/**
  * 形状（p:sp）里的文字：每个段落一行（段落里的超链接挂在该行末尾）
  *
- * paraFormat 为真时额外挂上段落的结构格式标记（层级 / 对齐）——
+ * paraFormat 为真时额外挂上段落的结构格式标记（层级 / 对齐）与 run 级显式字体名——
  * 只对**幻灯片正文**开；备注页与母版 / 版式的文字是模板与讲稿，不标段落格式。
  */
 function pptxShapeLines(shapeXml: string, ctx?: PptxRenderCtx, paraFormat = false): string[] {
@@ -3377,11 +3436,14 @@ function pptxShapeLines(shapeXml: string, ctx?: PptxRenderCtx, paraFormat = fals
     for (const para of xmlChildElements(body.body, PPTX_CONTAINER_TAGS, ['a:p'])) {
       const text = pptxParagraphText(para.body).trim()
       if (!text) continue
-      const marks = ctx ? pptxLinkMarks(para.body, ctx.links) : []
+      const marks: string[] = []
       if (paraFormat) {
         const fmt = pptxParaFormatMark(para.body)
-        if (fmt) marks.unshift(fmt)
+        if (fmt) marks.push(fmt)
+        const font = ctx ? pptxRunFontMark(para.body, ctx.themeFonts) : ''
+        if (font) marks.push(font)
       }
+      if (ctx) marks.push(...pptxLinkMarks(para.body, ctx.links))
       lines.push(marks.length > 0 ? `${text} ${marks.join(' ')}` : text)
     }
   }
@@ -3499,6 +3561,8 @@ interface PptxRenderCtx {
   graphics: Map<string, string[]>
   /** r:id → 图片原生像素（读不到就没有这条） */
   media: Map<string, { w: number; h: number }>
+  /** 主题字体名（major/minor latin）：run 显式字体与它相同就不报 */
+  themeFonts: Set<string>
 }
 
 /** slide rels 里的外部超链接：rId → URL（内部跳转 / 内部部件不进） */
@@ -3928,6 +3992,9 @@ function readPptxParts(filePath: string): PptxParts {
     graphics,
     media,
     theme: dec(files[names.find((n) => PPTX_THEME_RE.test(n)) ?? '']),
+    themeFonts: pptxThemeLatinFonts(
+      names.filter((n) => PPTX_THEME_RE.test(n)).map((n) => dec(files[n]))
+    ),
     coreProps: dec(files[DOC_CORE_PROPS_ENTRY]),
     appProps: dec(files[DOC_APP_PROPS_ENTRY]),
     customProps: dec(files[DOC_CUSTOM_PROPS_ENTRY])
@@ -3983,7 +4050,8 @@ function pptxRenderCtx(parts: PptxParts, slide: PptxParts['slides'][number]): Pp
     used: new Set<string>(),
     loose,
     graphics: pptxGraphicMarkMap(slide.rels, parts.graphics),
-    media: pptxMediaPixels(slide.rels, parts.media)
+    media: pptxMediaPixels(slide.rels, parts.media),
+    themeFonts: parts.themeFonts
   }
 }
 
