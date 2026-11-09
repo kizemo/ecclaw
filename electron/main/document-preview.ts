@@ -2615,10 +2615,46 @@ function extractDocxText(parts: DocxParts): string {
   return normalizeText(blocks.join('\n')).replace(/\u0000/g, ' ')
 }
 
+/** SpreadsheetML 主命名空间 URI */
+const XLSX_MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+
+/**
+ * 把**绑定到指定命名空间**的元素名前缀去掉。
+ *
+ * 为什么要做：真实档里 20 个 xlsx 有 17 个把 SpreadsheetML 主命名空间绑到 `x:` 前缀
+ * （`<x:workbook>` / `<x:sheet>` / `<x:row>` / `<x:c>` / `<x:si>`…），
+ * 而产品内部一律按**无前缀**元素名匹配 → 这些工作簿整本抽不出一个字（只剩 [主题] 一行）。
+ *
+ * 只改「绑到该 URI 的那一个前缀」：r:（关系）/ x14: / x15: / mc: / xcalcf: 等别的命名空间
+ * 原样保留 → 扩展元素不会被误认成主命名空间元素。
+ * 前缀是默认命名空间（`xmlns="…"`）时元素本来就没有前缀 → 直接原样返回。
+ */
+function stripMainNsPrefix(xml: string, nsUri: string): string {
+  const m = new RegExp(`xmlns:([A-Za-z0-9_.-]+)\\s*=\\s*["']${nsUri}["']`).exec(xml)
+  const prefix = m?.[1]
+  if (!prefix) return xml
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // 只改元素名的前缀（`<x:` / `</x:`）→ 文本内容里的「<x:」在 XML 里是转义过的，不会误伤
+  return xml.replace(new RegExp(`<(/?)${escaped}:`, 'g'), '<$1')
+}
+
+/** XLSX 部件：主命名空间前缀归一（认不出前缀就原样返回） */
+function normalizeXlsxEntries(entries: Record<string, Uint8Array>): Record<string, Uint8Array> {
+  for (const [name, bytes] of Object.entries(entries)) {
+    if (!name.startsWith('xl/') || !name.endsWith('.xml')) continue
+    const text = new TextDecoder('utf-8').decode(bytes)
+    const fixed = stripMainNsPrefix(text, XLSX_MAIN_NS)
+    if (fixed !== text) entries[name] = new TextEncoder().encode(fixed)
+  }
+  return entries
+}
+
 /** 解出 zip 里需要的条目（只解这些条目，且每个条目有解压上限 → 拒 zip 炸弹） */
 function readZipEntries(filePath: string, match: (name: string) => boolean): Record<string, Uint8Array> {
   const data = new Uint8Array(fs.readFileSync(filePath))
-  return unzipSync(data, { filter: (f) => match(f.name) && f.originalSize <= MAX_ENTRY_BYTES })
+  return normalizeXlsxEntries(
+    unzipSync(data, { filter: (f) => match(f.name) && f.originalSize <= MAX_ENTRY_BYTES })
+  )
 }
 
 /** 解出 DOCX 要用的部件（正文 + 样式 + 编号 + 脚注尾注 + 页眉页脚 + 批注含回复 + 嵌入对象 + 自定义 XML，拒绝 zip 炸弹） */
@@ -6539,7 +6575,7 @@ function embeddedWorkbookIndex(bytes: Uint8Array): Map<string, string> {
   const map = new Map<string, string>()
   let entries: Record<string, Uint8Array>
   try {
-    entries = unzipSync(bytes, { filter: (f) => f.originalSize <= MAX_ENTRY_BYTES })
+    entries = normalizeXlsxEntries(unzipSync(bytes, { filter: (f) => f.originalSize <= MAX_ENTRY_BYTES }))
   } catch {
     return map
   }
