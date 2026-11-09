@@ -2342,6 +2342,55 @@ phase3u A4 `current.json` 残留；phase4v 计数正则不匹配实为 17/17）�
 
 **范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
 
+### 5.69 PPTX 软换行恢复：`<a:br>` 带 rPr 子元素的写法此前整段被吞（第六十五阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令为「持续推进任务」，未逐项确认设计；
+> 按八步法第 2 步 + 第五十四/五十八/六十/六十一/六十二/六十三/六十四阶段先例自选，
+> **README §5.69 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**问题**（探针实测坐实，非猜测）：PPTX 的软换行 `<a:br>` 有**两种写法**——自闭合 `<a:br/>`
+（可带属性）与**带 `rPr` 子元素**的 `<a:br><a:rPr lang="en-US" sz="2000"/></a:br>`
+（**PowerPoint 自己的默认写法**）。产品 `pptxParagraphText()` 的旧正则只认自闭合那一种
+（`<a:br\s*\/>`）→ **带子元素那种整段匹配不上 → 换行被吞 → 前后两行文字粘成一行**。
+
+真实档 `Inside Spirit X3.pptx`（117 页）里 **9 处 `<a:br>` 全是带子元素写法，自闭合 0 处**
+（slide45 × 5、slide1 × 1、slide2 × 1、notesSlide1 × 1、notesSlide2 × 1）→ **命中率 0%**。
+典型损失：首页标题本应是 `Inside Spirit X3` / `Redesigning Boost.Spirit for C++11` 两行，
+抽取出来却是 **`Inside Spirit X3Redesigning Boost.Spirit for C++11`** 一行（词与词粘连）；
+slide45 那个 5 段的长等式本该 5 行，被拍成 1 行 130 字符。
+
+对照：**DOCX 侧同类问题第五十八阶段已修**（`<w:br w:type="page"/>` 带属性 → 记 `[分页]`），
+**PPTX 侧从未修** → 跨格式不对称。DOCX 真实档 6 处 `w:br` 全是自闭合 + `w:type="page"`，
+产品正则命中 6/6 → DOCX 侧无此 bug，**只需改 PPTX 一处**。
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+- `pptxParagraphText()` 的正则扩成三分支：
+  `<a:t>…</a:t>` ｜ `<a:br …/>`（自闭合，可带属性）｜ `<a:br …>…</a:br>`（带子元素）。
+- 带子元素分支用**负向前瞻** `(?:(?!<\/a:p>)[\s\S])*?` 禁止跨越 `</a:p>`——
+  畸形 XML 里万一找不到 `</a:br>`，也不会把整段吞掉。
+- 分组语义不变（group 1 仍是 `a:t` 文本），换行仍记 `'\n'`，**与 DOCX 侧口径完全一致**
+  （DOCX 的 `docxRuns()` 里 `w:br` 也是行内 `'\n'`，段落不被拆行）。
+- 表格单元格里的换行走 `markdownCell()`（`\n` → `<br>`），**不会撑坏 Markdown 管道表**；
+  备注页（`pptxNotesText`）/ 母版 / 版式都经 `pptxShapeLines()` → `pptxParagraphText()`，
+  **一并受益**。
+
+**验证**：秒级自测 **20/20**（合成夹具三种 `a:br` 写法都保留换行、连续两个换行出空行、
+换行前后文字不再粘连、HEAD 基线对照证明旧版确实丢带子元素那种；真实档
+`Inside Spirit X3` 与 `Redesigning Boost.Spirit for C++11` **分成两行**、
+`Inside Spirit X3Redesigning` 不再出现、**剥标记去空白后内容与基线逐字相同**）；
+基线对拍（HEAD 现编 `tsout-head65`，自检含 `pptxParaFormatMark`、不含本轮新正则）
+**99 个 Office 档（真实 88 + 既有合成 11）→ 逐字不变 96 · 有变化 3**
+（就是同一份 `Inside Spirit X3.pptx` 的三份副本，各净增 4 个换行）·
+**剥标记去空白后内容逐字不变 · PASS**；e2e **22/22**（真 Electron + MCP stdio，**工具数恒 27**；
+含 5 个既有 PPTX 夹具输出长度逐字不变 284/53/34/46/47、DOCX 字号标记 57 条仍在、
+第六十三阶段截断提示仍在）；run100 全量回归 **51 套**：新增/受影响套件全绿
+（phase65 22/0、phase64 28/0、phase63 15/0、phase62 16/0、phase61 27/0…），累计 **1512** PASS
+（= run99 实测 50 套 / 1490 PASS + 本轮 22）
+（既有环境红与 run99 逐套逐条一致：phase3r B3/C3、phase4s、phase3u A4，与本阶段无关）。
+
+**范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
 ---
 
 ## 6. 技能与文件库
@@ -2618,7 +2667,13 @@ DOCX `w:pPr/w:pBdr` → 段落格式行尾 `四边框实线(0.5pt)`（`sz` 是�
 `lvl` 是 **0 基**（`lvl="1"` → 层级2；`lvl="0"` 是第一级＝默认不报）、`algn` 只报
 居中 / 右对齐 / 两端对齐 / 分散对齐（左对齐是默认不报）；**只对幻灯片正文开**，
 备注页与母版 / 版式与表格单元格都不标；**不做母版 lvlXpPr 继承解析**（继承缩进每页一样是噪音）；
-补齐 DOCX 侧第五十六阶段早已有的段落格式标记在 PPTX 侧的对称缺口；工具数仍 27，见 §5.68）。
+补齐 DOCX 侧第五十六阶段早已有的段落格式标记在 PPTX 侧的对称缺口；工具数仍 27，见 §5.68）、
+**PPTX 软换行恢复**（`<a:br>` **带 `rPr` 子元素**的写法 —— PowerPoint 自己的默认写法 ——
+产品旧正则只认自闭合 `<a:br/>`，那种整段匹配不上 → **换行被吞 → 前后两行文字粘连**
+（真实档首页标题本该两行，被拍成 `Inside Spirit X3Redesigning Boost.Spirit for C++11` 一行；
+117 页里 9 处 `<a:br>` **全是带子元素写法 → 命中率 0%**）；现两种写法都认、
+段落按换行拆开，表格单元格里的换行走 `<br>` 不撑坏管道表，与 DOCX 侧口径一致；
+工具数仍 27，见 §5.69）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
