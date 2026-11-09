@@ -1219,42 +1219,7 @@ function docxParaFormatMark(paragraph: string): string {
   // 四边同款压成 `四边框实线(0.5pt)`，否则逐边 `上框双线(1pt)`。
   const pBdr = /<w:pBdr\b[^>]*>([\s\S]*?)<\/w:pBdr>/.exec(pPr)?.[1] ?? ''
   if (pBdr) {
-    const lineNames: Record<string, string> = {
-      single: '实线',
-      double: '双线',
-      dashed: '虚线',
-      dotted: '点线',
-      thick: '粗线',
-      wave: '波浪线',
-      dotDash: '点划线',
-      dotDotDash: '双点划线',
-      triple: '三线',
-      dashSmallGap: '点划线',
-      thinThickSmallGap: '细粗线',
-      thickThinSmallGap: '粗细线'
-    }
-    const edgeDescs: Array<{ label: string; desc: string }> = []
-    for (const [side, label] of [
-      ['top', '上'],
-      ['left', '左'],
-      ['bottom', '下'],
-      ['right', '右']
-    ] as Array<[string, string]>) {
-      const m = new RegExp(`<w:${side}\\b([^>]*?)\\/?>`).exec(pBdr)
-      if (!m) continue
-      const attrs = m[1] ?? ''
-      const val = /\bw:val="([^"]*)"/.exec(attrs)?.[1] ?? ''
-      if (!val || val === 'nil' || val === 'none') continue
-      const sz = Number(/\bw:sz="(\d+)"/.exec(attrs)?.[1] ?? '')
-      const color = /\bw:color="([^"]*)"/.exec(attrs)?.[1] ?? ''
-      const bits: string[] = []
-      if (Number.isFinite(sz) && sz > 0) bits.push(`${sz / 8}pt`)
-      if (color && color.toLowerCase() !== 'auto') {
-        const name = hexColorName(color)
-        bits.push(name || color)
-      }
-      edgeDescs.push({ label, desc: `框${lineNames[val] ?? val}${bits.length > 0 ? `(${bits.join('·')})` : ''}` })
-    }
+    const edgeDescs = docxBorderEdgeDescs(pBdr)
     const descs = edgeDescs.map((e) => e.desc)
     if (descs.length === 4 && new Set(descs).size === 1) out.push(`四边${descs[0]}`)
     else for (const e of edgeDescs) out.push(`${e.label}${e.desc}`)
@@ -2358,6 +2323,85 @@ function docxCellShadeMark(cell: XmlElement): string {
 }
 
 /**
+ * 边框（`w:pBdr` / `w:tcBorders`）逐边描述：`框实线(0.5pt)` / `框双线(1pt)`。
+ *
+ * 线型 + 粗细（`w:sz` 是八分之一磅，sz=4 → 0.5pt）+ 非 auto 颜色；
+ * 显式无边框（`w:val="nil"` / `none`）不算边 —— 真实档里 24 处 tcBorders 全是 nil。
+ */
+function docxBorderEdgeDescs(bordersXml: string): Array<{ label: string; desc: string }> {
+  const lineNames: Record<string, string> = {
+    single: '实线',
+    double: '双线',
+    dashed: '虚线',
+    dotted: '点线',
+    thick: '粗线',
+    wave: '波浪线',
+    dotDash: '点划线',
+    dotDotDash: '双点划线',
+    triple: '三线',
+    dashSmallGap: '点划线',
+    thinThickSmallGap: '细粗线',
+    thickThinSmallGap: '粗细线'
+  }
+  const edgeDescs: Array<{ label: string; desc: string }> = []
+  for (const [side, label] of [
+    ['top', '上'],
+    ['left', '左'],
+    ['bottom', '下'],
+    ['right', '右']
+  ] as Array<[string, string]>) {
+    const m = new RegExp(`<w:${side}\\b([^>]*?)\\/?>`).exec(bordersXml)
+    if (!m) continue
+    const attrs = m[1] ?? ''
+    const val = /\bw:val="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    if (!val || val === 'nil' || val === 'none') continue
+    const sz = Number(/\bw:sz="(\d+)"/.exec(attrs)?.[1] ?? '')
+    const color = /\bw:color="([^"]*)"/.exec(attrs)?.[1] ?? ''
+    const bits: string[] = []
+    if (Number.isFinite(sz) && sz > 0) bits.push(`${sz / 8}pt`)
+    if (color && color.toLowerCase() !== 'auto') {
+      const name = hexColorName(color)
+      bits.push(name || color)
+    }
+    edgeDescs.push({ label, desc: `框${lineNames[val] ?? val}${bits.length > 0 ? `(${bits.join('·')})` : ''}` })
+  }
+  return edgeDescs
+}
+
+/** 单元格自身的 tcPr（只认紧跟在 <w:tc> 后的那段；嵌套表格的 tcPr 不参与） */
+function docxCellProps(cell: XmlElement): string {
+  return cell.body.match(/^\s*(<w:tcPr(?:\s[^>]*)?>[\s\S]*?<\/w:tcPr>)/)?.[1] ?? ''
+}
+
+/**
+ * 单元格垂直对齐（`w:tcPr/w:vAlign`）→ `垂直居中` / `垂直底`。
+ *
+ * Word 的单元格默认垂直对齐是**顶部**（缺省即 top），所以 top 不报；
+ * 水平对齐在段落层（`w:pPr/w:jc`，第五十六阶段已报），这里不重复。
+ */
+function docxCellVerticalAlign(cell: XmlElement): string {
+  const val = /<w:vAlign\b[^>]*?\bw:val="([^"]*)"/.exec(docxCellProps(cell))?.[1] ?? ''
+  if (val === 'center' || val === 'both') return '垂直居中'
+  if (val === 'bottom') return '垂直底'
+  return ''
+}
+
+/**
+ * 单元格边框（`w:tcPr/w:tcBorders`）→ `四边框实线(0.5pt)` / `上框实线(0.5pt)+下框双线(1pt)`。
+ *
+ * 四边同款压成 `四边框实线(0.5pt)`（与段落边框第六十一阶段同写法），否则逐边用 `+` 连。
+ */
+function docxCellBorderKey(cell: XmlElement): string {
+  const inner = /<w:tcBorders\b[^>]*?(?:\/>|>([\s\S]*?)<\/w:tcBorders>)/.exec(docxCellProps(cell))?.[1] ?? ''
+  if (!inner) return ''
+  const edgeDescs = docxBorderEdgeDescs(inner)
+  if (edgeDescs.length === 0) return ''
+  const descs = edgeDescs.map((e) => e.desc)
+  if (descs.length === 4 && new Set(descs).size === 1) return `四边${descs[0]}`
+  return edgeDescs.map((e) => `${e.label}${e.desc}`).join('+')
+}
+
+/**
  * 表格单元格 → 文本
  * - 自身段落：多段用空格连接（沿用既有口径）；
  * - 内嵌表格：每行占一行，行内各列用 ` | ` 连接（渲染时转义成 `\|`，仍落在同一个外层格子里）。
@@ -2450,10 +2494,17 @@ function docxTableStyleLine(tableXml: string): string {
 
 function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   const rows: string[][] = []
+  const alignCounts = new Map<string, number>()
+  const borderCounts = new Map<string, number>()
   for (const row of docxChildElements(tableXml, ['w:tr'])) {
     const cells: string[] = []
     for (const cell of docxChildElements(row.body, ['w:tc'])) {
       const span = docxCellSpan(cell)
+      // 单元格层：垂直对齐 + 单元格边框（与 XLSX 侧 `[单元格对齐]` / `[单元格边框]` 同口径）
+      const align = docxCellVerticalAlign(cell)
+      if (align) alignCounts.set(align, (alignCounts.get(align) ?? 0) + 1)
+      const border = docxCellBorderKey(cell)
+      if (border) borderCounts.set(border, (borderCounts.get(border) ?? 0) + 1)
       cells.push(markdownCell(docxCellText(cell, ctx)))
       for (let i = 1; i < span; i++) cells.push('')
     }
@@ -2476,6 +2527,11 @@ function docxTableMarkdown(tableXml: string, ctx: DocxRenderCtx): string {
   if (firstRow && /<w:tblHeader\b/.test(firstRow.body)) head.push('[重复标题行] 表头跨页重复')
   const widthLine = docxTableWidthLine(tableXml, cols)
   if (widthLine) head.push(widthLine)
+  // 单元格层的汇总（标签与 XLSX 侧一致，便于跨格式对照）
+  const alignLine = styleSummaryLine('单元格对齐', alignCounts)
+  if (alignLine) head.push(alignLine)
+  const borderLine = styleSummaryLine('单元格边框', borderCounts)
+  if (borderLine) head.push(borderLine)
   if (head.length > 0) return head.join('\n') + '\n' + out.join('\n')
   return out.join('\n')
 }
@@ -7255,7 +7311,7 @@ function parseXlsxMergeCells(sheetXml: string): string {
 }
 
 /** 样式汇总行每类最多报几项 */
-const MAX_XLSX_STYLE_SUMMARY = 6
+const MAX_STYLE_SUMMARY = 6
 
 /** sheetData 里每个 `<c>` 的样式索引（缺 s 就是 0） */
 function xlsxCellStyleIndices(sheetXml: string): number[] {
@@ -7269,14 +7325,14 @@ function xlsxCellStyleIndices(sheetXml: string): number[] {
   return out
 }
 
-/** 汇总行：`[标签] 项A 3格 · 项B 1格`，按格数降序、最多 6 项，超出标总数 */
-function xlsxStyleSummaryLine(label: string, counts: Map<string, number>): string {
+/** 汇总行：`[标签] 项A 3格 · 项B 1格`，按格数降序、最多 6 项，超出标总数（XLSX 工作表 / DOCX 表格共用） */
+function styleSummaryLine(label: string, counts: Map<string, number>): string {
   const entries = [...counts.entries()]
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   if (entries.length === 0) return ''
-  const shown = entries.slice(0, MAX_XLSX_STYLE_SUMMARY).map(([k, n]) => `${k} ${n}格`)
-  const more = entries.length > MAX_XLSX_STYLE_SUMMARY ? ` …(共${entries.length}项)` : ''
+  const shown = entries.slice(0, MAX_STYLE_SUMMARY).map(([k, n]) => `${k} ${n}格`)
+  const more = entries.length > MAX_STYLE_SUMMARY ? ` …(共${entries.length}项)` : ''
   return `[${label}] ${shown.join(' · ')}${more}`
 }
 
@@ -7286,7 +7342,7 @@ function xlsxAlignSummary(styles: XlsxStyles, sheetXml: string): string {
   for (const idx of xlsxCellStyleIndices(sheetXml)) {
     for (const label of styles.cellXfAligns[idx] ?? []) counts.set(label, (counts.get(label) ?? 0) + 1)
   }
-  return xlsxStyleSummaryLine('单元格对齐', counts)
+  return styleSummaryLine('单元格对齐', counts)
 }
 
 /** 单元格边框汇总 → `[单元格边框] 四周细线 120格 · 上中粗线 3格`；无边框 → 空串 */
@@ -7296,7 +7352,7 @@ function xlsxBorderSummary(styles: XlsxStyles, sheetXml: string): string {
     const key = styles.borders[styles.cellXfBorderIds[idx] ?? 0] ?? ''
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  return xlsxStyleSummaryLine('单元格边框', counts)
+  return styleSummaryLine('单元格边框', counts)
 }
 
 /**
