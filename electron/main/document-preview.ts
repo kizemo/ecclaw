@@ -3259,7 +3259,12 @@ function resolveRelTarget(baseDir: string, target: string): string {
 /** PPTX 一段文字（<a:p>）里的全部 run */
 function pptxParagraphText(paragraph: string): string {
   const out: string[] = []
-  const re = /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>|<a:br\s*\/>/g
+  // 软换行 <a:br> 有两种写法：自闭合 `<a:br/>`（可带属性），以及带 rPr 子元素的
+  // `<a:br><a:rPr …/></a:br>`（PowerPoint 默认写法）。只认自闭合的话，带子元素那种
+  // 整段匹配不上 → 换行被吞 → 前后文字粘连。子元素分支用负向前瞻禁止跨越 </a:p>，
+  // 避免畸形 XML 里找不到 </a:br> 时把整段吞掉。
+  const re =
+    /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>|<a:br\b[^>]*\/>|<a:br\b[^>]*>(?:(?!<\/a:p>)[\s\S])*?<\/a:br>/g
   for (const m of paragraph.matchAll(re)) {
     if (m[1] !== undefined) out.push(decodeXmlEntities(m[1]))
     else out.push('\n')
