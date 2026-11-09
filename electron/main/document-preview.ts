@@ -1044,6 +1044,91 @@ function docxRunCharMark(rPr: string): string {
   return out.join('·')
 }
 
+/** run 级字号 / 字体名（只取显式值；缺省继承 styles.xml，不做继承解析） */
+function docxRunSizeFont(rPr: string): { sz: string; font: string } {
+  const sz = /\bw:sz\b[^>]*?\bw:val="(\d+)"/.exec(rPr)?.[1] ?? ''
+  const rf = /<w:rFonts\b([^>]*)>/.exec(rPr)?.[1] ?? ''
+  // 中文字体看 eastAsia，西文看 ascii/hAnsi/cs；同一个 run 里按这个优先级取一个名字
+  const font =
+    /\bw:eastAsia="([^"]+)"/.exec(rf)?.[1] ??
+    /\bw:ascii="([^"]+)"/.exec(rf)?.[1] ??
+    /\bw:hAnsi="([^"]+)"/.exec(rf)?.[1] ??
+    /\bw:cs="([^"]+)"/.exec(rf)?.[1] ??
+    ''
+  return { sz, font }
+}
+
+/** run 里的纯文字（只取 w:t，不含图片/分页等标记）→ 判「这个 run 有没有可见内容」 */
+function docxRunPlainText(body: string): string {
+  let out = ''
+  for (const t of body.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)) out += t[1]
+  return out
+}
+
+/** 文档正文部件的「基准字号 / 基准字体」：run 级众数（只统计有可见文字的 run） */
+function docxRunFontBaseline(documentXml: string): { sz: string; font: string } {
+  const szCount = new Map<string, number>()
+  const fontCount = new Map<string, number>()
+  for (const m of documentXml.matchAll(/<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g)) {
+    const body = m[1]
+    const rPr = /<w:rPr(?:\s[^>]*)?>([\s\S]*?)<\/w:rPr>/.exec(stripPropRevisions(body))?.[1] ?? ''
+    const { sz, font } = docxRunSizeFont(rPr)
+    if (!sz && !font) continue
+    // 空白 run 不参与：Word 常把行首全角缩进写成另一种字体，那是伪信号
+    if (!/\S/.test(docxRunPlainText(body))) continue
+    if (sz) szCount.set(sz, (szCount.get(sz) ?? 0) + 1)
+    if (font) fontCount.set(font, (fontCount.get(font) ?? 0) + 1)
+  }
+  const top = (m: Map<string, number>): string =>
+    [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+  return { sz: top(szCount), font: top(fontCount) }
+}
+
+/** run 级字号 / 字体的跨段落状态（基准 + 当前显式值） */
+interface DocxRunFontState {
+  /** 全文众数字号（半磅单位） */
+  baseSz: string
+  /** 全文众数字体名 */
+  baseFont: string
+  /** 上一处显式字号（跨段落延续；缺省继承不更新） */
+  curSz: string
+  /** 上一处显式字体名 */
+  curFont: string
+  /** 当前正在报的字号（'' = 不报；标记覆盖整段同档 run，落在段落末尾） */
+  markSz: string
+  /** 当前正在报的字体名（'' = 不报） */
+  markFont: string
+}
+
+/**
+ * run 级「字号 / 字体名」→ 行内标记（`[字号12pt]` / `[字体:宋体]`）。
+ *
+ * 只报**与基准明显不同**的档位，否则 86% 的 run 都带 w:sz → 输出会炸：
+ * - 字号：与全文众数字号相差 ≥2pt（半磅≥4）才报（1pt 之差多是表格/正文微调，属噪声）；
+ * - 字体：与全文众数字体不同才报；
+ * - 标记覆盖**整段同档 run**（否则标记会落在档位块中间，读起来像只标了前半句）；
+ * - 空白 run 不参与判定（行首缩进的另一种字体是伪信号）。
+ */
+function docxRunSizeFontMark(
+  sf: { sz: string; font: string },
+  visible: boolean,
+  state: DocxRunFontState
+): string {
+  if (!visible) return ''
+  const out: string[] = []
+  if (sf.sz && sf.sz !== state.curSz) {
+    state.curSz = sf.sz
+    state.markSz = state.baseSz && Math.abs(Number(sf.sz) - Number(state.baseSz)) >= 4 ? sf.sz : ''
+  }
+  if (state.markSz && sf.sz === state.markSz) out.push(`字号${Number(sf.sz) / 2}pt`)
+  if (sf.font && sf.font !== state.curFont) {
+    state.curFont = sf.font
+    state.markFont = state.baseFont && sf.font !== state.baseFont ? sf.font : ''
+  }
+  if (state.markFont && sf.font === state.markFont) out.push(`字体:${sf.font}`)
+  return out.join('·')
+}
+
 /** 段落属性摘要（格式修订的新旧对比用） */
 function docxParaPropSummary(pPr: string): string {
   const out: string[] = []
@@ -1642,7 +1727,8 @@ function docxRuns(
   paragraph: string,
   footnoteNumbers: Map<string, number>,
   endnoteNumbers: Map<string, number>,
-  media?: Map<string, { w: number; h: number }>
+  media?: Map<string, { w: number; h: number }>,
+  fontState?: DocxRunFontState
 ): DocxRun[] {
   const runs: DocxRun[] = []
   const re = /<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g
@@ -1653,10 +1739,14 @@ function docxRuns(
     const bold = docxToggleOn(rPr, 'w:b')
     const italic = docxToggleOn(rPr, 'w:i')
     let text = ''
+    let plain = ''
     const inner =
       /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(tab|br|cr)\b([^>]*?)\/>|<w:footnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<w:endnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>|<wp:docPr\b([^>]*)>/g
     for (const t of body.matchAll(inner)) {
-      if (t[1] !== undefined) text += decodeXmlEntities(t[1])
+      if (t[1] !== undefined) {
+        text += decodeXmlEntities(t[1])
+        plain += t[1]
+      }
       else if (t[2] === 'tab') text += '\t'
       else if (t[2] !== undefined) {
         // 显式分页符：`<w:br w:type="page"/>` 带属性，旧正则根本匹配不上（等于被整段丢掉）
@@ -1683,7 +1773,12 @@ function docxRuns(
         }
       }
     }
-    runs.push({ text, bold, italic, mark: docxRunCharMark(rPr) })
+    const charMark = docxRunCharMark(rPr)
+    const sizeFontMark = fontState
+      ? docxRunSizeFontMark(docxRunSizeFont(rPr), /\S/.test(plain), fontState)
+      : ''
+    const mark = charMark && sizeFontMark ? `${charMark}·${sizeFontMark}` : charMark || sizeFontMark
+    runs.push({ text, bold, italic, mark })
   }
   return runs
 }
@@ -1746,6 +1841,8 @@ interface DocxRenderCtx {
   oleObjects: Map<string, { name: string; size: number | null }>
   /** r:id → 图片原生像素（读不到就没有这条） */
   media: Map<string, { w: number; h: number }>
+  /** run 级字号 / 字体的基准与当前值（跨段落延续） */
+  runFont: DocxRunFontState
 }
 
 /**
@@ -1758,7 +1855,9 @@ function renderDocxParagraph(
   structure: boolean
 ): string {
   const props = docxParagraphProps(paragraph, ctx.styles)
-  const text = docxRunsText(docxRuns(paragraph, ctx.footnoteNumbers, ctx.endnoteNumbers, ctx.media))
+  const text = docxRunsText(
+    docxRuns(paragraph, ctx.footnoteNumbers, ctx.endnoteNumbers, ctx.media, ctx.runFont)
+  )
   const extras = docxExtras(paragraph, ctx)
   if (!text.trim()) return extras.trim()
   if (!structure) return text.trim() + extras
@@ -2423,7 +2522,18 @@ function extractDocxText(parts: DocxParts): string {
     commentReplyIds: threads.replies,
     graphics: docxGraphicMarkMap(parts.rels, parts.graphics),
     oleObjects: docxOleObjects(parts.rels, parts.embeddings),
-    media: docxMediaPixels(parts.rels, parts.media)
+    media: docxMediaPixels(parts.rels, parts.media),
+    runFont: (() => {
+      const base = docxRunFontBaseline(parts.document)
+      return {
+        baseSz: base.sz,
+        baseFont: base.font,
+        curSz: base.sz,
+        curFont: base.font,
+        markSz: '',
+        markFont: ''
+      }
+    })()
   }
   const footnotes = parseDocxNotes(parts.footnotes, 'footnote')
   const endnotes = parseDocxNotes(parts.endnotes, 'endnote')
