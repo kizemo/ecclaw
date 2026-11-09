@@ -2444,6 +2444,53 @@ Calibri 都没进标记）；基线对拍（HEAD 现编 `tsout-head66`，自检�
 
 ---
 
+### 5.71 DOCX 表格单元格垂直对齐 + 单元格边框（第六十七阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，按 §3 顺序推进到底」，
+> 未逐项确认设计；按八步法第 2 步 + 第五十四/五十八/六十/六十一/六十二/六十三/六十四/六十五/六十六阶段先例自选，
+> **README §5.71 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**问题**（探针实测坐实，非猜测）：**跨格式不对称** —— XLSX 侧早有工作表级 `[单元格对齐]`
+（§5.63，`垂直居中 3658格`）与 `[单元格边框]`（§5.63），DOCX 侧两者**零输出**：
+单元格 `w:tcPr/w:vAlign`（垂直对齐）与 `w:tcPr/w:tcBorders`（单元格边框）在 Markdown 抽取里被整个丢掉。
+真实语料（`F:\soft` 77 档 DOCX，只统计 `word/document.xml`）：`w:vAlign` **36 处 / 3 个物理档**
+（取值全是 `center`；探针按 basename 去重记 2 档）、`w:tcBorders` **24 处 / 3 个物理档（全是 `nil`）**。
+
+**口径**（对齐 XLSX 侧同名汇总行）：
+
+- 垂直对齐：`center` / `both` → `垂直居中`，`bottom` → `垂直底`；`top` 与缺省是 Word 默认 → **不报**；
+  水平对齐已在段落层 `w:jc`（第五十六阶段）报过，不重复；
+- 单元格边框：只认**单元格自身** `w:tcPr/w:tcBorders`（嵌套表格的 tcPr 不参与，与 `docxCellSpan` 同口径）；
+  `nil` / `none` 不算边；`w:sz` 是八分之一磅（`sz=4` → 0.5pt）；非 `auto` 颜色附色名；
+  四边同款压成 `四边框实线(0.5pt)`，异款逐边 `上…+下…`；
+- 挂载位置：**表格级汇总行**（表头位置，与 XLSX 工作表级同名同格式），表格正文行不改；
+  按格数降序、最多 6 项（复用 `styleSummaryLine`）。
+
+**改了什么**（只改 `electron/main/document-preview.ts`，MCP 工具数仍 27，无新增依赖）：
+
+- 新增 `docxBorderEdgeDescs()`（段落边框 `w:pBdr` 与单元格边框 `w:tcBorders` 共用同一逐边解析）、
+  `docxCellProps()`、`docxCellVerticalAlign()`、`docxCellBorderKey()`；
+- `docxTableMarkdown()` 逐格统计垂直对齐 / 边框，汇总行放在表头（`[重复标题行]` / 列宽行之后）；
+- `xlsxStyleSummaryLine()` / `MAX_XLSX_STYLE_SUMMARY` 更名 `styleSummaryLine()` / `MAX_STYLE_SUMMARY`
+  （XLSX 工作表与 DOCX 表格共用，行为零变化）。
+
+**验证**：秒级自测 **26/26**（合成夹具：center×2 + both → `垂直居中 3格`、bottom → `垂直底 1格`、
+top/缺省不报；四边 single → `四边框实线(0.5pt)`、单边 → `上框实线(0.5pt)`、
+四边 double+红 → `四边框双线(1pt·红)`、上下异款 → `上…+下…`、全 nil 不进汇总、汇总行在表格之前、
+表格正文 4 行不变；真实档 3 个物理档合计 **36 格垂直居中**，与探针铁证一致）；
+基线对拍（HEAD 现编 `tsout-head67`，自检含 `docxCellShadeMark`、不含本轮 `docxCellVerticalAlign` /
+`docxCellBorderKey`）**100 个 Office 档（真实 88 + 合成 12）→ 逐字不变 97 · 有变化 3**
+（`CKEditor5.PFO.Sample.Recognition_of_Achievement.docx` 与两份 `tablecellproperties.docx`
+各 +1 行 `[单元格对齐] 垂直居中 12格`）· **剥本轮两类行后与 HEAD 逐字相同 · 行数不变 · PASS**；
+e2e **21/21**（真 Electron + MCP stdio，**工具数恒 27**；真实档 12 格、nil 档不出边框行；
+旧夹具 284/53/34/46/47、DOCX 字号 57 条、第六十三阶段截断提示均在）；
+run102 全量回归 **54 套**、累计 **1572** PASS，红点与 run101 **逐套逐条一致**
+（phase3r B3/C3、phase4s「表格对象·多表每表各一行」、phase3u A4 `current.json` 残留（phase4v 假 0 实 17/17）），与本阶段无关。
+
+**范围**：只改 `electron/main/document-preview.ts`；工具数仍 27；无新增依赖。
+
+---
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -2730,7 +2777,13 @@ DOCX `w:pPr/w:pBdr` → 段落格式行尾 `四边框实线(0.5pt)`（`sz` 是�
 **主题引用 `+mj-lt`/`+mn-lt` 不报**（主题行已报主题字体）、**与主题字体相同的不报**、
 段落默认 `defRPr` 与段尾 `endParaRPr` 里的字体不报、空白 run 不参与判定、
 **整段字体一致**才报；补齐 DOCX 侧第六十一阶段早已有的字体标记在 PPTX 侧的对称缺口；
-工具数仍 27，见 §5.70）。
+工具数仍 27，见 §5.70）、
+**DOCX 表格单元格垂直对齐 + 单元格边框**（`w:tcPr/w:vAlign` → 表格级
+`[单元格对齐] 垂直居中 12格`（`center`/`both` 报、`top`/缺省是 Word 默认不报；水平对齐已在段落层报过）；
+`w:tcPr/w:tcBorders` → `[单元格边框] 四边框实线(0.5pt)`（只认单元格自身 tcPr、`nil`/`none` 不算边、
+`sz` 是八分之一磅、四边同款压缩、非 auto 附色名；真实档 24 处 tcBorders 全是 nil → 真实产出 0 行）；
+汇总行放表头、按格数降序最多 6 项，与 XLSX 侧共用 `styleSummaryLine`（XLSX 行为零变化）；
+补齐 XLSX 侧第五十九阶段「单元格对齐 / 单元格边框」在 DOCX 侧的对称缺口；工具数仍 27，见 §5.71）。
 
 **真机实测（2026-11-02）**：四个 scope 各走一遍全部符合预期（once 每次都问 / session 重启即失效 /
 persistent 重启仍放行 / persistent-scroll 只放行滚动、点按仍问）；事件回放 12/12 断言通过，
