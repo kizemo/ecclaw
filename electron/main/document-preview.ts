@@ -8151,11 +8151,18 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
             ? extractPptxText(resolved)
             : extractXlsxText(resolved)
       if (!text) return { ...base, error: `${label} 里没有可抽取的文字` }
-      const truncated = text.length > maxChars
+      if (text.length <= maxChars) return { ...base, text, truncated: false, error: null }
+      // 第六十三阶段：截断改为「行边界切 + 尾部提示」。
+      // 此前是裸 slice(0, maxChars)：真实档 红绿灯报表.xlsx（全文 480460 字符/916 行）
+      // 被静默切掉 58%（280460 字符/311 行），切点卡在公式中间，agent 毫无察觉。
+      const cutIdx = text.lastIndexOf('\n', maxChars)
+      const head = cutIdx > 0 && cutIdx < maxChars ? text.slice(0, cutIdx) : text.slice(0, maxChars)
+      const keptLines = head.split('\n').length
+      const totalLines = text.split('\n').length
       return {
         ...base,
-        text: truncated ? text.slice(0, maxChars) : text,
-        truncated,
+        text: `${head}\n[注意：文档过长，已截断——全文 ${text.length} 字符/${totalLines} 行，此处仅输出前 ${head.length} 字符/${keptLines} 行，其余 ${text.length - head.length} 字符/${totalLines - keptLines} 行未输出]`,
+        truncated: true,
         error: null
       }
     } catch (e) {
