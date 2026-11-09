@@ -230,6 +230,8 @@ interface PdfPage {
   rotate?: number
   /** 标签结构（pdfjs 6 起挂在**页**上，不是文档上）；没有这方法的实现就跳过 */
   getStructTree?(): Promise<PdfStructNode>
+  /** 页面绘制指令表（判「这一页有没有画图片」用）；没有这方法的实现就跳过 */
+  getOperatorList?(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>
 }
 /** PDF 标签结构节点（pdfjs StructTreeNode） */
 interface PdfStructNode {
@@ -285,6 +287,8 @@ interface PdfDocument {
 }
 interface PdfjsModule {
   getDocument(opts: unknown): { promise: Promise<PdfDocument> }
+  /** 绘制操作符编号表（运行时提供）：按指令名取编号，不写死数字 */
+  OPS?: Record<string, number>
 }
 
 let pdfjsCache: PdfjsModule | null = null
@@ -300,6 +304,33 @@ function loadPdfjs(): PdfjsModule {
   const req = createRequire(path.join(app.getAppPath(), 'ecclaw-pdfjs-anchor.cjs'))
   pdfjsCache = req('pdfjs-dist/legacy/build/pdf.mjs') as PdfjsModule
   return pdfjsCache
+}
+
+/**
+ * 页面画了多少张图片（按绘制指令数，同一张图重复绘制只算一张）。
+ * 只在**整页抽不出文字**时才调用：那多半是扫描件 / 纯图示页，
+ * 不说一声 agent 会把「没字」误判成解析失败（与第六十三阶段的截断提示同一思路）。
+ */
+async function pdfPageImageCount(page: PdfPage, pdfjs: PdfjsModule): Promise<number> {
+  const ops = pdfjs.OPS
+  if (!ops || typeof page.getOperatorList !== 'function') return 0
+  const named = ['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject']
+    .map((k) => ops[k])
+    .filter((v): v is number => typeof v === 'number')
+  if (named.length === 0) return 0
+  const paint = new Set(named)
+  // 带对象 id 的指令（XObject 图片）：按 id 去重，避免同一张图重绘一次就算两张
+  const byId = new Set([ops.paintImageXObject, ops.paintImageMaskXObject].filter((v): v is number => typeof v === 'number'))
+  const { fnArray, argsArray } = await page.getOperatorList()
+  const ids = new Set<string>()
+  let inline = 0
+  for (let i = 0; i < fnArray.length; i++) {
+    if (!paint.has(fnArray[i])) continue
+    const arg = argsArray[i]?.[0]
+    if (byId.has(fnArray[i]) && typeof arg === 'string') ids.add(arg)
+    else inline++
+  }
+  return ids.size + inline
 }
 
 /* ------------------------------ canvas 加载 ------------------------------ */
@@ -8407,6 +8438,16 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
           if (marks) text = text ? `${text}${marks}` : marks.trim()
         } catch {
           /* 注释读不出来不影响正文 */
+        }
+      }
+      // 第六十八阶段：整页抽不出文字时，本页若画了图片就明确说出来
+      // （扫描件 / 纯图示页否则只剩空正文，agent 会误以为解析失败）
+      if (!text.trim()) {
+        try {
+          const n = await pdfPageImageCount(page, pdfjs)
+          if (n > 0) text = `[图片页] 本页无文字 · 含 ${n} 张图片`
+        } catch {
+          /* 绘制指令表读不出来不影响正文 */
         }
       }
       pages.push({ page: i, text })
