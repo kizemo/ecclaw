@@ -2770,6 +2770,86 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase74-final-2026-11-10.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
+### 5.79 CSV 预览支持（新增格式：编码 / 分隔符自动识别）（第七十五阶段）
+
+> **选题为用户在场所显式勾选**（AskUserQuestion 两问：① 选题 = CSV 预览支持；② 改动范围 = 允许跨 4 个文件各改 1~2 行）。
+> **不是自选** —— README §5.79 / task.md 状态段 / handoff-final 三处均显著标注。
+
+**背景**：第七十四阶段守门连续第五轮零增量 → 本轮守门**连续第六轮零增量**（`axe-census-75.json` vs 74 版
+通用叶子 diff：**443 叶子 · added 0 · removed 0 · changed 0**）→ 结构轴确已枯竭，必须换轴。
+
+**选题铁证（`phase75-probe-csv.cjs`，全量真实语料）**：
+
+1. **语料规模**：`F:\soft` 下 **100 档 `.csv`**（合计 4,050,557 B）—— CSV 是语料里**第二多**的文件类型
+   （PDF 174 · CSV 100 · DOCX 63 · XLSX 6 · PPTX 1）。
+2. **现状实测**：`previewDocument('.csv')` → `kind=other`、
+   `error="暂只支持 PDF / DOCX / PPTX / XLSX 预览（其他格式请用文件列表里的文本读取）"`、`text` 长度 0
+   → **agent 与界面双双读不到**；而 MCP 27 个工具里**没有任何通用文本文件读取工具**
+   → 错误提示里承诺的「用文件列表里的文本读取」这条路在 MCP 面上**根本不存在**。
+3. **编码分布**：UTF-8 92 档 · UTF-8-BOM 5 档 · 严格 UTF-8 与 GB18030 都解不干净 3 档 → 必须自己认编码，不能写死。
+4. **分隔符分布**：逗号 72 档 · **竖线 27 档** · 制表符 1 档 → **不能写死逗号**。
+5. **脏数据形态**：17 档含引号字段、**1 档单元格内含换行**、**26 档列数不齐**、最大档 2128 行 / 206,619 B。
+6. Node / Electron 侧 `new TextDecoder('gb18030')`、`'gbk'` 均可用（实测 OK）。
+
+**同轮证伪 / 候选状态**：
+
+- **B（`pageBoxes` 页面尺寸）—— 结构性证伪**：`pageBoxes` 只是 `document-preview.ts` 的内部变量，**根本不在信封里**。
+- **A（outline 目录节点去重）—— 未探针、收益极小**：outline 节点数 ≪ 正文字符数（几十个节点 vs 十万级正文），
+  去重省不到 1%，且删掉会丢「层级 + 页码」导航信息 → 不做。
+- **C（Office 信封 `pages[]` 重复）—— 早已证伪**：Office 的 `pages[]` 本来就是空数组。
+- **「界面 Markdown 结构化渲染」—— 证据偏薄**（`phase75-probe-ui-markdown.cjs`）：DOCX 8 档有表且多为空表，
+  XLSX / PPTX 语料里 0 表格 → 本轮不做，留作后续 UI 阶段候选。
+- **「DOCX 表格数据行丢失」—— 已证伪**（`phase75-probe-docx-table.cjs`）：8 档含表 DOCX 的 `w:tr` 行数与预览里的
+  Markdown 表格行**逐档对得上**（含 `v0.4-话术质检报告` 的 11 张表 / 54 行）→ 产品没丢数据。
+
+**本轮做了什么（4 个文件，工具数仍 27、无新增依赖）**：
+
+1. `electron/shared/types.ts`：`DocumentKind` 增加 `'csv'`（1 行）。
+2. `electron/main/document-preview.ts`（主体）：
+   - `detectDocumentKind()`：**魔数判定之后**加扩展名判定（`/\.csv$/i`）→ 改名叫 .csv 的 PDF 仍判 pdf；
+   - `decodeCsvBuffer()`：BOM（UTF-8 / UTF-16LE / UTF-16BE）→ **严格 UTF-8** → GB18030 → 宽松 UTF-8 兜底；
+   - `sniffCsvDelimiter()`：数前 60 行各候选分隔符（`,` `;` `\t` `|`）出现次数，**引号内的不算**，相同取靠前的；
+   - `parseCsvRows()`：RFC 4180 口径（引号内可有分隔符与换行、`""` 转义为一个引号），末尾空行丢掉；
+   - `extractCsvText()`：输出**一条结构标记行 + Markdown 表格**：
+     `[CSV] 编码: UTF-8 · 分隔符: 逗号 · 2128 行 · 3 列`，随后 `| 表头 |`、`| --- |`、逐行 `| a | b |`；
+     **首行作表头、缺的列补空**（与 DOCX 表格同口径），单元格复用既有 `markdownCell()`（竖线转义 `\|`、格内换行变 `<br>`）；
+   - `previewDocument()`：Office 分支加 `|| base.kind === 'csv'`，`label` 走 `'CSV'`，取文走 `extractCsvText()`，
+     **截断复用第六十三阶段那套行边界切 + 尾部提示行**（未改）。
+3. `src/App.tsx`（2 处各 1 行）：meta 行加 `CSV · 表格预览`；文本渲染条件加 `csv` → 界面不再空白。
+4. `resources/mcp/host-server.mjs`：`ecclaw_document_preview` 工具说明补 CSV（支持格式、全文口径、编码/分隔符自动识别）。
+
+**附带修一个真 bug（对拍当场抓到，同一批语料）**：
+
+- 原判据「解码结果里含 `U+FFFD` 就算不是 UTF-8」**会把合法 UTF-8 误判成坏字**：
+  `_memory-audit-e.csv` 是**合法 UTF-8**，但数据里本来就有 `U+FFFD` 这个字符 → 原逻辑误标「UTF-8（含坏字）」，
+  还会**改用 GB18030 去解**，随时可能把中文解成乱码。
+- 改成**严格判定**：`new TextDecoder('utf-8', { fatal: true })` 能解 = UTF-8，抛错才试 GB18030。
+
+**验证**：
+
+| 装置 | 结果 |
+|---|---|
+| `phase75-selftest.cjs`（秒级自测，合成夹具 14 组） | **30/30 PASS**（逗号 / 分号 / 制表符 / 竖线、引号含分隔符、引号含换行、`""` 转义、UTF-8 BOM、GBK 字节、UTF-16LE BOM、列数不齐、空文件、超长截断、竖线转义） |
+| `phase75-baseline.cjs`（全量 100 档真实 CSV 对拍） | **100/100 PASS**（判据用**独立写的第二套解析**：字段起点引号掩码法 + 正则分词，与产品的逐字符状态机不同实现；截断档逐项核对尾部提示行里的字符/行数数字） |
+| `phase75-e2e.cjs`（真 Electron + MCP stdio） | **33/33 PASS**（工具数仍 27 + 部署副本 md5 与仓库一致 + 四种分隔符 + GBK + BOM + 引号/换行 + 列数不齐 + 空文件 + 真实档 + 清单模式 kind 正确 + **回归 PDF 仍走原路径** + 回归 Office 不串味） |
+| 全量回归 **run109** | **58 套 · 累计 1675 PASS**；红点 phase4s 1 红、phase3r 2 红 |
+
+**本轮踩坑（新采，务必记住）**：
+
+- **ctx-budget-guard 160K 是硬闸门**：只放行 Write/Edit，Bash / Read / Grep / Glob 全被拦 →
+  被拦时唯一正确动作是**先写 handoff 再开新会话**（本轮就是这么断的，交接件 `handoff-ecclaw-phase75-wip-2026-11-10.md`）。
+- **Edit 要求先 Read**：跨会话（或被闸门拦过 Read）时，想改的文件必须在新会话里先 Read，否则 Edit 被拒。
+- **「含 U+FFFD」不能当编码判据**：数据里可能有合法的 `U+FFFD` 字符（真实档实测命中）→ 必须用 `fatal: true` 的严格解码判定。
+- **独立解析器也得自己验**：本轮第一版独立解析器连踩两个坑 —— ① 把**格中间的裸引号**当成引号字段（真实档 `lint-classified-3.csv` 就有）；
+  ② 掩码引号字段时把**分隔符一起吃掉**，导致分隔符嗅探数错列数。两处都是**对着原始字节核对**才定位到的。
+- **截断档要单独核对提示行数字**：不能只比前缀，还要核对提示行里的「全文字符/行数、已输出字符/行数、剩余字符/行数」是否与独立侧一致。
+- **别用 synthetic 夹具推脏数据结论**：真实语料里才有竖线分隔符（27/100）、GBK、格内换行、列数不齐。
+- **部署副本是注册时拷贝的**（`electron/main/mcp-bridge.ts` 的 `copyFileSync`）→ 改完 `host-server.mjs` 必须重启 Electron，
+  否则跑的是旧脚本（e2e 里直接断言两边 md5 一致）。
+- **e2e 不要用管道收尾**：`node xxx-e2e.cjs | tail` 会挂住；用 `> log 2>&1` 重定向再读文件。
+
+**交接**：`handoff-ecclaw-phase75-final-2026-11-10.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
