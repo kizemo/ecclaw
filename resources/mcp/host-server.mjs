@@ -66,11 +66,21 @@ function callBridge(op, params) {
         }
       },
       (res) => {
-        let data = ''
+        // 第七十四阶段：分块收字节、收齐再一次性解码。
+        // 之前是每块各解一次（chunk.toString()），一个多字节字符正好被 TCP 分块劈开时
+        // 会被解成 U+FFFD（实测真实档正文出现「内部链��」）—— agent 读到的是坏字。
+        const chunks = []
         res.on('data', (chunk) => {
-          data += chunk.toString()
+          chunks.push(chunk)
         })
         res.on('end', () => {
+          let data = ''
+          try {
+            data = Buffer.concat(chunks).toString('utf8')
+          } catch {
+            reject(new Error('宿主返回的字节无法解码'))
+            return
+          }
           let parsed = null
           try {
             parsed = JSON.parse(data)
@@ -645,7 +655,8 @@ const TOOLS = [
       '预览文件库里的文档（支持 PDF / DOCX / PPTX / XLSX）。不传 path/name 时返回文件库文档清单（名称/类型/大小）；' +
       '传 path 或 name 时返回该文档的文本（PDF 按页，DOCX / PPTX / XLSX 为全文）。只读：本地解析、不联网、不外发、不改用户文件。' +
       '（PDF 位图预览只在界面里提供，不返回给 agent，避免把 base64 灌进上下文。）' +
-      '（PDF 还会返回 outline 目录：章节标题 + 目标页码；长文档可用 startPage / endPage 只抽其中一段页码。）',
+      '（PDF 还会返回 outline 目录：章节标题 + 目标页码；长文档可用 startPage / endPage 只抽其中一段页码。）' +
+      '（PDF 的 pages[] 只给页号，逐页正文统一放在 text 字段并按 [第 N 页] 标记分段，不重复返回。）',
     inputSchema: {
       type: 'object',
       properties: {
@@ -666,6 +677,41 @@ const TOOLS = [
 function pick(obj, key) {
   const v = obj && obj[key]
   return v === undefined || v === null ? undefined : v
+}
+
+/* ------------------------------ 文档预览信封瘦身 ------------------------------ */
+
+/**
+ * 第七十四阶段：PDF 信封里的 pages[].text 与扁平正文 text 是同一份内容（实测重复比 ≈0.99）。
+ *
+ * 为什么能安全去重（结构性证据，不是猜的）：
+ *   产品侧 document-preview.ts 里 PDF 的正文就是用 pages[].text 拼出来的 ——
+ *   `const body = pages.map((p) => pdfPageBlock(p.page, p.text)).join('\n\n')`
+ *   字符预算只决定「要不要多给一页」，从不截断某一页的正文（截断发生在 push 之后）。
+ *   所以 text 字段必然完整包含 pages[] 每一页的文字，删掉 pages[].text 不丢信息。
+ *   页面边界也不会丢：第七十三阶段起每页正文前都有 [第 N 页] 定位标记。
+ *
+ * 为什么只在这里改（不动 document-preview.ts）：
+ *   界面走 IPC（files:preview → previewDocument），逐页渲染依赖 pages[].text；
+ *   agent 走 MCP（本文件 → HTTP 桥 → previewDocument），信封整体进模型上下文。
+ *   在 MCP 边界瘦身 = 只省 agent 的上下文，界面一个像素都不受影响。
+ *
+ * 保留 pages[].page（页号列表仍是机器可读的），只把逐页文字换成占位说明。
+ * Office 分支不动（pages 本来就是空数组，没有可去重的东西）。
+ */
+const PAGE_TEXT_PLACEHOLDER = '(见 text 字段)'
+
+function slimDocumentPreview(result) {
+  if (!result || typeof result !== 'object') return result
+  if (result.kind !== 'pdf') return result
+  const pages = Array.isArray(result.pages) ? result.pages : []
+  if (!pages.length) return result
+  return {
+    ...result,
+    pages: pages.map((p) =>
+      p && typeof p === 'object' ? { ...p, text: PAGE_TEXT_PLACEHOLDER } : p
+    )
+  }
 }
 
 async function runTool(name, args) {
@@ -818,7 +864,7 @@ async function runTool(name, args) {
         // 第三十一阶段：只抽长文档里的一段页码（PDF 专用）
         startPage: pick(a, 'startPage'),
         endPage: pick(a, 'endPage')
-      })
+      }).then(slimDocumentPreview)
     }
     default:
       throw new Error(`未知工具：${name}`)
