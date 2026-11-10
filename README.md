@@ -2653,6 +2653,62 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase72-final-2026-11-10.md` + `prompt-ecclaw-phase72-next.md`。
 
+### 5.77 PDF 正文补页码标记 `[第 N 页]`（第七十三阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认选题设计；
+> 按八步法第 2 步 + 前七十二阶段先例自选，**README §5.77 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十二阶段守门连续第三次命中「零增量」→ 按 handoff §3 候选清单选题，取**候选 A
+（PDF 正文加页码标记）**——它是第七十二阶段铁证的直接延伸：截断提示行只说了「给了第几页到第几页」，
+**正文内部仍无页边界**。
+
+**本轮做了什么**：
+
+1. **守门（连续第四轮零增量）**：`node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-73.json`
+   （exit 0；语料 docx 63 / xlsx 6 / pptx 1 / pdf 174）+ 与 72 版通用叶子 diff：
+   **443 叶子 · added 0 · removed 0 · changed 0**（逐值零位移）。
+2. **候选 A 铁证（`phase73-probe-pagemark.cjs`，全 174 档 PDF）**：
+   - 语料 **142 档**是多页档（总页数 **54,578**，实抽 **6,991** 页）；
+   - 正文含「行首 `[第 N 页]`」的档 = **0**；含「任意位置 `[第…页]`」的档 = **0** → **PDF 正文完全没有页边界**；
+   - **跨格式不对称**：PPTX 正文每页有 `[幻灯片 N]`、XLSX 每个表有 `[工作表 名]`，
+     DOCX 是连续散文（无单元标记，合理）→ **PDF 是唯一「离散单元却没有单元定位标记」的格式**。
+3. **附带发现（本轮不修，记为下一轮候选）**：PDF 信封 `pages[].text` 与 `text` **内容几乎完全重复**
+   （全语料重复比 **0.994**，中位 0.987）；而 Office 分支的 `pages[]` 是**空数组**（不重复）
+   → 同一份正文在 agent 上下文里付了两遍，属跨格式不对称 + token 浪费。
+
+**交付（只改 `electron/main/document-preview.ts`，工具数仍 27、无新增依赖）**：
+
+- 新增 `pdfPageMark(page)` → `[第 N 页]`（1 起**物理页序**，与信封 `pages[].page` / `pageStart` / `pageEnd` 同一口径；
+  **不用**文档自带的 `/PageLabels`，那是 `[页标签]` 那一行的职责）；
+- 新增 `pdfPageBlock(page, text)` → 标记 + 该页文字；**空白页只留标记**（明确告诉 agent「这页没有文字」，不静默消失）；
+- 扁平正文由 `pages.map(p => p.text).join('\n\n')` 改为 `pages.map(p => pdfPageBlock(p.page, p.text)).join('\n\n')`；
+- **逐页内容 `pages[].text` 不变**（标记只进扁平正文，不污染 GUI 逐页渲染与信封结构）；
+- **标记计入字符预算**（标记同样占 agent 上下文 → `chars += pdfPageBlock(i, text).length`），
+  保证返回正文总长仍 ≤ `maxChars`；
+- Office 三格式分支**一行未改**（跨格式不串味）。
+
+**验证**：
+
+| 装置 | 结果 |
+|---|---|
+| `phase73-selftest.cjs`（秒级自测） | **27/27 PASS**（手写 PDF 生成器：单页 / 多页顺序 / 指定范围用物理页号 / 空白页不消失 / 标记计入预算 / 剥标记后与 HEAD 逐字相同 / 截断提示行仍在末尾 / Office 不受影响） |
+| `phase73-baseline.cjs`（全量 244 档真实语料对拍） | **244/244 PASS**（PDF 174 + Office 70）：注入标记 **6,987** 条；头部元信息行逐字不变；每页 `pages[].text` 逐字不变；Office 三格式与 HEAD 逐字相同；**4 档**在字符上限边缘实抽页数少 1 页（预期：标记占预算） |
+| `phase73-e2e.cjs`（真 Electron + MCP stdio） | **20/20 PASS**（工具数仍 27 + 201 页夹具 200 标记 / 标记在正文前且紧跟本页文字 / 指定范围用物理页号 / 真实档 2098 页按标记定位到第 47 页 / 同档两次调用逐字一致 / Office 跨格式不串味） |
+| 全量回归 **run107** | **56 套 · 累计 1609 PASS**；红点 phase4s 1 红、phase3r 2 红 |
+
+**本轮踩坑（新采，务必记住）**：
+
+- **标记占预算 → 边缘档少给一页**：4/174 档（`n3691` 61→60、`n4606` 59→58、`refmanual` 121→120、`msm` 91→90）
+  实抽页数少 1 页，截断提示行的页码区间随之变化，头部 `[页面尺寸] … 共 N 页` 的 N 也变。
+  这是**预期行为**（正文总长仍 ≤ `maxChars`），不是回归；判据是「少给的必须是最后一页」。
+- **判无损要拆三段比**：把预览结果拆成 **头部元信息行 / 扁平正文 / 末尾提示行** 三段分别比，
+  不要整体比字符数，也不要整体比（正文本来就该变）。
+- **e2e 不要用管道收尾**：`node xxx-e2e.cjs | tail` 在 Electron 子进程持有 stdout 时会**挂住**（管道等不到 EOF）；
+  直接 `> log 2>&1` 重定向再读文件。
+- **`npx electron-vite build` 之后必须重启 Electron**：`out/main/index.js` 是构建产物，不重启跑的是旧代码。
+
+**交接**：`handoff-ecclaw-phase73-final-2026-11-10.md` + `prompt-ecclaw-phase74-next.md`。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
