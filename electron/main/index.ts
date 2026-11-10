@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { paths } from './paths'
 import {
   chatSend,
@@ -103,8 +103,15 @@ function createWindow(): void {
     height: 900,
     minWidth: 1080,
     minHeight: 680,
-    backgroundColor: '#0f1115',
+    backgroundColor: '#1e1e1e',
     title: 'ecclaw',
+    // 第七十六阶段：去掉系统窗框与菜单栏，改用渲染侧自绘标题栏。
+    // 根因：Windows 11 会给原生标题栏画系统强调色（顶部蓝条），且原生窗框 + 默认菜单栏
+    // 吃掉 65px 高度（实测 innerHeight 835 / outerHeight 900）。
+    titleBarStyle: 'hidden',
+    // 覆盖色必须与渲染侧 .topbar 背景一致（#3c3c3c），否则右上角会露出一块色差
+    titleBarOverlay: { color: '#3c3c3c', symbolColor: '#cccccc', height: 35 },
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -112,6 +119,8 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  // 彻底不注册应用菜单（autoHideMenuBar 只是按 Alt 才临时显示）
+  Menu.setApplicationMenu(null)
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)

@@ -1,0 +1,105 @@
+import type { JSX, SVGProps } from 'react'
+
+/** 图标统一尺寸 20×20、描边 1.6（与 v2 定稿原型一致） */
+export type IconProps = SVGProps<SVGSVGElement>
+
+function base(props: IconProps): IconProps {
+  return {
+    width: 20,
+    height: 20,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.6,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    ...props
+  }
+}
+
+/** 对话 */
+export function IconChat(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 0 1 8-8h2a8 8 0 0 1 8 4z" />
+    </svg>
+  )
+}
+
+/** 大模型 */
+export function IconModels(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+      <circle cx="12" cy="12" r="4" />
+    </svg>
+  )
+}
+
+/** 技能 */
+export function IconSkills(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 5h7v14H4zM13 5h7v14h-7z" />
+      <path d="M6 9h3M15 9h3" />
+    </svg>
+  )
+}
+
+/** 平台包 */
+export function IconPackages(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+      <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+    </svg>
+  )
+}
+
+/** 文件库 */
+export function IconFiles(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+    </svg>
+  )
+}
+
+/** 宿主事件 */
+export function IconHost(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M3 12h4l2-7 4 14 2-7h6" />
+    </svg>
+  )
+}
+
+/** 设置 */
+export function IconSettings(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
+    </svg>
+  )
+}
+
+/** 顶行工具：折叠 / 展开侧栏 */
+export function IconSplit(props: IconProps): JSX.Element {
+  return (
+    <svg {...base({ strokeWidth: 1.7, ...props })}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M12 4v16" />
+    </svg>
+  )
+}
+
+/** 顶行工具：刷新 */
+export function IconRefresh(props: IconProps): JSX.Element {
+  return (
+    <svg {...base({ strokeWidth: 1.7, ...props })}>
+      <path d="M20 11a8 8 0 1 0-2.3 6.3" />
+      <path d="M20 5v6h-6" />
+    </svg>
+  )
+}

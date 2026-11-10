@@ -3,13 +3,16 @@ import {
   api,
   type AllowRule,
   type ApprovalScope,
+  type ChatMessage,
   type DocumentOutlineNode,
   type DocumentPageImage,
   type DocumentPreview,
   type FileEntry,
   type GatewayStatus,
   type GuardRuleGroups,
+  type HostEvent,
   type HostProfileState,
+  type ModelProvider,
   type PlatformPackageCapabilities,
   type PlatformPackageInfo,
   type PlatformPackageSkillSyncResult,
@@ -23,8 +26,21 @@ import {
 import Chat from './views/Chat'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
+import Settings from './views/Settings'
+import {
+  IconChat,
+  IconFiles,
+  IconHost,
+  IconModels,
+  IconPackages,
+  IconRefresh,
+  IconSettings,
+  IconSkills,
+  IconSplit,
+  type IconProps
+} from './views/icons'
 
-type View = 'chat' | 'models' | 'skills' | 'packages' | 'files' | 'host'
+type View = 'chat' | 'models' | 'skills' | 'packages' | 'files' | 'host' | 'settings'
 
 /** 写操作票据状态在卡片上的文案 */
 const APPROVAL_STATUS_TEXT: Record<WriteApprovalStatus, string> = {
@@ -61,14 +77,49 @@ function flattenOutline(nodes: DocumentOutlineNode[] | undefined): Array<{ title
   return out
 }
 
-const NAV: Array<{ key: View; label: string }> = [
-  { key: 'chat', label: '对话' },
-  { key: 'models', label: '大模型' },
-  { key: 'skills', label: '技能' },
-  { key: 'packages', label: '平台包' },
-  { key: 'files', label: '文件库' },
-  { key: 'host', label: '宿主事件' }
+/** 活动栏条目（图标 + 名称）；设置固定在底部 */
+interface NavEntry {
+  key: View
+  label: string
+  Icon: (props: IconProps) => JSX.Element
+}
+
+const NAV: NavEntry[] = [
+  { key: 'chat', label: '对话', Icon: IconChat },
+  { key: 'models', label: '大模型', Icon: IconModels },
+  { key: 'skills', label: '技能', Icon: IconSkills },
+  { key: 'packages', label: '平台包', Icon: IconPackages },
+  { key: 'files', label: '文件库', Icon: IconFiles },
+  { key: 'host', label: '宿主事件', Icon: IconHost }
 ]
+
+/** 侧栏标题与筛选框占位文案（按视图切换） */
+const SIDE_META: Record<View, { title: string; filter: string }> = {
+  chat: { title: '对话', filter: '筛选对话…' },
+  models: { title: '大模型', filter: '筛选服务商…' },
+  skills: { title: '技能', filter: '筛选技能…' },
+  packages: { title: '平台包', filter: '筛选平台包…' },
+  files: { title: '文件库', filter: '筛选文件…' },
+  host: { title: '宿主事件', filter: '筛选事件…' },
+  settings: { title: '设置', filter: '' }
+}
+
+/** 侧栏列表条目 */
+interface SideItem {
+  label: string
+  sub?: string
+}
+
+/** 侧栏列表分组 */
+interface SideGroup {
+  head: string
+  items: SideItem[]
+}
+
+/** MCP 工具数（铁律：恒 27） */
+const MCP_TOOL_COUNT = 27
+/** 应用版本（package.json version） */
+const APP_VERSION = 'v0.1.0'
 
 export default function App(): JSX.Element {
   const [view, setView] = useState<View>('chat')
@@ -82,9 +133,27 @@ export default function App(): JSX.Element {
   const [scope, setScope] = useState<ApprovalScope>('once')
   /** 每次批准写操作后 +1，触发平台包页重拉信任规则 */
   const [guardEpoch, setGuardEpoch] = useState(0)
+  /** 侧栏筛选关键词（按当前视图过滤侧栏列表） */
+  const [filter, setFilter] = useState('')
+  /** 手动折叠侧栏（顶行工具按钮） */
+  const [slim, setSlim] = useState(false)
+  /** 侧栏数据源：服务商 / 会话记录 / 宿主事件 */
+  const [providers, setProviders] = useState<ModelProvider[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [hostEvents, setHostEvents] = useState<HostEvent[]>([])
 
   const refreshGateway = useCallback(async () => {
     setGateway(await api.gateway.status())
+  }, [])
+
+  /** 侧栏相关数据重拉（顶行「刷新」按钮 + 启动时） */
+  const refreshShell = useCallback(async (): Promise<void> => {
+    setSkills(await api.skills.list())
+    setPackages(await api.packages.list())
+    setFiles(await api.files.list())
+    setProviders(await api.providers.list())
+    setMessages(await api.chat.history())
+    setHostEvents((await api.host.hostEvents(0)).slice(-50))
   }, [])
 
   useEffect(() => {
@@ -92,9 +161,10 @@ export default function App(): JSX.Element {
     void api.skills.list().then(setSkills)
     void api.packages.list().then(setPackages)
     void api.files.list().then(setFiles)
+    void refreshShell()
     const timer = setInterval(() => void refreshGateway(), 5000)
     return () => clearInterval(timer)
-  }, [refreshGateway])
+  }, [refreshGateway, refreshShell])
 
   // 写操作确认：主进程推送请求 → 这里显示确认卡片 → 用户点「允许 / 拒绝」
   // 票据状态变化（批准 / 执行完 / 失败 / 超时）由主进程推送，卡片就地更新
@@ -168,49 +238,226 @@ export default function App(): JSX.Element {
     }
   }
 
+  /** 侧栏列表：按当前视图取真实数据（骨架阶段不造假数据） */
+  const sideGroups = useMemo<SideGroup[]>(() => {
+    const kindText: Record<string, string> = { observe: '观察', approval: '写操作', page: '页面' }
+    switch (view) {
+      case 'chat':
+        return [
+          {
+            head: '会话',
+            items: [{ label: '默认会话', sub: `${messages.length} 条消息` }]
+          }
+        ]
+      case 'models':
+        return [
+          {
+            head: '服务商',
+            items: providers.map((p) => ({
+              label: p.label,
+              sub: `${p.models.length} 个模型${p.defaultModel ? ` · 默认 ${p.defaultModel}` : ''}`
+            }))
+          }
+        ]
+      case 'skills':
+        return [
+          {
+            head: '已安装',
+            items: skills.map((s) => ({
+              label: s.name,
+              sub: s.origin === 'user' ? '用户' : '托管'
+            }))
+          }
+        ]
+      case 'packages':
+        return [
+          {
+            head: '本地',
+            items: packages.map((p) => ({
+              label: p.manifest.displayName,
+              sub: p.manifest.version
+            }))
+          }
+        ]
+      case 'files':
+        return [
+          {
+            head: '文档',
+            items: files.map((f) => ({ label: f.name, sub: `${f.size} B` }))
+          }
+        ]
+      case 'host':
+        return [
+          {
+            head: '最近事件',
+            items: [...hostEvents]
+              .reverse()
+              .slice(0, 12)
+              .map((e) => ({
+                label: kindText[e.kind] ?? e.kind,
+                sub: e.pageId ?? e.packageId ?? `#${e.seq}`
+              }))
+          }
+        ]
+      default:
+        return []
+    }
+  }, [view, messages, providers, skills, packages, files, hostEvents])
+
+  /** 侧栏列表按筛选词过滤 */
+  const shownGroups = useMemo<SideGroup[]>(() => {
+    const q = filter.trim().toLowerCase()
+    if (!q) return sideGroups
+    return sideGroups
+      .map((g) => ({
+        head: g.head,
+        items: g.items.filter((i) => i.label.toLowerCase().includes(q))
+      }))
+      .filter((g) => g.items.length > 0)
+  }, [sideGroups, filter])
+
+  const sideMeta = SIDE_META[view]
+  /** 顶行面包屑 */
+  const crumb = view === 'settings' ? '设置 › 常规' : sideMeta.title
+  /** 待确认写操作数（活动栏徽标 + 状态栏） */
+  const pendingCount = approvals.filter((a) => a.status === 'pending').length
+  /** 默认模型（状态栏） */
+  const defaultModel = providers.find((p) => p.defaultModel)?.defaultModel ?? '未设置'
+  /** 外壳类名：设置页收起侧栏；slim = 手动折叠 */
+  const shellClass = `shell${view === 'settings' ? ' set-mode' : ''}${slim ? ' slim' : ''}`
+
   return (
-    <div className="layout">
-      <aside className="sidebar">
+    <div className={shellClass}>
+      {/* 活动栏 */}
+      <div className="activity">
         <div className="brand">
           <span className="brand-mark">ec</span>
-          <span className="brand-name">ecclaw</span>
         </div>
-        <nav>
-          {NAV.map((item) => (
-            <button
-              key={item.key}
-              className={view === item.key ? 'nav-item active' : 'nav-item'}
-              onClick={() => setView(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-        <div className="gateway-box">
-          <div className={gateway?.running ? 'dot ok' : 'dot'} />
-          <div className="gateway-text">
-            <strong>{gateway?.running ? '内核运行中' : '内核未启动'}</strong>
-            <span>{gateway?.binary ?? 'openclaw'}</span>
-          </div>
-          <button className="ghost" disabled={busy} onClick={() => void toggleGateway()}>
-            {gateway?.running ? '停止' : '启动'}
+        {NAV.map((item) => (
+          <button
+            key={item.key}
+            className={view === item.key ? 'act active' : 'act'}
+            title={item.label}
+            data-testid={`act-${item.key}`}
+            onClick={() => setView(item.key)}
+          >
+            <item.Icon />
+            {item.key === 'host' && pendingCount > 0 ? (
+              <span className="badge">{pendingCount}</span>
+            ) : null}
           </button>
+        ))}
+        <button
+          className={view === 'settings' ? 'act bottom active' : 'act bottom'}
+          title="设置"
+          data-testid="act-settings"
+          onClick={() => setView('settings')}
+        >
+          <IconSettings />
+        </button>
+      </div>
+
+      {/* 侧栏 */}
+      <aside className="sidebar">
+        <div className="side-head">
+          <span>{sideMeta.title}</span>
         </div>
-        {gateway?.error ? <p className="error-text">{gateway.error}</p> : null}
+        <div className="side-filter">
+          <input
+            placeholder={sideMeta.filter}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+        <div className="side-list" data-testid="side-list">
+          {shownGroups.length === 0 ? <p className="side-empty">没有匹配的条目</p> : null}
+          {shownGroups.map((g) => (
+            <div key={g.head}>
+              <div className="group-head">{g.head}</div>
+              {g.items.map((it) => (
+                <div key={`${g.head}-${it.label}`} className="item">
+                  {it.label}
+                  {it.sub ? <span className="sub">{it.sub}</span> : null}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
       </aside>
 
-      <main className="content">
-        {view === 'chat' && <Chat gateway={gateway} />}
-        {view === 'models' && <Models />}
-        {view === 'skills' && (
-          <SkillsView skills={skills} onChange={setSkills} />
+      {/* 主工作区 */}
+      <main className="main">
+        <div className="topbar" data-testid="topbar">
+          <span>ecclaw</span>
+          <span className="sep">›</span>
+          <b data-testid="crumb">{crumb}</b>
+          <div className="spacer" />
+          <button
+            className="tool"
+            title={slim ? '展开侧栏' : '折叠侧栏'}
+            data-testid="topbar-slim"
+            onClick={() => setSlim((v) => !v)}
+          >
+            <IconSplit width={16} height={16} />
+          </button>
+          <button
+            className="tool"
+            title="刷新"
+            data-testid="topbar-refresh"
+            onClick={() => void refreshShell()}
+          >
+            <IconRefresh width={16} height={16} />
+          </button>
+        </div>
+        {view === 'settings' ? (
+          <Settings />
+        ) : (
+          <div className="work" data-testid="work">
+            {view === 'chat' && <Chat gateway={gateway} />}
+            {view === 'models' && <Models />}
+            {view === 'skills' && (
+              <SkillsView skills={skills} onChange={setSkills} />
+            )}
+            {view === 'packages' && (
+              <PackagesView packages={packages} onChange={setPackages} guardEpoch={guardEpoch} />
+            )}
+            {view === 'files' && <FilesView files={files} onChange={setFiles} />}
+            {view === 'host' && <HostEvents />}
+          </div>
         )}
-        {view === 'packages' && (
-          <PackagesView packages={packages} onChange={setPackages} guardEpoch={guardEpoch} />
-        )}
-        {view === 'files' && <FilesView files={files} onChange={setFiles} />}
-        {view === 'host' && <HostEvents />}
       </main>
+
+      {/* 状态栏 */}
+      <div className="statusbar" data-testid="statusbar">
+        <button
+          className="seg"
+          disabled={busy}
+          title={gateway?.running ? '停止内核' : '启动内核'}
+          onClick={() => void toggleGateway()}
+        >
+          <span className={gateway?.running ? 'dot ok' : 'dot'} />
+          {gateway?.running ? '内核已启动' : '内核未启动'}
+        </button>
+        <div className="seg">
+          默认模型 <b>{defaultModel}</b>
+        </div>
+        <div className="seg">
+          文件库 <b>{files.length}</b> 项
+        </div>
+        <div className="grow" />
+        {gateway?.error ? (
+          <div className="seg err" title={gateway.error}>
+            {gateway.error}
+          </div>
+        ) : null}
+        <div className="seg">
+          待确认 <b>{pendingCount}</b>
+        </div>
+        <div className="seg">
+          MCP <b>{MCP_TOOL_COUNT}</b>
+        </div>
+        <div className="seg">{APP_VERSION}</div>
+      </div>
 
       {approvals.length > 0 ? (
         <div className="approval-stack">
