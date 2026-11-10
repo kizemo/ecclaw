@@ -2567,6 +2567,24 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **未改产品代码** → 工具数仍 **27**，无新增依赖，既有回归不受影响（无新套件，run103 口径继续有效）。
 
+### 5.75 普查守门第二次命中「零增量」→ 等语料收官（第七十一阶段）
+
+> **选题为用户在场自选 —— 用户未显式勾选**（用户指令「继续任务」，未逐项确认选题；按
+> `handoff-ecclaw-phase70-final-2026-11-10.md` §5.1 预定分支执行，**README §5.75 / task.md 状态段 /
+> handoff-final 三处均已显著标注**）。
+
+**本轮做了什么**：
+
+1. **普查守门**：`node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-71.json`（exit 0，
+   语料 docx 63 / xlsx 6 / pptx 1 / pdf 174）。
+2. **与 70 版逐叶子 diff**（`C:/Temp/ecclaw-verify/axe-diff-generic.cjs`）：**443 个叶子 · added 0 ·
+   removed 0 · changed 0** —— 语料构成与全部结构元素频次**逐值等值**（不只是「无显著增长」）。
+3. **判定 = 等语料收官（连续第二轮）**：守门器结论稳定 → 不硬凑轴、不改产品代码。
+
+**守门基线换轨**：下一轮以 `C:/Temp/ecclaw-verify/axe-census-71.json` 为对照（与 70 版等价，仅轮次存档）。
+
+**未改产品代码** → 工具数仍 **27**，无新增依赖，无新回归套件（run103 口径继续有效）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
