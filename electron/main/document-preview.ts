@@ -8169,6 +8169,32 @@ async function pdfMetadataLine(doc: PdfDocument): Promise<string> {
   }
 }
 
+/**
+ * PDF 截断提示行（第七十二阶段）。
+ *
+ * 背景：PDF 分支有两处上限 —— 页数上限（MAX_PAGES=200）与字符上限（maxChars=200000）。
+ * 之前两处都只有信封上的 truncated=true，**正文从头到尾不提「还有多少页没给」**；
+ * 而 PDF 正文里没有任何页码标记，agent 只读正文时根本看不出自己拿到的是全书第几页。
+ * Office 分支第六十三阶段已有同口径提示行（全文 N 字符/M 行…）→ 这里补齐跨格式不对称。
+ *
+ * 只在真的截断时出现；未截断的 PDF 正文逐字不变（回归红线）。
+ */
+function pdfTruncationNotice(
+  total: number,
+  start: number,
+  lastExtracted: number,
+  extracted: number,
+  reasons: string[]
+): string {
+  const dropped = total - extracted
+  const head = `全文 ${total} 页，此处仅输出第 ${start}-${lastExtracted} 页`
+  const tail = dropped > 0 ? `，其余 ${dropped} 页未输出` : ''
+  const why = reasons.length ? ` · 原因：${reasons.join('、')}` : ''
+  // 刻意不过 normalizeText：Office 分支第六十三阶段的提示行保留全角标点（e2e 断言按全角写），
+  // 这里跟着同一口径，别让两种格式的提示行长得不一样。
+  return `[注意：文档过长，已截断——${head}${tail}${why}]`
+}
+
 /** 内部跳转目标 → 目标页号（1 起）；解析不出来返回 null（不猜） */
 async function pdfDestPage(doc: PdfDocument, dest: unknown): Promise<number | null> {
   const ref = Array.isArray(dest) ? dest[0] : dest
@@ -8398,6 +8424,7 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     const structSummary: PdfStructSummary = { lang: '', roles: new Map(), th: 0, td: 0 }
     let chars = infoLine.length
     let truncated = false
+    let hitCharCap = false
     for (let i = start; i <= lastPage; i++) {
       const page = await doc.getPage(i)
       // 页面尺寸（MediaBox + 旋转）：多尺寸/横竖混排的文档要靠这个才看得出来
@@ -8454,10 +8481,13 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
       chars += text.length
       if (chars >= maxChars) {
         truncated = true
+        hitCharCap = true
         break
       }
     }
     const lastExtracted = pages.length ? pages[pages.length - 1].page : start
+    // 页数上限真的咬到了（requested 区间比 maxPages 还长）
+    const hitPageCap = end - start + 1 > maxPages
     if (lastExtracted < total) truncated = true
     const outline = await readPdfOutline(doc)
     // 内嵌附件（不可再生信息：正文里看不到，只能从附件里读）
@@ -8476,11 +8506,21 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
       pageLabelLine,
       structLine
     ].filter(Boolean)
+    // 第七十二阶段：截断时把「还剩多少页没给」写进正文（Office 分支第六十三阶段同口径）。
+    // 之前只有信封上的 truncated=true —— agent 只读正文时看不出自己只拿到了前 200 页。
+    const reasons: string[] = []
+    if (hitCharCap) reasons.push(`已达字符上限 ${maxChars} 字符`)
+    if (hitPageCap) reasons.push(`已达页数上限 ${maxPages} 页`)
+    if (reasons.length === 0 && end < total) reasons.push('按指定页码范围抽取')
+    const notice = truncated
+      ? pdfTruncationNotice(total, start, lastExtracted, pages.length, reasons)
+      : ''
+    const bodyText = head.length > 0 ? `${head.join('\n')}\n${body}` : body
     return {
       ...base,
       pageCount: total,
       pages,
-      text: head.length > 0 ? `${head.join('\n')}\n${body}` : body,
+      text: notice ? `${bodyText}\n${notice}` : bodyText,
       truncated,
       error: null,
       pageStart: start,
