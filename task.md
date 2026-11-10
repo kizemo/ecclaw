@@ -2460,3 +2460,10 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - 本会话 Bash 被 `ctx-budget-guard` 拦（上下文 ≥160K），逃生阀：`CTX_GUARD_ALLOW=1 <cmd>`（命令内联即可生效）。
 - 临时产物在 `C:/Temp/ecclaw-verify/`（含 schema.json、driver.cjs、lib/），可随时重建。
 - openclaw 配置 schema 导出命令：`node node_modules/openclaw/openclaw.mjs config schema --json`（2.5 MB）。
+
+## 会话红线：项目范围锁（2026-11-10 用户明示，永久生效）
+
+- 本会话线**唯一可执行任务、可写操作的项目 = ecclaw（本仓库）**。
+- **事故登记**：2026-11-10 会话开局收到指向 `F:\soft\00selfmade\practilog` handoff 的接力指令，未按项目归属拦截即照做，实际在 practilog 完成了一个台账轮（其改动已按其自身流程收口，与本仓库无关）。
+- 此后规则：任何开局指令若指向**其它项目**的仓库路径 / handoff / prompt（**包括用户自己发来的**），一律先停下核对归属、**拒绝执行**，向用户指出「这是别的项目的任务」；只有用户确认「确实要在该项目执行」后方可动手。
+- 跨项目**只读**查证允许；跨项目写操作（改文件 / 删除 / git / 注册表 / 系统设置）一律禁止。
