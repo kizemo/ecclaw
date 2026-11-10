@@ -2545,6 +2545,28 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 **结论**：现有语料下**没有干净的未覆盖结构轴**；继续逐轴试探只会重复过期。
 本轮**未改产品代码** → 工具数仍 **27**，无新增依赖，既有回归不受影响。
 
+### 5.74 普查守门命中「无新轴」→ 等语料收尾 + 项目级 AGENTS/CLAUDE 铁律落库（第七十阶段）
+
+> **选题为用户在场自选 —— 用户未显式勾选**（用户指令「先补 CLAUDE.md/AGENTS.md，建立好后继续执行任务」，
+> 未逐项确认选题设计；按八步法第 2 步自选，**README §5.74 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**本轮做了什么**：
+
+1. **AGENTS.md / CLAUDE.md 落库**（用户明示）：`AGENTS.md` 为项目级铁律唯一源（工具数恒 27、每轮只改一个
+   产品文件、禁跑真站 phase3s/phase3q、`F:\soft` 语料只读、探针产物只进 `C:\Temp\ecclaw-verify\`、
+   build + Start-Process 重启、GUI 验证走 CDP、禁 `git add -A`、候选过期先实测、范围锁），
+   `CLAUDE.md` 仅 `@AGENTS.md` 引入指针。提交 `c55ecf7`。
+2. **普查守门（prompt70 必做第 1 步）**：`axe-census-70.json` 与 `axe-census.json`（phase69）逐格式对比——
+   语料 **PDF 174 / DOCX 63 / XLSX 6 / PPTX 1** 不变、元素**零新增、零显著增长**。
+3. **判定 = 等语料收尾**（handoff §5 备选 c）：备选 a（PDF 异常控制字符）phase69 实测「仅 1 档 3%」量薄；
+   备选 b（跨格式一致性核查）本轮已证伪 → 不开新轴、不改产品代码。
+   `tools/axe-census.cjs` 自此兼任**语料守门器**：语料出现增量才重跑选题。
+
+**偏移校正实录**：本轮开局收到过期的 `prompt-ecclaw-phase59-next.md`（第五十九阶段早已收官）——
+按 AGENTS.md 范围锁条款以 task.md 状态段 + 最新 final handoff 为准转第七十阶段，并把该规则成文落库。
+
+**未改产品代码** → 工具数仍 **27**，无新增依赖，既有回归不受影响（无新套件，run103 口径继续有效）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
