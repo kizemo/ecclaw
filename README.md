@@ -2637,7 +2637,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 | `phase72-baseline.cjs`（全量 244 档真实语料对拍） | **PASS**：逐字不变 **209** · 仅新增末尾提示行 **35** · 不一致 **0** · 报错 **0**；新增提示行声明「未输出」合计 **47,587 页**；剥掉提示行后与 HEAD 逐字相同 |
 | `phase72-e2e.cjs`（真 Electron + MCP stdio） | **16/16 PASS**（工具数仍 27 + 201 页夹具 / 指定范围 / maxChars / 两因并存 / 信封与正文口径一致 / 未截断红线 / 真实档 2098 页 / Office 跨格式不串味） |
 | `phase68-baseline.cjs`（补跑） | 26/26 逐字相同 · 4 处新提示行剥掉后与 HEAD 一致（**只更新套件期望，产品未改**） |
-| 全量回归 **run105** | **55 套 · 累计 1589 PASS**；红点与 run104 **逐套逐条一致**（phase4s 1 红、phase3r 2 红；phase4v 计数正则不匹配实为 17/17 全绿），与本阶段无关 |
+| 全量回归 **run105** | **55 套 · 累计 1589 PASS**；红点与 run103 **逐套逐条一致**（run104 为修复包目录前的诊断记录，最终基线 run105）（phase4s 1 红、phase3r 2 红；phase4v 计数正则不匹配实为 17/17 全绿），与本阶段无关 |
 
 **本轮踩坑（新采，务必记住）**：
 
