@@ -2585,6 +2585,74 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **未改产品代码** → 工具数仍 **27**，无新增依赖，无新回归套件（run103 口径继续有效）。
 
+### 5.76 PDF 截断静默 → 正文末尾补截断提示行（第七十二阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认选题设计；
+> 按八步法第 2 步 + 前七十一阶段先例自选，**README §5.76 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十一阶段守门连续第二次命中「零增量」→ 按 handoff §5.4 转两条**非语料**备选，两者均已实探证伪
+（输入边界守卫完好；抽取性能无产品级缺口）→ 转「新轴探针」，命中 **PDF 截断静默**。
+
+**本轮做了什么**：
+
+1. **守门（连续第三轮零增量）**：`node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-72.json`
+   （exit 0；语料 docx 63 / xlsx 6 / pptx 1 / pdf 174）+ 与 71 版通用叶子 diff：
+   **443 叶子 · added 0 · removed 0 · changed 0**（逐值零位移）。
+2. **两条非语料备选均已实探证伪**（下轮不必重探）：
+   - **输入边界**：完好。`resolveInputPath` → `resolveLibraryFile`（`path.relative` + `realpath` 双重越界校验），
+     `previewDocument` / `renderDocumentPage` / `renderDocumentThumbs` **三个入口全部**走该守卫。
+   - **抽取性能画像**（全量 244 档）：合计 44.6s / 中位 56ms / p90 707ms / p99 848ms / max 1164ms；
+     按格式 pdf 中位 148ms / xlsx 23ms / pptx 44ms / docx 2ms；**超 2s 的档 = 0** → 无产品级缺口。
+3. **新轴铁证（`phase72-probe-pdfcap.cjs`，全 174 档 PDF）**：
+   - **33 档**页数 > 200（撞 `MAX_PAGES=200`）、**35 档** `truncated=true`；
+   - **35 档里 0 档**正文含任何截断提示 → **正文完全静默**；
+   - 丢失页数合计 **47,539 页**（`modern-cpp.pdf` 2098 页只给 200 页；`n4835.pdf` 1809 页只给 57 页）；
+   - **跨格式不对称**：Office 分支第六十三阶段已有 `[注意：文档过长，已截断——全文 N 字符/M 行…]` 提示行，
+     PDF 分支**完全没有**；且 PDF 正文里**没有任何页码标记** → agent 只读正文时既不知道被截断，
+     也不知道自己拿到的是第几页。
+
+**交付（只改 `electron/main/document-preview.ts`，工具数仍 27、无新增依赖）**：
+
+- 新增 `pdfTruncationNotice(total, start, lastExtracted, extracted, reasons)`；
+- PDF 分支新增 `hitCharCap`（循环里 `chars >= maxChars` 置位）/ `hitPageCap`（`end - start + 1 > maxPages`）；
+- `truncated` 为真时在**正文末尾**追加一行提示行（位置与 Office 分支第六十三阶段一致）；
+- 提示行用**全角标点**且**刻意不过 `normalizeText`**（NFKC 会把 `：`→`:` `，`→`,`，
+  Office 分支提示行保留全角，两边口径必须一致）：
+
+```
+[注意：文档过长，已截断——全文 2098 页，此处仅输出第 1-200 页，其余 1898 页未输出 · 原因：已达页数上限 200 页]
+[注意：文档过长，已截断——全文 1324 页，此处仅输出第 1-61 页，其余 1263 页未输出 · 原因：已达字符上限 200000 字符、已达页数上限 200 页]
+[注意：文档过长，已截断——全文 201 页，此处仅输出第 2-4 页，其余 198 页未输出 · 原因：按指定页码范围抽取]
+```
+
+- 原因三类，按优先级 `已达字符上限 N 字符` → `已达页数上限 N 页` → `按指定页码范围抽取`
+  （前两类都没有时才出现第三类；前两类可并存，用 `、` 连接）；`dropped = total - extracted` ≤ 0 时不写「其余 N 页未输出」。
+- **红线**：未截断的 PDF 正文逐字不变（提示行只在 `truncated` 为真时出现）。
+
+**验证**：
+
+| 装置 | 结果 |
+|---|---|
+| `phase72-selftest.cjs`（秒级自测） | **15/15 PASS**（手写 201 页 PDF 生成器：页数上限 / 字符上限 / 指定范围 / 未截断红线 / 与 HEAD 差异只有末尾一行） |
+| `phase72-baseline.cjs`（全量 244 档真实语料对拍） | **PASS**：逐字不变 **209** · 仅新增末尾提示行 **35** · 不一致 **0** · 报错 **0**；新增提示行声明「未输出」合计 **47,587 页**；剥掉提示行后与 HEAD 逐字相同 |
+| `phase72-e2e.cjs`（真 Electron + MCP stdio） | **16/16 PASS**（工具数仍 27 + 201 页夹具 / 指定范围 / maxChars / 两因并存 / 信封与正文口径一致 / 未截断红线 / 真实档 2098 页 / Office 跨格式不串味） |
+| `phase68-baseline.cjs`（补跑） | 26/26 逐字相同 · 4 处新提示行剥掉后与 HEAD 一致（**只更新套件期望，产品未改**） |
+| 全量回归 **run105** | **55 套 · 累计 1589 PASS**；红点与 run104 **逐套逐条一致**（phase4s 1 红、phase3r 2 红；phase4v 计数正则不匹配实为 17/17 全绿），与本阶段无关 |
+
+**本轮踩坑（新采，务必记住）**：
+
+- **性能探针必须先热身**：同文件连跑 3 次取后两次，否则会把「冷启动」误读成「大档性能悬崖」——
+  `modern-cpp.pdf` 抽样测出 **4949ms**，同进程重跑只有 846ms → 670ms（模块加载 + JIT ≈ 280ms，
+  首测主要吃操作系统页缓存）。
+- **提示行不要过 `normalizeText`**：NFKC 会吃掉全角标点，与 Office 分支第六十三阶段的提示行长得不一样。
+- **判无损看「剥提示行后与 HEAD 逐字相同」**，不看字符数。
+- **旧套件过期时更新套件期望，不改产品**：`phase68-baseline.cjs` 的 `strip` 只剥 `[图片页]` 行 → 本轮补剥 PDF 截断提示行。
+- **`phase3u` A4 长期假红的真因**：Electron 主进程写 `ECCLAW_LOCAL_PACKAGES_DIR` 指向的包目录，而
+  `phase3u-e2e.cjs` 的 `PKG_ROOT` 回落值是遗留的 `com.dabiai.desktop/platform-packages` → 两者不是同一个目录
+  → 指针断言必红（run93~run102 长期红、run103 因沿用遗留启动脚本而绿）。本轮已把启动脚本对齐到 run103 口径。
+
+**交接**：`handoff-ecclaw-phase72-final-2026-11-10.md` + `prompt-ecclaw-phase72-next.md`。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
