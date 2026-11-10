@@ -192,8 +192,8 @@ export interface FileEntry {
   modifiedAt: string
 }
 
-/** 文档类型（第二十一阶段：PDF；第二十二阶段补 DOCX；第二十三阶段补 PPTX / XLSX） */
-export type DocumentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'other'
+/** 文档类型（第二十一阶段：PDF；第二十二阶段补 DOCX；第二十三阶段补 PPTX / XLSX；第七十五阶段补 CSV） */
+export type DocumentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'csv' | 'other'
 
 /** 预览里的一页文本 */
 export interface DocumentPreviewPage {

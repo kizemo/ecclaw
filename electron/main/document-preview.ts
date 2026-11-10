@@ -182,6 +182,8 @@ function detectZipDocumentKind(filePath: string): DocumentKind {
  *   - `%PDF-` → pdf；
  *   - zip 头 `PK\x03\x04` → 看中央目录里的条目名：
  *     `word/document.xml` → docx，`ppt/presentation.xml` → pptx，`xl/workbook.xml` → xlsx；
+ *   - `.csv` 扩展名 → csv（纯文本容器没有魔数可认，只能按扩展名认；
+ *     魔数优先级更高，所以改名叫 .csv 的 PDF 仍然判 pdf）；
  *   - 其余 → other。
  */
 export function detectDocumentKind(filePath: string): DocumentKind {
@@ -200,6 +202,7 @@ export function detectDocumentKind(filePath: string): DocumentKind {
   } catch {
     /* 读不了就当「其他」 */
   }
+  if (/\.csv$/i.test(filePath)) return 'csv'
   return 'other'
 }
 
@@ -8362,6 +8365,175 @@ function attachmentText(content: Uint8Array | undefined): string {
   return flat.length > MAX_ATTACHMENT_CHARS ? `${flat.slice(0, MAX_ATTACHMENT_CHARS)}...` : flat
 }
 
+/* ------------------------------ CSV 表格 ------------------------------ */
+
+/**
+ * CSV 分隔符候选（按优先级）。
+ * 实测语料（F:\soft 下 100 档真实 csv）：逗号 72 档 · 竖线 27 档 · 制表符 1 档
+ * → 分隔符必须自己认，不能写死逗号。
+ */
+const CSV_DELIMITERS = [',', ';', '\t', '|']
+
+/** 分隔符 → 中文标签（给标记行用） */
+const CSV_DELIMITER_LABEL: Record<string, string> = {
+  ',': '逗号',
+  ';': '分号',
+  '\t': '制表符',
+  '|': '竖线'
+}
+
+/** CSV 解码结果 */
+interface CsvDecodeResult {
+  /** 解码后的文本 */
+  text: string
+  /** 编码名（给标记行用） */
+  encoding: string
+}
+
+/**
+ * CSV 文本解码：BOM 优先 → 严格 UTF-8 → GB18030（中文 CSV 常见）→ 宽松 UTF-8 兜底。
+ *
+ * 判据必须是「能不能严格解码」，不能是「解码结果里有没有 U+FFFD」：
+ * 数据里本来就可能有合法的 U+FFFD 字符（实测语料 _memory-audit-e.csv 就是这种），
+ * 用「含 U+FFFD」当判据会把合法 UTF-8 误判成坏字，还可能改用 GB18030 把中文解成乱码。
+ */
+function decodeCsvBuffer(buf: Buffer): CsvDecodeResult {
+  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+    return { text: buf.slice(3).toString('utf8'), encoding: 'UTF-8（含 BOM）' }
+  }
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    try {
+      return { text: new TextDecoder('utf-16le').decode(buf.subarray(2)), encoding: 'UTF-16LE' }
+    } catch {
+      /* 运行时没有这个解码器就落到下面 */
+    }
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    try {
+      return { text: new TextDecoder('utf-16be').decode(buf.subarray(2)), encoding: 'UTF-16BE' }
+    } catch {
+      /* 同上 */
+    }
+  }
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), encoding: 'UTF-8' }
+  } catch {
+    /* 不是合法 UTF-8 → 试 GB18030 */
+  }
+  try {
+    return { text: new TextDecoder('gb18030', { fatal: true }).decode(buf), encoding: 'GB18030' }
+  } catch {
+    /* 两种编码都不干净 → 兜底 */
+  }
+  const loose = new TextDecoder('utf-8').decode(buf)
+  return { text: loose, encoding: loose.includes('\ufffd') ? 'UTF-8（含坏字）' : 'UTF-8' }
+}
+
+/**
+ * 猜分隔符：数前 60 行里各候选分隔符的出现次数（引号内的不算）。
+ * 计数相同就按候选表顺序取靠前的（逗号优先）。
+ */
+function sniffCsvDelimiter(text: string): string {
+  const sample = text.split('\n', 60).join('\n')
+  let best = ','
+  let bestCount = -1
+  for (const d of CSV_DELIMITERS) {
+    let count = 0
+    let inQuote = false
+    for (let i = 0; i < sample.length; i++) {
+      const ch = sample[i]
+      if (ch === '"') {
+        inQuote = !inQuote
+        continue
+      }
+      if (!inQuote && ch === d) count++
+    }
+    if (count > bestCount) {
+      bestCount = count
+      best = d
+    }
+  }
+  return best
+}
+
+/**
+ * CSV 记录解析（RFC 4180 口径）：双引号包裹的字段里可以有分隔符与换行，
+ * 两个双引号表示一个双引号。末尾的空行丢掉（文件常以换行结尾）。
+ */
+function parseCsvRows(text: string, delimiter: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let inQuote = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuote) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"'
+          i++
+          continue
+        }
+        inQuote = false
+        continue
+      }
+      cell += ch
+      continue
+    }
+    if (ch === '"' && cell === '') {
+      inQuote = true
+      continue
+    }
+    if (ch === delimiter) {
+      row.push(cell)
+      cell = ''
+      continue
+    }
+    if (ch === '\r') continue
+    if (ch === '\n') {
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+      continue
+    }
+    cell += ch
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell)
+    rows.push(row)
+  }
+  while (rows.length > 0 && rows[rows.length - 1].every((c) => c.trim() === '')) rows.pop()
+  return rows
+}
+
+/**
+ * CSV 文件 → 预览文本：一条结构标记行 + Markdown 表格。
+ *
+ * 口径与 DOCX 表格一致：首行作表头、缺的列补空、竖线转义、格内换行变 <br>。
+ * 不做 NFKC 归一（那是「排版噪声」，数据里的全角字符要原样保留）。
+ */
+function extractCsvText(filePath: string): string {
+  const buf = fs.readFileSync(filePath)
+  const { text, encoding } = decodeCsvBuffer(buf)
+  const delimiter = sniffCsvDelimiter(text)
+  const rows = parseCsvRows(text, delimiter)
+  if (rows.length === 0) return ''
+  const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 0)
+  const lines: string[] = []
+  lines.push(
+    `[CSV] 编码: ${encoding} · 分隔符: ${CSV_DELIMITER_LABEL[delimiter] ?? delimiter} · ${rows.length} 行 · ${maxCols} 列`
+  )
+  lines.push(`| ${rows[0].map((c) => markdownCell(c)).join(' | ')} |`)
+  lines.push(`| ${new Array(maxCols).fill('---').join(' | ')} |`)
+  for (let i = 1; i < rows.length; i++) {
+    const padded = [...rows[i]]
+    while (padded.length < maxCols) padded.push('')
+    lines.push(`| ${padded.map((c) => markdownCell(c)).join(' | ')} |`)
+  }
+  return lines.join('\n')
+}
+
 export async function previewDocument(input: DocumentPreviewInput): Promise<DocumentPreview> {
   const resolved = resolveInputPath(input)
   const stat = fs.statSync(resolved)
@@ -8382,9 +8554,10 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
 
   const maxChars = Math.max(1, Math.min(input.maxChars ?? MAX_CHARS, MAX_CHARS))
 
-  // Office 三兄弟（DOCX / PPTX / XLSX）都是「zip + XML」，解出文本即可
-  if (base.kind === 'docx' || base.kind === 'pptx' || base.kind === 'xlsx') {
-    const label = base.kind.toUpperCase()
+  // Office 三兄弟（DOCX / PPTX / XLSX）都是「zip + XML」，解出文本即可；
+  // 第七十五阶段补 CSV（纯文本表格，编码与分隔符自己认）
+  if (base.kind === 'docx' || base.kind === 'pptx' || base.kind === 'xlsx' || base.kind === 'csv') {
+    const label = base.kind === 'csv' ? 'CSV' : base.kind.toUpperCase()
     if (stat.size > MAX_FILE_BYTES) {
       return { ...base, error: `文件过大（${stat.size} B），超过 ${MAX_FILE_BYTES} B 上限，不做预览` }
     }
@@ -8394,7 +8567,9 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
           ? extractDocxText(readDocxParts(resolved))
           : base.kind === 'pptx'
             ? extractPptxText(resolved)
-            : extractXlsxText(resolved)
+            : base.kind === 'xlsx'
+              ? extractXlsxText(resolved)
+              : extractCsvText(resolved)
       if (!text) return { ...base, error: `${label} 里没有可抽取的文字` }
       if (text.length <= maxChars) return { ...base, text, truncated: false, error: null }
       // 第六十三阶段：截断改为「行边界切 + 尾部提示」。

@@ -1098,9 +1098,11 @@ function FilesView({
                     ? 'DOCX · 文本预览'
                     : preview.kind === 'pptx'
                       ? 'PPTX · 文本预览'
-                      : preview.kind === 'xlsx'
+                    : preview.kind === 'xlsx'
                         ? 'XLSX · 文本预览'
-                        : '非 PDF/DOCX/PPTX/XLSX 文档'}{' '}
+                        : preview.kind === 'csv'
+                          ? 'CSV · 表格预览'
+                          : '非 PDF/DOCX/PPTX/XLSX/CSV 文档'}{' '}
                 · {preview.size} B{preview.truncated ? ' · 内容已截断' : ''}
               </p>
               {preview.kind === 'pdf' ? (
@@ -1243,7 +1245,7 @@ function FilesView({
                   ) : null}
                 </div>
               ) : null}
-              {preview.kind === 'docx' || preview.kind === 'pptx' || preview.kind === 'xlsx' ? (
+              {preview.kind === 'docx' || preview.kind === 'pptx' || preview.kind === 'xlsx' || preview.kind === 'csv' ? (
                 <pre data-testid="doc-preview-text">{preview.text || '（没有可抽取的文字）'}</pre>
               ) : null}
               {preview.pages.map((p) => (

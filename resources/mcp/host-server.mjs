@@ -652,8 +652,9 @@ const TOOLS = [
   {
     name: 'ecclaw_document_preview',
     description:
-      '预览文件库里的文档（支持 PDF / DOCX / PPTX / XLSX）。不传 path/name 时返回文件库文档清单（名称/类型/大小）；' +
-      '传 path 或 name 时返回该文档的文本（PDF 按页，DOCX / PPTX / XLSX 为全文）。只读：本地解析、不联网、不外发、不改用户文件。' +
+      '预览文件库里的文档（支持 PDF / DOCX / PPTX / XLSX / CSV）。不传 path/name 时返回文件库文档清单（名称/类型/大小）；' +
+      '传 path 或 name 时返回该文档的文本（PDF 按页，DOCX / PPTX / XLSX / CSV 为全文）。只读：本地解析、不联网、不外发、不改用户文件。' +
+      '（CSV：编码与分隔符自动识别（UTF-8 / GB18030 / BOM，逗号 / 分号 / 制表符 / 竖线），首行作表头，正文按 Markdown 表格给出。）' +
       '（PDF 位图预览只在界面里提供，不返回给 agent，避免把 base64 灌进上下文。）' +
       '（PDF 还会返回 outline 目录：章节标题 + 目标页码；长文档可用 startPage / endPage 只抽其中一段页码。）' +
       '（PDF 的 pages[] 只给页号，逐页正文统一放在 text 字段并按 [第 N 页] 标记分段，不重复返回。）',
