@@ -8195,6 +8195,27 @@ function pdfTruncationNotice(
   return `[注意：文档过长，已截断——${head}${tail}${why}]`
 }
 
+/**
+ * PDF 正文单元定位标记（第七十三阶段）。
+ *
+ * 背景：PDF 是唯一的「离散单元」格式却没有单元定位标记 —— PPTX 正文每页有 `[幻灯片 N]`、
+ * XLSX 每个表有 `[工作表 名]`，PDF 的页与页之间只有空行（174 档真实语料实测：正文含任何
+ * `[第 N 页]` 的档 = 0）。agent 只读正文时无从判断一句话落在第几页，也无法引用页码。
+ *
+ * 口径：标记放在**每页正文的最前面**，与 Office 分支的单元块头同位置；
+ * 页号用 PDF 的 1 起物理页序（与信封 pages[].page / pageStart / pageEnd 同一口径），
+ * 不用文档自带的 /PageLabels（那是 `[页标签]` 那一行的职责）。
+ */
+function pdfPageMark(page: number): string {
+  return `[第 ${page} 页]`
+}
+
+/** 一页的正文块 = 定位标记 + 该页文字；空白页只留标记（明确告诉 agent「这页没有文字」）。 */
+function pdfPageBlock(page: number, text: string): string {
+  const mark = pdfPageMark(page)
+  return text ? `${mark}\n${text}` : mark
+}
+
 /** 内部跳转目标 → 目标页号（1 起）；解析不出来返回 null（不猜） */
 async function pdfDestPage(doc: PdfDocument, dest: unknown): Promise<number | null> {
   const ref = Array.isArray(dest) ? dest[0] : dest
@@ -8478,7 +8499,8 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
         }
       }
       pages.push({ page: i, text })
-      chars += text.length
+      // 第七十三阶段：定位标记同样占 agent 的上下文 → 一并计入字符预算
+      chars += pdfPageBlock(i, text).length
       if (chars >= maxChars) {
         truncated = true
         hitCharCap = true
@@ -8492,7 +8514,9 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     const outline = await readPdfOutline(doc)
     // 内嵌附件（不可再生信息：正文里看不到，只能从附件里读）
     const attachmentLines = await pdfAttachmentLines(doc)
-    const body = pages.map((p) => p.text).join('\n\n')
+    // 第七十三阶段：每页正文前加一行 [第 N 页] 单元定位标记
+    // （PPTX 有 [幻灯片 N]、XLSX 有 [工作表 名]；PDF 之前页与页之间只有空行）
+    const body = pages.map((p) => pdfPageBlock(p.page, p.text)).join('\n\n')
     const pageSizeLine = pdfPageSizeLine(pageBoxes)
     const markInfoLine = await pdfMarkInfoLine(doc)
     const pageLabelLine = await pdfPageLabelLine(doc)
