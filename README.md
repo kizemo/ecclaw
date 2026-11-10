@@ -2709,6 +2709,67 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase73-final-2026-11-10.md` + `prompt-ecclaw-phase74-next.md`。
 
+### 5.78 MCP 边界 PDF 信封去重 + HTTP 桥 UTF-8 截断修复（第七十四阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认选题设计；
+> 按八步法第 2 步 + 前七十三阶段先例自选，**README §5.78 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十三阶段守门连续第四次零增量 → 本轮守门**连续第五轮零增量** → 按 handoff §3 候选清单取
+**候选 B（PDF 信封 `pages[].text` 与扁平正文 `text` 去重）**。
+
+**本轮做了什么**：
+
+1. **守门（连续第五轮零增量）**：`node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-74.json`
+   + 与 73 版通用叶子 diff：**443 叶子 · added 0 · removed 0 · changed 0**（逐值零位移）。
+2. **候选 B 铁证（`phase74-probe-envelope.cjs`，抽样 55 档真实 PDF，默认预算）**：
+   - `pages[]` 文字合计 / 扁平正文长度 = **0.988**（第七十三阶段实测 0.994 是同向估计）；
+   - 信封 JSON 字节 裁剪前 **8,779,541** → 裁剪后 **5,383,599**（**省 38.7%**）；
+   - **无损判据 55/55 通过**：剥掉正文里的 `[第 N 页]` 标记后，扁平正文 == `pages[].text` 逐页拼回。
+3. **结构性证据（不是抽样，是构造保证）**：`electron/main/document-preview.ts` 里 PDF 的扁平正文就是用逐页文字拼的 ——
+   `const body = pages.map((p) => pdfPageBlock(p.page, p.text)).join('\n\n')`；
+   字符预算只决定「要不要多给一页」，**从不截断某一页的正文**（截断发生在 `pages.push` 之后）
+   → 扁平正文必然完整包含每一页的文字，删掉 `pages[].text` 不丢信息；页边界也不丢（第七十三阶段的 `[第 N 页]` 标记）。
+4. **消费方分清（决定改哪一层）**：
+   - **agent** 走 MCP：`resources/mcp/host-server.mjs` → HTTP `/rpc` 桥 → `previewDocument()` → 信封全文进模型上下文；
+   - **界面** 走 IPC：`electron/main/index.ts` 的 `files:preview` → `previewDocument()` → `src/App.tsx` 逐页渲染 `preview.pages`
+     → **界面不经 MCP**，所以在 MCP 边界瘦身 = 只省 agent 上下文，界面一个像素都不受影响。
+
+**交付（只改 `resources/mcp/host-server.mjs` 一个产品文件，工具数仍 27、无新增依赖）**：
+
+- 新增 `slimDocumentPreview()`：**只对 `kind === 'pdf'`**，把 `pages[].text` 换成占位 `'(见 text 字段)'`，
+  **保留 `pages[].page`（页号列表仍是机器可读的）**；**Office 分支一行未改**（它的 `pages[]` 本来就是空数组）；
+- `ecclaw_document_preview` 的工具说明补一句「PDF 的 `pages[]` 只给页号，逐页正文统一放在 `text` 字段并按 `[第 N 页]` 标记分段」
+  → agent 侧契约写在工具说明里，不靠猜；
+- **附带修一个传输层 bug（探针当场抓到，同一文件）**：`callBridge()` 读响应体原来是「每块各解一次」
+  （`data += chunk.toString()`），一个多字节字符正好被 TCP 分块劈开时会被解成 `U+FFFD`
+  → **agent 读到的是坏字**（真实档实测 `内部链接` 变成 `内部链��`）。改成先收齐 Buffer 再一次性 utf8 解码。
+
+**验证**：
+
+| 装置 | 结果 |
+|---|---|
+| `phase74-selftest.cjs`（秒级自测） | **44/44 PASS**（真产品代码 + 假桥：PDF 逐页正文换成占位 / 页号保留 / 扁平正文逐字不变 / 其余字段全等 / Office 逐字不变 / 错误信封不变 / 工具数仍 27 / 工具说明写清新契约 / 清单模式不受影响） |
+| `phase74-baseline.cjs`（全量 244 档真实语料对拍） | **244/244 PASS**（PDF 174 + Office 70）：信封字节合计 **33,640,184 → 22,224,328**（**省 33.9%，11.4 MB**）；逐页正文 **6,987** 条全部换成占位；扁平正文逐字不变；Office 三格式逐字不变 |
+| `phase74-e2e.cjs`（真 Electron + MCP stdio） | **33/33 PASS**（工具数仍 27 + 部署副本 md5 与仓库一致 + 201 页夹具 200 标记且逐个对齐 + 真实档 2098 页按标记定位 + **大档中文正文零 `U+FFFD`** + Office 跨格式不串味） |
+| 全量回归 **run108** | **57 套 · 累计 1642 PASS**；红点 phase4s 1 红、phase3r 2 红 |
+
+**本轮踩坑（新采，务必记住）**：
+
+- **跨进程对拍别拿「同一个 tsout 产物」当基准去比真链路**：真链路要过 HTTP 桥，
+  传输层一旦截断多字节字符，正文就会多出 `U+FFFD`（本轮 10/244 档命中）→ **对拍基准要和被测对象走同一条链路**，
+  否则会把传输 bug 误判成产品改动的回归（本轮就是这样被揪出来的）。
+- **判「无损」别整体比字符数**：信封里 `pages[].text` 本来就是要删的字段 → 要**逐字段比**（其余字段全等）
+  + **单独断言扁平正文逐字不变**，两个都过才算无损。
+- **合成夹具会误导体积结论**：每页正文只有十几个字时，占位串反而更长 → 合成档信封可能变大几字节；
+  净收益只在真实档上成立（真实档省 33.9%）。
+- **`pages[].text` 换成占位而不是空串**：空串会被 agent 误读成「这一页是空白页」（PDF 里真有空白页/图片页）；
+  占位串明确指向 `text` 字段，配合工具说明不会误读。
+- **部署副本是注册时拷贝的**：`electron/main/mcp-bridge.ts` 在注册 MCP 时 `copyFileSync` 仓库那一份到状态目录
+  → **改完必须重新注册/重启才生效**（e2e 里直接断言两边 md5 一致）。
+- **e2e 不要用管道收尾**：`node xxx-e2e.cjs | tail` 在 Electron 子进程持有 stdout 时会**挂住**；直接 `> log 2>&1` 重定向再读文件。
+
+**交接**：`handoff-ecclaw-phase74-final-2026-11-10.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

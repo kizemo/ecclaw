@@ -366,6 +366,8 @@
 > **第七十一阶段（普查守门第二次命中「零增量」→ 等语料收官）已完成（**未改产品代码**，工具数仍 27、无新增依赖、无新套件）**：选题为用户在场自选——用户未显式勾选（按 phase70 handoff §5.1 预定分支；**README §5.75 / 本状态段 / handoff-final 三处均已显著标注**）；守门复跑 `axe-census-71.json` 与 70 版通用叶子 diff = **443 叶子 · added 0 · removed 0 · changed 0**（语料 63/6/1/174 与全部元素频次逐值等值）→ 连续第二轮无干净新轴；本轮开局两次被 quota-guard 拦停（14:32、14:43 报本块 100%）→ 先落 `handoff-ecclaw-phase71-wip-2026-11-10.md` 停机，用户更换模型明示放行后才起普查；docs `dc17d05`；交接见 `handoff-ecclaw-phase71-final-2026-11-10.md` + `prompt-ecclaw-phase72-next.md`。
 > **第七十二阶段（PDF 截断静默 → 正文末尾补截断提示行）已完成并真机验证（秒级自测 **15/15** + e2e **16/16**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · 逐字不变 **209** · 仅新增末尾提示行 **35** · 不一致 **0** · PASS；全量回归 **run105** 55 套、累计 **1589** PASS，红点与 run103 **逐套逐条一致**（phase4s 1 红、phase3r 2 红；phase4v 计数正则不匹配实为 17/17 全绿），与本阶段无关）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十一阶段先例自选，**README §5.76 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：全 174 档 PDF 中 **33 档**页数 > 200（撞 `MAX_PAGES=200`）、**35 档** `truncated=true`，而**35 档里 0 档**正文含任何截断提示 → **截断完全静默**，丢失页数合计 **47,539 页**（`modern-cpp.pdf` 2098 页只给 200 页、`n4835.pdf` 1809 页只给 57 页）；**跨格式不对称**：Office 分支第六十三阶段已有 `[注意：文档过长，已截断——全文 N 字符/M 行…]`，PDF 分支完全没有，且 PDF 正文无任何页码标记 → agent 只读正文时既不知被截断也不知拿到第几页；同轮**证伪两条非语料备选**（输入边界守卫完好：`resolveInputPath` → `resolveLibraryFile` 双重越界校验，三个入口全走；抽取性能无产品级缺口：全量 244 档 p99 848ms / max 1164ms，**超 2s 的档 = 0**）；交付：新增 `pdfTruncationNotice()` + `hitCharCap` / `hitPageCap` 标志，`truncated` 为真时在**正文末尾**追加全角提示行（**刻意不过 `normalizeText`** —— NFKC 会吃掉全角标点，与 Office 分支口径不一致）；feat `a35050a` + docs `a5d3f5d`；交接见 `handoff-ecclaw-phase72-final-2026-11-10.md`。
 > **第七十三阶段（PDF 正文补页码标记 `[第 N 页]`）已完成并真机验证（秒级自测 **27/27** + e2e **20/20**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · **244/244 PASS** · 注入标记 **6,987** 条 · 不一致 **0**；全量回归 **run107** 56 套、累计 **1609** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十二阶段先例自选，**README §5.77 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：守门**连续第四轮零增量**（`axe-census-73.json` vs 72 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；新轴探针（`phase73-probe-pagemark.cjs`，全 174 档 PDF）：**142 档**多页（总页数 54,578 / 实抽 6,991 页），而正文含「行首 `[第 N 页]`」的档 = **0**、含「任意位置 `[第…页]`」的档 = **0** → **PDF 正文完全没有页边界**；**跨格式不对称**：PPTX 有 `[幻灯片 N]`、XLSX 有 `[工作表 名]`，DOCX 是连续散文（无标记合理）→ **PDF 是唯一「离散单元却无单元定位标记」的格式**；交付：新增 `pdfPageMark()` / `pdfPageBlock()`，每页正文前加 `[第 N 页]`（1 起**物理页序**，与 `pages[].page` 同口径），**空白页只留标记**，**逐页内容 `pages[].text` 不变**，**标记计入字符预算**（4/174 档在上限边缘实抽少 1 页，属预期）；附带发现（**本轮不修**，记为下一轮候选）：PDF 信封 `pages[].text` 与 `text` 内容重复比 **0.994**，而 Office 的 `pages[]` 是空数组 → 同一份正文在 agent 上下文付两遍；feat `4bcb10a` + docs `d51475f`；交接见 `handoff-ecclaw-phase73-final-2026-11-10.md`。
+> **第七十四阶段（MCP 边界 PDF 信封去重 + HTTP 桥 UTF-8 截断修复）已完成并真机验证（秒级自测 **44/44** + e2e **33/33**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · **244/244 PASS** · 信封字节 33,640,184→22,224,328（**省 33.9%**）；全量回归 **run108** 57 套、累计 **1642** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十三阶段先例自选，**README §5.78 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：守门**连续第五轮零增量**（`axe-census-74.json` vs 73 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；候选 B 探针（`phase74-probe-envelope.cjs`，抽样 55 档）：`pages[]`/正文重复比 **0.988**、信封字节省 **38.7%**、无损判据 **55/55**；**结构性证据**：`document-preview.ts` 里 `body = pages.map(p => pdfPageBlock(p.page, p.text)).join('\n\n')` → 扁平正文由逐页文字拼成，预算只决定给不给下一页、从不截断某页 → 删 `pages[].text` 不丢信息；消费方分清：**agent 走 MCP**（信封全文进上下文）、**界面走 IPC**（`files:preview` → `App.tsx` 逐页渲染，不经 MCP）→ 在 MCP 边界瘦身不影响界面；交付：只改 `resources/mcp/host-server.mjs` 一个产品文件 —— 新增 `slimDocumentPreview()`（**只对 PDF**：`pages[].text` → 占位 `'(见 text 字段)'`，保留 `pages[].page`；Office 一行未改）+ 工具说明写清新契约 + **附带修传输层 bug**（`callBridge` 原来每块各解一次 → 多字节字符被 TCP 分块劈开变 `U+FFFD`，真实档实测 `内部链��`；改成收齐 Buffer 再一次性 utf8 解码）；feat `549b365` + docs `__DOCS_HASH__`；交接见 `handoff-ecclaw-phase74-final-2026-11-10.md`。
+
 
 
 > 第四十五阶段的图表标记只有「标题 + 系列名」，**坐标轴标题与全部数值仍然看不到** →
@@ -1535,6 +1537,33 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **e2e 脚本别用管道收尾**：Electron 子进程持有 stdout → 管道等不到 EOF，任务挂住；直接重定向到文件。
 
 **交接**：`handoff-ecclaw-phase73-final-2026-11-10.md` + `prompt-ecclaw-phase74-next.md`。
+
+## 第七十四阶段（2026-11-10）：MCP 边界 PDF 信封去重 + HTTP 桥 UTF-8 截断修复 ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认选题设计；
+> 按八步法第 2 步与前七十三阶段先例自选，**README §5.78 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十三阶段守门连续第四次零增量 → 本轮**连续第五轮零增量** → 按 handoff §3 取候选 B（PDF 信封去重）。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 普查守门复跑 | ✅ | `axe-census-74.json` vs 73 版通用叶子 diff **443 叶子 · added 0 · removed 0 · changed 0**（连续第五轮零增量） |
+| 2 | 候选 B 铁证 | ✅ | `phase74-probe-envelope.cjs`（抽样 55 档真实 PDF）：重复比 **0.988**、信封字节省 **38.7%**、无损判据 **55/55**；结构性证据 `document-preview.ts` 的 `body = pages.map(p => pdfPageBlock(...)).join('\n\n')` |
+| 3 | 消费方分清 | ✅ | agent 走 MCP（`host-server.mjs` → HTTP 桥 → `previewDocument` → 信封进上下文）；界面走 IPC（`files:preview` → `App.tsx` 逐页渲染）**不经 MCP** → 只在 MCP 边界瘦身，界面零影响 |
+| 4 | 产品改动 | ✅ | 只改 `resources/mcp/host-server.mjs`：`slimDocumentPreview()`（只对 PDF 把 `pages[].text` 换成占位 `'(见 text 字段)'`、保留 `pages[].page`；Office 一行未改）+ 工具说明写清新契约；**工具数仍 27、无新增依赖** |
+| 5 | 附带修传输层 bug | ✅ | `callBridge` 读响应体改成「收齐 Buffer 再一次性 utf8 解码」；修前真实档正文出现 `内部链��`（`U+FFFD`），修后 **0** 个 |
+| 6 | 验证 | ✅ | 秒级自测 **44/44**；基线对拍 244 档真实语料 **244/244**（信封字节 33,640,184→22,224,343，省 33.9%，逐页正文 6,987 条全换占位）；e2e **33/33**（真 Electron + MCP stdio，含大档中文零 `U+FFFD`）；全量回归 **run108** 57 套 / 1642 PASS |
+
+**第七十四阶段实证发现**：
+- **同一份内容在 agent 上下文付两遍**：PDF 信封的 `pages[].text` 与扁平正文 `text` 是同一份内容（重复比 0.988），
+  而 Office 的 `pages[]` 是空数组 → **跨格式不对称**（PDF 独有）。扁平正文本来就是用逐页文字拼的，删副本零损失。
+- **界面与 agent 走两条路**：改 MCP 边界能省 agent 上下文而不动界面（界面逐页渲染依赖 `pages[].text`）。
+- **HTTP 桥读响应体不能「每块各解一次」**：多字节字符被 TCP 分块劈开就变 `U+FFFD` → agent 读到坏字，
+  而且**间歇性**出现（10/244 档），只有跨进程对拍才抓得到。
+- **对拍基准必须与被测对象同链路**：拿同一份 tsout 产物当基准去比真链路，会把传输 bug 误判成产品回归。
+- **接力 prompt 不落盘**（用户 2026-11-10 定）：收尾时直接写在会话里；`handoff-*.md` 仍必须落盘。规则已写进 `AGENTS.md`。
+
+**交接**：`handoff-ecclaw-phase74-final-2026-11-10.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 

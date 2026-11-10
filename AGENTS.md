@@ -18,7 +18,7 @@
 6. 改 `electron/main/*.ts` 后必须 `npx electron-vite build`，再用 `Start-Process` 脱离会话重启 Electron。
 7. GUI 验证走 CDP，不用 computer-use（本应用截屏全黑）。
 8. 禁 `git add -A` / `git add .`；只精确点名提交；Conventional Commits；收官提交序列 feat → docs → docs 回填 hash，不 amend。
-9. `handoff-*.md` / `prompt-*.md` 不提交；历史遗留的已跟踪 prompt 修改（如 `prompt-ecclaw-phase59-next.md`）继续不提交。
+9. `handoff-*.md` / `prompt-*.md` 不提交；历史遗留的已跟踪 prompt 修改（如 `prompt-ecclaw-phase59-next.md`）继续不提交（prompt 已不落盘，见「文档分工」）。
 10. 无人值守跑批禁用 AskUserQuestion：选题自选，并在 README / task.md 状态段 / handoff-final 三处标注「用户未显式勾选」。
 
 ## 八步法（每阶段流程）
@@ -31,7 +31,9 @@
 - `README.md` §5.x：逐阶段交付记录与覆盖矩阵（CRLF，收尾脚本按 EOL 自适应）。
 - `task.md`：任务台账 + 状态段（LF）。
 - `handoff-*.md`：跨会话交接，多会话串行不覆盖；写路径索引，不复述全文。
-- `prompt-*-next.md`：<30 行，只写接力指针（承接哪份 handoff + 本轮变化）；具体内容以 handoff 为准。
+- 接力 prompt：**不落盘**（用户 2026-11-10 定）—— 任务收尾时直接写在会话里给出，不再生成 `prompt-*-next.md` 文件；内容仍按 <30 行、只写指针（承接哪份 handoff + 本轮变化）的口径，具体内容以 handoff 为准。
+  - 本条覆盖全局「两件套（handoff + prompt）」里的 prompt 部分：**handoff 仍必须落盘**，只有 prompt 改为会话内直出。
+  - 仓库里既有的 `prompt-*.md` 是历史遗留，不提交、不再新增。
 
 ## 范围锁（防项目偏移）
 - 开局指令若指向其他项目/目录（含用户转发的历史 prompt），先拒绝执行、核对归属，再行动。
