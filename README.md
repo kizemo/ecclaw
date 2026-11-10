@@ -2515,6 +2515,36 @@ PDF 侧此前对图片**零输出**。
 （+427 字符＝提示行本身）；全量回归 **run103** **54 套 / 1573 PASS**，红点与 run102 **逐条一致**
 （phase3r B3/C3、phase4s「表格对象·多表每表各一行」），与本阶段无关。
 
+### 5.73 选题普查工具 + 结构轴枯竭结论（第六十九阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，持续推进」，
+> 未逐项确认设计；按八步法第 2 步自选，**README §5.73 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：前 20 轮每轮选题都要手写一份探针脚本逐轴试，「候选过期」已发生 19 次。
+本轮改为**先系统普查、再决定有没有轴可做**，并把「查现状」的成本降到一条命令。
+
+**交付**：新增 `tools/axe-census.cjs`（只读，不写语料目录）：
+
+```bash
+node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
+```
+
+- 扫语料根目录（默认 `F:/soft`），同名副本按文件名去重；
+- 输出 docx / xlsx / pptx 三格式的**元素名频次 Top-N**（处数 + 命中档数），可 `--json` 落盘；
+- 选题前跑一次就知道「哪些结构元素在语料里真实存在、多少处、多少档」，不必再手写探针。
+
+**普查结论（真实语料，只读）**：去重后可读 **PDF 174 / DOCX 63 / XLSX 6 / PPTX 1** 档。
+
+| 格式 | 候选轴命中 | 结论 |
+|---|---|---|
+| DOCX | `vertAlign`/`strike`/`dstrike`/`position`/`pageBreakBefore`/`textAlignment`/`tblCaption`/`tblDescription`/`cantSplit`/`tcMar`/`tblCellMar`/`tblInd`/`tcFitText`/`hideMark`/`noProof`/`bidi`/`emboss`/`imprint`/`vanish`/`sym` **全 0 命中**；`u` 13 处/7 档、`highlight` 2 处/1 档、`tblBorders` 6 处/1 档 | 下划线/高亮属第六十一阶段字符级强调、表格边框属第六十七阶段 → **已覆盖或量薄** |
+| XLSX | `vertAlign`/`indent`/`pane`/`dataValidation`/`sheetProtection`/`hyperlink`/`protection`/`sparkline`/`phonetic` **全 0**；`cellStyle` 152 处/6 档 | `cellStyle` 全是 **styles.xml 内置命名样式定义**（Normal/常规/千位分隔/货币/百分比）→ 噪音，非单元格实际使用 |
+| PPTX | `a:u`/`a:strike`/`a:baseline`/`a:spc`/`a:cap`/`p:oleObj`/`p:media`/`p:contentPart` **全 0** | 真实语料只剩 **1 份 deck** → 天然死轴 |
+| PDF | 注释 13878 处**全是 Link**（LaTeX 生成）；`quadPoints` 0、页面旋转全 0、CropBox≡MediaBox 全 0、UserUnit 全 1、隐形渲染文字 0 | 扫描件/OCR/标注原文/页面标签轴**全死**；「有文字+位图」页占 18%、「双栏启发式」命中 18% 但**中文说明书假阳明显**（影视仓说明书 13 页误判）→ 不做 |
+
+**结论**：现有语料下**没有干净的未覆盖结构轴**；继续逐轴试探只会重复过期。
+本轮**未改产品代码** → 工具数仍 **27**，无新增依赖，既有回归不受影响。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
