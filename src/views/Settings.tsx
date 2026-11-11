@@ -1,7 +1,13 @@
-import { useMemo, useState, type JSX } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
+import { api, type AllowRule, type GatewayStatus, type ModelProvider, type WriteGuardMode } from '../api'
 
-/** 一个设置分组（骨架阶段只有标题与说明，控件用虚线占位，不接数据） */
+/** 界面主题（深色 / 浅色）—— 与 settings 文件里的 uiTheme 对应 */
+export type UiTheme = 'dark' | 'light'
+
+/** 一个设置分组 */
 interface SetGroup {
+  /** 稳定 key：控件按 key 挂载（真控件） */
+  key: string
   title: string
   desc: string
 }
@@ -26,9 +32,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '常规',
         desc: 'ecclaw 的基础行为。所有改动即时生效。',
         groups: [
-          { title: '启动', desc: '应用启动时自动拉起内核网关。' },
-          { title: '默认工作区', desc: '打开应用时默认进入的视图。' },
-          { title: '更新', desc: '检查远端平台包仓库的新版本。' }
+          { key: 'startup', title: '启动', desc: '应用启动时自动拉起内核网关。' },
+          { key: 'defaultView', title: '默认工作区', desc: '打开应用时默认进入的视图。' },
+          { key: 'update', title: '更新', desc: '检查远端平台包仓库的新版本。' }
         ]
       },
       {
@@ -37,9 +43,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '外观',
         desc: '界面配色、字号与信息密度。',
         groups: [
-          { title: '主题', desc: '当前为深色主题（VS Code Dark+ 配色）。' },
-          { title: '字体与字号', desc: '编辑器与消息区使用的字体。' },
-          { title: '信息密度', desc: '列表与卡片的行高、间距。' }
+          { key: 'theme', title: '主题', desc: '界面配色方案（深色 / 浅色），立即生效并记住。' },
+          { key: 'font', title: '字体与字号', desc: '编辑器与消息区使用的字体。' },
+          { key: 'density', title: '信息密度', desc: '列表与卡片的行高、间距。' }
         ]
       }
     ]
@@ -53,9 +59,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '模型与服务商',
         desc: '大模型 Provider、默认模型与连通性。',
         groups: [
-          { title: '默认服务商', desc: '未显式指定时使用的 Provider。' },
-          { title: '默认模型', desc: '新会话默认使用的模型 id。' },
-          { title: '连通性测试', desc: '保存前的可用性探测策略。' }
+          { key: 'defaultProvider', title: '默认服务商', desc: '未显式指定时使用的 Provider。' },
+          { key: 'defaultModel', title: '默认模型', desc: '新会话默认使用的模型 id。' },
+          { key: 'connectivity', title: '连通性测试', desc: '保存前的可用性探测策略。' }
         ]
       },
       {
@@ -64,9 +70,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '技能与平台包',
         desc: '托管技能目录、平台包仓库与灰度策略。',
         groups: [
-          { title: '技能同步', desc: '平台包能力生成为托管技能的时机。' },
-          { title: '平台包仓库', desc: '远程包仓库的 index.json 地址。' },
-          { title: '灰度策略', desc: '按客户端分桶的发布比例。' }
+          { key: 'skillSync', title: '技能同步', desc: '平台包能力生成为托管技能的时机。' },
+          { key: 'packageRepo', title: '平台包仓库', desc: '远程包仓库的 index.json 地址。' },
+          { key: 'rollout', title: '灰度策略', desc: '按客户端分桶的发布比例。' }
         ]
       },
       {
@@ -75,9 +81,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '文件库',
         desc: '文件库目录与文档预览行为。',
         groups: [
-          { title: '库目录', desc: '文件库监听的目录位置。' },
-          { title: '预览行为', desc: '打开文档时是否自动渲染首页位图。' },
-          { title: '文件类型', desc: '参与预览的格式范围。' }
+          { key: 'libraryDir', title: '库目录', desc: '文件库监听的目录位置。' },
+          { key: 'previewBehavior', title: '预览行为', desc: '打开文档时是否自动渲染首页位图。' },
+          { key: 'fileTypes', title: '文件类型', desc: '参与预览的格式范围。' }
         ]
       },
       {
@@ -86,9 +92,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '宿主与护栏',
         desc: '内嵌浏览器宿主与写操作信任规则。',
         groups: [
-          { title: '写操作模式', desc: '每次询问 / 直接放行 / 全部拒绝。' },
-          { title: '站点信任', desc: '按站点与路径持久化的放行规则。' },
-          { title: '事件保留', desc: '宿主事件日志的保留期与导出策略。' }
+          { key: 'writeMode', title: '写操作模式', desc: '每次询问 / 直接放行 / 全部拒绝。' },
+          { key: 'siteTrust', title: '站点信任', desc: '按站点与路径持久化的放行规则。' },
+          { key: 'eventRetention', title: '事件保留', desc: '宿主事件日志的保留期与导出策略。' }
         ]
       }
     ]
@@ -102,9 +108,9 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '版本与诊断',
         desc: '应用版本、内核状态与诊断信息。',
         groups: [
-          { title: '版本信息', desc: '应用版本与构建时间。' },
-          { title: '内核状态', desc: '网关地址、端口与最近一次启动结果。' },
-          { title: '诊断导出', desc: '打包导出配置与日志，便于排查。' }
+          { key: 'version', title: '版本信息', desc: '应用版本与构建时间。' },
+          { key: 'kernel', title: '内核状态', desc: '网关地址、端口与最近一次启动结果。' },
+          { key: 'diagnostics', title: '诊断导出', desc: '打包导出配置与日志，便于排查。' }
         ]
       }
     ]
@@ -113,13 +119,45 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
 
 const ALL_ITEMS: SetSection[] = SECTIONS.flatMap((s) => s.items)
 
+/** 写操作三档策略的界面文案 */
+const GUARD_MODE_TEXT: Record<WriteGuardMode, string> = {
+  ask: '每次询问（默认）',
+  allow: '直接放行',
+  deny: '全部拒绝'
+}
+
+/** 设置页外部要用的东西：主题与默认工作区由外壳持有（App.tsx），这里只负责改它们 */
+interface SettingsProps {
+  theme: UiTheme
+  onThemeChange: (next: UiTheme) => void
+  defaultView: string
+  onDefaultViewChange: (next: string) => void
+  /** 可选的业务视图（活动栏那几项） */
+  viewOptions: Array<{ key: string; label: string }>
+  appVersion: string
+}
+
 /**
- * 设置页（第七十六阶段骨架）。
- * 左分类导航 + 搜索框 + 分组卡片；控件全部为虚线占位，不接数据。
+ * 设置页（第七十六阶段骨架 → 第七十七阶段接真数据）。
+ * 左分类导航 + 搜索框 + 分组卡片；有真实后端支撑的分组接真控件，
+ * 没有后端支撑的分组保留占位（明确写「尚未接入」，不做假开关）。
  */
-export default function Settings(): JSX.Element {
+export default function Settings(props: SettingsProps): JSX.Element {
+  const { theme, onThemeChange, defaultView, onDefaultViewChange, viewOptions, appVersion } = props
   const [activeKey, setActiveKey] = useState('general')
   const [query, setQuery] = useState('')
+  /** 模型与服务商 */
+  const [providers, setProviders] = useState<ModelProvider[]>([])
+  /** 宿主与护栏 */
+  const [guardMode, setGuardMode] = useState<WriteGuardMode>('ask')
+  const [rules, setRules] = useState<AllowRule[]>([])
+  /** 技能与平台包 */
+  const [repoUrl, setRepoUrl] = useState('')
+  const [repoMsg, setRepoMsg] = useState('')
+  const [repoBusy, setRepoBusy] = useState(false)
+  /** 版本与诊断 */
+  const [gateway, setGateway] = useState<GatewayStatus | null>(null)
+  const [modelMsg, setModelMsg] = useState('')
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -131,6 +169,207 @@ export default function Settings(): JSX.Element {
   }, [query])
 
   const active = ALL_ITEMS.find((i) => i.key === activeKey) ?? ALL_ITEMS[0]
+
+  // 真实数据：模型服务商 / 护栏策略与站点信任 / 网关状态 / 已存的仓库地址
+  useEffect(() => {
+    void api.providers.list().then(setProviders)
+    void api.host.writeGuardMode().then(setGuardMode)
+    void api.host.guardAllowlist().then(setRules)
+    void api.gateway.status().then(setGateway)
+    void api.settings.get().then((settings) => {
+      const saved = settings.packageRepo as { baseUrl?: string } | undefined
+      if (saved?.baseUrl) setRepoUrl(saved.baseUrl)
+    })
+  }, [])
+
+  /** 当前默认模型（内核只有一个全局默认：agents.defaults.model.primary） */
+  const defaultModel = useMemo(() => {
+    const p = providers.find((x) => x.defaultModel)
+    return p ? { providerId: p.id, modelId: p.defaultModel as string, label: `${p.label} · ${p.defaultModel}` } : null
+  }, [providers])
+
+  /** 可选的「服务商 / 模型」组合（下拉用序号做 value，避免模型 id 含 / 时解析歧义） */
+  const modelChoices = useMemo(
+    () =>
+      providers.flatMap((p) =>
+        p.models.map((m) => ({ providerId: p.id, modelId: m, label: `${p.label} · ${m}` }))
+      ),
+    [providers]
+  )
+
+  const pickModel = async (index: string): Promise<void> => {
+    const choice = modelChoices[Number(index)]
+    if (!choice) return
+    setModelMsg('')
+    try {
+      setProviders(await api.providers.setDefaultModel(choice.providerId, choice.modelId))
+      setModelMsg(`内核默认模型已设为 ${choice.providerId}/${choice.modelId}`)
+    } catch (err) {
+      setModelMsg(`设置默认失败：${(err as Error).message}`)
+    }
+  }
+
+  const pickGuardMode = async (mode: WriteGuardMode): Promise<void> => {
+    setGuardMode(await api.host.setWriteGuardMode(mode))
+  }
+
+  const saveRepo = async (): Promise<void> => {
+    setRepoBusy(true)
+    setRepoMsg('')
+    try {
+      await api.settings.set({ packageRepo: { baseUrl: repoUrl.trim() } })
+      setRepoMsg('已保存平台包仓库地址')
+    } catch (err) {
+      setRepoMsg(`保存失败：${(err as Error).message}`)
+    } finally {
+      setRepoBusy(false)
+    }
+  }
+
+  const testRepo = async (): Promise<void> => {
+    setRepoBusy(true)
+    setRepoMsg('')
+    try {
+      const index = await api.packages.repoIndex(repoUrl.trim())
+      setRepoMsg(`连通正常，远端清单 ${index.packages.length} 个包`)
+    } catch (err) {
+      setRepoMsg(`拉取清单失败：${(err as Error).message}`)
+    } finally {
+      setRepoBusy(false)
+    }
+  }
+
+  /** 有真实后端支撑的分组 → 真控件；其余 → 占位（明确写「尚未接入」） */
+  const renderControl = (g: SetGroup): JSX.Element | null => {
+    switch (g.key) {
+      case 'defaultView':
+        return (
+          <div className="set-row" data-testid="set-ctl-defaultView">
+            <label htmlFor="set-default-view">默认视图</label>
+            <select
+              id="set-default-view"
+              value={defaultView}
+              onChange={(e) => onDefaultViewChange(e.target.value)}
+            >
+              {viewOptions.map((v) => (
+                <option key={v.key} value={v.key}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+            <span className="set-msg">下次打开应用时直接进入该视图</span>
+          </div>
+        )
+      case 'theme':
+        return (
+          <div className="set-row" data-testid="set-ctl-theme">
+            <label htmlFor="set-theme">配色</label>
+            <select id="set-theme" value={theme} onChange={(e) => onThemeChange(e.target.value === 'light' ? 'light' : 'dark')}>
+              <option value="dark">深色（VS Code Dark+）</option>
+              <option value="light">浅色（VS Code Light Modern）</option>
+            </select>
+            <span className="set-msg">立即生效并记住</span>
+          </div>
+        )
+      case 'defaultModel':
+        return (
+          <div className="set-row" data-testid="set-ctl-defaultModel">
+            <label htmlFor="set-default-model">默认模型</label>
+            <select
+              id="set-default-model"
+              value={defaultModel ? String(modelChoices.findIndex((c) => c.providerId === defaultModel.providerId && c.modelId === defaultModel.modelId)) : ''}
+              onChange={(e) => void pickModel(e.target.value)}
+            >
+              <option value="">未设置</option>
+              {modelChoices.map((c, i) => (
+                <option key={`${c.providerId}/${c.modelId}`} value={String(i)}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <span className="set-msg">{defaultModel ? `当前：${defaultModel.label}` : '当前未设置默认模型'}</span>
+            {modelMsg ? <p className="set-msg">{modelMsg}</p> : null}
+          </div>
+        )
+      case 'packageRepo':
+        return (
+          <>
+            <div className="set-row" data-testid="set-ctl-packageRepo">
+              <label htmlFor="set-repo-url">仓库地址</label>
+              <input
+                id="set-repo-url"
+                type="text"
+                value={repoUrl}
+                placeholder="https://…/index.json"
+                onChange={(e) => setRepoUrl(e.target.value)}
+              />
+              <button className="primary" disabled={repoBusy} onClick={() => void saveRepo()}>
+                保存
+              </button>
+              <button className="ghost" disabled={repoBusy} onClick={() => void testRepo()}>
+                测试连接
+              </button>
+            </div>
+            {repoMsg ? <p className="set-msg">{repoMsg}</p> : null}
+          </>
+        )
+      case 'writeMode':
+        return (
+          <div className="set-row" data-testid="set-ctl-writeMode">
+            <label htmlFor="set-write-mode">写操作</label>
+            <select
+              id="set-write-mode"
+              value={guardMode}
+              onChange={(e) => void pickGuardMode(e.target.value as WriteGuardMode)}
+            >
+              {(Object.keys(GUARD_MODE_TEXT) as WriteGuardMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {GUARD_MODE_TEXT[m]}
+                </option>
+              ))}
+            </select>
+            <span className="set-msg">改动页面的操作（点按 / 滚动）按此策略处理</span>
+          </div>
+        )
+      case 'siteTrust':
+        return (
+          <div data-testid="set-ctl-siteTrust">
+            <p className="set-value">
+              已持久化信任 {rules.length} 个站点
+              {rules.length === 0 ? '（暂无）' : ''}
+            </p>
+            {rules.length > 0 ? (
+              <ul className="set-list">
+                {rules.map((r, i) => (
+                  <li key={`${r.host}-${i}`}>{r.host}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        )
+      case 'version':
+        return (
+          <div className="set-row" data-testid="set-ctl-version">
+            <label>应用版本</label>
+            <span className="set-value">{appVersion}</span>
+          </div>
+        )
+      case 'kernel':
+        return (
+          <div data-testid="set-ctl-kernel">
+            <p className="set-value">
+              {gateway ? (gateway.running ? '内核已启动' : '内核未启动') : '状态未知'}
+              {gateway?.port ? ` · 端口 ${gateway.port}` : ''}
+              {gateway?.baseUrl ? ` · ${gateway.baseUrl}` : ''}
+              {gateway?.version ? ` · 版本 ${gateway.version}` : ''}
+            </p>
+            {gateway?.error ? <p className="set-msg err">{gateway.error}</p> : null}
+          </div>
+        )
+      default:
+        return null
+    }
+  }
 
   return (
     <div className="settings">
@@ -164,12 +403,14 @@ export default function Settings(): JSX.Element {
           onChange={(e) => setQuery(e.target.value)}
         />
         {active.groups.map((g, i) => (
-          <div className="set-group" key={g.title} data-testid={`set-group-${i}`}>
+          <div className="set-group" key={g.key} data-testid={`set-group-${i}`}>
             <h4>{g.title}</h4>
             <p>{g.desc}</p>
-            <div className="placeholder" data-testid={`set-placeholder-${i}`}>
-              控件占位（骨架阶段不接数据）
-            </div>
+            {renderControl(g) ?? (
+              <div className="placeholder" data-testid={`set-placeholder-${i}`}>
+                尚未接入（无后端支撑）
+              </div>
+            )}
           </div>
         ))}
       </div>

@@ -70,6 +70,27 @@ import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './doc
 
 let mainWindow: BrowserWindow | null = null
 
+/** 主题 → 原生窗口底色 + 标题栏覆盖色（覆盖色必须与渲染侧 .topbar 背景一致） */
+const THEME_CHROME: Record<'dark' | 'light', { bg: string; title: string; symbol: string }> = {
+  dark: { bg: '#1e1e1e', title: '#3c3c3c', symbol: '#cccccc' },
+  light: { bg: '#ffffff', title: '#f8f8f8', symbol: '#3b3b3b' }
+}
+
+/** 当前主题（settings 的 uiTheme；脏值一律当深色） */
+function currentTheme(): 'dark' | 'light' {
+  return String(readSettings().uiTheme) === 'light' ? 'light' : 'dark'
+}
+
+/** 把主题同步到原生窗口（底色 + 标题栏系统按钮区） */
+function applyTheme(win: BrowserWindow | null, theme: 'dark' | 'light'): void {
+  if (!win || win.isDestroyed()) return
+  const c = THEME_CHROME[theme]
+  win.setBackgroundColor(c.bg)
+  if (process.platform !== 'darwin') {
+    win.setTitleBarOverlay({ color: c.title, symbolColor: c.symbol, height: 35 })
+  }
+}
+
 /**
  * 解析 IPC 传来的 kind 列表（第十七阶段的多选过滤）。
  * 只认三种已知 kind；空 / 脏数据一律当没传（不限类型）。
@@ -98,19 +119,26 @@ function ensureDirs(): void {
 }
 
 function createWindow(): void {
+  // 第七十七阶段：主题从设置读（uiTheme），决定原生窗口底色与标题栏覆盖色
+  const theme = currentTheme()
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1080,
     minHeight: 680,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: THEME_CHROME[theme].bg,
     title: 'ecclaw',
     // 第七十六阶段：去掉系统窗框与菜单栏，改用渲染侧自绘标题栏。
     // 根因：Windows 11 会给原生标题栏画系统强调色（顶部蓝条），且原生窗框 + 默认菜单栏
     // 吃掉 65px 高度（实测 innerHeight 835 / outerHeight 900）。
     titleBarStyle: 'hidden',
-    // 覆盖色必须与渲染侧 .topbar 背景一致（#3c3c3c），否则右上角会露出一块色差
-    titleBarOverlay: { color: '#3c3c3c', symbolColor: '#cccccc', height: 35 },
+    // 覆盖色必须与渲染侧 .topbar 背景一致（否则右上角会露出一块色差）；
+    // 第七十七阶段：颜色随主题走（深色 #3c3c3c / 浅色 #f8f8f8）
+    titleBarOverlay: {
+      color: THEME_CHROME[theme].title,
+      symbolColor: THEME_CHROME[theme].symbol,
+      height: 35
+    },
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -145,11 +173,12 @@ function createWindow(): void {
     mainWindow.webContents.send('host:host-event', event)
   })
 
+  // 主题挂到 URL 查询上：渲染侧首帧就能读到，避免深/浅色闪一下
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) {
-    void mainWindow.loadURL(devServer)
+    void mainWindow.loadURL(`${devServer}${devServer.includes('?') ? '&' : '?'}theme=${theme}`)
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { theme } })
   }
 }
 
@@ -334,7 +363,14 @@ function registerIpc(): void {
   ipcMain.handle('chat:history', (_e, sessionId?: string) => chatHistory(sessionId))
 
   ipcMain.handle('settings:get', () => readSettings())
-  ipcMain.handle('settings:set', (_e, patch: Record<string, unknown>) => writeSettings(patch))
+  ipcMain.handle('settings:set', (_e, patch: Record<string, unknown>) => {
+    const next = writeSettings(patch)
+    // 主题改了 → 原生窗口底色与标题栏覆盖色跟着换（渲染侧 CSS 由 data-theme 切换）
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'uiTheme')) {
+      applyTheme(mainWindow, String(next.uiTheme) === 'light' ? 'light' : 'dark')
+    }
+    return next
+  })
 }
 
 app.whenReady().then(() => {

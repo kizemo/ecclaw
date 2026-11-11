@@ -26,7 +26,7 @@ import {
 import Chat from './views/Chat'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
-import Settings from './views/Settings'
+import Settings, { type UiTheme } from './views/Settings'
 import {
   IconChat,
   IconFiles,
@@ -121,6 +121,32 @@ const MCP_TOOL_COUNT = 27
 /** 应用版本（package.json version） */
 const APP_VERSION = 'v0.1.0'
 
+/** 主题设置键（settings 文件顶层键；主进程按同一个键同步原生窗口配色） */
+const THEME_KEY = 'uiTheme'
+/** 默认工作区设置键 */
+const DEFAULT_VIEW_KEY = 'uiDefaultView'
+
+/** 首屏主题：主进程把当前主题挂在 URL 查询上（file://…?theme=light），避免首帧闪色 */
+function bootTheme(): UiTheme {
+  try {
+    return new URLSearchParams(window.location.search).get('theme') === 'light' ? 'light' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+/** 默认工作区只能选业务视图（设置页本身不算） */
+function isBusinessView(key: string): key is View {
+  return (
+    key === 'chat' ||
+    key === 'models' ||
+    key === 'skills' ||
+    key === 'packages' ||
+    key === 'files' ||
+    key === 'host'
+  )
+}
+
 export default function App(): JSX.Element {
   const [view, setView] = useState<View>('chat')
   const [gateway, setGateway] = useState<GatewayStatus | null>(null)
@@ -141,6 +167,16 @@ export default function App(): JSX.Element {
   const [providers, setProviders] = useState<ModelProvider[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [hostEvents, setHostEvents] = useState<HostEvent[]>([])
+  /** 界面主题（深色 / 浅色）—— 落盘在 settings 的 uiTheme */
+  const [theme, setTheme] = useState<UiTheme>(() => {
+    const t = bootTheme()
+    document.documentElement.dataset.theme = t
+    return t
+  })
+  /** 默认工作区（落盘在 settings 的 uiDefaultView） */
+  const [defaultView, setDefaultView] = useState<string>('chat')
+  /** 用户是否已手动切过视图：设置加载完不再把用户拽回默认工作区 */
+  const userNavRef = useRef(false)
 
   const refreshGateway = useCallback(async () => {
     setGateway(await api.gateway.status())
@@ -165,6 +201,42 @@ export default function App(): JSX.Element {
     const timer = setInterval(() => void refreshGateway(), 5000)
     return () => clearInterval(timer)
   }, [refreshGateway, refreshShell])
+
+  // 启动读设置：主题 + 默认工作区（默认工作区只在用户还没手动切过视图时生效）
+  useEffect(() => {
+    void api.settings.get().then((settings) => {
+      const t = String(settings[THEME_KEY] ?? '') === 'light' ? 'light' : 'dark'
+      setTheme(t)
+      const dv = String(settings[DEFAULT_VIEW_KEY] ?? '')
+      if (isBusinessView(dv)) {
+        setDefaultView(dv)
+        if (!userNavRef.current) setView(dv)
+      }
+    })
+  }, [])
+
+  // 主题写进 <html data-theme>：CSS token 整块切换
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+
+  /** 切视图（记住用户手动导航，别被默认工作区覆盖） */
+  const go = (next: View): void => {
+    userNavRef.current = true
+    setView(next)
+  }
+
+  /** 换主题：立刻应用 + 落盘（主进程按同一份设置同步原生窗口底色） */
+  const changeTheme = (next: UiTheme): void => {
+    setTheme(next)
+    void api.settings.set({ [THEME_KEY]: next })
+  }
+
+  /** 换默认工作区：落盘（下次启动生效） */
+  const changeDefaultView = (next: string): void => {
+    setDefaultView(next)
+    void api.settings.set({ [DEFAULT_VIEW_KEY]: next })
+  }
 
   // 写操作确认：主进程推送请求 → 这里显示确认卡片 → 用户点「允许 / 拒绝」
   // 票据状态变化（批准 / 执行完 / 失败 / 超时）由主进程推送，卡片就地更新
@@ -339,7 +411,7 @@ export default function App(): JSX.Element {
             className={view === item.key ? 'act active' : 'act'}
             title={item.label}
             data-testid={`act-${item.key}`}
-            onClick={() => setView(item.key)}
+            onClick={() => go(item.key)}
           >
             <item.Icon />
             {item.key === 'host' && pendingCount > 0 ? (
@@ -351,7 +423,7 @@ export default function App(): JSX.Element {
           className={view === 'settings' ? 'act bottom active' : 'act bottom'}
           title="设置"
           data-testid="act-settings"
-          onClick={() => setView('settings')}
+          onClick={() => go('settings')}
         >
           <IconSettings />
         </button>
@@ -410,7 +482,14 @@ export default function App(): JSX.Element {
           </button>
         </div>
         {view === 'settings' ? (
-          <Settings />
+          <Settings
+            theme={theme}
+            onThemeChange={changeTheme}
+            defaultView={defaultView}
+            onDefaultViewChange={changeDefaultView}
+            viewOptions={NAV.map((n) => ({ key: n.key, label: n.label }))}
+            appVersion={APP_VERSION}
+          />
         ) : (
           <div className="work" data-testid="work">
             {view === 'chat' && <Chat gateway={gateway} />}
