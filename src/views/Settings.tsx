@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { api, type AllowRule, type GatewayStatus, type ModelProvider, type WriteGuardMode } from '../api'
+import {
+  api,
+  type AllowRule,
+  type GatewayStatus,
+  type HostEventExportFile,
+  type HostEventExportFormat,
+  type HostEventLogInfo,
+  type ModelProvider,
+  type WriteGuardMode
+} from '../api'
 
 /** 界面主题（深色 / 浅色）—— 与 settings 文件里的 uiTheme 对应 */
 export type UiTheme = 'dark' | 'light'
@@ -21,24 +30,26 @@ interface SetSection {
   groups: SetGroup[]
 }
 
-/** 搜索命中的一个分组（分类 › 分组） */
+/** 搜索命中的一个分组（分类 › 分组），或一个整类命中（第八十阶段） */
 interface SetHit {
   /** 所属分类 key */
   sectionKey: string
   /** 所属分类名（显示用） */
   sectionLabel: string
-  /** 分组 key */
+  /** 分组 key（整类命中时为空串） */
   groupKey: string
-  /** 分组标题（显示用） */
+  /** 分组标题（显示用；整类命中时 = 分类标题） */
   groupTitle: string
-  /** 分组描述（只有描述命中时作为「为什么命中」显示） */
+  /** 分组描述（只有描述命中时作为「为什么命中」显示；整类命中时 = 分类描述） */
   groupDesc: string
-  /** 分组在该分类内的序号（跳转定位用） */
+  /** 分组在该分类内的序号（跳转定位用；整类命中时 = -1） */
   groupIndex: number
   /** 排序权重：0 = 标题前缀命中，1 = 标题包含，2 = 仅描述命中 */
   rank: number
   /** 标题是否命中（决定命中项要不要补描述摘要） */
   titleHit: boolean
+  /** 命中粒度：group = 分组命中；section = 分类名/分类描述命中 */
+  kind: 'group' | 'section'
 }
 
 /** 把命中的关键词包成 <mark>（大小写不敏感，只高亮第一处） */
@@ -53,6 +64,15 @@ function highlightHit(text: string, query: string): JSX.Element | string {
       {text.slice(idx + query.length)}
     </>
   )
+}
+
+/** 字节数 → 人话（设置页显示事件日志体积用） */
+function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '-'
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
 /** 左侧导航按「常用 / 能力 / 关于」三段分组（v2 定稿原型） */
@@ -128,7 +148,7 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         groups: [
           { key: 'writeMode', title: '写操作模式', desc: '每次询问 / 直接放行 / 全部拒绝。' },
           { key: 'siteTrust', title: '站点信任', desc: '按站点与路径持久化的放行规则。' },
-          { key: 'eventRetention', title: '事件保留', desc: '宿主事件日志的保留期与导出策略。' }
+          { key: 'eventRetention', title: '事件保留', desc: '宿主事件日志的保留期与当前占用。' }
         ]
       }
     ]
@@ -144,7 +164,7 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         groups: [
           { key: 'version', title: '版本信息', desc: '应用版本与构建时间。' },
           { key: 'kernel', title: '内核状态', desc: '网关地址、端口与最近一次启动结果。' },
-          { key: 'diagnostics', title: '诊断导出', desc: '打包导出配置与日志，便于排查。' }
+          { key: 'diagnostics', title: '诊断导出', desc: '导出宿主事件日志与已有导出物，便于排查。' }
         ]
       }
     ]
@@ -196,20 +216,27 @@ export default function Settings(props: SettingsProps): JSX.Element {
   /** 版本与诊断 */
   const [gateway, setGateway] = useState<GatewayStatus | null>(null)
   const [modelMsg, setModelMsg] = useState('')
+  /** 宿主事件落盘概况（事件保留分组） */
+  const [logInfo, setLogInfo] = useState<HostEventLogInfo | null>(null)
+  /** 事件导出物清单（诊断导出分组） */
+  const [exportFiles, setExportFiles] = useState<HostEventExportFile[]>([])
+  const [exportBusy, setExportBusy] = useState(false)
+  const [exportMsg, setExportMsg] = useState('')
 
-  /** 搜索：命中的分组（分类名/分类标题搜不到时，靠分组标题与描述兜住） */
+  /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
     const out: SetHit[] = []
     for (const s of SECTIONS) {
       for (const i of s.items) {
+        const groupHits: SetHit[] = []
         i.groups.forEach((g, gi) => {
           const title = g.title.toLowerCase()
           const titleHit = title.includes(q)
           const descHit = g.desc.toLowerCase().includes(q)
           if (!titleHit && !descHit) return
-          out.push({
+          groupHits.push({
             sectionKey: i.key,
             sectionLabel: i.label,
             groupKey: g.key,
@@ -217,8 +244,30 @@ export default function Settings(props: SettingsProps): JSX.Element {
             groupDesc: g.desc,
             groupIndex: gi,
             rank: title.startsWith(q) ? 0 : titleHit ? 1 : 2,
-            titleHit
+            titleHit,
+            kind: 'group'
           })
+        })
+        out.push(...groupHits)
+        // 分类级命中：分类名 / 分类标题 / 分类描述命中，且该分类内**没有任何分组命中**
+        // （分组命中已经在「where」里带出分类名，再单列一条分类没有信息量）
+        if (groupHits.length > 0) continue
+        const label = i.label.toLowerCase()
+        const title = i.title.toLowerCase()
+        const desc = i.desc.toLowerCase()
+        const titleHit = label.includes(q) || title.includes(q)
+        const descHit = desc.includes(q)
+        if (!titleHit && !descHit) continue
+        out.push({
+          sectionKey: i.key,
+          sectionLabel: i.label,
+          groupKey: '',
+          groupTitle: i.title,
+          groupDesc: i.desc,
+          groupIndex: -1,
+          rank: label.startsWith(q) || title.startsWith(q) ? 0 : titleHit ? 1 : 2,
+          titleHit,
+          kind: 'section'
         })
       }
     }
@@ -262,7 +311,11 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [jumpTo, setJumpTo] = useState<SetHit | null>(null)
   useEffect(() => {
     if (!jumpTo || jumpTo.sectionKey !== active.key) return
-    const el = document.querySelector(`[data-testid="set-group-${jumpTo.groupIndex}"]`)
+    // 整类命中 → 定位到分类标题；分组命中 → 定位到该分组卡片
+    const el =
+      jumpTo.kind === 'section'
+        ? document.querySelector('[data-testid="set-title"]')
+        : document.querySelector(`[data-testid="set-group-${jumpTo.groupIndex}"]`)
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     el?.classList.add('hit-flash')
     const timer = setTimeout(() => {
@@ -286,6 +339,15 @@ export default function Settings(props: SettingsProps): JSX.Element {
       .list()
       .then((list) => setPkgCount(list.length))
       .catch(() => setPkgCount(null))
+    // 事件落盘概况 + 导出物清单（第八十阶段：事件保留 / 诊断导出接真数据）
+    void api.host
+      .hostEventLogInfo()
+      .then(setLogInfo)
+      .catch(() => setLogInfo(null))
+    void api.host
+      .listEventExports()
+      .then(setExportFiles)
+      .catch(() => setExportFiles([]))
   }, [])
 
   /** 当前默认模型（内核只有一个全局默认：agents.defaults.model.primary） */
@@ -364,6 +426,34 @@ export default function Settings(props: SettingsProps): JSX.Element {
       setRepoMsg(`拉取清单失败：${(err as Error).message}`)
     } finally {
       setRepoBusy(false)
+    }
+  }
+
+  /** 导出宿主事件日志（真写文件到宿主导出目录；导出物不自动删，由用户自己清理） */
+  const exportEvents = async (format: HostEventExportFormat): Promise<void> => {
+    setExportBusy(true)
+    setExportMsg('')
+    try {
+      const r = await api.host.exportHostEvents(undefined, { format })
+      setExportMsg(
+        `已导出 ${r.count} 条事件（${formatBytes(r.bytes)}）→ ${r.file}` +
+          (r.truncated ? '；已达单次导出上限（5 万条），更早的事件未导出' : '')
+      )
+      setExportFiles(await api.host.listEventExports())
+    } catch (err) {
+      setExportMsg(`导出失败：${(err as Error).message}`)
+    } finally {
+      setExportBusy(false)
+    }
+  }
+
+  /** 在系统文件管理器里定位一个导出物 */
+  const locateExport = async (file: string): Promise<void> => {
+    try {
+      const ok = await api.host.showInFolder(file)
+      if (!ok) setExportMsg('无法在文件管理器中定位该文件')
+    } catch (err) {
+      setExportMsg(`定位失败：${(err as Error).message}`)
     }
   }
 
@@ -495,6 +585,78 @@ export default function Settings(props: SettingsProps): JSX.Element {
             ) : null}
           </div>
         )
+      case 'eventRetention':
+        return (
+          <div data-testid="set-ctl-eventRetention">
+            {logInfo ? (
+              <>
+                <p className="set-value" data-testid="set-retention-summary">
+                  已落盘 {logInfo.total} 条事件 · {formatBytes(logInfo.bytes)} · 覆盖 {logInfo.days.length} 天
+                </p>
+                <p className="set-msg">落盘目录：{logInfo.dir}</p>
+                <p className="set-msg" data-testid="set-retention-policy">
+                  保留策略：明文 {logInfo.retention.retainDays} 天后压缩归档，归档 {logInfo.retention.archiveDays} 天后删除；
+                  单文件上限 {formatBytes(logInfo.retention.maxFileBytes)}，总量上限{' '}
+                  {formatBytes(logInfo.retention.maxTotalBytes)}
+                </p>
+                <p className="set-msg">
+                  明文分片 {logInfo.plainFiles} 个 · 压缩归档 {logInfo.archivedFiles} 个
+                </p>
+              </>
+            ) : (
+              <p className="set-msg">暂无事件落盘（宿主事件还没写盘，或读不到落盘目录）</p>
+            )}
+          </div>
+        )
+      case 'diagnostics':
+        return (
+          <div data-testid="set-ctl-diagnostics">
+            <div className="set-row">
+              <label>事件日志导出</label>
+              <button
+                className="primary"
+                data-testid="set-export-jsonl"
+                disabled={exportBusy}
+                onClick={() => void exportEvents('jsonl')}
+              >
+                {exportBusy ? '导出中…' : '导出 JSONL'}
+              </button>
+              <button
+                className="ghost"
+                data-testid="set-export-csv"
+                disabled={exportBusy}
+                onClick={() => void exportEvents('csv')}
+              >
+                导出 CSV
+              </button>
+              <span className="set-msg">单次最多导出 5 万条，超出部分不导出</span>
+            </div>
+            {exportMsg ? (
+              <p className="set-msg" data-testid="set-export-msg">
+                {exportMsg}
+              </p>
+            ) : null}
+            {exportFiles.length > 0 ? (
+              <>
+                <p className="set-value" data-testid="set-export-count">
+                  已有导出物 {exportFiles.length} 个
+                </p>
+                <ul className="set-list" data-testid="set-export-list">
+                  {exportFiles.slice(0, 10).map((f) => (
+                    <li key={f.name}>
+                      {f.name} · {formatBytes(f.bytes)} · {f.modifiedAt.slice(0, 19).replace('T', ' ')}
+                      <button className="ghost" onClick={() => void locateExport(f.file)}>
+                        在文件夹中显示
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="set-msg">暂无导出物</p>
+            )}
+          </div>
+        )
       case 'version':
         return (
           <div className="set-row" data-testid="set-ctl-version">
@@ -557,22 +719,25 @@ export default function Settings(props: SettingsProps): JSX.Element {
             </p>
             <ul className="set-hits">
               {hitGroups.map((h) => (
-                <li key={`${h.sectionKey}-${h.groupKey}`}>
+                <li key={`${h.sectionKey}-${h.groupKey || 'section'}`}>
                   <button
                     className="set-hit"
-                    data-testid={`set-hit-${h.sectionKey}-${h.groupKey}`}
+                    data-testid={
+                      h.kind === 'section' ? `set-hit-section-${h.sectionKey}` : `set-hit-${h.sectionKey}-${h.groupKey}`
+                    }
                     data-rank={h.rank}
+                    data-kind={h.kind}
                     onClick={() => {
                       setActiveKey(h.sectionKey)
                       setJumpTo(h)
                     }}
                   >
-                    <span className="where">{h.sectionLabel}</span>
+                    <span className="where">{h.kind === 'section' ? '分类' : h.sectionLabel}</span>
                     <span className="what">
                       {highlightHit(h.groupTitle, query.trim())}
-                      {h.titleHit ? null : (
+                      {h.kind === 'section' || !h.titleHit ? (
                         <span className="why">{highlightHit(h.groupDesc, query.trim())}</span>
-                      )}
+                      ) : null}
                     </span>
                   </button>
                 </li>

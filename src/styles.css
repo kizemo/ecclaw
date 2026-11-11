@@ -296,6 +296,10 @@ button.seg:hover { background: var(--seg-hover-bg); color: var(--seg-hover-text)
 /* 命中关键词高亮（第七十九阶段：标题 > 描述排序 + 关键词高亮；仅描述命中时补一行「为什么命中」） */
 .set-hl { background: var(--accent-soft); color: var(--accent); border-radius: 2px; padding: 0 1px; }
 .set-hit .why { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+/* 整类命中（第八十阶段：分类名/分类描述命中，分类内无分组命中时才单列） */
+.set-hit[data-kind='section'] .where { color: var(--accent); }
+.set-body h2.hit-flash { background: var(--accent-soft); border-radius: 3px; }
+.set-list li .ghost { margin-left: 8px; }
 .set-hits-count { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
 .set-group.hit { border-top-color: var(--accent); }
 .set-group.hit h4 { color: var(--accent); }
