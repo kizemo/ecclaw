@@ -371,6 +371,11 @@
 > **第七十六阶段（UI 复刻：VS Code 四段栅格 + 设置页骨架）已完成并真机验证（typecheck 通过 + build 通过 + CDP 断言 **37/37** + 静态自测 **22/22**，真 Electron + CDP；**工具数仍 27、无新增依赖**；全量回归 **run110** 59 套、累计 **1712** PASS，红点 phase4s 1 红、phase3r 2 红）**：**本阶段选题与范围均由用户在场所显式确认**（复刻对象 = VS Code / Cursor 风格；交付层级 = 只做外壳骨架；**不是自选**，**README §5.80 / 本状态段 / handoff-final 三处均显著标注**）；交付 5 个文件 —— `src/styles.css`（全量重写为 VS Code Dark+ token + 新增 `.shell` 四段栅格与 `.activity` / `.act` / `.topbar` / `.statusbar` / `.settings` 等外壳类名，**业务视图原类名全部保留、只换配色与圆角**）、`src/views/icons.tsx`（新增，手写内联 SVG，**不引图标库**）、`src/views/Settings.tsx`（新增，**7 个分类项 / 3 个分组标题** + 搜索框真过滤 + 虚线占位控件）、`src/App.tsx`（`type View` 加 `settings`、NAV 改带图标 6 项 + 设置置底 = **活动栏 7 项**、`.layout`→`.shell`、侧栏改**真实数据列表**、顶行自绘标题栏 + 面包屑、状态栏内核/模型/文件库/待确认/MCP 27/版本、新增 `refreshShell()`；**6 个业务视图渲染分支一行未改**）、`electron/main/index.ts`（`titleBarStyle:hidden` + `titleBarOverlay` + `autoHideMenuBar` + `Menu.setApplicationMenu(null)` + `backgroundColor:#1e1e1e`）；**顶部蓝条根因与修法**：不是 CSS —— Windows 11 给**原生标题栏**画系统强调色，且原生窗框 + 默认菜单栏吃掉 **65px**（实测 `innerHeight 835 / outerHeight 900`）→ 去掉原生窗框后 **inner 902 / outer 909 只差 7px**，蓝条随窗框一起去掉；**两处自主判断**：侧栏不用原型的 mock 假条目 → 改用**真实数据**（providers / chat history / hostEvents / skills / packages / files，全是已有 IPC 通道）、顶行只留**2 个真实工具**（折叠侧栏 / 刷新）不做无功能按钮；**连带效应**：新外壳把文字导航按钮换成活动栏图标按钮（`[data-testid=act-<key>]`）→ 旧 e2e 套件里**位置锁死**的导航断言失效（第一类 `nav button` 选择器 **27 套** + 第二类 `button` + 文本选择器 **7 套 9 处**）→ 按第五十四阶段惯例**更新断言位置、不回退产品**（新选择器优先 + 旧选择器兜底），并用 `phase76-landmarks.cjs` 测绘证明**地标全在**（`export-groupby` + 914 个导出物删除按钮在 act-host、信任规则 `.row` 与 `host-profile-select` 在 act-packages、文件行 `button.link` 在 act-files）→ 重跑 **10 个红套件全部转绿**；**口径差异**：早期交接件正文曾写「设置页 8 个分类项」，与用户确认的 v2 原型不符 → **以原型为准 = 7 项**；feat `376c388` + docs `48ce22f`；交接见 `handoff-ecclaw-phase76-final-2026-11-11.md`。
 > **第七十七阶段（设置页接真数据 + 亮色主题）已完成并真机验证（typecheck 通过 + build 通过 + CDP 断言 **27/27** + 重启首屏断言 **2/2** + 静态自测 **45/45**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run111** 60 套、累计 **1739** PASS，红点 phase4s 1 红、phase3r 2 红，与 run110 逐条对拍一致）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十七阶段，按候选清单选题并先探针后落码」，未逐项确认设计 → 按八步法第 2 步 + 前七十六阶段先例自选，**README §5.81 / 本状态段 / handoff-final 三处均显著标注**）；铁证：候选①（命令面板 / 快捷键 / 多标签页）渲染侧**零基建**（无 `keydown` 监听、无标签页结构、无命令注册表）→ 暂缓；候选③（侧栏交互）筛选已可用但条目不可点、拖拽排序对后端顺序流无意义 → 暂缓；候选②（设置页接真数据）骨架期 **17 个分组全是虚线占位**、后端 `settings:get`/`settings:set` → `ecclaw-settings.json` **已就绪** → 选定；候选④（主题）只有深色 → **并入 ②**；交付 4 个文件 —— `src/styles.css`（色值全部收进 `:root` token + **新增 `[data-theme='light']` 覆盖块**（VS Code Light Modern 近似）+ 设置页控件样式，原有规则一条不删只换 `var()`）、`src/views/Settings.tsx`（**7 分类 / 3 分组标题 / 搜索框 / `set-nav`+`set-title`+`set-group-<i>`+`set-placeholder-<i>` 地标全保留**；**8 个有真实后端支撑的分组接真控件**：默认工作区 / 主题 / 默认模型 / 平台包仓库 / 写操作模式 / 站点信任 / 版本信息 / 内核状态；**未接入的 9 组保留 `.placeholder` 且文案改「尚未接入（无后端支撑）」—— 不做假开关**）、`src/App.tsx`（`THEME_KEY`/`DEFAULT_VIEW_KEY` + `bootTheme()` 读 URL 查询**首帧防闪** + `userNavRef`（用户手动切过视图就不被默认工作区覆盖）+ `go()`/`changeTheme()`/`changeDefaultView()`）、`electron/main/index.ts`（`THEME_CHROME` + `currentTheme()` + `applyTheme()`（`setBackgroundColor` + `setTitleBarOverlay`）+ 建窗按主题 + `loadFile(..., { query: { theme } })` + `settings:set` 联动 `applyTheme`）；**新设置键一律顶层扁平**（`writeSettings` 是浅合并，嵌套对象会被整块覆盖 → 用 `uiTheme`/`uiDefaultView`，不写 `ui:{theme}`）；**亮色两坑**：原生窗口底色 + `titleBarOverlay` 必须与渲染侧 `.topbar` 背景同步（浅色 `#f8f8f8`，否则右上角露色块 —— phase76 的坑会复发）、首帧防闪走 URL 查询；**「接的是真数据」三条硬证据**：`ecclaw-settings.json` 里 `uiTheme` 逐次 dark→light→dark、`uiDefaultView`=models、**重启 Electron 后首屏 `.act-models` 即 active**；**连带效应零**：全量 grep 后只有 `phase76-e2e.cjs` 依赖设置页 DOM，断言 `set.placeholders > 0` 仍成立（未接入组仍渲染 `.placeholder`）→ **旧套件一行未改**；feat `35618a8` + docs `42538b5`；交接见 `handoff-ecclaw-phase77-final-2026-11-11.md`。
 > **第七十八阶段（设置页搜索增强 + 渲染侧零裸色值 / 补齐亮色主题）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **51/51** + CDP 断言 **43/43**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run112** **61 套**、累计 **1782** PASS，红点 phase4s 1 红、phase3r 2 红，与 run111 逐条对拍一致）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十八阶段，按候选清单选题并先探针后落码」，未逐项确认设计 → 按八步法第 2 步 + 前七十七阶段先例自选，**README §5.82 / 本状态段 / handoff-final 三处均显著标注**）；铁证：候选①（命令面板 / 快捷键）渲染侧**零基建**（`addEventListener` 只命中 resize / scroll）→ 暂缓；候选④（多标签页 / 分屏）零基建（无任何 tab 结构文件）→ 暂缓；候选③（侧栏条目可点）活动栏已是 `act-<key>` 按钮、业务侧栏条目仍是纯 div → 暂缓；候选②（剩余 9 组设置接真数据）逐组核 preload 的 **62 条 IPC**，**只有「技能同步」一格有干净后端**（`packages:sync-skills` → `syncPackageSkills()`），其余七格无后端支撑 → 留作下阶段候选；候选⑤（设置页搜索增强）**真缺口** —— `filtered` 只比 `i.label` / `i.title`，19 个分组标题里只有 7 个可达 → **选定**；候选⑥（亮色补齐）handoff 原说法「图标描边硬编码」**证伪**（`icons.tsx` 全 `currentColor`），真轴是**渲染侧 .tsx 仍散 5 处裸 hex** → **按真轴选定**；交付 4 个文件 —— `src/styles.css`（新增 4 个 token `--chart-grid`/`--chart-bar`/`--chart-label`/`--img-border` 深浅两套 + `.trend-grid`/`.trend-tick`/`.trend-label`/`.doc-preview-image`/`.set-hits`/`.set-hit`/`.set-group.hit`/`.set-group.hit-flash` 规则）、`src/views/Settings.tsx`（**搜索命中面 7 个分类名 → 19 个分组**：新增 `SetHit` / `hitGroups` / `hitGroupKeys` / `jumpTo`；分组标题与描述、分类描述均参与匹配；命中分组高亮 + 命中列表 + 点命中项跳转闪烁；当前分类被过滤掉时**用 `useMemo` 派生**落到首个命中分类）、`src/views/HostEvents.tsx`（趋势图网格线 / 刻度 / 柱 / 日期标签去掉硬编码 `stroke="#"` / `fill="#"` → `className` + token）、`src/App.tsx`（文档预览位图内联 `#ddd` 边框 → `.doc-preview-image` 类）；**新不变量**：渲染侧 `.tsx/.ts` **零裸 hex**（改码前 5 处 → 改码后 0 处）；feat `7ed65ce` + docs `e22531d`；交接见 `handoff-ecclaw-phase78-final-2026-11-11.md`。
+> **第七十九阶段（设置页收口：技能同步接真数据 + 搜索命中标题优先排序与关键词高亮）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **19/19** + CDP 断言 **23/23**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run113** **62 套**、累计 **1805** PASS，红点 phase4s 1 红、phase3r 2 红，与 run112 逐条对拍一致）**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十九阶段，按候选清单选题并先探针后落码」，未逐项确认设计 → 按八步法第 2 步 + 前七十八阶段先例自选，**README §5.83 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证：① 技能同步 —— 设置页该组无 `case` 分支（13 个占位组之一），而 preload 有干净后端 `packages:sync-skills` → `syncPackageSkills()`，渲染侧唯一调用点在「平台包」视图 → **选定**；② 搜索命中排序 —— 探针实测搜「平台包仓库」时**仅描述命中的「常规›更新」排在标题命中的「平台包仓库」之前**（`hitGroups` 无排序、title/desc 同权）且无关键词高亮 → **真缺口，选定**；其余候选：命令面板 / 快捷键零基建（全项目仅 `Chat.tsx` 一处 textarea `onKeyDown`）、业务侧栏条目纯 `div` 无 `onClick`、多标签页 / 分屏零基建（`IconSplit` 实为折叠侧栏图标）、剩余 12 组设置仍无后端 → 暂缓；
+交付 2 个文件 —— `src/views/Settings.tsx`（skillSync 真控件：挂载读 `packages.list()` 数量 + 「立即同步」调 `syncSkills()` + 结果/失败文案；`SetHit` 增 `rank`/`titleHit`/`groupDesc`，命中排序 **标题前缀 0 > 标题包含 1 > 仅描述 2**（同档稳定按定义顺序），命中项 `data-rank`；`highlightHit()` 用 `<mark class="set-hl">` 高亮关键词，仅描述命中时补一行「为什么命中」摘要）、`src/styles.css`（`.set-hl` / `.set-hit .why`）；
+feat `421ae5a`；交接见 `handoff-ecclaw-phase79-final-2026-11-11.md`。
 
 
 
@@ -1711,6 +1716,33 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   `## 第六十二阶段`），追加到文件末尾会打乱既有结构。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第七十九阶段（2026-11-11）：设置页收口（技能同步接真数据 + 搜索命中排序与关键词高亮） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十九阶段，按候选清单选题并先探针后落码」，
+> 未逐项确认选题设计；按八步法第 2 步与前七十八阶段先例自选，
+> **README §5.83 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十八阶段把设置页搜索扩到 19 个分组，但命中列表按定义顺序输出、title/desc 同权 ——
+搜「平台包仓库」时仅描述命中的「常规›更新」排在标题命中之前；同时「技能同步」是 13 个占位组里
+唯一有干净后端的（`packages:sync-skills`），却一直显示「尚未接入」。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 探针先行（六候选全实测） | ✅ | `axe-census-79.json` + `phase79-probe.json`；① skillSync 有后端无控件 → **选定**；② 其余 12 组无后端 → 暂缓；③ 快捷键零基建（仅 Chat textarea 一处 `onKeyDown`）→ 暂缓；④ 侧栏条目纯 `div` 无 `onClick` → 暂缓；⑤ 多标签页零基建（`IconSplit` 是折叠侧栏）→ 暂缓；⑥ 命中排序/高亮 → **选定** |
+| 2 | 技能同步接真数据 | ✅ | `Settings.tsx` 挂载 `api.packages.list()` 读数量；「立即同步」调 `api.packages.syncSkills()`；结果文案「已生成 N 个托管技能」/ 失败包清单；真控件 8 → 9 组，占位仍 12 组 |
+| 3 | 命中排序（标题优先） | ✅ | `SetHit` 增 `rank`/`titleHit`/`groupDesc`；**标题前缀 0 > 标题包含 1 > 仅描述 2**，同档稳定按定义顺序；命中项 `data-rank` |
+| 4 | 关键词高亮 + 命中原因 | ✅ | `highlightHit()` → `<mark class="set-hl">`；仅描述命中时补「为什么命中」摘要（同样高亮）；CSS 走 `--accent-soft` / `--accent` token |
+| 5 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过；静态自测 **19/19**（含渲染侧零裸 hex 旧不变量）；CDP **23/23**；全量回归 **run113** **62 套 / 1805 PASS** |
+| 6 | 连带效应 | ✅ | 旧套件零改动（phase76/77/78 断言只查 testid 存在与 `hitsText.some`，不锁顺序）；工具数仍 27、依赖零新增 |
+
+**第七十九阶段实证发现**：
+- **静态断言别靠排版猜测**：首版用「`</div>` 后紧跟 `case`」推断占位关系 → JSX 里根本不长这样，假红；
+  正确做法直接数「真控件分支数」（8 → 9）。
+- **描述命中要自解释**：只显示标题时用户看不出「更新」为何命中「平台包仓库」→ 补摘要 + 高亮后原因可见。
+- **同步是真实副作用但幂等**：e2e 点击会在 state 目录 `skills/` 重写 22 个托管技能；断言只锁文案形态，不锁 N。
+
+**交接**：`handoff-ecclaw-phase79-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
