@@ -24,6 +24,7 @@ import type {
   HostStatus,
   HostViewportBounds,
   HostWatch,
+  DefaultModelInfo,
   ModelProvider,
   PlatformPackageCapabilities,
   PlatformPackageInfo,
@@ -55,7 +56,8 @@ const api: EcclawApi = {
     remove: (id: string): Promise<ModelProvider[]> => ipcRenderer.invoke('providers:remove', id),
     test: (provider): Promise<ProviderTestResult> => ipcRenderer.invoke('providers:test', provider),
     setDefaultModel: (providerId: string, modelId: string): Promise<ModelProvider[]> =>
-      ipcRenderer.invoke('providers:set-default', providerId, modelId)
+      ipcRenderer.invoke('providers:set-default', providerId, modelId),
+    defaultModel: (): Promise<DefaultModelInfo | null> => ipcRenderer.invoke('providers:default')
   },
   packages: {
     list: (): Promise<PlatformPackageInfo[]> => ipcRenderer.invoke('packages:list'),

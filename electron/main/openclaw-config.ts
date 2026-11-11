@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
-import type { ModelProvider, ProviderKind } from '../shared/types'
+import type { DefaultModelInfo, ModelProvider, ProviderKind } from '../shared/types'
 
 /**
  * openclaw 配置读写 + 自定义大模型 Provider 管理。
@@ -148,6 +148,24 @@ function syncProviderMetaDefault(
 
 function apiFor(kind: ProviderKind): string {
   return kind === 'anthropic-compatible' ? 'anthropic-messages' : 'openai-completions'
+}
+
+/** 读内核默认模型（agents.defaults.model.primary = "provider/model"），无则返回 null */
+export function readDefaultModel(): DefaultModelInfo | null {
+  const config = readConfig()
+  const agents = (config.agents && typeof config.agents === 'object' ? config.agents : {}) as Record<
+    string,
+    unknown
+  >
+  const defaults = (agents.defaults && typeof agents.defaults === 'object' ? agents.defaults : {}) as Record<
+    string,
+    unknown
+  >
+  const primary = (defaults.model as { primary?: string } | undefined)?.primary
+  if (typeof primary !== 'string' || !primary) return null
+  const slash = primary.indexOf('/')
+  if (slash <= 0) return { primary, provider: '', model: primary }
+  return { primary, provider: primary.slice(0, slash), model: primary.slice(slash + 1) }
 }
 
 export function listProviders(): ModelProvider[] {

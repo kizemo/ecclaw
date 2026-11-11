@@ -12,6 +12,7 @@ import {
 } from './gateway'
 import {
   listProviders,
+  readDefaultModel,
   readSettings,
   removeProvider,
   saveProvider,
@@ -189,6 +190,7 @@ function registerIpc(): void {
   ipcMain.handle('gateway:restart', () => restartGateway())
 
   ipcMain.handle('providers:list', () => listProviders())
+  ipcMain.handle('providers:default', () => readDefaultModel())
   ipcMain.handle('providers:save', (_e, provider) => saveProvider(provider))
   ipcMain.handle('providers:remove', (_e, id: string) => removeProvider(id))
   ipcMain.handle('providers:test', (_e, provider) => testProvider(provider))

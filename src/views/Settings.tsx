@@ -8,6 +8,7 @@ import {
   type HostEventExportFormat,
   type HostEventLogInfo,
   type LibraryDirInfo,
+  type DefaultModelInfo,
   type ModelProvider,
   type WriteGuardMode
 } from '../api'
@@ -242,6 +243,14 @@ export default function Settings(props: SettingsProps): JSX.Element {
   /** 打开文档时是否自动渲染首页位图（落盘在 settings 顶层扁平键 previewAutoRender） */
   const [previewAutoRender, setPreviewAutoRender] = useState(true)
   const [libMsg, setLibMsg] = useState('')
+  /** 内核默认模型（agents.defaults.model.primary，第八十二阶段接真数据） */
+  const [kernelModel, setKernelModel] = useState<DefaultModelInfo | null>(null)
+  /** 已装平台包明细（更新分组用） */
+  const [pkgRows, setPkgRows] = useState<
+    { id: string; name: string; version: string; pages: number }[]
+  >([])
+  const [updateMsg, setUpdateMsg] = useState('')
+  const [updateBusy, setUpdateBusy] = useState(false)
 
   /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
@@ -368,8 +377,23 @@ export default function Settings(props: SettingsProps): JSX.Element {
       .catch(() => setLibFiles([]))
     void api.packages
       .list()
-      .then((list) => setPkgCount(list.length))
+      .then((list) => {
+        setPkgCount(list.length)
+        setPkgRows(
+          list.map((p) => ({
+            id: p.manifest?.packageId ?? '',
+            name: p.manifest?.displayName ?? '',
+            version: p.manifest?.version ?? '',
+            pages: Array.isArray(p.manifest?.pages) ? p.manifest.pages.length : 0
+          }))
+        )
+      })
       .catch(() => setPkgCount(null))
+    // 内核默认模型（第八十二阶段）
+    void api.providers
+      .defaultModel()
+      .then(setKernelModel)
+      .catch(() => setKernelModel(null))
     // 事件落盘概况 + 导出物清单（第八十阶段：事件保留 / 诊断导出接真数据）
     void api.host
       .hostEventLogInfo()
@@ -486,6 +510,30 @@ export default function Settings(props: SettingsProps): JSX.Element {
       setRepoMsg(`拉取清单失败：${(err as Error).message}`)
     } finally {
       setRepoBusy(false)
+    }
+  }
+
+  /** 与远端平台包仓库比对版本（按需触发；仓库地址未配置时如实显示失败原因） */
+  const checkUpdates = async (): Promise<void> => {
+    setUpdateBusy(true)
+    setUpdateMsg('')
+    try {
+      const index = await api.packages.repoIndex(repoUrl.trim())
+      const remote = index?.packages ?? []
+      const newer = remote.filter((r) => {
+        const local = pkgRows.find((p) => p.id === r.packageId)
+        return Boolean(local && r.version && r.version !== local.version)
+      })
+      setUpdateMsg(
+        newer.length === 0
+          ? `远端 ${remote.length} 个包，本机已装版本都是最新的`
+          : `远端有 ${newer.length} 个新版本：` +
+              newer.map((r) => `${r.packageId} ${r.version}`).join('、')
+      )
+    } catch (err) {
+      setUpdateMsg(`远端比对失败：${(err as Error).message}`)
+    } finally {
+      setUpdateBusy(false)
     }
   }
 
@@ -643,6 +691,65 @@ export default function Settings(props: SettingsProps): JSX.Element {
                 ))}
               </ul>
             ) : null}
+          </div>
+        )
+      case 'update':
+        return (
+          <div data-testid="set-ctl-update">
+            <p className="set-value" data-testid="set-update-summary">
+              已装 {pkgRows.length} 个平台包
+            </p>
+            <ul className="set-list" data-testid="set-update-pkgs">
+              {pkgRows.slice(0, 8).map((p) => (
+                <li key={p.id} data-testid={`set-update-pkg-${p.id}`}>
+                  {p.name || p.id} · {p.version || '未知版本'} · {p.pages} 个页面
+                </li>
+              ))}
+            </ul>
+            <p className="set-msg">
+              上方是本机已装平台包的真实版本；与远端比对需要在「平台包仓库」分组填好仓库地址
+            </p>
+            <div className="set-row">
+              <button
+                className="ghost"
+                data-testid="set-update-check"
+                disabled={updateBusy}
+                onClick={() => void checkUpdates()}
+              >
+                {updateBusy ? '检查中…' : '检查远端版本'}
+              </button>
+            </div>
+            {updateMsg ? (
+              <p className="set-msg" data-testid="set-update-msg">
+                {updateMsg}
+              </p>
+            ) : null}
+          </div>
+        )
+      case 'defaultProvider':
+        return (
+          <div data-testid="set-ctl-defaultProvider">
+            <p className="set-value" data-testid="set-defprov-name">
+              {kernelModel
+                ? providers.find((p) => p.id === kernelModel.provider)?.label || kernelModel.provider
+                : '未设置默认模型'}
+            </p>
+            <p className="set-msg" data-testid="set-defprov-id">
+              内核默认模型：{kernelModel ? kernelModel.primary : '未设置'}
+            </p>
+            {kernelModel ? (
+              <p className="set-msg" data-testid="set-defprov-detail">
+                服务商 {kernelModel.provider} · 模型 {kernelModel.model}
+              </p>
+            ) : null}
+            <ul className="set-list" data-testid="set-provider-list">
+              {providers.map((p) => (
+                <li key={p.id} data-testid={`set-provider-${p.id}`}>
+                  {p.label} · {p.kind} · {p.models.length} 个模型 ·{' '}
+                  {p.hasApiKey ? '已配密钥' : '未配密钥'}
+                </li>
+              ))}
+            </ul>
           </div>
         )
       case 'libraryDir':

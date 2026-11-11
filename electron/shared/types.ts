@@ -3,6 +3,13 @@
 export type ProviderKind = 'openai-compatible' | 'anthropic-compatible'
 
 /** 用户自定义大模型接入配置 */
+export interface DefaultModelInfo {
+  /** 内核默认模型串，格式 "provider/model" */
+  primary: string
+  provider: string
+  model: string
+}
+
 export interface ModelProvider {
   /** 唯一 id，写入 openclaw.json 的 models.providers 键名 */
   id: string
@@ -643,6 +650,8 @@ export interface EcclawApi {
     test(provider: ModelProvider & { apiKey?: string }): Promise<ProviderTestResult>
     /** 把某 Provider 的某模型设为内核默认（agents.defaults.model.primary） */
     setDefaultModel(providerId: string, modelId: string): Promise<ModelProvider[]>
+    /** 读内核默认模型（agents.defaults.model.primary），无则 null */
+    defaultModel(): Promise<DefaultModelInfo | null>
   }
   packages: {
     list(): Promise<PlatformPackageInfo[]>
