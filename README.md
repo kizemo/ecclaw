@@ -2945,6 +2945,97 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase76-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
+### 5.81 设置页接真数据 + 亮色主题（第七十七阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十七阶段，按候选清单选题并先探针后落码」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前七十六阶段先例自选，
+> **README §5.81 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十六阶段把外壳复刻成 VS Code 四段栅格，设置页只落了**骨架** —— 17 个分组全是虚线占位、
+一个控件都接不到真数据；同时全篇只有深色（`color-scheme: dark` + 25+ 处硬编码色值，主进程
+`backgroundColor: '#1e1e1e'` 写死）。本轮把「设置页接真数据」与「主题」合并成一件事：**能接的接真数据，
+接不了的诚实占位；顺手把色值全部收进 token 并加一套亮色**。
+
+**探针先行（四个候选全部实测，见 `handoff-ecclaw-phase77-wip-2026-11-11.md` §1）**：
+
+| 候选 | 探针结论 | 处置 |
+|---|---|---|
+| ① 命令面板 / 快捷键 / 拖拽排序 / 多标签页 | 渲染侧**零基建**：无 `keydown`/`keyup` 监听、无标签页结构、无命令注册表（grep `addEventListener` 只命中 resize/scroll） | 暂缓（新功能面太大，会再动外壳结构 → 27 套位置锁死断言风险） |
+| ② **设置页接真数据** | 骨架期 17 个分组**全是虚线占位**；后端**已就绪**：`settings:get`/`settings:set` → `ecclaw-settings.json`（`electron/main/openclaw-config.ts:279`），App.tsx 已在用 `packageRepo` | **本轮选定** |
+| ③ 侧栏交互 | 筛选**已经可用**（`filter` → `shownGroups`）；条目是纯 div 不可点；「拖拽排序」对后端顺序流无意义 | 暂缓 |
+| ④ 主题 | 只有深色 | **并入 ②**（外观 / 主题组） |
+
+**交付（4 个文件，工具数仍 27、依赖零新增）**：
+
+1. `src/styles.css`：**色值全部收进 `:root` token**（新增 `--line-soft` / `--faint` / `--dim` / `--accent-sub` /
+   `--act-icon*` / `--side-head` / `--btn-*` / `--input-*` / `--surface-sunken` / `--seg-hover-*` / `--warn-fill` /
+   `--on-accent*` / `--accent-2` / `--pure-white` 等）+ **新增 `[data-theme='light']` 覆盖块**
+   （VS Code Light Modern 近似 + `color-scheme: light`）+ 新增设置页控件样式
+   `.set-row` / `.set-value` / `.set-msg` / `.set-list`；**原有规则一条不删**，只把色值换成 `var()`。
+2. `src/views/Settings.tsx`：**7 分类 / 3 分组标题 / 搜索框 / `set-nav`+`set-title`+`set-group-<i>`+
+   `set-placeholder-<i>` 地标全部保留**（第七十六阶段套件锁的就是这些）→ **8 个有真实后端支撑的分组接真控件**：
+   默认工作区 / 主题 / 默认模型 / 平台包仓库 / 写操作模式 / 站点信任 / 版本信息 / 内核状态；
+   **未接入的 9 组保留 `.placeholder`，文案改「尚未接入（无后端支撑）」** —— **不做假开关**。
+3. `src/App.tsx`：`THEME_KEY`/`DEFAULT_VIEW_KEY` + `bootTheme()`（读 URL 查询的 `?theme=`，**首帧防闪**）+
+   `isBusinessView()` + `theme` / `defaultView` state + `userNavRef`（**用户手动切过视图就不被默认工作区覆盖**）+
+   `go()` / `changeTheme()` / `changeDefaultView()`；`<Settings>` 改传 props。
+4. `electron/main/index.ts`：`THEME_CHROME`（深色 `#1e1e1e`/`#3c3c3c`/`#cccccc` ↔ 浅色 `#ffffff`/`#f8f8f8`/`#3b3b3b`）+
+   `currentTheme()` + `applyTheme()`（`setBackgroundColor` + 非 darwin 时 `setTitleBarOverlay`）；
+   `createWindow()` 按当前主题建窗；`loadFile(..., { query: { theme } })` / dev `loadURL(...?theme=)`；
+   `settings:set` 写完 `uiTheme` 立刻 `applyTheme()`。
+
+**新设置键一律顶层扁平（重要）**：`writeSettings` 是**浅合并**（`{...readSettings(), ...patch}`）→
+嵌套对象会被整块覆盖 → 新键用 `uiTheme` / `uiDefaultView` 顶层扁平键，**不写** `ui: { theme }` 这种嵌套。
+
+**亮色主题的两个坑（phase76 的坑会复发）**：
+
+- **原生窗口必须同步**：`backgroundColor` + `titleBarOverlay` 的覆盖色必须**等于渲染侧 `.topbar` 背景**，
+  否则右上角系统按钮区露色块（第七十六阶段踩过）。→ 本轮 `applyTheme()` 两处一起改，
+  实测切 light 后 `.topbar` 背景 = `rgb(248, 248, 248)`，与浅色 `titleBarOverlay.color` 一致。
+- **首帧防闪**：主进程把主题挂到 URL 查询（`?theme=light`），渲染侧 `bootTheme()` 在 `useState` 初始化器里
+  读并立刻写 `document.documentElement.dataset.theme` → 首帧前落定，不闪色。
+
+**怎么证明「接的是真数据」而不是假开关**（三条硬证据）：
+
+- **落盘可见**：切主题后 `ecclaw-settings.json` 里 `uiTheme` 由 `dark` → `light` → `dark` 逐次变化；
+  切默认工作区后 `uiDefaultView` = `models`；
+- **重启生效**：改完 `uiDefaultView` **重启 Electron** → 首屏 `.act-models` 就是 active（不是设置页）；
+- **控件是真控件**：写操作模式 select 值 = `ask`、三档 `ask/allow/deny` 齐全；站点信任读的是
+  `api.host.guardAllowlist()`；内核状态读的是 `api.gateway.status()`；版本信息读的是 `APP_VERSION` prop。
+
+**连带效应（零）**：全量 grep 后**只有 `phase76-e2e.cjs` 依赖设置页 DOM**，它断言的是
+`set.placeholders > 0` —— 因为未接入组**仍然渲染 `.placeholder`**，旧套件**一行未改**就全绿；
+`getComputedStyle` 也只有 phase76 套件用，且只读栅格列与 `display`、**不读颜色** → 换肤不连带打红旧套件。
+
+**验证**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | **通过**（均无输出） |
+| `npx electron-vite build` | **通过**（`out/main/index.js` 473.99 kB / `out/preload/index.js` 6.49 kB / `index-*.css` 18.40 kB / `index-*.js` 696.64 kB） |
+| `phase77-e2e.cjs`（真 Electron + CDP 断言） | **27/27 PASS**（设置页 7 分类项 / 3 分组标题 / 搜索框 / `set-title` 地标回归；默认工作区是 6 个业务视图不含「设置」；切 light → `data-theme=light` + body `rgb(255,255,255)` + `.topbar` `rgb(248,248,248)` + `uiTheme` 落盘 light → 再切回 dark；`uiDefaultView` 落盘 models；写操作模式 = `ask` 三档齐全；站点信任只读列表；版本 v0.1.0 + 内核状态；未接入组仍占位且文案含「尚未接入」；`inner 902 / outer 909` 差 7） |
+| `phase77-e2e.cjs --boot`（**重启后首屏**） | **2/2 PASS**（首屏 `.act-models` active · 首屏不是设置页） |
+| `phase77-selftest.cjs`（静态断言构建产物 + 源码 + 依赖） | **45/45 PASS**（CSS 亮色块 / `color-scheme` / token 齐全 / **正文无裸 hex 色值** / 主进程 `applyTheme` 与 `settings:set` 联动 / `loadFile` 带 theme 查询 / Settings 接了 8 个真 API / **依赖与 git HEAD 完全一致** / **MCP 工具数仍 27**） |
+| 全量回归 **run111** | **60 套 · 累计 1739 PASS**；红点 phase4s 1 红、phase3r 2 红（与 run110 逐条对拍一致，均与本阶段无关） |
+
+**本轮踩坑（新采，务必记住）**：
+
+- **设置页的当前分类是组件内部 state → CDP 断言有跨轮状态依赖**：上轮停在「版本与诊断」页时，
+  本轮开头的断言「标题 = 常规」必红（实测首跑 `26/27`）→ 断言前**先回业务视图**（组件卸载 → state 重置）
+  再进设置页。这与第七十六阶段「`set-mode` 造成的跨轮状态依赖」是同一类坑。
+- **token 化要一次做干净**：首版自测报出 4 个裸 hex（`#9d6dff` 与 3 处 `#fff`）→ 补 `--accent-2` /
+  `--pure-white` 两个 token 后清零。**判据用「正文（去掉注释与 token 块）零裸 hex」而不是肉眼扫**。
+- **别把构建产物的字面量当源码**：`MCP 27` 在源码里是 `MCP <b>{MCP_TOOL_COUNT}</b>` 模板 →
+  产物里**不会有**「MCP 27」这个字面量，自测断言要改成查源码常量。
+- **浅色不是只换 CSS**：原生窗口底色 + `titleBarOverlay` 不同步就会露色块/露底色；
+  `titleBarOverlay.color` 必须等于渲染侧 `.topbar` 背景色（浅色 = `#f8f8f8`）。
+- **`writeSettings` 是浅合并** → 新设置键一律顶层扁平（嵌套对象会被整块覆盖）。
+- **ctx-budget-guard 160K 是硬闸门**：上一会话在 162.8K 被拦（Bash 全废）→ 唯一保住进度的路是
+  **把剩余改动写成幂等补丁脚本**（`phase77-patch.cjs`：old 串找不到且 new 串已存在 → 跳过；
+  old 与 new 都不存在 → 打印 MISS 并 `exit 1` 防半吊子）落盘，再开新会话。
+
+**交接**：`handoff-ecclaw-phase77-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

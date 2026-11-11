@@ -369,6 +369,8 @@
 > **第七十四阶段（MCP 边界 PDF 信封去重 + HTTP 桥 UTF-8 截断修复）已完成并真机验证（秒级自测 **44/44** + e2e **33/33**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · **244/244 PASS** · 信封字节 33,640,184→22,224,328（**省 33.9%**）；全量回归 **run108** 57 套、累计 **1642** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十三阶段先例自选，**README §5.78 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：守门**连续第五轮零增量**（`axe-census-74.json` vs 73 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；候选 B 探针（`phase74-probe-envelope.cjs`，抽样 55 档）：`pages[]`/正文重复比 **0.988**、信封字节省 **38.7%**、无损判据 **55/55**；**结构性证据**：`document-preview.ts` 里 `body = pages.map(p => pdfPageBlock(p.page, p.text)).join('\n\n')` → 扁平正文由逐页文字拼成，预算只决定给不给下一页、从不截断某页 → 删 `pages[].text` 不丢信息；消费方分清：**agent 走 MCP**（信封全文进上下文）、**界面走 IPC**（`files:preview` → `App.tsx` 逐页渲染，不经 MCP）→ 在 MCP 边界瘦身不影响界面；交付：只改 `resources/mcp/host-server.mjs` 一个产品文件 —— 新增 `slimDocumentPreview()`（**只对 PDF**：`pages[].text` → 占位 `'(见 text 字段)'`，保留 `pages[].page`；Office 一行未改）+ 工具说明写清新契约 + **附带修传输层 bug**（`callBridge` 原来每块各解一次 → 多字节字符被 TCP 分块劈开变 `U+FFFD`，真实档实测 `内部链��`；改成收齐 Buffer 再一次性 utf8 解码）；feat `549b365` + docs `5dfefce`；交接见 `handoff-ecclaw-phase74-final-2026-11-10.md`。
 > **第七十五阶段（CSV 预览支持）已完成并真机验证（秒级自测 **30/30** + e2e **33/33**，真 Electron + MCP stdio，**工具数仍 27**；全量对拍 **100 档真实 CSV · 100/100 PASS**；全量回归 **run109** 58 套、累计 **1675** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为用户在场所显式勾选**（AskUserQuestion 两问：① 选题 = CSV 预览支持；② 改动范围 = 允许跨 4 个文件各改 1~2 行 → **不是自选**，**README §5.79 / 本状态段 / handoff-final 三处均显著标注**）；铁证：守门**连续第六轮零增量**（`axe-census-75.json` vs 74 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；探针 `phase75-probe-csv.cjs`（全量真实语料）：`F:\soft` 下 **100 档 .csv**（4,050,557 B，语料第二多格式）、现状 `kind=other` + `text` 长度 0 **且 MCP 27 工具里无任何通用文本读取工具**（错误提示承诺的那条路不存在）、编码 UTF-8 92 / BOM 5 / 双解码不干净 3、分隔符逗号 72 / **竖线 27** / 制表符 1、17 档含引号字段 · 1 档格内含换行 · 26 档列数不齐 · 最大 2128 行；交付：4 个文件 —— `electron/shared/types.ts`（`DocumentKind` 加 `csv`）、`electron/main/document-preview.ts`（魔数后加扩展名判定 + `decodeCsvBuffer` / `sniffCsvDelimiter` / `parseCsvRows` / `extractCsvText`，输出 `[CSV] 编码: … · 分隔符: … · N 行 · M 列` 标记行 + Markdown 表格，首行作表头、缺列补空、格内换行变 `<br>`、竖线转义）、`src/App.tsx`（2 处各 1 行）、`resources/mcp/host-server.mjs`（工具说明补 CSV）；**附带修一个真 bug**：编码判据「含 `U+FFFD`」会把**合法 UTF-8 但数据里含 `U+FFFD` 字符**的真实档（`_memory-audit-e.csv`）误判成坏字、还会改用 GB18030 解出乱码 → 改成 `TextDecoder(fatal: true)` 严格判定；feat `65b9a29` + docs `8d5f919`；交接见 `handoff-ecclaw-phase75-final-2026-11-10.md`。
 > **第七十六阶段（UI 复刻：VS Code 四段栅格 + 设置页骨架）已完成并真机验证（typecheck 通过 + build 通过 + CDP 断言 **37/37** + 静态自测 **22/22**，真 Electron + CDP；**工具数仍 27、无新增依赖**；全量回归 **run110** 59 套、累计 **1712** PASS，红点 phase4s 1 红、phase3r 2 红）**：**本阶段选题与范围均由用户在场所显式确认**（复刻对象 = VS Code / Cursor 风格；交付层级 = 只做外壳骨架；**不是自选**，**README §5.80 / 本状态段 / handoff-final 三处均显著标注**）；交付 5 个文件 —— `src/styles.css`（全量重写为 VS Code Dark+ token + 新增 `.shell` 四段栅格与 `.activity` / `.act` / `.topbar` / `.statusbar` / `.settings` 等外壳类名，**业务视图原类名全部保留、只换配色与圆角**）、`src/views/icons.tsx`（新增，手写内联 SVG，**不引图标库**）、`src/views/Settings.tsx`（新增，**7 个分类项 / 3 个分组标题** + 搜索框真过滤 + 虚线占位控件）、`src/App.tsx`（`type View` 加 `settings`、NAV 改带图标 6 项 + 设置置底 = **活动栏 7 项**、`.layout`→`.shell`、侧栏改**真实数据列表**、顶行自绘标题栏 + 面包屑、状态栏内核/模型/文件库/待确认/MCP 27/版本、新增 `refreshShell()`；**6 个业务视图渲染分支一行未改**）、`electron/main/index.ts`（`titleBarStyle:hidden` + `titleBarOverlay` + `autoHideMenuBar` + `Menu.setApplicationMenu(null)` + `backgroundColor:#1e1e1e`）；**顶部蓝条根因与修法**：不是 CSS —— Windows 11 给**原生标题栏**画系统强调色，且原生窗框 + 默认菜单栏吃掉 **65px**（实测 `innerHeight 835 / outerHeight 900`）→ 去掉原生窗框后 **inner 902 / outer 909 只差 7px**，蓝条随窗框一起去掉；**两处自主判断**：侧栏不用原型的 mock 假条目 → 改用**真实数据**（providers / chat history / hostEvents / skills / packages / files，全是已有 IPC 通道）、顶行只留**2 个真实工具**（折叠侧栏 / 刷新）不做无功能按钮；**连带效应**：新外壳把文字导航按钮换成活动栏图标按钮（`[data-testid=act-<key>]`）→ 旧 e2e 套件里**位置锁死**的导航断言失效（第一类 `nav button` 选择器 **27 套** + 第二类 `button` + 文本选择器 **7 套 9 处**）→ 按第五十四阶段惯例**更新断言位置、不回退产品**（新选择器优先 + 旧选择器兜底），并用 `phase76-landmarks.cjs` 测绘证明**地标全在**（`export-groupby` + 914 个导出物删除按钮在 act-host、信任规则 `.row` 与 `host-profile-select` 在 act-packages、文件行 `button.link` 在 act-files）→ 重跑 **10 个红套件全部转绿**；**口径差异**：早期交接件正文曾写「设置页 8 个分类项」，与用户确认的 v2 原型不符 → **以原型为准 = 7 项**；feat `376c388` + docs `48ce22f`；交接见 `handoff-ecclaw-phase76-final-2026-11-11.md`。
+> **第七十七阶段（设置页接真数据 + 亮色主题）已完成并真机验证（typecheck 通过 + build 通过 + CDP 断言 **27/27** + 重启首屏断言 **2/2** + 静态自测 **45/45**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run111** 60 套、累计 **1739** PASS，红点 phase4s 1 红、phase3r 2 红，与 run110 逐条对拍一致）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十七阶段，按候选清单选题并先探针后落码」，未逐项确认设计 → 按八步法第 2 步 + 前七十六阶段先例自选，**README §5.81 / 本状态段 / handoff-final 三处均显著标注**）；铁证：候选①（命令面板 / 快捷键 / 多标签页）渲染侧**零基建**（无 `keydown` 监听、无标签页结构、无命令注册表）→ 暂缓；候选③（侧栏交互）筛选已可用但条目不可点、拖拽排序对后端顺序流无意义 → 暂缓；候选②（设置页接真数据）骨架期 **17 个分组全是虚线占位**、后端 `settings:get`/`settings:set` → `ecclaw-settings.json` **已就绪** → 选定；候选④（主题）只有深色 → **并入 ②**；交付 4 个文件 —— `src/styles.css`（色值全部收进 `:root` token + **新增 `[data-theme='light']` 覆盖块**（VS Code Light Modern 近似）+ 设置页控件样式，原有规则一条不删只换 `var()`）、`src/views/Settings.tsx`（**7 分类 / 3 分组标题 / 搜索框 / `set-nav`+`set-title`+`set-group-<i>`+`set-placeholder-<i>` 地标全保留**；**8 个有真实后端支撑的分组接真控件**：默认工作区 / 主题 / 默认模型 / 平台包仓库 / 写操作模式 / 站点信任 / 版本信息 / 内核状态；**未接入的 9 组保留 `.placeholder` 且文案改「尚未接入（无后端支撑）」—— 不做假开关**）、`src/App.tsx`（`THEME_KEY`/`DEFAULT_VIEW_KEY` + `bootTheme()` 读 URL 查询**首帧防闪** + `userNavRef`（用户手动切过视图就不被默认工作区覆盖）+ `go()`/`changeTheme()`/`changeDefaultView()`）、`electron/main/index.ts`（`THEME_CHROME` + `currentTheme()` + `applyTheme()`（`setBackgroundColor` + `setTitleBarOverlay`）+ 建窗按主题 + `loadFile(..., { query: { theme } })` + `settings:set` 联动 `applyTheme`）；**新设置键一律顶层扁平**（`writeSettings` 是浅合并，嵌套对象会被整块覆盖 → 用 `uiTheme`/`uiDefaultView`，不写 `ui:{theme}`）；**亮色两坑**：原生窗口底色 + `titleBarOverlay` 必须与渲染侧 `.topbar` 背景同步（浅色 `#f8f8f8`，否则右上角露色块 —— phase76 的坑会复发）、首帧防闪走 URL 查询；**「接的是真数据」三条硬证据**：`ecclaw-settings.json` 里 `uiTheme` 逐次 dark→light→dark、`uiDefaultView`=models、**重启 Electron 后首屏 `.act-models` 即 active**；**连带效应零**：全量 grep 后只有 `phase76-e2e.cjs` 依赖设置页 DOM，断言 `set.placeholders > 0` 仍成立（未接入组仍渲染 `.placeholder`）→ **旧套件一行未改**；feat `35618a8` + docs `__DOCS_HASH__`；交接见 `handoff-ecclaw-phase77-final-2026-11-11.md`。
+
 
 
 
@@ -1635,6 +1637,44 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **ctx-budget-guard 160K 是硬闸门**：被拦时唯一正确动作是先写 handoff 再开新会话。
 
 **交接**：`handoff-ecclaw-phase76-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第七十七阶段（2026-11-11）：设置页接真数据 + 亮色主题 ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十七阶段，按候选清单选题并先探针后落码」，
+> 未逐项确认选题设计；按八步法第 2 步与前七十六阶段先例自选，
+> **README §5.81 / 本状态段 / handoff-final 三处均显著标注**）。
+
+**背景**：第七十六阶段把外壳复刻成 VS Code 四段栅格，设置页只落了骨架 —— 17 个分组全是虚线占位、
+一个控件都接不到真数据；同时全篇只有深色。本轮 = **能接的接真数据、接不了的诚实占位**，
+顺手把色值收进 token 并加一套亮色。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 探针先行（4 候选全实测） | ✅ | ① 命令面板 / 快捷键 / 多标签页：渲染侧**零基建**（无 `keydown`/`keyup` 监听、无标签页结构、无命令注册表）→ 暂缓；② 设置页接真数据：骨架期 **17 组全是虚线占位**，后端 `settings:get`/`settings:set` → `ecclaw-settings.json` **已就绪** → **选定**；③ 侧栏交互：筛选已可用但条目不可点、拖拽排序对后端顺序流无意义 → 暂缓；④ 主题：只有深色 → **并入 ②**；普查工具已跑（`axe-census-77.json`） |
+| 2 | 8 个分组接真控件 | ✅ | 默认工作区（新键 `uiDefaultView`）/ 主题（新键 `uiTheme` + `<html data-theme>` + 主进程同步）/ 默认模型（`api.providers.setDefaultModel`，下拉 value 用序号避免模型 id 含 `/` 歧义）/ 平台包仓库（`settings.packageRepo.baseUrl` + `api.packages.repoIndex` 测试连接）/ 写操作模式（`api.host.setWriteGuardMode`，ask/allow/deny）/ 站点信任（只读 `api.host.guardAllowlist`）/ 版本信息（`APP_VERSION` prop）/ 内核状态（`api.gateway.status`） |
+| 3 | 未接入的 9 组诚实占位 | ✅ | 保留 `.placeholder`（**旧套件 `set.placeholders > 0` 因此仍成立**），文案改「**尚未接入（无后端支撑）**」→ **不做假开关**；「字体与字号」**故意不做**（全局排版要 rem 化 = 大重构，做半吊子不如诚实占位） |
+| 4 | 色值 token 化 + 亮色主题 | ✅ | `src/styles.css` 全部硬编码色值收进 `:root` token（新增 `--line-soft`/`--faint`/`--dim`/`--accent-sub`/`--act-icon*`/`--side-head`/`--btn-*`/`--input-*`/`--surface-sunken`/`--seg-hover-*`/`--warn-fill`/`--on-accent*`/`--accent-2`/`--pure-white` 等）+ **新增 `[data-theme='light']` 覆盖块**（VS Code Light Modern 近似 + `color-scheme: light`）+ 设置页控件样式 `.set-row`/`.set-value`/`.set-msg`/`.set-list`；**原有规则一条不删**，只把色值换成 `var()` |
+| 5 | 原生窗口同步 + 首帧防闪 | ✅ | `electron/main/index.ts`：`THEME_CHROME`（深色 `#1e1e1e`/`#3c3c3c`/`#cccccc` ↔ 浅色 `#ffffff`/`#f8f8f8`/`#3b3b3b`）+ `currentTheme()` + `applyTheme()`（`setBackgroundColor` + 非 darwin 时 `setTitleBarOverlay`，**覆盖色必须 == 渲染侧 `.topbar` 背景**）；建窗按当前主题；`loadFile(..., { query: { theme } })` / dev `loadURL(...?theme=)`；`settings:set` 写完 `uiTheme` 立刻 `applyTheme()`；渲染侧 `bootTheme()` 在 `useState` 初始化器里读并立刻写 `dataset.theme` → **首帧不闪色** |
+| 6 | 新设置键顶层扁平 | ✅ | `writeSettings` 是**浅合并**（`{...readSettings(), ...patch}`）→ 嵌套对象会被整块覆盖 → 新键用顶层扁平 `uiTheme` / `uiDefaultView`，**不写** `ui:{theme}` |
+| 7 | 「接的是真数据」三条硬证据 | ✅ | ① 落盘可见：`ecclaw-settings.json` 里 `uiTheme` 逐次 `dark → light → dark`、`uiDefaultView` = `models`；② **重启生效**：改完 `uiDefaultView` **重启 Electron** → 首屏 `.act-models` 即 active（且首屏不是设置页）；③ 控件是真控件：写操作模式值 = `ask`、三档齐全；站点信任 / 内核状态 / 版本信息各读真实 API |
+| 8 | 连带效应：旧套件零改动 | ✅ | 全量 grep → **只有 `phase76-e2e.cjs` 依赖设置页 DOM**，断言 `set.placeholders > 0` 仍成立；`getComputedStyle` 也只有 phase76 套件用且只读栅格列与 `display`、**不读颜色** → **换肤与接真数据都不连带打红旧套件** |
+| 9 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过；CDP 断言 **27/27**；重启首屏断言 **2/2**；静态自测 **45/45**（含**正文零裸 hex**、**依赖与 git HEAD 完全一致**、**MCP 工具数仍 27**）；全量回归 **run111** 60 套 / 1739 PASS |
+
+**第七十七阶段实证发现**：
+- **设置页的当前分类是组件内部 state → CDP 断言有跨轮状态依赖**：上轮停在「版本与诊断」页时，
+  本轮「标题 = 常规」必红（首跑 `26/27`）→ 断言前先回业务视图（组件卸载 → state 重置）；
+  与第七十六阶段「`set-mode` 造成的跨轮状态依赖」是同一类坑。
+- **token 化要一次做干净**：首版自测报出 4 个裸 hex（`#9d6dff` + 3 处 `#fff`）→ 补 `--accent-2` /
+  `--pure-white` 后清零；**判据用「正文（去注释与 token 块）零裸 hex」而不是肉眼扫**。
+- **别把构建产物的字面量当源码**：`MCP 27` 在源码里是 `MCP <b>{MCP_TOOL_COUNT}</b>` 模板 →
+  产物里没有「MCP 27」字面量，自测断言要改查源码常量。
+- **浅色不是只换 CSS**：原生窗口底色 + `titleBarOverlay` 不同步就会露色块（phase76 的坑会复发）。
+- **`writeSettings` 是浅合并** → 新设置键一律顶层扁平。
+- **ctx-budget-guard 160K 是硬闸门**：上一会话在 162.8K 被拦（Bash 全废）→ 保住进度的路是
+  **把剩余改动写成幂等补丁脚本落盘**（old 找不到且 new 已存在 → 跳过；old 与 new 都不存在 → MISS 并 `exit 1`），
+  再开新会话。
+
+**交接**：`handoff-ecclaw-phase77-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
