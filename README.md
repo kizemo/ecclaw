@@ -3036,6 +3036,63 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase77-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
+### 5.82 设置页搜索增强 + 渲染侧零裸色值（补齐亮色主题）（第七十八阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十八阶段，按候选清单选题并先探针后落码」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前七十七阶段先例自选，
+> **README §5.82 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第七十七阶段把设置页接上真数据并引入亮色主题，但留下两处缺口 —— 设置页搜索框**只匹配分类名**
+（19 个分组标题里只有 7 个分类名可达，「写操作」「主题」「技能同步」这类词搜不到）；色值 token 化**只做了
+`src/styles.css`**，渲染侧 `.tsx` 里仍散着硬编码 hex，浅色主题下图表网格线仍是深色。
+
+**探针先行（六候选逐条实测，探针产物落盘 `C:/Temp/ecclaw-verify/axe-census-78.json` 与 `phase78-probe.json`）**：
+
+| 候选 | 探针结论 | 处置 |
+|---|---|---|
+| ① 命令面板 / 快捷键 | 渲染侧**零基建**：`addEventListener` 只命中 resize / scroll | 暂缓（新功能面太大） |
+| ② 剩余 9 组设置接真数据 | 逐组核 preload 的 62 条 IPC：**只有「技能同步」一格有干净后端**（`packages:sync-skills` → `syncPackageSkills()`）；事件保留 / 库目录 / 启动 / 默认服务商 / 连通性测试 / 字体字号 / 信息密度均无后端支撑（文件库根目录写死、保留策略写死、字体字号要 rem 化 = 大重构） | 本轮不做，留作下阶段候选 |
+| ③ 侧栏条目可点 | 活动栏已是按钮（`act-<key>`）；业务侧栏条目仍是纯 div | 暂缓 |
+| ④ 多标签页 / 分屏 | 零基建（无任何 tab 结构文件） | 暂缓 |
+| ⑤ **设置页搜索增强** | **真缺口**：`filtered` 只比 `i.label` / `i.title` → 分组标题与描述完全搜不到 | **本轮选定** |
+| ⑥ 亮色主题补齐 | handoff 原说法「图标 SVG 描边色仍硬编码」**证伪**（`src/views/icons.tsx` 全部走 `currentColor`，零硬编码）；真轴是**渲染侧 .tsx 仍散 5 处裸 hex**（`HostEvents.tsx` 4 + `App.tsx` 1） | **本轮选定（按真轴做）** |
+
+**交付（4 个产品文件，工具数仍 27、依赖零新增）**：
+
+1. `src/views/Settings.tsx`：**搜索命中面从 7 个分类名扩到 19 个分组**（新增 `SetHit` 类型、`hitGroups` /
+   `hitGroupKeys` / `jumpTo`）；命中分组高亮（`.set-group.hit`）、命中列表（`.set-hits` / `.set-hit-`）、
+   点命中项**跳转 + 闪烁定位**（`scrollIntoView` + `.hit-flash`）；当前分类被搜索过滤掉时**派生落到首个命中分类**。
+2. `src/views/HostEvents.tsx`：趋势图的网格线 / 刻度 / 柱 / 日期标签**去掉硬编码 `stroke="#"` / `fill="#"`**，
+   改用 `className` + CSS token（深色观感逐字不变，浅色自动换色）。
+3. `src/App.tsx`：文档预览位图的内联 `border: '1px solid #ddd'` 改为 `.doc-preview-image` 类。
+4. `src/styles.css`：新增 4 个 token（`--chart-grid` / `--chart-bar` / `--chart-label` / `--img-border`），
+   深浅两套值；新增 `.trend-grid` / `.trend-tick` / `.trend-label` / `.doc-preview-image` / `.set-hits` / `.set-hit` /
+   `.set-group.hit` / `.set-group.hit-flash` 规则。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | 通过（均无输出） |
+| `npx electron-vite build` | 通过 |
+| `phase78-selftest.cjs`（静态） | **51/51 PASS**（新增不变量：**渲染侧 .tsx/.ts 零裸 hex**） |
+| `phase78-e2e.cjs`（真 Electron + CDP） | **43/43 PASS**（含 4 个分组标题可达、命中跳转闪烁、深浅两套图表 token） |
+| 全量回归 **run112** | **61 套 / 1782 PASS**（基线 run111 = 60 套 / 1739 PASS，红点 phase4s 1 红 + phase3r 2 红） |
+
+**本轮踩坑**：
+
+- **测试脚本漏一个 `()` 会静默失效**：`c.evaluate(`(async () => {...})`)` 只是函数表达式，CDP 不调用它 →
+  页面根本没打开，而断言全部报「元素不存在」。**判据：脚本报大面积「不存在」时，先怀疑自己没调用那个函数**。
+- **期望写错 ≠ 产品坏**：搜「平台包仓库」会同时命中「常规›更新」（它的**描述**里提到了平台包仓库）——
+  这是描述参与匹配的**正确**行为；清空搜索后保留用户上次所在分类也是**设计**（不是没复位）。
+- **派生 state 优于 effect 同步**：当前分类被搜索过滤掉时，用 `useMemo` 派生落到首个命中分类，
+  不写 `useEffect` 改 state —— 少一处跨轮状态依赖（phase76 / phase77 各踩过一次）。
+- **收官脚本自身两处坑**：① `readme.replace(...) + readmeCRLF ? '' : ''` 的运算符优先级 —— 实际是
+  `(… + readmeCRLF) ? '' : ''` **恒为 `''`**，会把整个 README 抹成空文件；② 「追加到文件末尾」会把
+  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`## 6. 技能与文件库` 之前。
+
+**交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
