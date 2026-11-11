@@ -393,7 +393,7 @@ feat `53f8da7` + docs `7c86f2d`；交接见 `handoff-ecclaw-phase81-final-2026-1
 铁证：① providers 族只有 list/remove/save/set-default/test —— **没有「读默认模型」的通道**（探针按 8 族 64 条逐族核过）→ 选定「默认服务商」接真数据；② 内核 `openclaw.json` 的 `agents.defaults.model.primary = "aliyun-maas/qwen3.8-max"` **真读得到** → 「默认服务商」的数据源；③ `packages:list` 直读**本机已装平台包的真实版本**（manifest.packageId/displayName/version/pages）→ 「更新」的数据源；④ `packages.repoIndex` 真机抛 **「仓库地址为空」**（没配 packageRepo.baseUrl）→ 远端比对**失败必须如实显示原因**，且**挂载时不联网**；⑤ `startup` 全项目 0 命中 autoLaunch/setLoginItemSettings（写注册表风险高，需用户显式同意）、`rollout` 依赖远端 index（仓库未配置 → 拿不到）、`font`/`density` 是新功能不是接真数据、`connectivity` 要走真实网络（e2e 易 flaky）且与 `Models.tsx` 重复 → **仍诚实占位**；
 交付 6 个产品文件 —— `electron/shared/types.ts`（新增 `export interface DefaultModelInfo { primary; provider; model }` + `EcclawApi.providers.defaultModel()`）、`electron/main/openclaw-config.ts`（新增 `export function readDefaultModel()` 读 `agents.defaults.model.primary` 并按第一个 `/` 拆 provider/model，无则 null）、`electron/main/index.ts`（`ipcMain.handle('providers:default', () => readDefaultModel())`）、`electron/preload/index.ts`（透传）、`src/api.ts`（类型再导出）、`src/views/Settings.tsx`（`case 'update'` 列出本机已装平台包真实版本 + **按需**「检查远端版本」按钮走 `api.packages.repoIndex(repoUrl.trim())`，成功给「本机已装版本都是最新的 / 远端有 N 个新版本」、失败**如实显示后端报错**、**挂载时不联网**；`case 'defaultProvider'` 显示内核 primary + 服务商 label/类型/模型数/密钥状态 + 全部已配服务商；真控件 14 → 16 组，诚实占位 7 → 5 组）；
 **连带效应**：无旧套件回归（红点与 run115 同位置同数量）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改；
-feat `cba03bd` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase82-final-2026-11-12.md`。
+feat `cba03bd` + docs `4a7c90b`；交接见 `handoff-ecclaw-phase82-final-2026-11-12.md`。
 
 
 
