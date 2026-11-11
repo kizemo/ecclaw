@@ -382,6 +382,12 @@ feat `421ae5a` + docs `56f5152`；交接见 `handoff-ecclaw-phase79-final-2026-1
 交付 2 个文件 —— `src/views/Settings.tsx`（`SetHit` 增 `kind: 'group' | 'section'`；`hitGroups` 在分类内**无任何分组命中**且分类名/标题/描述命中时补一条**整类命中**（`groupIndex = -1`，`rank` 沿用前缀 0 / 标题 1 / 描述 2 权重档），分类内已有分组命中则**去重不重复列**；整类命中 `where` = 「分类」+ 标题走同一套 `<mark class="set-hl">` 高亮 + 补一行**分类描述**，点击跳到该分类并让**分类标题**闪烁定位；`eventRetention` 接 `api.host.hostEventLogInfo()`（真实落盘条数 / 体积 / 覆盖天数 / 落盘目录 + 保留策略）；`diagnostics` 接 `exportHostEvents`（JSONL / CSV）+ `listEventExports` + `showInFolder`，导出物**不自动删**（红线：禁止删除用户文件）；新增 `formatBytes()`；真控件 9 → 11 组，诚实占位 12 → 10 组）、`src/styles.css`（新增 `.set-hit[data-kind='section'] .where` / `.set-body h2.hit-flash` / `.set-list li .ghost` 三条规则）；
 **连带效应**：旧套件 `phase77-e2e.cjs` 的「关于页未接入分组仍占位」断言过期（诊断导出已接真数据 → 关于页占位归零）→ 按第五十四阶段惯例**更新断言、不回退产品**（改为断言「关于页无未接入占位（诊断导出已接真数据）」，复跑 27/27 全绿）；工具数仍 27、依赖零新增；
 feat `12f8323` + docs `d1b55f6`；交接见 `handoff-ecclaw-phase80-final-2026-11-11.md`。
+> **第八十一阶段（文件库线：CSV 预览路由补齐 + 设置页「文件库」三组接真数据）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **36/36** + CDP 断言 **26/26**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run115** **64 套**、累计 **1857** PASS，红点与 run114 同位置同数量）**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「阅读 phase80 handoff 接力继续任务 + 自动向前推进」，未逐项确认选题设计 → 按八步法第 2 步 + 前八十阶段先例自选，**README §5.85 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证：① CSV 预览路由 —— 第七十五阶段建的 CSV 预览引擎在文件库 UI 上**根本走不到**：`src/App.tsx` 路由门是 `const isOffice = /\.(docx|pptx|xlsx)$/i`，**`.csv` 不在门内** → 真机点开 `.csv` 出现 `previewBlockExists: false`（只出原始文本，对照 `.pdf` 正常），列表也没有「CSV 预览」标签（其余四种都有，独缺 CSV）→ **后端能力已就绪，UI 路由是断的**，选定；② 设置页三组占位其实后端都有 —— `files:list` 有 345 个真实文件、`settings.set` 能落盘，只缺一个**只读**的库目录通道；③ IPC 按 8 族 63 条逐族核过 → `files` 族无库目录通道（据此新增**只读** `files:library-dir`，不新增 MCP 工具）；④ 其余占位组逐个核（startup 无自动拉起 / defaultProvider 内核只有唯一的 `agents.defaults.model.primary` / connectivity 与 `Models.tsx` 重复 / rollout 是远端只读属性 / font·density 纯渲染侧）→ 仍诚实占位；⑤ 结构轴普查（`axe-census-81.json`）仍是 phase69 起的枯竭 → 本轮走 UI 线；
+交付 7 个产品文件 —— `electron/shared/types.ts`（新增 `export interface LibraryDirInfo { dir; filesDir }` + `EcclawApi.files.libraryDir()`）、`electron/main/library.ts`（`export function libraryDir()`）、`electron/main/index.ts`（`ipcMain.handle('files:library-dir', () => libraryDir())`）、`electron/preload/index.ts`（透传）、`src/api.ts`（类型再导出）、`src/App.tsx`（路由门 `isOffice` → `const isDoc = /\.(docx|pptx|xlsx|csv)$/i`；列表标签改 `PREVIEW_EXTS.filter(...).map(...)` **数组驱动** → CSV 因此拿到「CSV 预览」标签；新增 `PREVIEW_EXTS` 与 `PREVIEW_AUTO_RENDER_KEY = 'previewAutoRender'`）、`src/views/Settings.tsx`（`case 'libraryDir'` 真实路径 + 345 个文件 / 172.1 MB；`case 'fileTypes'` PDF 47·DOCX 114·PPTX 71·XLSX 102·CSV 10 + 非预览格式单列「其他格式 · 1 个（只读原文，不走预览引擎）」；`case 'previewBehavior'` 真开关 on/off 控制 PDF 首页位图自动渲染，缺省 on、落盘走**顶层扁平键** `previewAutoRender`；真控件 11 → 14 组，诚实占位 10 → 7 组）；`src/styles.css` **零新样式**；
+**连带效应**：无旧套件回归（红点与 run114 同位置同数量）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；
+feat + docs + docs（hash 回填）；交接见 `handoff-ecclaw-phase81-final-2026-11-12.md`。
 
 
 
@@ -1789,6 +1795,57 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   并与 run113 逐套对拍（唯一差异 = 新增 phase80 套件）。
 
 **交接**：`handoff-ecclaw-phase80-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十一阶段（2026-11-12）：文件库线（CSV 预览路由补齐 + 设置页「文件库」三组接真数据） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「阅读 phase80 handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步与前八十阶段先例自选，
+> **README §5.85 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：两处缺口 —— ① 第七十五阶段建的 **CSV 预览引擎**在文件库 UI 上**根本走不到**：
+`src/App.tsx` 的 `open()` 路由门是 `const isOffice = /\.(docx|pptx|xlsx)$/i.test(file.name)`，
+**`.csv` 不在门内** → 点开 CSV 走 `files.read` 原始文本，真机实测 `previewBlockExists: false`（对照 `.pdf` 正常），
+列表也没有「CSV 预览」标签（其余四种都有，独缺 CSV）—— **后端能力已就绪，UI 路由是断的**；
+② 设置页「库目录 / 文件类型 / 预览行为」三组写着「尚未接入」，其实**后端都有**
+（`files:list` 有 345 个真实文件、`settings.set` 能落盘），缺的只是一个**只读**的库目录通道。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 探针先行（七项逐条实测） | ✅ | `phase81-probe.json` + `axe-census-81.json`；① 路由门无 csv 且真机 `previewBlockExists: false` → **真缺口，选定**；② 后端 `files.preview(csv)` → `{kind:'csv'}` 正文 `[CSV] 编码: UTF-8 · 分隔符: 逗号 · 1041 行 · 2 列`；③ 列表标签 CSV 独缺；④ 库内 345 文件 / 172.1 MB；⑤ IPC 8 族 63 条按族核过 → `files` 族无库目录通道；⑥ 其余占位组逐个核（startup / defaultProvider / connectivity / rollout / font / density）→ 仍占位；⑦ 结构轴普查仍枯竭 → 本轮走 UI 线 |
+| 2 | CSV 预览路由补齐 | ✅ | `src/App.tsx` 路由门 `isOffice` → `const isDoc = /\.(docx\|pptx\|xlsx\|csv)$/i`；列表标签改 `PREVIEW_EXTS.filter(...).map(...)` **数组驱动** → CSV 因此拿到「CSV 预览」标签 |
+| 3 | 只读库目录通道 | ✅ | `electron/shared/types.ts` 新增 `export interface LibraryDirInfo { dir; filesDir }`；`electron/main/library.ts` 新增 `export function libraryDir()`（`paths.fileLibraryDir()` + `dir/files`）；`electron/main/index.ts` 注册 `ipcMain.handle('files:library-dir', () => libraryDir())`；preload 透传 + `EcclawApi.files.libraryDir()`；**只读、不新增 MCP 工具** |
+| 4 | 设置页「库目录」接真数据 | ✅ | `src/views/Settings.tsx` `case 'libraryDir'` → 真实路径 + 文件数 / 总体积；e2e 实测「当前 345 个文件 · 共 172.1 MB」 |
+| 5 | 设置页「文件类型」接真数据 | ✅ | `case 'fileTypes'` → 按扩展名计数：PDF 47 / DOCX 114 / PPTX 71 / XLSX 102 / CSV 10；非预览格式**单列**「其他格式 · 1 个（只读原文，不走预览引擎）」，**不谎称 txt 也能预览** |
+| 6 | 设置页「预览行为」接真数据 | ✅ | `case 'previewBehavior'` → 真开关 `on / off` 控制 PDF 首页位图自动渲染；缺省 `on`（`settings.previewAutoRender === false` 才关）；落盘走**顶层扁平键** `previewAutoRender`（`settings.set` 浅合并） |
+| 7 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过（renderer js 714.96 kB / css 20.76 kB / preload 6.56 kB）；静态自测 **36/36**；CDP **26/26**；全量回归 **run115** **64 套 / 1857 PASS** |
+| 8 | 连带效应 | ✅ | 真控件 **11 → 14 组**、诚实占位 **10 → 7 组**（剩 `startup` / `update` / `font` / `density` / `defaultProvider` / `connectivity` / `rollout`）；`src/styles.css` **零新样式**（复用既有 `.set-row` / `.set-value` / `.set-list` / `.set-msg`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改 |
+
+**第八十一阶段实证发现**：
+- **后端能力已就绪 ≠ UI 路由能走到**：第七十五阶段的 CSV 预览引擎在文件库里**完全不可达**
+  （路由门正则把 `.csv` 排除在外）→ 「功能已做」不等于「用户能用」，探针必须**在真机 UI 上点一遍**。
+- **列表标签要从硬编码改成数组驱动**：原来按类型分别写标签，CSV 补不上；
+  改成 `PREVIEW_EXTS.filter(...).map(...)` 后，新增格式自动有标签（结构性修法，不是一处一处打补丁）。
+- **CDP 脚本里「给浏览器执行的代码」与「断言代码」是两种字符串**：模板字符串里写 `\\d`（浏览器收到 `\d`），
+  **普通 JS 正则字面量里只写 `\d`** —— `/\\d+/` 匹配的是「反斜杠 + d」，会把**真值判成假红**
+  （本轮首跑 11 个 FAIL 里 6 个是假红，**产品行为本身正确**）。
+- **扩展名匹配要看按钮文本，不能看 `<li>` 文本**：`<li>` 里还挂着 `50998 B`、`CSV 预览` 等 tag，
+  `/\.csv$/i.test(li.textContent)` 恒假（末尾是标签不是文件名）→ 找 `button.link` 再取 `parentElement` 取 tag。
+- **PDF 位图断言要挑「体积够大的正常档」**：文件库里第一个 `.pdf` 是 37 B 的坏档，渲不出位图 →
+  「关掉开关后没有位图」**假通过**、「打开开关后有位图」**假红**；判据：行内 size tag ≥ 100 KB。
+- **开关类断言要等 React 提交**：`<select>` 用原生 setter + `change` 事件后要等 ≥ 700 ms；
+  落盘用 `await window.ecclaw.settings.get()` 复核，**不要只看 UI 值**。
+- **settings 新键必须顶层扁平**：`settings.set` 是顶层浅合并 → 用 `previewAutoRender`，别写 `preview: { autoRender }`。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置要**早落盘**，收尾脚本别临时现写。
+- **说某组「无后端」之前按 IPC 命名空间逐族核**（phase80 教训复现防护）：本轮核了 8 个族 63 条通道，
+  据此判定 `host:*` 之外 `files:*` 确有缺口 → 新增**只读** `files:library-dir`。
+- **回归套件读的包目录可能与被测进程不是同一个根**：run115 首跑 `phase3u` A4 红
+  （`dir=stable-1.0.0-f26ca3e3 pointer=1.1.0/stable`）—— 套件用
+  `ECCLAW_LOCAL_PACKAGES_DIR || com.dabiai.desktop/platform-packages` 定位包目录，
+  而本轮 Electron 是用 `ECCLAW_LOCAL_PACKAGES_DIR=ecclaw/platform-packages` 起的 →
+  **新安装写进了 A 目录、套件却去 B 目录读旧指针**；带正确环境变量复跑 → **24/24 全绿**
+  → **不是产品回归**。**判据：这类红先核对「套件读到的路径」与「被测进程写的路径」是否同一根。**
+
+**交接**：`handoff-ecclaw-phase81-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
