@@ -381,7 +381,7 @@ feat `421ae5a` + docs `56f5152`；交接见 `handoff-ecclaw-phase79-final-2026-1
 铁证：① 分类级命中 —— 探针实测 19 个分类级查询词里 **15 个**出现「左侧导航被过滤、命中列表却为空」（如「外观」「宿主与护栏」「模型与服务商」），与 phase78/79 建起的分组级能力**不对称** → **真缺口，选定**；② 剩余占位组接真数据 —— 上一轮「其余 12 组无后端」只核了 `packages:*` 一族，**漏了 `host:*`**（`hostEventLogInfo` / `exportHostEvents` / `listEventExports` / `showInFolder` 四条干净 IPC）→ **事件保留 / 诊断导出选定**（候选清单第 23 次过期）；其余候选（命令面板 / 快捷键、侧栏条目可点、多标签页 / 分屏、同步结果持久化）渲染侧零基建 → 暂缓；
 交付 2 个文件 —— `src/views/Settings.tsx`（`SetHit` 增 `kind: 'group' | 'section'`；`hitGroups` 在分类内**无任何分组命中**且分类名/标题/描述命中时补一条**整类命中**（`groupIndex = -1`，`rank` 沿用前缀 0 / 标题 1 / 描述 2 权重档），分类内已有分组命中则**去重不重复列**；整类命中 `where` = 「分类」+ 标题走同一套 `<mark class="set-hl">` 高亮 + 补一行**分类描述**，点击跳到该分类并让**分类标题**闪烁定位；`eventRetention` 接 `api.host.hostEventLogInfo()`（真实落盘条数 / 体积 / 覆盖天数 / 落盘目录 + 保留策略）；`diagnostics` 接 `exportHostEvents`（JSONL / CSV）+ `listEventExports` + `showInFolder`，导出物**不自动删**（红线：禁止删除用户文件）；新增 `formatBytes()`；真控件 9 → 11 组，诚实占位 12 → 10 组）、`src/styles.css`（新增 `.set-hit[data-kind='section'] .where` / `.set-body h2.hit-flash` / `.set-list li .ghost` 三条规则）；
 **连带效应**：旧套件 `phase77-e2e.cjs` 的「关于页未接入分组仍占位」断言过期（诊断导出已接真数据 → 关于页占位归零）→ 按第五十四阶段惯例**更新断言、不回退产品**（改为断言「关于页无未接入占位（诊断导出已接真数据）」，复跑 27/27 全绿）；工具数仍 27、依赖零新增；
-交接见 `handoff-ecclaw-phase80-final-2026-11-11.md`。
+feat `12f8323` + docs `d1b55f6`；交接见 `handoff-ecclaw-phase80-final-2026-11-11.md`。
 
 
 
