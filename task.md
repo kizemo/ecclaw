@@ -368,6 +368,8 @@
 > **第七十三阶段（PDF 正文补页码标记 `[第 N 页]`）已完成并真机验证（秒级自测 **27/27** + e2e **20/20**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · **244/244 PASS** · 注入标记 **6,987** 条 · 不一致 **0**；全量回归 **run107** 56 套、累计 **1609** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十二阶段先例自选，**README §5.77 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：守门**连续第四轮零增量**（`axe-census-73.json` vs 72 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；新轴探针（`phase73-probe-pagemark.cjs`，全 174 档 PDF）：**142 档**多页（总页数 54,578 / 实抽 6,991 页），而正文含「行首 `[第 N 页]`」的档 = **0**、含「任意位置 `[第…页]`」的档 = **0** → **PDF 正文完全没有页边界**；**跨格式不对称**：PPTX 有 `[幻灯片 N]`、XLSX 有 `[工作表 名]`，DOCX 是连续散文（无标记合理）→ **PDF 是唯一「离散单元却无单元定位标记」的格式**；交付：新增 `pdfPageMark()` / `pdfPageBlock()`，每页正文前加 `[第 N 页]`（1 起**物理页序**，与 `pages[].page` 同口径），**空白页只留标记**，**逐页内容 `pages[].text` 不变**，**标记计入字符预算**（4/174 档在上限边缘实抽少 1 页，属预期）；附带发现（**本轮不修**，记为下一轮候选）：PDF 信封 `pages[].text` 与 `text` 内容重复比 **0.994**，而 Office 的 `pages[]` 是空数组 → 同一份正文在 agent 上下文付两遍；feat `4bcb10a` + docs `d51475f`；交接见 `handoff-ecclaw-phase73-final-2026-11-10.md`。
 > **第七十四阶段（MCP 边界 PDF 信封去重 + HTTP 桥 UTF-8 截断修复）已完成并真机验证（秒级自测 **44/44** + e2e **33/33**，真 Electron + MCP stdio，**工具数仍 27**；基线对拍 244 档真实语料 · **244/244 PASS** · 信封字节 33,640,184→22,224,328（**省 33.9%**）；全量回归 **run108** 57 套、累计 **1642** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 handoff，继续推进」，未逐项确认设计 → 按八步法第 2 步 + 前七十三阶段先例自选，**README §5.78 / 本状态段 / handoff-final 三处均已显著标注**）；铁证：守门**连续第五轮零增量**（`axe-census-74.json` vs 73 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；候选 B 探针（`phase74-probe-envelope.cjs`，抽样 55 档）：`pages[]`/正文重复比 **0.988**、信封字节省 **38.7%**、无损判据 **55/55**；**结构性证据**：`document-preview.ts` 里 `body = pages.map(p => pdfPageBlock(p.page, p.text)).join('\n\n')` → 扁平正文由逐页文字拼成，预算只决定给不给下一页、从不截断某页 → 删 `pages[].text` 不丢信息；消费方分清：**agent 走 MCP**（信封全文进上下文）、**界面走 IPC**（`files:preview` → `App.tsx` 逐页渲染，不经 MCP）→ 在 MCP 边界瘦身不影响界面；交付：只改 `resources/mcp/host-server.mjs` 一个产品文件 —— 新增 `slimDocumentPreview()`（**只对 PDF**：`pages[].text` → 占位 `'(见 text 字段)'`，保留 `pages[].page`；Office 一行未改）+ 工具说明写清新契约 + **附带修传输层 bug**（`callBridge` 原来每块各解一次 → 多字节字符被 TCP 分块劈开变 `U+FFFD`，真实档实测 `内部链��`；改成收齐 Buffer 再一次性 utf8 解码）；feat `549b365` + docs `5dfefce`；交接见 `handoff-ecclaw-phase74-final-2026-11-10.md`。
 > **第七十五阶段（CSV 预览支持）已完成并真机验证（秒级自测 **30/30** + e2e **33/33**，真 Electron + MCP stdio，**工具数仍 27**；全量对拍 **100 档真实 CSV · 100/100 PASS**；全量回归 **run109** 58 套、累计 **1675** PASS，红点 phase4s 1 红、phase3r 2 红）**：**选题为用户在场所显式勾选**（AskUserQuestion 两问：① 选题 = CSV 预览支持；② 改动范围 = 允许跨 4 个文件各改 1~2 行 → **不是自选**，**README §5.79 / 本状态段 / handoff-final 三处均显著标注**）；铁证：守门**连续第六轮零增量**（`axe-census-75.json` vs 74 版 = **443 叶子 · added 0 · removed 0 · changed 0**）；探针 `phase75-probe-csv.cjs`（全量真实语料）：`F:\soft` 下 **100 档 .csv**（4,050,557 B，语料第二多格式）、现状 `kind=other` + `text` 长度 0 **且 MCP 27 工具里无任何通用文本读取工具**（错误提示承诺的那条路不存在）、编码 UTF-8 92 / BOM 5 / 双解码不干净 3、分隔符逗号 72 / **竖线 27** / 制表符 1、17 档含引号字段 · 1 档格内含换行 · 26 档列数不齐 · 最大 2128 行；交付：4 个文件 —— `electron/shared/types.ts`（`DocumentKind` 加 `csv`）、`electron/main/document-preview.ts`（魔数后加扩展名判定 + `decodeCsvBuffer` / `sniffCsvDelimiter` / `parseCsvRows` / `extractCsvText`，输出 `[CSV] 编码: … · 分隔符: … · N 行 · M 列` 标记行 + Markdown 表格，首行作表头、缺列补空、格内换行变 `<br>`、竖线转义）、`src/App.tsx`（2 处各 1 行）、`resources/mcp/host-server.mjs`（工具说明补 CSV）；**附带修一个真 bug**：编码判据「含 `U+FFFD`」会把**合法 UTF-8 但数据里含 `U+FFFD` 字符**的真实档（`_memory-audit-e.csv`）误判成坏字、还会改用 GB18030 解出乱码 → 改成 `TextDecoder(fatal: true)` 严格判定；feat `65b9a29` + docs `8d5f919`；交接见 `handoff-ecclaw-phase75-final-2026-11-10.md`。
+> **第七十六阶段（UI 复刻：VS Code 四段栅格 + 设置页骨架）已完成并真机验证（typecheck 通过 + build 通过 + CDP 断言 **37/37** + 静态自测 **22/22**，真 Electron + CDP；**工具数仍 27、无新增依赖**；全量回归 **run110** 59 套、累计 **1712** PASS，红点 phase4s 1 红、phase3r 2 红）**：**本阶段选题与范围均由用户在场所显式确认**（复刻对象 = VS Code / Cursor 风格；交付层级 = 只做外壳骨架；**不是自选**，**README §5.80 / 本状态段 / handoff-final 三处均显著标注**）；交付 5 个文件 —— `src/styles.css`（全量重写为 VS Code Dark+ token + 新增 `.shell` 四段栅格与 `.activity` / `.act` / `.topbar` / `.statusbar` / `.settings` 等外壳类名，**业务视图原类名全部保留、只换配色与圆角**）、`src/views/icons.tsx`（新增，手写内联 SVG，**不引图标库**）、`src/views/Settings.tsx`（新增，**7 个分类项 / 3 个分组标题** + 搜索框真过滤 + 虚线占位控件）、`src/App.tsx`（`type View` 加 `settings`、NAV 改带图标 6 项 + 设置置底 = **活动栏 7 项**、`.layout`→`.shell`、侧栏改**真实数据列表**、顶行自绘标题栏 + 面包屑、状态栏内核/模型/文件库/待确认/MCP 27/版本、新增 `refreshShell()`；**6 个业务视图渲染分支一行未改**）、`electron/main/index.ts`（`titleBarStyle:hidden` + `titleBarOverlay` + `autoHideMenuBar` + `Menu.setApplicationMenu(null)` + `backgroundColor:#1e1e1e`）；**顶部蓝条根因与修法**：不是 CSS —— Windows 11 给**原生标题栏**画系统强调色，且原生窗框 + 默认菜单栏吃掉 **65px**（实测 `innerHeight 835 / outerHeight 900`）→ 去掉原生窗框后 **inner 902 / outer 909 只差 7px**，蓝条随窗框一起去掉；**两处自主判断**：侧栏不用原型的 mock 假条目 → 改用**真实数据**（providers / chat history / hostEvents / skills / packages / files，全是已有 IPC 通道）、顶行只留**2 个真实工具**（折叠侧栏 / 刷新）不做无功能按钮；**连带效应**：新外壳把文字导航按钮换成活动栏图标按钮（`[data-testid=act-<key>]`）→ 旧 e2e 套件里**位置锁死**的导航断言失效（第一类 `nav button` 选择器 **27 套** + 第二类 `button` + 文本选择器 **7 套 9 处**）→ 按第五十四阶段惯例**更新断言位置、不回退产品**（新选择器优先 + 旧选择器兜底），并用 `phase76-landmarks.cjs` 测绘证明**地标全在**（`export-groupby` + 914 个导出物删除按钮在 act-host、信任规则 `.row` 与 `host-profile-select` 在 act-packages、文件行 `button.link` 在 act-files）→ 重跑 **10 个红套件全部转绿**；**口径差异**：早期交接件正文曾写「设置页 8 个分类项」，与用户确认的 v2 原型不符 → **以原型为准 = 7 项**；feat `376c388` + docs `__DOCS_HASH__`；交接见 `handoff-ecclaw-phase76-final-2026-11-11.md`。
+
 
 
 
@@ -1593,6 +1595,46 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **ctx-budget-guard 160K 是硬闸门**：被拦时唯一正确动作是先写 handoff 再开新会话；跨会话想改的文件必须**先 Read 再 Edit**。
 
 **交接**：`handoff-ecclaw-phase75-final-2026-11-10.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第七十六阶段（2026-11-11）：UI 复刻（VS Code 四段栅格外壳 + 设置页骨架） ✅
+
+> **本阶段选题与范围均由用户在场所显式确认**（复刻对象 = VS Code / Cursor 风格；交付层级 = 只做外壳骨架）。
+> **不是自选** —— README §5.80 / 本状态段 / handoff-final 三处均显著标注。
+
+**背景**：前 74 个阶段都在补文档预览的结构保真能力，界面本身仍是「一个应用的样子」而非「开发者工具的样子」；
+用户本轮显式指定复刻对象与交付层级 → 本阶段只做**外壳骨架**，不碰任何业务视图内部逻辑。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 四段栅格外壳 | ✅ | `src/styles.css` 全量重写为 VS Code Dark+ token（`#1e1e1e`/`#333333`/`#252526`/`#3c3c3c`/`#cccccc`/`#8b8b8b`/`#0078d4`/`#04395e`）；新增 `.shell`（`48px 248px 1fr` / `1fr 22px`）、`.activity`、`.act`、`.topbar`、`.statusbar`、`.settings` 等外壳类名；**业务视图原类名全部保留，只换配色与圆角** |
+| 2 | 活动栏 7 项 + 内联图标 | ✅ | `src/views/icons.tsx`（**新增**，手写内联 SVG、**不引图标库**、20×20 / `stroke-width 1.6`）；`src/App.tsx` NAV 改带图标 6 项 + 设置置底 → 活动栏共 **7 项** |
+| 3 | 侧栏 = 真实数据 | ✅ | 侧栏改当前视图的真实数据列表（分组 + 筛选框）：对话 = 会话消息数、大模型 = providers、技能 = skills、平台包 = packages、文件库 = files、宿主事件 = hostEvents —— **全是已有 IPC 通道，无新增能力**；**不用原型的 mock 假条目** |
+| 4 | 顶行自绘标题栏 | ✅ | `.topbar`（`-webkit-app-region: drag`，右侧留 150px 给系统窗口按钮）+ 面包屑；**只留 2 个真实工具**（折叠侧栏 / 刷新），原型里的「分屏」「更多」是装饰性按钮 → **不做无功能按钮** |
+| 5 | 状态栏 | ✅ | 内核启停可点 / 默认模型 / 文件库 N 项 / 待确认 N / **MCP 27** / **v0.1.0**；新增 `refreshShell()`（拉 providers + chat history + host events） |
+| 6 | 设置页骨架 | ✅ | `src/views/Settings.tsx`（**新增**）：**7 个分类项 / 3 个分组标题**（与用户确认的 v2 原型一致）+ 搜索框（真过滤分类）+ 分组卡片（控件全部虚线占位，不接数据） |
+| 7 | 去系统标题栏与菜单栏 | ✅ | `electron/main/index.ts`：`titleBarStyle:'hidden'` + `titleBarOverlay:{color:'#3c3c3c',symbolColor:'#cccccc',height:35}` + `autoHideMenuBar:true` + `Menu.setApplicationMenu(null)` + `backgroundColor:'#1e1e1e'` |
+| 8 | 顶部蓝条根因与修法 | ✅ | **不是 CSS 问题**：Windows 11 给**原生标题栏**画系统强调色，且原生窗框 + 默认菜单栏吃掉 **65px**（改前实测 `innerHeight 835 / outerHeight 900`）→ 去掉原生窗框后 **inner 902 / outer 909 只差 7px**，蓝条随窗框一起去掉；坑：`titleBarOverlay.color` 必须等于 `.topbar` 背景色，否则右上角露色块 |
+| 9 | 业务视图零改动 | ✅ | 6 个业务视图（chat / models / skills / packages / files / host）的**渲染分支一行未改**；CDP 实测逐个切换主区均非空（chat 48 · models 492 · skills 2009 · packages 6951 · files 13604 · host 68477 字），平台包页 `host-profile-select` 仍在 |
+| 10 | 连带：旧 e2e 套件导航断言位置过期 | ✅ | 新外壳把文字导航按钮换成活动栏图标按钮（`[data-testid=act-<key>]`）→ 第一类 `nav button` 选择器 **27 个套件**、第二类 `button` + 文本选择器 **7 套 9 处** 全部失效；按第五十四阶段惯例**更新断言位置、不回退产品**：改成「新选择器优先 + 旧选择器兜底」；用 `phase76-landmarks.cjs` 测绘证明**地标全在**（`export-groupby` + 914 个导出物删除按钮在 act-host、信任规则 `.row` 与 `host-profile-select` 在 act-packages、文件行 `button.link` 在 act-files）→ 重跑 **10 个红套件全部转绿** |
+| 11 | 验证 | ✅ | typecheck 通过；`electron-vite build` 通过；CDP 断言 **37/37**（活动栏 7 项逐个点击主区非空且选中态生效、栅格列 `48px 248px 1144px`、四段都在、设置页 7 分类项 / 3 分组标题 / 搜索框 / 占位控件 / `set-mode` 收起侧栏）；静态自测 **22/22**（CSS token / 主进程窗框参数 / 渲染产物文案 / 源文件就绪 / **依赖零新增**）；全量回归 **run110** 59 套 / 1712 PASS |
+
+**第七十六阶段实证发现**：
+- **顶部蓝条是窗框问题不是样式问题**：改 CSS 永远改不掉它 —— 必须去掉原生标题栏；
+  客观判据是 `innerHeight` 与 `outerHeight` 的差值（改前 65px → 改后 7px 只剩边框）。
+- **「留个假条目 / 假按钮」是 UI 复刻里最容易翻车的地方**：原型里的 mock 数据与装饰性按钮如果照抄，
+  交付物就带上了「看起来能点、其实没功能」的坑 → 本轮一律改成真实数据 / 真实工具。
+- **外壳换肤不应波及业务视图**：`src/styles.css` 里业务视图的原类名全部保留、只换配色与圆角，
+  换来的是「业务视图内部零改动」这条硬边界（6 个渲染分支一行未改）。
+- **类名会撞车**：`.status` 已被 `Models.tsx` 占用 → 底部状态栏只能叫 `.statusbar`；
+  `.chat` 写死 `height: 100vh` 进新栅格后会撑破滚动区 → 改 `height: 100%`。
+- **验证脚本自己也会骗人**：CDP 断言里的双重转义正则、设置页 `set-mode` 造成的跨轮状态依赖、
+  自测里写死的依赖个数（真实基线是 6 个不是 5 个）—— 本轮 3 个「红」里没有一个是产品缺陷，全是脚本 bug。
+- **换外壳会连带打红旧套件**：新导航把「文字按钮」换成「图标按钮」后，旧套件里**位置锁死**的导航断言
+  一次性失效（本轮 27 套 + 9 处）→ 处置是**更新断言位置**（新选择器优先 + 旧选择器兜底），不是把产品改回去；
+  判断「断言过期」还是「产品坏了」的办法是**测绘地标**（本轮 `phase76-landmarks.cjs`：地标全在，只是入口换了）。
+- **ctx-budget-guard 160K 是硬闸门**：被拦时唯一正确动作是先写 handoff 再开新会话。
+
+**交接**：`handoff-ecclaw-phase76-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
