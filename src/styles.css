@@ -51,6 +51,11 @@
   --seg-hover-text: #ffffff;
   --accent-2: #9d6dff;
   --pure-white: #ffffff;
+  /* 图表与位图边框（渲染侧色值的唯一来源，见 phase78） */
+  --chart-grid: #2a2f3a;
+  --chart-bar: #4c8dff;
+  --chart-label: #8a93a6;
+  --img-border: #ddd;
   color-scheme: dark;
 }
 
@@ -97,6 +102,11 @@
   --seg-hover-text: #1f1f1f;
   --accent-2: #7b4fd6;
   --pure-white: #ffffff;
+  /* 图表与位图边框（浅色：网格线变浅、柱色变深，与 VS Code Light 一致） */
+  --chart-grid: #e5e5e5;
+  --chart-bar: #005fb8;
+  --chart-label: #6b6b6b;
+  --img-border: #cecece;
   color-scheme: light;
 }
 
@@ -272,6 +282,21 @@ button.seg:hover { background: var(--seg-hover-bg); color: var(--seg-hover-text)
 .set-msg.err { color: var(--danger); }
 .set-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text); }
 .set-list li { padding: 3px 0; border-bottom: 1px solid var(--line-soft); }
+/* 搜索命中（第七十八阶段：搜索覆盖分组标题/描述 + 命中可跳转） */
+.set-hits { margin: 0 0 16px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 5px; }
+.set-hits li { border-bottom: 1px solid var(--line-soft); }
+.set-hits li:last-child { border-bottom: 0; }
+.set-hit {
+  display: flex; width: 100%; gap: 8px; align-items: baseline; text-align: left;
+  background: transparent; border: 0; border-radius: 0; padding: 6px 10px;
+}
+.set-hit:hover { background: var(--hover); }
+.set-hit .where { color: var(--muted); font-size: 11.5px; }
+.set-hit .what { color: var(--text); font-size: 12.5px; font-weight: 500; }
+.set-hits-count { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
+.set-group.hit { border-top-color: var(--accent); }
+.set-group.hit h4 { color: var(--accent); }
+.set-group.hit-flash { background: var(--accent-soft); }
 .placeholder {
   height: 54px; border: 1px dashed var(--input-border); border-radius: 5px;
   display: grid; place-items: center; color: var(--faint); font-size: 12px; background: var(--surface-sunken);
@@ -352,9 +377,13 @@ button.link:hover { color: var(--accent); }
   display: block; margin-top: 12px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 6px; padding: 6px;
 }
-.trend-bar { opacity: 0.85; }
+.trend-bar { opacity: 0.85; fill: var(--chart-bar); }
 .trend-bar:hover { opacity: 1; }
 .trend-bar.peak { fill: var(--warn-fill); }
+/* 图表网格线 / 刻度标签：色值走 token，浅色主题下不再露深色硬编码 */
+.trend-grid { stroke: var(--chart-grid); }
+.trend-tick { fill: var(--chart-label); }
+.trend-label { fill: var(--chart-label); }
 /* 「大模型」页的消息段（业务视图类名，不与状态栏冲突） */
 .status { color: var(--accent); font-size: 12px; margin: 0; }
 .error-text { color: var(--danger); font-size: 11px; margin: 0; }
@@ -388,6 +417,8 @@ button.link:hover { color: var(--accent); }
 
 /* PDF 预览：翻页工具条 + 缩略图导航条（第三十阶段） */
 .doc-preview-pdf { display: flex; flex-direction: column; gap: 10px; }
+/* 位图边框：走 token（原来写在 JSX 内联样式里的 #ddd，浅色主题下会露硬编码） */
+.doc-preview-image { max-width: 100%; border: 1px solid var(--img-border); }
 .doc-preview-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .doc-preview-toolbar label.inline { flex-direction: row; align-items: center; gap: 6px; }
 .doc-preview-page-input { width: 72px; padding: 4px 6px; }

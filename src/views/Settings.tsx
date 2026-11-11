@@ -21,6 +21,20 @@ interface SetSection {
   groups: SetGroup[]
 }
 
+/** 搜索命中的一个分组（分类 › 分组） */
+interface SetHit {
+  /** 所属分类 key */
+  sectionKey: string
+  /** 所属分类名（显示用） */
+  sectionLabel: string
+  /** 分组 key */
+  groupKey: string
+  /** 分组标题（显示用） */
+  groupTitle: string
+  /** 分组在该分类内的序号（跳转定位用） */
+  groupIndex: number
+}
+
 /** 左侧导航按「常用 / 能力 / 关于」三段分组（v2 定稿原型） */
 const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
   {
@@ -159,16 +173,71 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [gateway, setGateway] = useState<GatewayStatus | null>(null)
   const [modelMsg, setModelMsg] = useState('')
 
+  /** 搜索：命中的分组（分类名/分类标题搜不到时，靠分组标题与描述兜住） */
+  const hitGroups = useMemo<SetHit[]>(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return []
+    const out: SetHit[] = []
+    for (const s of SECTIONS) {
+      for (const i of s.items) {
+        i.groups.forEach((g, gi) => {
+          if (g.title.toLowerCase().includes(q) || g.desc.toLowerCase().includes(q)) {
+            out.push({
+              sectionKey: i.key,
+              sectionLabel: i.label,
+              groupKey: g.key,
+              groupTitle: g.title,
+              groupIndex: gi
+            })
+          }
+        })
+      }
+    }
+    return out
+  }, [query])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return SECTIONS
+    const hitSections = new Set(hitGroups.map((h) => h.sectionKey))
     return SECTIONS.map((s) => ({
       ...s,
-      items: s.items.filter((i) => i.label.toLowerCase().includes(q) || i.title.toLowerCase().includes(q))
+      items: s.items.filter(
+        (i) =>
+          i.label.toLowerCase().includes(q) ||
+          i.title.toLowerCase().includes(q) ||
+          i.desc.toLowerCase().includes(q) ||
+          hitSections.has(i.key)
+      )
     })).filter((s) => s.items.length > 0)
-  }, [query])
+  }, [query, hitGroups])
 
-  const active = ALL_ITEMS.find((i) => i.key === activeKey) ?? ALL_ITEMS[0]
+  /** 当前分类：被搜索过滤掉时落到第一个命中分类（派生，不改 state） */
+  const active = useMemo(() => {
+    const kept = filtered.some((s) => s.items.some((i) => i.key === activeKey))
+    if (kept) return ALL_ITEMS.find((i) => i.key === activeKey) ?? ALL_ITEMS[0]
+    return filtered[0]?.items[0] ?? ALL_ITEMS[0]
+  }, [filtered, activeKey])
+
+  /** 当前分类里命中的分组（卡片高亮） */
+  const hitGroupKeys = useMemo(
+    () => new Set(hitGroups.filter((h) => h.sectionKey === active.key).map((h) => h.groupKey)),
+    [hitGroups, active.key]
+  )
+
+  /** 点命中项 → 跳到该分类并闪一下该分组 */
+  const [jumpTo, setJumpTo] = useState<SetHit | null>(null)
+  useEffect(() => {
+    if (!jumpTo || jumpTo.sectionKey !== active.key) return
+    const el = document.querySelector(`[data-testid="set-group-${jumpTo.groupIndex}"]`)
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el?.classList.add('hit-flash')
+    const timer = setTimeout(() => {
+      el?.classList.remove('hit-flash')
+      setJumpTo(null)
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [jumpTo, active.key])
 
   // 真实数据：模型服务商 / 护栏策略与站点信任 / 网关状态 / 已存的仓库地址
   useEffect(() => {
@@ -402,8 +471,36 @@ export default function Settings(props: SettingsProps): JSX.Element {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {hitGroups.length > 0 ? (
+          <div data-testid="set-hits">
+            <p className="set-hits-count" data-testid="set-hits-count">
+              {hitGroups.length} 项命中
+            </p>
+            <ul className="set-hits">
+              {hitGroups.map((h) => (
+                <li key={`${h.sectionKey}-${h.groupKey}`}>
+                  <button
+                    className="set-hit"
+                    data-testid={`set-hit-${h.sectionKey}-${h.groupKey}`}
+                    onClick={() => {
+                      setActiveKey(h.sectionKey)
+                      setJumpTo(h)
+                    }}
+                  >
+                    <span className="where">{h.sectionLabel}</span>
+                    <span className="what">{h.groupTitle}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {active.groups.map((g, i) => (
-          <div className="set-group" key={g.key} data-testid={`set-group-${i}`}>
+          <div
+            className={hitGroupKeys.has(g.key) ? 'set-group hit' : 'set-group'}
+            key={g.key}
+            data-testid={`set-group-${i}`}
+          >
             <h4>{g.title}</h4>
             <p>{g.desc}</p>
             {renderControl(g) ?? (

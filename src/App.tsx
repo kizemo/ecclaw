@@ -1559,10 +1559,10 @@ function FilesView({
                   {image ? (
                     <figure data-testid="doc-preview-image-wrap">
                       <img
+                        className="doc-preview-image"
                         data-testid="doc-preview-image"
                         src={image.dataUrl}
                         alt={`第 ${image.page} 页`}
-                        style={{ maxWidth: '100%', border: '1px solid #ddd' }}
                       />
                       <figcaption className="hint" data-testid="doc-preview-image-meta">
                         第 {image.page} / {preview.pageCount ?? '?'} 页 · {image.width}×{image.height}

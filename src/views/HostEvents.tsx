@@ -282,8 +282,8 @@ function TrendChart({ points }: { points: HostEventTrendPoint[] }): JSX.Element 
         const y = padTop + plotHeight - (t / max) * plotHeight
         return (
           <g key={`t-${t}`}>
-            <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#2a2f3a" strokeWidth={1} />
-            <text x={padLeft - 6} y={y + 4} fill="#8a93a6" fontSize={10} textAnchor="end">
+            <line className="trend-grid" x1={padLeft} y1={y} x2={width - padRight} y2={y} strokeWidth={1} />
+            <text className="trend-tick" x={padLeft - 6} y={y + 4} fontSize={10} textAnchor="end">
               {t}
             </text>
           </g>
@@ -305,15 +305,14 @@ function TrendChart({ points }: { points: HostEventTrendPoint[] }): JSX.Element 
               y={y}
               width={barWidth}
               height={Math.max(h, p.count > 0 ? 1 : 0)}
-              fill={isPeak ? '#ffb020' : '#4c8dff'}
             >
               <title>{`${new Date(p.start).toLocaleString()} · ${p.count} 条`}</title>
             </rect>
             {i % labelEvery === 0 || i === points.length - 1 ? (
               <text
+                className="trend-label"
                 x={x + barWidth / 2}
                 y={height - 10}
-                fill="#8a93a6"
                 fontSize={10}
                 textAnchor="middle"
               >
