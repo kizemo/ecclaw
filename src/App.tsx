@@ -125,6 +125,20 @@ const APP_VERSION = 'v0.1.0'
 const THEME_KEY = 'uiTheme'
 /** 默认工作区设置键 */
 const DEFAULT_VIEW_KEY = 'uiDefaultView'
+/** 打开文档时是否自动渲染首页位图（第八十一阶段；缺省 = 开） */
+const PREVIEW_AUTO_RENDER_KEY = 'previewAutoRender'
+
+/**
+ * 参与文档预览的格式（第八十一阶段补 CSV —— 此前 CSV 后端已支持，
+ * 但文件库路由门把它漏在外面，点开 .csv 走的是原始文本读取）。
+ */
+const PREVIEW_EXTS: Array<{ ext: string; label: string }> = [
+  { ext: 'pdf', label: 'PDF' },
+  { ext: 'docx', label: 'DOCX' },
+  { ext: 'pptx', label: 'PPTX' },
+  { ext: 'xlsx', label: 'XLSX' },
+  { ext: 'csv', label: 'CSV' }
+]
 
 /** 首屏主题：主进程把当前主题挂在 URL 查询上（file://…?theme=light），避免首帧闪色 */
 function bootTheme(): UiTheme {
@@ -1353,6 +1367,16 @@ function FilesView({
     void loadThumbs(preview.path, thumbPages)
   }, [preview, thumbPages, loadThumbs])
 
+  /** 「打开文档时自动渲染首页位图」开关（设置页可关；缺省开） */
+  const autoRenderFirstPage = async (): Promise<boolean> => {
+    try {
+      const s = await api.settings.get()
+      return s[PREVIEW_AUTO_RENDER_KEY] !== false
+    } catch {
+      return true
+    }
+  }
+
   const open = async (file: FileEntry): Promise<void> => {
     setCurrent(file.name)
     setContent('')
@@ -1365,10 +1389,10 @@ function FilesView({
     setThumbs({})
     setThumbError('')
     thumbsRef.current = {}
-    // PDF / DOCX / PPTX / XLSX 走文档预览；其余格式维持原来的纯文本读取
+    // PDF / DOCX / PPTX / XLSX / CSV 走文档预览；其余格式维持原来的纯文本读取
     const isPdf = /\.pdf$/i.test(file.name)
-    const isOffice = /\.(docx|pptx|xlsx)$/i.test(file.name)
-    if (isPdf || isOffice) {
+    const isDoc = /\.(docx|pptx|xlsx|csv)$/i.test(file.name)
+    if (isPdf || isDoc) {
       setPreviewing(true)
       try {
         const p = await api.files.preview(file.path)
@@ -1376,7 +1400,8 @@ function FilesView({
         if (p.error) setPreviewError(p.error)
         // PDF 额外渲染第 1 页位图（只给界面看，agent 仍读文本）
         // 显式给默认倍率：此刻 zoom 状态还没提交，闭包里的旧值可能是上一次打开时的缩放
-        if (isPdf && !p.error) void showPage(file.path, 1, DEFAULT_ZOOM)
+        // 「自动渲染首页位图」可在设置页关掉（第八十一阶段）
+        if (isPdf && !p.error && (await autoRenderFirstPage())) void showPage(file.path, 1, DEFAULT_ZOOM)
       } catch (e) {
         setPreviewError(String(e instanceof Error ? e.message : e).slice(0, 200))
       } finally {
@@ -1400,10 +1425,11 @@ function FilesView({
                 {file.name}
               </button>
               <span className="tag">{file.size} B</span>
-              {/\.pdf$/i.test(file.name) ? <span className="tag">PDF 预览</span> : null}
-              {/\.docx$/i.test(file.name) ? <span className="tag">DOCX 预览</span> : null}
-              {/\.pptx$/i.test(file.name) ? <span className="tag">PPTX 预览</span> : null}
-              {/\.xlsx$/i.test(file.name) ? <span className="tag">XLSX 预览</span> : null}
+              {PREVIEW_EXTS.filter((t) => new RegExp(`\\.${t.ext}$`, 'i').test(file.name)).map((t) => (
+                <span className="tag" key={t.ext}>
+                  {t.label} 预览
+                </span>
+              ))}
             </li>
           ))}
         </ul>

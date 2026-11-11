@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState, type JSX } from 'react'
 import {
   api,
   type AllowRule,
+  type FileEntry,
   type GatewayStatus,
   type HostEventExportFile,
   type HostEventExportFormat,
   type HostEventLogInfo,
+  type LibraryDirInfo,
   type ModelProvider,
   type WriteGuardMode
 } from '../api'
@@ -74,6 +76,18 @@ function formatBytes(n: number): string {
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
+
+/**
+ * 参与文档预览的格式（第八十一阶段）。
+ * CSV 自第七十五阶段起后端已支持，但文件库路由门此前把它漏在外面 —— 本轮打通。
+ */
+const PREVIEW_FORMATS: Array<{ ext: string; label: string }> = [
+  { ext: 'pdf', label: 'PDF' },
+  { ext: 'docx', label: 'DOCX' },
+  { ext: 'pptx', label: 'PPTX' },
+  { ext: 'xlsx', label: 'XLSX' },
+  { ext: 'csv', label: 'CSV' }
+]
 
 /** 左侧导航按「常用 / 能力 / 关于」三段分组（v2 定稿原型） */
 const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
@@ -222,6 +236,12 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [exportFiles, setExportFiles] = useState<HostEventExportFile[]>([])
   const [exportBusy, setExportBusy] = useState(false)
   const [exportMsg, setExportMsg] = useState('')
+  /** 文件库（库目录 / 文件类型 / 预览行为三个分组，第八十一阶段接真数据） */
+  const [libDir, setLibDir] = useState<LibraryDirInfo | null>(null)
+  const [libFiles, setLibFiles] = useState<FileEntry[]>([])
+  /** 打开文档时是否自动渲染首页位图（落盘在 settings 顶层扁平键 previewAutoRender） */
+  const [previewAutoRender, setPreviewAutoRender] = useState(true)
+  const [libMsg, setLibMsg] = useState('')
 
   /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
@@ -334,7 +354,18 @@ export default function Settings(props: SettingsProps): JSX.Element {
     void api.settings.get().then((settings) => {
       const saved = settings.packageRepo as { baseUrl?: string } | undefined
       if (saved?.baseUrl) setRepoUrl(saved.baseUrl)
+      // 「自动渲染首页位图」：缺省开，只有显式存了 false 才关
+      if (settings.previewAutoRender === false) setPreviewAutoRender(false)
     })
+    // 文件库：库目录 + 库内文件清单（第八十一阶段）
+    void api.files
+      .libraryDir()
+      .then(setLibDir)
+      .catch(() => setLibDir(null))
+    void api.files
+      .list()
+      .then(setLibFiles)
+      .catch(() => setLibFiles([]))
     void api.packages
       .list()
       .then((list) => setPkgCount(list.length))
@@ -349,6 +380,35 @@ export default function Settings(props: SettingsProps): JSX.Element {
       .then(setExportFiles)
       .catch(() => setExportFiles([]))
   }, [])
+
+  /** 库内文件按扩展名计数 + 总体积（文件类型 / 库目录分组用） */
+  const libStats = useMemo(() => {
+    const byExt = new Map<string, number>()
+    let totalBytes = 0
+    for (const f of libFiles) {
+      const m = /\.([A-Za-z0-9]+)$/.exec(f.name)
+      const ext = m ? m[1].toLowerCase() : '其他'
+      byExt.set(ext, (byExt.get(ext) ?? 0) + 1)
+      totalBytes += f.size
+    }
+    const previewExts = new Set(PREVIEW_FORMATS.map((t) => t.ext))
+    let other = 0
+    for (const [ext, n] of byExt) if (!previewExts.has(ext)) other += n
+    return { byExt, totalBytes, other }
+  }, [libFiles])
+
+  /** 「打开文档时自动渲染首页位图」开关（落盘到 settings 顶层扁平键） */
+  const toggleAutoRender = async (next: boolean): Promise<void> => {
+    setPreviewAutoRender(next)
+    setLibMsg('')
+    try {
+      await api.settings.set({ previewAutoRender: next })
+      setLibMsg(next ? '已开启：打开 PDF 时自动渲染第 1 页位图' : '已关闭：打开 PDF 时不再自动渲染第 1 页位图')
+    } catch (err) {
+      setPreviewAutoRender(!next)
+      setLibMsg(`保存失败：${(err as Error).message}`)
+    }
+  }
 
   /** 当前默认模型（内核只有一个全局默认：agents.defaults.model.primary） */
   const defaultModel = useMemo(() => {
@@ -583,6 +643,51 @@ export default function Settings(props: SettingsProps): JSX.Element {
                 ))}
               </ul>
             ) : null}
+          </div>
+        )
+      case 'libraryDir':
+        return (
+          <div data-testid="set-ctl-libraryDir">
+            <p className="set-value" data-testid="set-lib-filesdir">
+              放文件目录：{libDir ? libDir.filesDir : '读取中…'}
+            </p>
+            <p className="set-msg">库根目录：{libDir ? libDir.dir : '读取中…'}</p>
+            <p className="set-msg" data-testid="set-lib-summary">
+              当前 {libFiles.length} 个文件 · 共 {formatBytes(libStats.totalBytes)}
+            </p>
+            <p className="set-msg">把文件放进「放文件目录」才会出现在文件库视图（只读，不会上传）</p>
+          </div>
+        )
+      case 'fileTypes':
+        return (
+          <div data-testid="set-ctl-fileTypes">
+            <p className="set-value">参与预览的格式：PDF / DOCX / PPTX / XLSX / CSV</p>
+            <ul className="set-list" data-testid="set-file-types">
+              {PREVIEW_FORMATS.map((t) => (
+                <li key={t.ext} data-testid={`set-filetype-${t.ext}`}>
+                  {t.label} · {libStats.byExt.get(t.ext) ?? 0} 个
+                </li>
+              ))}
+              <li data-testid="set-filetype-other">
+                其他格式 · {libStats.other} 个（只读原文，不走预览引擎）
+              </li>
+            </ul>
+          </div>
+        )
+      case 'previewBehavior':
+        return (
+          <div className="set-row" data-testid="set-ctl-previewBehavior">
+            <label htmlFor="set-preview-auto-render">首页位图</label>
+            <select
+              id="set-preview-auto-render"
+              value={previewAutoRender ? 'on' : 'off'}
+              onChange={(e) => void toggleAutoRender(e.target.value === 'on')}
+            >
+              <option value="on">打开文档时自动渲染</option>
+              <option value="off">不自动渲染（手动翻页）</option>
+            </select>
+            <span className="set-msg">关掉后打开 PDF 不再自动渲染第 1 页位图（预览文本不受影响）</span>
+            {libMsg ? <p className="set-msg">{libMsg}</p> : null}
           </div>
         )
       case 'eventRetention':

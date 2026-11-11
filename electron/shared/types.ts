@@ -192,6 +192,14 @@ export interface FileEntry {
   modifiedAt: string
 }
 
+/** 文件库目录（只读，第八十一阶段）：根目录 + 实际放文件的子目录 */
+export interface LibraryDirInfo {
+  /** 库根目录（<state>/file-library） */
+  dir: string
+  /** 放文件的子目录（<state>/file-library/files）—— 丢文件到这里才会被文件库看到 */
+  filesDir: string
+}
+
 /** 文档类型（第二十一阶段：PDF；第二十二阶段补 DOCX；第二十三阶段补 PPTX / XLSX；第七十五阶段补 CSV） */
 export type DocumentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'csv' | 'other'
 
@@ -762,6 +770,8 @@ export interface EcclawApi {
   }
   files: {
     list(): Promise<FileEntry[]>
+    /** 文件库目录（只读）：根目录 + 实际放文件的子目录 */
+    libraryDir(): Promise<LibraryDirInfo>
     read(path: string): Promise<string>
     preview(path: string): Promise<DocumentPreview>
     renderPage(path: string, page?: number, scale?: number): Promise<DocumentPageImage>

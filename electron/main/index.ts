@@ -65,7 +65,7 @@ import {
   writeGuardMode
 } from './write-guard'
 import type { AllowRule, ApprovalScope, HostViewportBounds, WriteGuardMode } from '../shared/types'
-import { listFiles, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
+import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
 
 let mainWindow: BrowserWindow | null = null
@@ -350,6 +350,7 @@ function registerIpc(): void {
   ipcMain.handle('skills:delete', (_e, name: string) => deleteSkill(name))
 
   ipcMain.handle('files:list', () => listFiles())
+  ipcMain.handle('files:library-dir', () => libraryDir())
   ipcMain.handle('files:read', (_e, filePath: string) => readFile(filePath))
   ipcMain.handle('files:preview', (_e, filePath: string) => previewDocument({ path: filePath }))
   ipcMain.handle('files:preview-image', (_e, filePath: string, page?: number, scale?: number) =>

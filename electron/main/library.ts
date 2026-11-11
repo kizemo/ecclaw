@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
-import type { FileEntry, SkillInfo } from '../shared/types'
+import type { FileEntry, LibraryDirInfo, SkillInfo } from '../shared/types'
 
 /**
  * 技能与文件库。
@@ -69,6 +69,12 @@ export function deleteSkill(name: string): SkillInfo[] {
   if (skill.origin !== 'user') throw new Error('只允许删除用户自建技能')
   fs.rmSync(skill.path, { recursive: true, force: true })
   return listSkills()
+}
+
+/** 文件库目录（只读）：根目录 + 实际放文件的子目录 */
+export function libraryDir(): LibraryDirInfo {
+  const dir = paths.fileLibraryDir()
+  return { dir, filesDir: path.join(dir, 'files') }
 }
 
 /** 文件库：<state>/file-library/files 下的平铺文件 */

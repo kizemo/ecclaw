@@ -4,6 +4,7 @@ import type {
   DomSnapshot,
   EcclawApi,
   FileEntry,
+  LibraryDirInfo,
   DocumentPageImage,
   DocumentPageThumbs,
   DocumentPreview,
@@ -187,6 +188,7 @@ const api: EcclawApi = {
   },
   files: {
     list: (): Promise<FileEntry[]> => ipcRenderer.invoke('files:list'),
+    libraryDir: (): Promise<LibraryDirInfo> => ipcRenderer.invoke('files:library-dir'),
     read: (path: string): Promise<string> => ipcRenderer.invoke('files:read', path),
     preview: (path: string): Promise<DocumentPreview> => ipcRenderer.invoke('files:preview', path),
     renderPage: (path: string, page?: number, scale?: number): Promise<DocumentPageImage> =>
