@@ -3151,6 +3151,74 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **交接**：`handoff-ecclaw-phase79-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
+### 5.84 设置页第三轮：分类级搜索命中 + 事件保留/诊断导出接真数据（第八十阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「请阅读 handoff-ecclaw-phase79-final… 接力继续任务」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前七十九阶段先例自选，
+> **README §5.84 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：两处缺口 —— ① 第七十九阶段把设置页搜索做成「**分组级**」（标题/描述命中 → 命中列表 → 跳转），
+但**分类级命中是空的**：探针实测 19 个分类级查询词里 **15 个**出现「左侧导航被过滤、命中列表却为空」
+（用户看不到任何命中项，也没有高亮与跳转），与 phase78/79 建起来的分组级能力**不对称**；
+② 设置页 21 个分组里仍有 12 组写着「尚未接入」，其中「事件保留」「诊断导出」**其实都有干净后端**
+（`host:host-event-log-info` / `host:host-event-export` / `host:event-exports` / `host:show-in-folder`）——
+上一轮候选清单写「其余 12 组无后端」时只核了 `packages:*` 一族，漏掉了 `host:*` 这一族（**候选清单第 23 次过期**）。
+
+**探针先行（六候选逐条实测，产物 `C:/Temp/ecclaw-verify/axe-census-80.json` 与 `phase80-probe.json`）**：
+
+| 候选 | 探针结论 | 处置 |
+|---|---|---|
+| ① 分类级命中缺口 | **真缺口**：19 个分类级查询词里 **15 个**「导航命中但命中列表为空」（如「外观」「宿主与护栏」「模型与服务商」） | **本轮选定** |
+| ② 剩余占位组接真数据 | 12 组里 **事件保留 / 诊断导出** 确有干净后端（`host:*` 四条 IPC）；字体 / 密度 / 文件类型 / 库目录 / 预览行为 / 启动 / 更新 / 默认服务商 / 连通性 / 灰度 仍无 | **本轮选定其中 2 组** |
+| ③ 命令面板 / 快捷键 | 渲染侧零基建：全项目仅 `Chat.tsx` 一个 textarea `onKeyDown`，无命令注册表 | 暂缓 |
+| ④ 侧栏条目可点 | 业务侧栏条目仍是纯 `div`（`.item`），无 `onClick`、无导航语义 | 暂缓 |
+| ⑤ 多标签页 / 分屏 | 零基建（`IconSplit` 实为「折叠侧栏」图标，非分屏）；视图是单个 `view` state | 暂缓 |
+| ⑥ 同步结果持久化 | 同步结果只在内存；`settings.set` 是**顶层浅合并**（新键必须顶层扁平） | 暂缓 |
+
+**交付（2 个产品文件，工具数仍 27、依赖零新增）**：
+
+1. `src/views/Settings.tsx`：
+   - **分类级命中**：`SetHit` 增 `kind: 'group' | 'section'`；`hitGroups` 在收集完某个分类的分组命中后，
+     若该分类**一个分组都没命中**、而分类名/分类标题/分类描述命中，则补一条**整类命中**条目
+     （`groupIndex = -1`，`rank` 沿用同一权重档：前缀 0 / 标题 1 / 描述 2）；
+     **去重规则**：分类内已有分组命中时不再单列分类（分组命中已经在「where」里带出分类名，重复列没有信息量）。
+   - **整类命中的呈现**：`where` 显示「分类」，标题走同一套 `<mark class="set-hl">` 高亮，
+     下面补一行**分类描述**（既是「为什么命中」，也是这个分类的上下文）；点击 → 跳到该分类并让**分类标题**闪烁定位。
+   - **事件保留接真数据**：挂载时 `api.host.hostEventLogInfo()` → 显示真实落盘条数 / 体积 / 覆盖天数 /
+     落盘目录，以及保留策略（明文 14 天后压缩归档、归档 90 天后删除、单文件上限 8MB、总量上限 256MB）。
+   - **诊断导出接真数据**：「导出 JSONL / 导出 CSV」调 `api.host.exportHostEvents()`，
+     结果文案给出条数 / 字节 / 落盘路径（超 5 万条时提示已截断）；下方列**已有导出物**（`listEventExports()`），
+     每条可「在文件夹中显示」（`showInFolder()`）。导出物**不自动删**（红线：禁止删除用户文件）。
+   - 真控件 **9 → 11 组**，诚实占位 **12 → 10 组**（`startup` / `update` / `font` / `density` /
+     `defaultProvider` / `connectivity` / `rollout` / `libraryDir` / `previewBehavior` / `fileTypes`）。
+2. `src/styles.css`：新增 `.set-hit[data-kind='section'] .where`（accent token）、
+   `.set-body h2.hit-flash`（分类标题闪烁）、`.set-list li .ghost`（导出物行内按钮）三条规则。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | 通过（均无输出） |
+| `npx electron-vite build` | 通过 |
+| `phase80-selftest.cjs`（静态） | **40/40 PASS**（含 phase78/79 旧不变量：渲染侧零裸 hex、排序权重、高亮 token、MCP 27、package.json 未改） |
+| `phase80-e2e.cjs`（真 Electron + CDP） | **26/26 PASS**（整类命中/去重/跳转闪烁/事件保留真实数据/导出真实写文件「已导出 4732 条事件」） |
+| 全量回归 **run114** | **63 套 / 1831 PASS**（基线 run113 = 62 套 / 1805 PASS；红点 phase4s 1 红 + phase3r 2 红，与 run113 同位置同数量） |
+
+**本轮踩坑**：
+
+- **候选清单会「按族漏判」**：上一轮写「其余 12 组无后端」时只核了 `packages:*`，
+  没想到 `host:*` 里已经有 `hostEventLogInfo` / `exportHostEvents` / `listEventExports` / `showInFolder`。
+  **判据：说某组「无后端」之前，要按 IPC 命名空间逐族核（packages / host / gateway / providers / settings / files）**。
+- **整类命中的「为什么命中」不一定含关键词**：关键词命中的是**分类名**，而补的那行是**分类描述**
+  （上下文），描述里未必出现该词 → e2e 断言若写成 `why.includes(关键词)` 会假红，正确写法是
+  「高亮落在标题上 + why 非空」。
+- **占位断言要按分类取**：断言「当前分类的占位数 > 0」在停到已全部接真数据的分类（版本与诊断）时必假红 →
+  要先切到确实还有占位组的分类（常规）再数。
+- **CDP 脚本少写一个 `()` 会直接报错**：把 `readHits` 写成常量字符串再 `readHits()` 才拿到表达式；
+  这次是 `E2E ERROR: readHits is not a function`（**响亮失败**，比 phase78 那次「静默失效」好定位）。
+- **导出是真写文件**（真机 state 目录 `host-events/exports/`），一次 ≈1.2MB / 4700 条，幂等且可重复跑。
+
+**交接**：`handoff-ecclaw-phase80-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
