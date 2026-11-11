@@ -375,7 +375,7 @@
 **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接第七十九阶段，按候选清单选题并先探针后落码」，未逐项确认设计 → 按八步法第 2 步 + 前七十八阶段先例自选，**README §5.83 / 本状态段 / handoff-final 三处均显著标注**）；
 铁证：① 技能同步 —— 设置页该组无 `case` 分支（13 个占位组之一），而 preload 有干净后端 `packages:sync-skills` → `syncPackageSkills()`，渲染侧唯一调用点在「平台包」视图 → **选定**；② 搜索命中排序 —— 探针实测搜「平台包仓库」时**仅描述命中的「常规›更新」排在标题命中的「平台包仓库」之前**（`hitGroups` 无排序、title/desc 同权）且无关键词高亮 → **真缺口，选定**；其余候选：命令面板 / 快捷键零基建（全项目仅 `Chat.tsx` 一处 textarea `onKeyDown`）、业务侧栏条目纯 `div` 无 `onClick`、多标签页 / 分屏零基建（`IconSplit` 实为折叠侧栏图标）、剩余 12 组设置仍无后端 → 暂缓；
 交付 2 个文件 —— `src/views/Settings.tsx`（skillSync 真控件：挂载读 `packages.list()` 数量 + 「立即同步」调 `syncSkills()` + 结果/失败文案；`SetHit` 增 `rank`/`titleHit`/`groupDesc`，命中排序 **标题前缀 0 > 标题包含 1 > 仅描述 2**（同档稳定按定义顺序），命中项 `data-rank`；`highlightHit()` 用 `<mark class="set-hl">` 高亮关键词，仅描述命中时补一行「为什么命中」摘要）、`src/styles.css`（`.set-hl` / `.set-hit .why`）；
-feat `421ae5a`；交接见 `handoff-ecclaw-phase79-final-2026-11-11.md`。
+feat `421ae5a` + docs `56f5152`；交接见 `handoff-ecclaw-phase79-final-2026-11-11.md`。
 
 
 
