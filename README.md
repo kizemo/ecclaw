@@ -3297,6 +3297,82 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   **判据：这类红先核对「套件读到的路径」与「被测进程写的路径」是否同一根**，再判是不是产品回归。
 
 **交接**：`handoff-ecclaw-phase81-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+### 5.86 设置页第四轮：「更新」「默认服务商」两组接真数据（第八十二阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「阅读 phase80 handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前八十一阶段先例自选，
+> **README §5.86 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十一阶段收尾时设置页还剩 7 组占位
+（`startup` / `update` / `font` / `density` / `defaultProvider` / `connectivity` / `rollout`）。
+本轮按探针逐个核这 7 组，结论是**其中 2 组有真数据可接**：
+「更新」其实有**本机已装平台包的真实版本**（`packages:list` 直读），
+「默认服务商」其实有**内核配置里的默认模型**（`agents.defaults.model.primary`）——
+两者都能做成**纯只读、零网络、确定性**的实现，不会引入 flaky 断言。
+
+**探针先行（产物 `C:/Temp/ecclaw-verify/phase82-probe.json` + `phase82-probe2.cjs`）**：
+
+| 探针项 | 实测结果 | 处置 |
+|---|---|---|
+| ① IPC 面（8 族 64 条） | `host` 31 / `packages` 10 / `files` 6 / `providers` 5 / `gateway` 4 / `skills` 4 / `chat` 2 / `settings` 2 | 逐族核过，不靠「感觉」 |
+| ② providers 族通道 | 只有 `list` / `remove` / `save` / `set-default` / `test` —— **没有「读默认模型」的通道** | 新增**只读** `providers:default`（不新增 MCP 工具） |
+| ③ 内核默认模型 | 真机 `openclaw.json` → `agents.defaults.model.primary = "aliyun-maas/qwen3.8-max"` | 「默认服务商」的数据源**真读得到** |
+| ④ 已装平台包 | 真机 `packages.list` → 每项含 `manifest.{packageId, displayName, version, pages[]}` | 「更新」的数据源 |
+| ⑤ 远端仓库比对 | `packages.repoIndex` 抛 **`仓库地址为空`**（真机没配 `packageRepo.baseUrl`） | 失败必须**如实显示原因**，不假装成功 |
+| ⑥ 开机自启后端 | 全项目 `autoLaunch` / `开机自启` / `setLoginItemSettings` **0 命中** | `startup` 仍占位（写注册表风险高，需用户显式同意） |
+| ⑦ 灰度发布后端 | `package-repository.ts` 有 `decideRollout(entry, clientId)` / `rolloutBucket`，但**依赖远端 index**（仓库未配置 → 拿不到） | `rollout` 仍占位 |
+| ⑧ 字体 / 密度 / 连通性 | 字体与密度是**新功能**不是接真数据；`connectivity` 有 `providers:test` 但要**走真实网络**（e2e 易 flaky）且与 `Models.tsx` 重复 | 仍诚实占位 |
+
+**交付（6 个产品文件，MCP 工具数仍 27、依赖零新增、`styles.css` 零新样式）**：
+
+1. **只读「读默认模型」通道**（`electron/shared/types.ts` / `electron/main/openclaw-config.ts` / `electron/main/index.ts` / `electron/preload/index.ts` / `src/api.ts`）：
+   - 新增 `export interface DefaultModelInfo { primary; provider; model }`；
+   - `export function readDefaultModel()` —— 读 `agents.defaults.model.primary`，
+     按第一个 `/` 拆成 `provider` / `model`（无 `/` 时 `provider: ''`），无则返回 `null`；
+   - `ipcMain.handle('providers:default', () => readDefaultModel())`；
+     preload 透传 + `EcclawApi.providers.defaultModel()`。
+2. **设置页「更新」接真数据**（`src/views/Settings.tsx`）：
+   - 挂载时只读 `api.packages.list()` → 列出**本机已装平台包的真实版本**（名称 · 版本 · 页面数）；
+   - 另给一个**按需**的「检查远端版本」按钮 → `api.packages.repoIndex(repoUrl.trim())`
+     （仓库地址取自「平台包仓库」分组）：成功 → 比对版本给出「本机已装版本都是最新的 / 远端有 N 个新版本」；
+     失败 → **如实显示后端报错**（真机是「仓库地址为空」）；
+   - **挂载时不联网**（每次进设置页都打网络不可接受）→ e2e 专门断言「进页时没有比对消息」。
+3. **设置页「默认服务商」接真数据**：
+   - 显示内核默认模型 `primary`（真值 `aliyun-maas/qwen3.8-max`）
+     + 该服务商的 label / 类型 / 模型数 / 是否配密钥；
+   - 并列出**全部已配服务商**（数据源 `api.providers.list()` 真数据）。
+4. 真控件 **14 → 16 组**，诚实占位 **7 → 5 组**
+   （剩 `startup` / `font` / `density` / `connectivity` / `rollout`）。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | 通过（均无输出） |
+| `npx electron-vite build` | 通过（main 474.97 kB / preload 6.63 kB / renderer js 719.57 kB / css 20.76 kB） |
+| `phase82-selftest.cjs`（静态） | **37/37 PASS**（含 phase78/79/80/81 旧不变量：渲染侧零裸 hex、排序权重、高亮 token、分类级命中、事件保留 / 诊断导出、CSV 路由门、MCP 27、package.json 未改） |
+| `phase82-e2e.cjs`（真 Electron + CDP） | **18/18 PASS**（已装包真版本 / 显示数量与 `packages.list` 一致 / 挂载不联网 / 远端比对**如实报错** / 默认模型 primary 与内核配置一致 / 服务商明细） |
+| 全量回归 **run116** | **65 套 / 1875 PASS**（基线 run115 = 64 套 / 1857 PASS，+18 来自 phase82；红点与 run115 同位置同数量） |
+
+**本轮踩坑**：
+
+- **半打补丁的工作区不可交付**：跨会话接力时补丁只打了一半
+  （preload 已引用 `DefaultModelInfo` 但**类型导入还没加**）→ `tsc` 直接红。
+  下次会话第一件事是 `git status` + typecheck，不是继续写新代码。
+- **补丁脚本必须幂等**：分多次会话打同一个文件时，第二次跑会把同一段代码**再插一遍**
+  （重复的 interface 声明 → 编译红）。本轮用「已应用标记」检查解决。
+- **正则里的 `ModelProvider,` 要区分 import 段与 export 段**：`src/api.ts` 里两处同名，
+  早期脚本用 `/export \{[^}]*?\n\s*ModelProvider,/` 匹配不到 → 改用
+  `s.replace(/^(\s*)ModelProvider,$/gm, ...)` 全局替换才稳。
+- **设置页的组件 state 会跨「切分类」存活**：「挂载时不做远端比对」这条断言，
+  在**上一轮手动点过按钮**的同一个应用实例里会被自己的历史 state 打红 →
+  断言前先 `Page.reload` **复位 React state**。
+- **e2e 断言要跟真数据比，别写死数字**：包目录随 Electron 启动的
+  `ECCLAW_LOCAL_PACKAGES_DIR` 而变（探针初跑 22 个，本轮 e2e 环境 6 个）→
+  断言改成「UI 显示的数量 == `await window.ecclaw.packages.list().length`」，**不写死常量**。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
+
+**交接**：见 `handoff-ecclaw-phase82-final-2026-11-12.md`（本阶段收官）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

@@ -388,6 +388,12 @@ feat `12f8323` + docs `d1b55f6`；交接见 `handoff-ecclaw-phase80-final-2026-1
 交付 7 个产品文件 —— `electron/shared/types.ts`（新增 `export interface LibraryDirInfo { dir; filesDir }` + `EcclawApi.files.libraryDir()`）、`electron/main/library.ts`（`export function libraryDir()`）、`electron/main/index.ts`（`ipcMain.handle('files:library-dir', () => libraryDir())`）、`electron/preload/index.ts`（透传）、`src/api.ts`（类型再导出）、`src/App.tsx`（路由门 `isOffice` → `const isDoc = /\.(docx|pptx|xlsx|csv)$/i`；列表标签改 `PREVIEW_EXTS.filter(...).map(...)` **数组驱动** → CSV 因此拿到「CSV 预览」标签；新增 `PREVIEW_EXTS` 与 `PREVIEW_AUTO_RENDER_KEY = 'previewAutoRender'`）、`src/views/Settings.tsx`（`case 'libraryDir'` 真实路径 + 345 个文件 / 172.1 MB；`case 'fileTypes'` PDF 47·DOCX 114·PPTX 71·XLSX 102·CSV 10 + 非预览格式单列「其他格式 · 1 个（只读原文，不走预览引擎）」；`case 'previewBehavior'` 真开关 on/off 控制 PDF 首页位图自动渲染，缺省 on、落盘走**顶层扁平键** `previewAutoRender`；真控件 11 → 14 组，诚实占位 10 → 7 组）；`src/styles.css` **零新样式**；
 **连带效应**：无旧套件回归（红点与 run114 同位置同数量）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；
 feat `53f8da7` + docs `7c86f2d`；交接见 `handoff-ecclaw-phase81-final-2026-11-12.md`。
+> **第八十二阶段（设置页第四轮：「更新」「默认服务商」两组接真数据）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **37/37** + CDP 断言 **18/18**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run116** **65 套**、累计 **1875** PASS，红点与 run115 同位置同数量）**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「阅读 phase80 handoff 接力继续任务 + 自动向前推进」，未逐项确认选题设计 → 按八步法第 2 步 + 前八十一阶段先例自选，**README §5.86 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证：① providers 族只有 list/remove/save/set-default/test —— **没有「读默认模型」的通道**（探针按 8 族 64 条逐族核过）→ 选定「默认服务商」接真数据；② 内核 `openclaw.json` 的 `agents.defaults.model.primary = "aliyun-maas/qwen3.8-max"` **真读得到** → 「默认服务商」的数据源；③ `packages:list` 直读**本机已装平台包的真实版本**（manifest.packageId/displayName/version/pages）→ 「更新」的数据源；④ `packages.repoIndex` 真机抛 **「仓库地址为空」**（没配 packageRepo.baseUrl）→ 远端比对**失败必须如实显示原因**，且**挂载时不联网**；⑤ `startup` 全项目 0 命中 autoLaunch/setLoginItemSettings（写注册表风险高，需用户显式同意）、`rollout` 依赖远端 index（仓库未配置 → 拿不到）、`font`/`density` 是新功能不是接真数据、`connectivity` 要走真实网络（e2e 易 flaky）且与 `Models.tsx` 重复 → **仍诚实占位**；
+交付 6 个产品文件 —— `electron/shared/types.ts`（新增 `export interface DefaultModelInfo { primary; provider; model }` + `EcclawApi.providers.defaultModel()`）、`electron/main/openclaw-config.ts`（新增 `export function readDefaultModel()` 读 `agents.defaults.model.primary` 并按第一个 `/` 拆 provider/model，无则 null）、`electron/main/index.ts`（`ipcMain.handle('providers:default', () => readDefaultModel())`）、`electron/preload/index.ts`（透传）、`src/api.ts`（类型再导出）、`src/views/Settings.tsx`（`case 'update'` 列出本机已装平台包真实版本 + **按需**「检查远端版本」按钮走 `api.packages.repoIndex(repoUrl.trim())`，成功给「本机已装版本都是最新的 / 远端有 N 个新版本」、失败**如实显示后端报错**、**挂载时不联网**；`case 'defaultProvider'` 显示内核 primary + 服务商 label/类型/模型数/密钥状态 + 全部已配服务商；真控件 14 → 16 组，诚实占位 7 → 5 组）；
+**连带效应**：无旧套件回归（红点与 run115 同位置同数量）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改；
+feat `cba03bd` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase82-final-2026-11-12.md`。
 
 
 
@@ -1846,6 +1852,44 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   → **不是产品回归**。**判据：这类红先核对「套件读到的路径」与「被测进程写的路径」是否同一根。**
 
 **交接**：`handoff-ecclaw-phase81-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十二阶段（2026-11-12）：设置页第四轮（「更新」「默认服务商」两组接真数据） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「阅读 phase80 handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步与前八十一阶段先例自选，
+> **README §5.86 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十一阶段收尾时设置页还剩 7 组占位
+（`startup` / `update` / `font` / `density` / `defaultProvider` / `connectivity` / `rollout`）。
+本轮按探针逐个核这 7 组，结论是**其中 2 组有真数据可接**，
+且都能做成**纯只读、零网络、确定性**的实现（不引入 flaky 断言）。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 探针先行（八项逐条实测） | ✅ | `phase82-probe.json` + `phase82-probe2.cjs`：① IPC 8 族 64 条逐族核过（host 31 / packages 10 / files 6 / providers 5 / gateway 4 / skills 4 / chat 2 / settings 2）；② providers 族**无「读默认模型」通道** → 选定；③ 内核 `agents.defaults.model.primary = "aliyun-maas/qwen3.8-max"` 真读得到；④ `packages.list` 每项含 manifest.packageId/displayName/version/pages；⑤ `packages.repoIndex` 真机抛「仓库地址为空」→ 失败须**如实显示**；⑥ `startup` 全项目 0 命中 `setLoginItemSettings`；⑦ `rollout` 依赖远端 index（仓库未配置 → 拿不到）；⑧ `font`/`density` 是新功能、`connectivity` 要走真实网络 |
+| 2 | 只读「读默认模型」通道 | ✅ | `electron/shared/types.ts` 新增 `export interface DefaultModelInfo { primary; provider; model }` + `EcclawApi.providers.defaultModel()`；`electron/main/openclaw-config.ts` 新增 `export function readDefaultModel()`（读 `agents.defaults.model.primary`，按第一个 `/` 拆 provider/model，无则 null）；`electron/main/index.ts` 注册 `ipcMain.handle('providers:default', () => readDefaultModel())`；preload 透传；**只读、不新增 MCP 工具** |
+| 3 | 设置页「更新」接真数据 | ✅ | `src/views/Settings.tsx` `case 'update'` → 挂载时只读 `api.packages.list()` 列出**本机已装平台包真实版本**（名称 · 版本 · 页面数；e2e 实测「1688 · 0.1.0 · 2 个页面」）；另给**按需**「检查远端版本」按钮 → `api.packages.repoIndex(repoUrl.trim())`，成功给「本机已装版本都是最新的 / 远端有 N 个新版本」，失败**如实显示后端报错**（真机「远端比对失败：…仓库地址为空」）；**挂载时不联网** |
+| 4 | 设置页「默认服务商」接真数据 | ✅ | `case 'defaultProvider'` → 内核默认模型 primary（真值 `aliyun-maas/qwen3.8-max`）+ 该服务商的 label / 类型 / 模型数 / 是否配密钥 + **全部已配服务商**列表（e2e 实测「Aliyun MaaS relay (anthropic) · anthropic-compatible · 3 个模型 · 已配密钥」） |
+| 5 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过（main 474.97 kB / preload 6.63 kB / renderer js 719.57 kB / css 20.76 kB）；静态自测 **37/37**；CDP **18/18**；全量回归 **run116** **65 套 / 1875 PASS** |
+| 6 | 连带效应 | ✅ | 真控件 **14 → 16 组**、诚实占位 **7 → 5 组**（剩 `startup` / `font` / `density` / `connectivity` / `rollout`）；`src/styles.css` **零新样式**（复用既有 `.set-row` / `.set-value` / `.set-list` / `.set-msg`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改 |
+
+**第八十二阶段实证发现**：
+- **半打补丁的工作区不可交付**：跨会话接力时补丁只打了一半
+  （preload 已引用 `DefaultModelInfo` 却**没导入类型**）→ `tsc` 直接红。
+  下次会话第一件事是 `git status` + typecheck，不是继续写新代码。
+- **补丁脚本必须幂等**：分多次会话打同一个文件会**再插一遍**
+  （重复的 interface 声明 → 编译红）→ 用「已应用标记」检查解决。
+- **设置页的组件 state 会跨「切分类」存活**：「挂载时不联网」这类断言，
+  在**上一轮手动点过按钮**的同一应用实例里会被自己的历史 state 打红 →
+  断言前先 `Page.reload` **复位 React state**。
+- **e2e 断言要跟真数据比，别写死数字**：包目录随 Electron 启动的
+  `ECCLAW_LOCAL_PACKAGES_DIR` 而变（探针初跑 22 个、本轮 e2e 环境 6 个）→
+  断言改成「UI 显示数量 == `await window.ecclaw.packages.list().length`」。
+- **正则里的 `ModelProvider,` 要区分 import 段与 export 段**：`src/api.ts` 里两处同名，
+  早期脚本用 `/export \{[^}]*?\n\s*ModelProvider,/` 匹配不到 → 改用行级全局替换才稳。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
+
+**交接**：`handoff-ecclaw-phase82-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
