@@ -31,8 +31,28 @@ interface SetHit {
   groupKey: string
   /** 分组标题（显示用） */
   groupTitle: string
+  /** 分组描述（只有描述命中时作为「为什么命中」显示） */
+  groupDesc: string
   /** 分组在该分类内的序号（跳转定位用） */
   groupIndex: number
+  /** 排序权重：0 = 标题前缀命中，1 = 标题包含，2 = 仅描述命中 */
+  rank: number
+  /** 标题是否命中（决定命中项要不要补描述摘要） */
+  titleHit: boolean
+}
+
+/** 把命中的关键词包成 <mark>（大小写不敏感，只高亮第一处） */
+function highlightHit(text: string, query: string): JSX.Element | string {
+  if (!query) return text
+  const idx = text.toLowerCase().indexOf(query.toLowerCase())
+  if (idx < 0) return text
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="set-hl">{text.slice(idx, idx + query.length)}</mark>
+      {text.slice(idx + query.length)}
+    </>
+  )
 }
 
 /** 左侧导航按「常用 / 能力 / 关于」三段分组（v2 定稿原型） */
@@ -84,7 +104,7 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         title: '技能与平台包',
         desc: '托管技能目录、平台包仓库与灰度策略。',
         groups: [
-          { key: 'skillSync', title: '技能同步', desc: '平台包能力生成为托管技能的时机。' },
+          { key: 'skillSync', title: '技能同步', desc: '把平台包能力生成到托管技能目录（手动触发）。' },
           { key: 'packageRepo', title: '平台包仓库', desc: '远程包仓库的 index.json 地址。' },
           { key: 'rollout', title: '灰度策略', desc: '按客户端分桶的发布比例。' }
         ]
@@ -169,6 +189,10 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [repoUrl, setRepoUrl] = useState('')
   const [repoMsg, setRepoMsg] = useState('')
   const [repoBusy, setRepoBusy] = useState(false)
+  /** 已安装平台包数量（技能同步分组的状态行） */
+  const [pkgCount, setPkgCount] = useState<number | null>(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncMsg, setSyncMsg] = useState('')
   /** 版本与诊断 */
   const [gateway, setGateway] = useState<GatewayStatus | null>(null)
   const [modelMsg, setModelMsg] = useState('')
@@ -181,19 +205,28 @@ export default function Settings(props: SettingsProps): JSX.Element {
     for (const s of SECTIONS) {
       for (const i of s.items) {
         i.groups.forEach((g, gi) => {
-          if (g.title.toLowerCase().includes(q) || g.desc.toLowerCase().includes(q)) {
-            out.push({
-              sectionKey: i.key,
-              sectionLabel: i.label,
-              groupKey: g.key,
-              groupTitle: g.title,
-              groupIndex: gi
-            })
-          }
+          const title = g.title.toLowerCase()
+          const titleHit = title.includes(q)
+          const descHit = g.desc.toLowerCase().includes(q)
+          if (!titleHit && !descHit) return
+          out.push({
+            sectionKey: i.key,
+            sectionLabel: i.label,
+            groupKey: g.key,
+            groupTitle: g.title,
+            groupDesc: g.desc,
+            groupIndex: gi,
+            rank: title.startsWith(q) ? 0 : titleHit ? 1 : 2,
+            titleHit
+          })
         })
       }
     }
+    // 标题前缀 > 标题包含 > 仅描述命中；同档保持定义顺序（sort 稳定 + 显式序号兜底）
     return out
+      .map((h, idx) => ({ h, idx }))
+      .sort((a, b) => a.h.rank - b.h.rank || a.idx - b.idx)
+      .map((x) => x.h)
   }, [query])
 
   const filtered = useMemo(() => {
@@ -249,6 +282,10 @@ export default function Settings(props: SettingsProps): JSX.Element {
       const saved = settings.packageRepo as { baseUrl?: string } | undefined
       if (saved?.baseUrl) setRepoUrl(saved.baseUrl)
     })
+    void api.packages
+      .list()
+      .then((list) => setPkgCount(list.length))
+      .catch(() => setPkgCount(null))
   }, [])
 
   /** 当前默认模型（内核只有一个全局默认：agents.defaults.model.primary） */
@@ -280,6 +317,28 @@ export default function Settings(props: SettingsProps): JSX.Element {
 
   const pickGuardMode = async (mode: WriteGuardMode): Promise<void> => {
     setGuardMode(await api.host.setWriteGuardMode(mode))
+  }
+
+  /** 手动全量同步：每个已安装平台包 → 托管技能目录（与「平台包」视图同一后端） */
+  const syncSkills = async (): Promise<void> => {
+    setSyncBusy(true)
+    setSyncMsg('')
+    try {
+      const results = await api.packages.syncSkills()
+      const ok = results.filter((r) => r.skillPath).length
+      const failed = results.filter((r) => r.error)
+      setSyncMsg(
+        failed.length
+          ? `已生成 ${ok} 个托管技能；失败 ${failed.length} 个：${failed
+              .map((r) => `${r.packageId}（${r.error}）`)
+              .join('、')}`
+          : `已生成 ${ok} 个托管技能（可在「技能」视图查看）`
+      )
+    } catch (err) {
+      setSyncMsg(`同步失败：${(err as Error).message}`)
+    } finally {
+      setSyncBusy(false)
+    }
   }
 
   const saveRepo = async (): Promise<void> => {
@@ -358,6 +417,26 @@ export default function Settings(props: SettingsProps): JSX.Element {
             </select>
             <span className="set-msg">{defaultModel ? `当前：${defaultModel.label}` : '当前未设置默认模型'}</span>
             {modelMsg ? <p className="set-msg">{modelMsg}</p> : null}
+          </div>
+        )
+      case 'skillSync':
+        return (
+          <div className="set-row" data-testid="set-ctl-skillSync">
+            <label>托管技能</label>
+            <button
+              className="primary"
+              data-testid="set-sync-skills"
+              disabled={syncBusy}
+              onClick={() => void syncSkills()}
+            >
+              {syncBusy ? '同步中…' : '立即同步'}
+            </button>
+            <span className="set-msg" data-testid="set-sync-msg">
+              {syncMsg ||
+                (pkgCount === null
+                  ? '正在读取平台包…'
+                  : `已安装 ${pkgCount} 个平台包；安装后需手动生成托管技能`)}
+            </span>
           </div>
         )
       case 'packageRepo':
@@ -482,13 +561,19 @@ export default function Settings(props: SettingsProps): JSX.Element {
                   <button
                     className="set-hit"
                     data-testid={`set-hit-${h.sectionKey}-${h.groupKey}`}
+                    data-rank={h.rank}
                     onClick={() => {
                       setActiveKey(h.sectionKey)
                       setJumpTo(h)
                     }}
                   >
                     <span className="where">{h.sectionLabel}</span>
-                    <span className="what">{h.groupTitle}</span>
+                    <span className="what">
+                      {highlightHit(h.groupTitle, query.trim())}
+                      {h.titleHit ? null : (
+                        <span className="why">{highlightHit(h.groupDesc, query.trim())}</span>
+                      )}
+                    </span>
                   </button>
                 </li>
               ))}

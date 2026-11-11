@@ -293,6 +293,9 @@ button.seg:hover { background: var(--seg-hover-bg); color: var(--seg-hover-text)
 .set-hit:hover { background: var(--hover); }
 .set-hit .where { color: var(--muted); font-size: 11.5px; }
 .set-hit .what { color: var(--text); font-size: 12.5px; font-weight: 500; }
+/* 命中关键词高亮（第七十九阶段：标题 > 描述排序 + 关键词高亮；仅描述命中时补一行「为什么命中」） */
+.set-hl { background: var(--accent-soft); color: var(--accent); border-radius: 2px; padding: 0 1px; }
+.set-hit .why { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .set-hits-count { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
 .set-group.hit { border-top-color: var(--accent); }
 .set-group.hit h4 { color: var(--accent); }
