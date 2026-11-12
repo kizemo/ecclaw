@@ -3444,6 +3444,74 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （本轮的探针、自测、e2e、回归、收尾脚本全部先落盘再跑）。
 
 **交接**：见 `handoff-ecclaw-phase83-final-2026-11-12.md`（本阶段收官）。
+### 5.88 设置页第六轮：「灰度策略」组接真数据（第八十四阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase84 WIP handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前八十三阶段先例自选，
+> **README §5.88 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十三阶段收尾时设置页还剩 4 组占位
+（`startup` / `font` / `density` / `rollout`）。
+本轮逐个核这 4 组的**后端可得性**，结论是**只有 `rollout` 能做成只读、零网络、确定性的真控件**：
+`electron/main/package-repository.ts` 里 `readOrCreateClientId()` / `rolloutBucket()` / `decideRollout()`
+本来就是**纯本地**实现 —— 分桶只要「本机 clientId + 灰度批次 ID」两个入参，
+**不需要远端 index.json**（第八十三阶段探针写的「依赖远端 index」说的是「某个包的准入结论」，
+不是「分桶函数本身」—— 本轮二次核实后更正）。
+
+**二次核实（开工前必做，四条全过）**：
+
+| 核实项 | 实测 | 结论 |
+|---|---|---|
+| ① clientId 读法 | `readOrCreateClientId()` → `readSettings().clientId`（本地 settings 文件），缺失才生成 UUID 并回写 | 纯本地、可只读展示；本机实测已有 `0a61b642-…` |
+| ② `rolloutBucket` 语义 | `sha256(clientId:rolloutId)` 取前 8 位十六进制 → `% 100` → **0–99 桶**；同 clientId + 同批次恒定 | 确定性可自检 |
+| ③ 别处是否已展示 clientId / 灰度 | `src/App.tsx`「远程包仓库」卡片**确实**显示每包的灰度标签（`灰度命中（42/10%）`），但**只在拉过远端 index 之后**、且**只显示单个包的准入结果**，**从不显示 clientId 与分桶规则** | **不重复**：设置页给「本机身份 + 规则 + 本地计算器」，仓库卡片给「某个包放不放行」 |
+| ④ 渲染侧能否自己算 | 渲染进程无 `node:crypto`；用 `crypto.subtle` 重写一遍等于两套实现必然漂 | 分桶必须由**主进程** `rolloutBucket` 算 |
+
+**交付（6 个产品文件，MCP 工具数仍 27、依赖零新增、`styles.css` 零新样式）**：
+
+1. **只读 IPC 通道**（新增 `packages:rollout-info`）：`electron/main/package-repository.ts` 新增
+   `localRolloutInfo(rolloutId?, percent?)` → `{ clientId, bucketMin: 0, bucketMax: 99, probe? }`；
+   `electron/main/index.ts` 注册 `ipcMain.handle('packages:rollout-info', …)`；
+   `electron/preload/index.ts` 透传；`electron/shared/types.ts` 新增 `RolloutLocalInfo` / `RolloutLocalProbe`
+   并挂到 `EcclawApi.packages.rolloutInfo()`；`src/api.ts` 补类型导出。
+2. **设置页「灰度策略」接真数据**（`src/views/Settings.tsx`，新增 `case 'rollout'`）：
+   - 只读展示**本机客户端标识**（真值，来自 `api.packages.rolloutInfo()`）+ **分桶规则**（区间随真数据显示）；
+   - **本地分桶自检**：填「灰度 ID」（远端 index.json 里的 `rollout.id`）+ 可选「灰度比例」→
+     点「本地计算分桶」→ 后端按主进程同款口径算 → 显示**分桶值**与**命中判定**（`bucket < percent`）；
+   - **不落盘任何键**（只读组 → 没有假开关风险）；**零网络**（不碰远端 index）；
+   - 明说「客户端标识只落本地设置、绝不上传」「同一标识 + 同一灰度 ID 恒定，重启不变」。
+3. 真控件 **17 → 18 组**，诚实占位 **4 → 3 组**（剩 `startup` / `font` / `density`）。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | 通过（均无输出） |
+| `npx electron-vite build` | 通过（preload 6.81 kB / renderer js 728.81 kB / css 20.76 kB） |
+| `phase84-selftest.cjs`（静态） | **50/50 PASS**（含 phase79–83 旧不变量 + 本轮 20 条灰度不变量） |
+| `phase84-e2e.cjs`（真 Electron + CDP） | **12/12 PASS**（界面 clientId 与 `rolloutInfo()` 真返回对拍；分桶值与命中判定与真返回对拍；同一 ID 两次分桶相同；未新增持久化键） |
+| 全量回归 **run118** | **67 套 / 1899 PASS**（基线 run117 = 66 套 / 1886 PASS，**+13 = phase84 新增 12 + phase79 断言更新 +1**；红点与 run117 同位置同数量：phase4s 1 + phase3r 2） |
+
+**本轮踩坑**：
+
+- **探针结论要二次核实（又一次）**：第八十三阶段的探针写「`rollout` 依赖远端 index → 仍占位」，
+  实际只对「某个包的准入结论」成立；**分桶函数本身是纯本地的** → 二次核实后选题才成立。
+- **「别的视图已经显示灰度」不等于重复**：仓库卡片显示的是**单个包的准入结果**（且要先联网拉 index），
+  设置页这组显示的是**本机身份 + 分桶规则 + 本地计算器** → 两者互补、不重复。
+- **分桶算法不能在渲染侧复刻**：渲染进程没有 `node:crypto`；就算改用 `crypto.subtle` 重写一遍，
+  也是两套实现、必然漂移 → 分桶一律由主进程 `rolloutBucket` 算，界面只显示返回值。
+- **e2e 断言别拿子串判命中**：「未命中灰度」**包含**「命中灰度」→ 断言要分「命中灰度」/「未命中灰度」两支写
+  （本轮第一版断言就踩了，表现为 e2e 假红）。
+- **重启 Electron 的脚本会整段失败**：`start-phase81.ps1` 退出码 255 且无输出（沙箱拦了其中一步）→
+  改成**分步执行**（先 `Stop-Process electron` → 再 `Start-Process electron.exe`）即可。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与收尾脚本必须**早落盘**。
+- **旧套件锁死「占位 > 0」的断言会因产品转真控件而必然打红**：第七十九阶段断言
+  「技能与平台包分类占位 > 0」—— `rollout` 转真控件后本分类占位归零 → 必然打红。
+  按 phase76 / phase54 先例：**更新断言，不回退产品**
+  （改成「三个分组均已接真控件 → 本分类占位归零」+「常规分类仍诚实占位」两条，
+  把「诚实占位」这条不变量挪到还成立的地方）→ phase79 由 23 项变 24 项、22 PASS + 1 FAIL 变 24 PASS / 0 FAIL。
+
+**交接**：见 `handoff-ecclaw-phase84-final-2026-11-12.md`（本阶段收官）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

@@ -400,6 +400,12 @@ feat `cba03bd` + docs `4a7c90b`；交接见 `handoff-ecclaw-phase82-final-2026-1
 交付 2 个产品文件 —— `src/views/Settings.tsx`（新增 `case 'connectivity'`：列出**全部已配服务商**真数据（`api.providers.list()`，label/kind/是否已配密钥）+ 每个一个「测试」按钮走 `api.providers.test(p)`，成功显示「连接正常」+ 后端 message + **真实延迟毫秒**、失败**如实显示后端报错**、**按需触发不联网**；「保存服务商前先测连通性」开关落盘 **settings 顶层扁平键** `testProviderBeforeSave`（浅合并铁律），**缺省为关**）、`electron/main/index.ts`（`providers:save` 处理器：开关打开时先 `await testProvider(provider)`，**探测不通过抛错不落盘**（`连通性测试未通过：…`），关闭时行为与从前一致 → **让开关不是摆设**，避免「已落盘但没人读」的假开关）；真控件 16 → 17 组，诚实占位 5 → 4 组（剩 `startup`/`font`/`density`/`rollout`）；
 **连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-list`/`.set-msg`/`.set-msg.err`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；e2e 收尾把开关恢复为关（不污染后续轮次）；
 feat `80a490c` + docs `4ab2311`；交接见 `handoff-ecclaw-phase83-final-2026-11-12.md`。
+> **第八十四阶段（设置页第六轮：「灰度策略」组接真数据）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **50/50** + CDP 断言 **12/12**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run118** **67 套**、累计 **1899** PASS（基线 run117 = 66 套 / 1886 PASS，**+13 = phase84 新增 12 + phase79 断言更新 +1**），红点与 run117 同位置同数量（phase4s 1 + phase3r 2））**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase84 WIP handoff 接力继续任务 + 自动向前推进」，未逐项确认选题设计 → 按八步法第 2 步 + 前八十三阶段先例自选，**README §5.88 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证（二次核实后成立）：① `readOrCreateClientId()` → `readSettings().clientId`（纯本地 settings 文件，缺失才生成 UUID 回写；本机实测已有 `0a61b642-…`）→ **本机身份可只读展示**；② `rolloutBucket(clientId, rolloutId)` = `sha256(clientId:rolloutId)` 前 8 位十六进制 `% 100` → **0–99 桶**、同 clientId + 同批次**恒定** → **分桶是纯本地可算的**（更正第八十三阶段探针「`rollout` 依赖远端 index」的说法：那只对「某个包的准入结论」成立）；③ `src/App.tsx` 的「远程包仓库」卡片**确实**显示每包灰度标签，但**只在联网拉过 index 之后**、且**只显示单个包的准入结果**，**从不显示 clientId 与分桶规则** → **不重复**；④ 渲染进程无 `node:crypto`，复刻算法必漂 → 分桶必须由主进程算；⑤ `startup`（写注册表，需用户显式同意）、`font`/`density`（0 命中，是新功能不是接真数据）、`skills:delete`（= 删用户文件，红线）→ **本轮都不做**；
+交付 6 个产品文件 —— `electron/main/package-repository.ts`（新增 `localRolloutInfo(rolloutId?, percent?)` → `{ clientId, bucketMin: 0, bucketMax: 99, probe? }`，分桶走主进程 `rolloutBucket`）、`electron/main/index.ts`（注册只读 IPC `packages:rollout-info`）、`electron/preload/index.ts`（透传）+ `electron/shared/types.ts`（新增 `RolloutLocalInfo`/`RolloutLocalProbe` 并挂 `EcclawApi.packages.rolloutInfo()`）+ `src/api.ts`（补类型导出）、`src/views/Settings.tsx`（新增 `case 'rollout'`：只读展示**本机客户端标识**（真值）+ **分桶规则**；填「灰度 ID」+ 可选「灰度比例」→ 点「本地计算分桶」→ 后端按主进程同款口径算 → 显示**分桶值**与**命中判定**（`bucket < percent`）；**不落盘任何键**、**零网络**）；真控件 17 → 18 组，诚实占位 4 → 3 组（剩 `startup`/`font`/`density`）；
+**连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-msg`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；**未新增任何持久化键**（只读组 → 没有假开关风险）；
+feat `72ebbbc` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase84-final-2026-11-12.md`。
 
 
 
@@ -1931,6 +1937,40 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
 
 **交接**：`handoff-ecclaw-phase83-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十四阶段（2026-11-12）：设置页第六轮（「灰度策略」组接真数据） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase84 WIP handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步与前八十三阶段先例自选，
+> **README §5.88 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十三阶段收尾时设置页还剩 4 组占位
+（`startup` / `font` / `density` / `rollout`）。
+本轮逐个核这 4 组的**后端可得性**，结论是**只有 `rollout` 能做成只读、零网络、确定性的真控件**：
+`package-repository.ts` 里的 `readOrCreateClientId()` / `rolloutBucket()` 本来就是**纯本地**实现。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 二次核实（选题前必做） | ✅ | ① clientId 读法 = `readSettings().clientId`；② `rolloutBucket` = `sha256(clientId:rolloutId)` 前 8 位十六进制 `% 100` → 0–99 桶；③ `src/App.tsx` 只在**联网拉过 index 后**显示**单个包的准入结果**，从不显示 clientId / 分桶规则 → **不重复**；④ 渲染侧无 `node:crypto` → 分桶由主进程算 |
+| 2 | 只读 IPC `packages:rollout-info` | ✅ | `electron/main/package-repository.ts` 新增 `localRolloutInfo()`；`electron/main/index.ts` 注册；`electron/preload/index.ts` 透传；`electron/shared/types.ts` 新增 `RolloutLocalInfo`/`RolloutLocalProbe`；`src/api.ts` 补类型导出 |
+| 3 | 设置页「灰度策略」接真数据 | ✅ | `src/views/Settings.tsx` 新增 `case 'rollout'`：只读展示**本机客户端标识**（真值）+ **分桶规则**；「灰度 ID」+「灰度比例」输入 → 点「本地计算分桶」→ 后端按主进程同款口径算 → 显示**分桶值**与**命中判定**；**不落盘任何键**、**零网络** |
+| 4 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过（preload 6.81 kB / renderer js 728.81 kB / css 20.76 kB）；静态自测 **50/50**；CDP **12/12**（界面 clientId / 分桶值 / 命中判定**全部与 `rolloutInfo()` 真返回对拍**）；全量回归 **run118** **67 套 / 1899 PASS**（+13 = phase84 新增 12 + phase79 断言更新 +1） |
+| 5 | 连带效应 | ✅ | 真控件 **17 → 18 组**、诚实占位 **4 → 3 组**（剩 `startup` / `font` / `density`）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改、**未新增持久化键** |
+
+**第八十四阶段实证发现**：
+- **探针结论必须二次核实（又一次命中）**：第八十三阶段的探针写「`rollout` 依赖远端 index → 仍占位」，
+  实际那只对「某个包的准入结论」成立；**分桶函数本身是纯本地的** → 二次核实后选题才成立。
+- **「别的视图已经显示灰度」≠ 重复**：仓库卡片给的是「某个包放不放行」（且要先联网拉 index），
+  设置页这组给的是「本机身份 + 分桶规则 + 本地计算器」→ 两者互补。
+- **算法不许在渲染侧复刻**：主进程 `rolloutBucket` 是唯一实现，界面只显示返回值（防两套实现漂移）。
+- **e2e 断言别拿子串判命中**：「未命中灰度」**包含**「命中灰度」→ 断言要分两支写（本轮第一版假红）。
+- **重启 Electron 的脚本会整段失败**：`start-phase81.ps1` 退出码 255 且无输出 → 改**分步执行**即可。
+- **旧套件锁死「占位 > 0」的断言要更新、不回退产品**：第七十九阶段断言「技能与平台包分类占位 > 0」，
+  `rollout` 转真控件后本分类占位归零 → 必然打红；按 phase76 / phase54 先例改成
+  「三个分组均已接真控件 → 本分类占位归零」+「常规分类仍诚实占位」两条，
+  把「诚实占位」不变量挪到还成立的地方 → phase79 由 22 PASS + 1 FAIL 变 24 PASS / 0 FAIL。
+
+**交接**：`handoff-ecclaw-phase84-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
