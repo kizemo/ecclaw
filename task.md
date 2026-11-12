@@ -405,7 +405,7 @@ feat `80a490c` + docs `4ab2311`；交接见 `handoff-ecclaw-phase83-final-2026-1
 铁证（二次核实后成立）：① `readOrCreateClientId()` → `readSettings().clientId`（纯本地 settings 文件，缺失才生成 UUID 回写；本机实测已有 `0a61b642-…`）→ **本机身份可只读展示**；② `rolloutBucket(clientId, rolloutId)` = `sha256(clientId:rolloutId)` 前 8 位十六进制 `% 100` → **0–99 桶**、同 clientId + 同批次**恒定** → **分桶是纯本地可算的**（更正第八十三阶段探针「`rollout` 依赖远端 index」的说法：那只对「某个包的准入结论」成立）；③ `src/App.tsx` 的「远程包仓库」卡片**确实**显示每包灰度标签，但**只在联网拉过 index 之后**、且**只显示单个包的准入结果**，**从不显示 clientId 与分桶规则** → **不重复**；④ 渲染进程无 `node:crypto`，复刻算法必漂 → 分桶必须由主进程算；⑤ `startup`（写注册表，需用户显式同意）、`font`/`density`（0 命中，是新功能不是接真数据）、`skills:delete`（= 删用户文件，红线）→ **本轮都不做**；
 交付 6 个产品文件 —— `electron/main/package-repository.ts`（新增 `localRolloutInfo(rolloutId?, percent?)` → `{ clientId, bucketMin: 0, bucketMax: 99, probe? }`，分桶走主进程 `rolloutBucket`）、`electron/main/index.ts`（注册只读 IPC `packages:rollout-info`）、`electron/preload/index.ts`（透传）+ `electron/shared/types.ts`（新增 `RolloutLocalInfo`/`RolloutLocalProbe` 并挂 `EcclawApi.packages.rolloutInfo()`）+ `src/api.ts`（补类型导出）、`src/views/Settings.tsx`（新增 `case 'rollout'`：只读展示**本机客户端标识**（真值）+ **分桶规则**；填「灰度 ID」+ 可选「灰度比例」→ 点「本地计算分桶」→ 后端按主进程同款口径算 → 显示**分桶值**与**命中判定**（`bucket < percent`）；**不落盘任何键**、**零网络**）；真控件 17 → 18 组，诚实占位 4 → 3 组（剩 `startup`/`font`/`density`）；
 **连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-msg`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；**未新增任何持久化键**（只读组 → 没有假开关风险）；
-feat `72ebbbc` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase84-final-2026-11-12.md`。
+feat `72ebbbc` + docs `85abc03`；交接见 `handoff-ecclaw-phase84-final-2026-11-12.md`。
 
 
 
