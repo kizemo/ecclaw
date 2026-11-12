@@ -394,6 +394,12 @@ feat `53f8da7` + docs `7c86f2d`；交接见 `handoff-ecclaw-phase81-final-2026-1
 交付 6 个产品文件 —— `electron/shared/types.ts`（新增 `export interface DefaultModelInfo { primary; provider; model }` + `EcclawApi.providers.defaultModel()`）、`electron/main/openclaw-config.ts`（新增 `export function readDefaultModel()` 读 `agents.defaults.model.primary` 并按第一个 `/` 拆 provider/model，无则 null）、`electron/main/index.ts`（`ipcMain.handle('providers:default', () => readDefaultModel())`）、`electron/preload/index.ts`（透传）、`src/api.ts`（类型再导出）、`src/views/Settings.tsx`（`case 'update'` 列出本机已装平台包真实版本 + **按需**「检查远端版本」按钮走 `api.packages.repoIndex(repoUrl.trim())`，成功给「本机已装版本都是最新的 / 远端有 N 个新版本」、失败**如实显示后端报错**、**挂载时不联网**；`case 'defaultProvider'` 显示内核 primary + 服务商 label/类型/模型数/密钥状态 + 全部已配服务商；真控件 14 → 16 组，诚实占位 7 → 5 组）；
 **连带效应**：无旧套件回归（红点与 run115 同位置同数量）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改；
 feat `cba03bd` + docs `4a7c90b`；交接见 `handoff-ecclaw-phase82-final-2026-11-12.md`。
+> **第八十三阶段（设置页第五轮：「连通性测试」组接真数据）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **49/49** + CDP 断言 **11/11**，真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run117** **66 套**、累计 **1886** PASS，红点与 run116 同位置同数量）**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase83 WIP handoff 接力继续任务 + 自动向前推进」，未逐项确认选题设计 → 按八步法第 2 步 + 前八十二阶段先例自选，**README §5.87 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证：① IPC 面 8 族 65 条逐族核过（host 31 / packages 10 / providers 6 / files 6 / gateway 4 / skills 4 / chat 2 / settings 2）→ 剩余 5 组占位里**只有 `connectivity` 有现成后端**；② `providers:test` 通道早就在（`electron/main/index.ts:196` → `electron/main/openclaw-config.ts:259 testProvider()`，返回含 `latencyMs` 真数据）、preload 已透传（`electron/preload/index.ts:57`）→ 选定「连通性测试」接真数据；③ `startup`（`setLoginItemSettings`/`autoLaunch`/`powerMonitor` 0 命中，写注册表风险高）、`font`/`density`（0 命中，是新功能不是接真数据）、`rollout`（`package-repository.ts:163-190` 有 `rolloutBucket`/`decideRollout` 但**依赖未配置的远端 index**）→ **仍诚实占位**；④ `skills:delete` 后端有、渲染侧 0 调用，但**= 删用户文件**（红线，需用户显式同意）→ **本轮不做**；
+交付 2 个产品文件 —— `src/views/Settings.tsx`（新增 `case 'connectivity'`：列出**全部已配服务商**真数据（`api.providers.list()`，label/kind/是否已配密钥）+ 每个一个「测试」按钮走 `api.providers.test(p)`，成功显示「连接正常」+ 后端 message + **真实延迟毫秒**、失败**如实显示后端报错**、**按需触发不联网**；「保存服务商前先测连通性」开关落盘 **settings 顶层扁平键** `testProviderBeforeSave`（浅合并铁律），**缺省为关**）、`electron/main/index.ts`（`providers:save` 处理器：开关打开时先 `await testProvider(provider)`，**探测不通过抛错不落盘**（`连通性测试未通过：…`），关闭时行为与从前一致 → **让开关不是摆设**，避免「已落盘但没人读」的假开关）；真控件 16 → 17 组，诚实占位 5 → 4 组（剩 `startup`/`font`/`density`/`rollout`）；
+**连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-list`/`.set-msg`/`.set-msg.err`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；e2e 收尾把开关恢复为关（不污染后续轮次）；
+feat `80a490c` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase83-final-2026-11-12.md`。
 
 
 
@@ -1890,6 +1896,41 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
 
 **交接**：`handoff-ecclaw-phase82-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十三阶段（2026-11-12）：设置页第五轮（「连通性测试」组接真数据） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase83 WIP handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步与前八十二阶段先例自选，
+> **README §5.87 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十二阶段收尾时设置页还剩 5 组占位
+（`startup` / `font` / `density` / `connectivity` / `rollout`）。
+本轮逐个核这 5 组的**后端可得性**，结论是**只有 `connectivity` 有现成真后端**
+（`providers:test` 通道早已存在，自带 `latencyMs` 真数据）。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 探针先行（九项逐条实测） | ✅ | `phase83-probe.json` + `phase83-probe.cjs`：① IPC 8 族 65 条逐族核过；② `providers:test` → `openclaw-config.ts:259 testProvider()` 返回含 `latencyMs`；③ preload 已透传；④ `skills:delete` 后端有 / 渲染侧 0 调用 → **本轮不做**（删用户文件红线）；⑤ 仓库地址无独立 IPC；⑥ `setLoginItemSettings` 等 0 命中 → `startup` 仍占位；⑦ `rolloutBucket`/`decideRollout` 依赖远端 index → `rollout` 仍占位；⑧ `fontFamily`/`lineHeight` 0 命中 → 是新功能；⑨ 28 处「尚未接入/TODO」全是注释噪音 |
+| 2 | 设置页「连通性测试」接真数据 | ✅ | `src/views/Settings.tsx` 新增 `case 'connectivity'`：`api.providers.list()` 列出全部已配服务商（label / kind / 是否已配密钥）+ 每个一个「测试」按钮走 `api.providers.test(p)`；成功显示「连接正常」+ 后端 message + **真实毫秒延迟**、失败**如实显示后端报错**；**按需触发**（打开设置不联网）；无服务商时显示空态说明 |
+| 3 | 开关接进保存路径（不是假开关） | ✅ | `electron/main/index.ts` `providers:save`：`readSettings().testProviderBeforeSave === true` 时先 `await testProvider(provider)`，**探测不通过抛 `连通性测试未通过：…` 不落盘**；关闭时行为与从前完全一致（缺省不变） |
+| 4 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过（preload 6.63 kB / renderer js 724.59 kB / css 20.76 kB）；静态自测 **49/49**；CDP **11/11**（e2e 实测真服务商探测「连接正常 · 1013 ms」）；全量回归 **run117** **66 套 / 1886 PASS** |
+| 5 | 连带效应 | ✅ | 真控件 **16 → 17 组**、诚实占位 **5 → 4 组**（剩 `startup` / `font` / `density` / `rollout`）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改 |
+
+**第八十三阶段实证发现**：
+- **「已落盘但没人读」就是假开关**：只往 `ecclaw-settings.json` 写键而没有任何代码消费它，
+  等于把「尚未接入」的占位换成**会骗人的假开关**，与 phase77 起「有后端才给真控件」的铁律相悖
+  → 本轮因此多改了主进程一个处理器，把开关接进**保存路径**（失败就不落盘）。
+- **走真实网络的通道，e2e 只能断言「有真结果」**：断言成功 / 断言具体错误文案 / 断言具体延迟
+  都会在网络波动时变 flaky → 断言「结果行存在且含成败判定 + 毫秒数」，**不断言是哪一种结果**。
+- **探针的「主进程导出但未进 IPC」判定有假阳性**：只扫 `electron/main/index.ts` 会漏掉
+  其它模块里注册的 IPC → **58 条**假阳性（如 `exportHostEvents` 其实已接）
+  → 探针结论只能当线索，**必须二次核实**再写进 README / 交接。
+- **e2e 收尾必须把开关恢复为关**：否则设置文件里留着 `testProviderBeforeSave: true`，
+  会让后续轮次（甚至用户手动保存服务商）意外走进「先探测再落盘」的分支。
+- **`settings.set` 是浅合并**（phase77 铁律）→ 新键必须**顶层扁平**，不能写成 `{ testProviderBeforeSave: {…} }`。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
+
+**交接**：`handoff-ecclaw-phase83-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 

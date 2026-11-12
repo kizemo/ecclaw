@@ -3373,6 +3373,77 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**。
 
 **交接**：见 `handoff-ecclaw-phase82-final-2026-11-12.md`（本阶段收官）。
+### 5.87 设置页第五轮：「连通性测试」组接真数据（第八十三阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase83 WIP handoff 接力继续任务 + 自动向前推进」，
+> 未逐项确认选题设计；按八步法第 2 步 + 前八十二阶段先例自选，
+> **README §5.87 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十二阶段收尾时设置页还剩 5 组占位
+（`startup` / `font` / `density` / `connectivity` / `rollout`）。
+本轮逐个核这 5 组的**后端可得性**，结论是**只有 `connectivity` 有现成真后端**：
+`providers:test` 通道早就在（`electron/main/index.ts` 注册 → `electron/main/openclaw-config.ts` 的
+`testProvider()`），返回体自带 `latencyMs` 真数据；
+其余 4 组要么全项目 0 命中（`startup` / `font` / `density`），要么依赖未配置的远端仓库（`rollout`）。
+
+**探针先行（产物 `C:/Temp/ecclaw-verify/phase83-probe.json` + 脚本 `phase83-probe.cjs`）**：
+
+| 探针项 | 实测结果 | 处置 |
+|---|---|---|
+| ① IPC 面（8 族 65 条） | `host` 31 / `packages` 10 / `providers` 6 / `files` 6 / `gateway` 4 / `skills` 4 / `chat` 2 / `settings` 2 | 逐族核过，不靠「感觉」 |
+| ② `providers:test` 通道 | **存在**：`index.ts:196` → `openclaw-config.ts:259 testProvider()`，返回含 `latencyMs`（7 处命中） | → 本轮选定「连通性测试」接真数据 |
+| ③ preload 透传 | `electron/preload/index.ts:57` 已 invoke `providers:test` | 无需新增通道 |
+| ④ `skills:delete` | 主进程 + preload **都有**，渲染侧 **0 调用** | **本轮不做**（= 删用户文件，红线需用户显式同意） |
+| ⑤ 平台包仓库地址 | `readRepoSettings` / `saveRepoBaseUrl` 在 main，但**无独立 IPC**（界面走 `settings.set`） | 候选，非本轮 |
+| ⑥ 开机自启 | `setLoginItemSettings` / `autoLaunch` / `powerMonitor` / 「开机自启」**0 命中** | `startup` 仍占位（写注册表风险高，需用户显式同意） |
+| ⑦ 灰度策略 | `package-repository.ts:163-190` 有 `rolloutBucket` / `decideRollout`，但**依赖远端 index** | `rollout` 仍占位 |
+| ⑧ 字体 / 密度 | `fontFamily` / `lineHeight` **0 命中**，`density` 仅 1 处（就是那条占位描述） | 是**新功能**不是接真数据 → 仍占位 |
+| ⑨ 「尚未接入 / TODO」标记 28 处 | 全是注释噪音（OOXML「占位符」术语、「占位盒」文案） | 无隐藏占位组 |
+
+**交付（2 个产品文件，MCP 工具数仍 27、依赖零新增、`styles.css` 零新样式）**：
+
+1. **设置页「连通性测试」接真数据**（`src/views/Settings.tsx`，新增 `case 'connectivity'`）：
+   - 列出**全部已配服务商**（数据源 `api.providers.list()` 真数据：label / kind / 是否已配密钥），
+     每个给一个「测试」按钮 → `api.providers.test(p)`：
+     - 成功 → 显示 `连接正常` + 后端 message + **真实延迟毫秒**；
+     - 失败 → **如实显示后端报错**（网络 / 鉴权 / 超时都照实显示，不假装成功）；
+   - **按需触发**：只有点「测试」才真的联网，**打开设置不会自动探测**；
+   - 「保存服务商前先测连通性」开关 → 落盘 **settings 顶层扁平键** `testProviderBeforeSave`
+     （`settings.set` 是浅合并 → 必须扁平）；**缺省为关**（只有显式存了 `true` 才开）。
+2. **让开关不是摆设**（`electron/main/index.ts`，`providers:save` 处理器）：
+   - 开关打开时，`saveProvider()` **之前**先跑一次 `testProvider()`，
+     **探测不通过直接抛错、不落盘**（`连通性测试未通过：…`）；
+   - 开关关闭时行为与从前完全一致（**缺省不变**）。
+3. 真控件 **16 → 17 组**，诚实占位 **5 → 4 组**（剩 `startup` / `font` / `density` / `rollout`）。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc -p tsconfig.web.json --noEmit` + `npx tsc -p tsconfig.node.json --noEmit` | 通过（均无输出） |
+| `npx electron-vite build` | 通过（preload 6.63 kB / renderer js 724.59 kB / css 20.76 kB） |
+| `phase83-selftest.cjs`（静态） | **49/49 PASS**（含 phase78/79/80/81/82 旧不变量：渲染侧零裸 hex、排序权重、高亮 token、分类级命中、事件保留 / 诊断导出、CSV 路由门、MCP 27、package.json 未改） |
+| `phase83-e2e.cjs`（真 Electron + CDP） | **11/11 PASS**（真控件 / 开关真落盘 / 清单与 `providers.list` 一致 / 点「测试」**有结果行** / 收尾恢复为关） |
+| 全量回归 **run117** | **66 套 / 1886 PASS**（基线 run116 = 65 套 / 1875 PASS，+11 来自 phase83；红点与 run116 同位置同数量） |
+
+**本轮踩坑**：
+
+- **「已落盘但没人读」就是假开关**：只往 `ecclaw-settings.json` 写一个键、
+  没有任何代码消费它，等于把「尚未接入」的占位换成了**会骗人的假开关**——
+  与 phase77 起「有后端才给真控件」的铁律相悖。
+  本轮因此多改了 `electron/main/index.ts` 一个处理器，把开关接进**保存路径**（失败就不落盘）。
+- **走真实网络的通道，e2e 只能断言「有真结果」**：断言成功 / 断言具体错误文案 / 断言具体延迟
+  都会在网络波动时变 flaky → 本轮断言「结果行存在且含成败判定 + 毫秒数」，**不断言是哪一种结果**。
+- **探针的「主进程导出但未进 IPC」判定会有假阳性**：本轮只扫了 `electron/main/index.ts`，
+  而部分 IPC 注册在其它模块 → 出现 **58 条**假阳性（如 `exportHostEvents` 其实已接）
+  → **探针结论只能当线索，必须二次核实**再写进 README / 交接。
+- **e2e 收尾必须把开关恢复为关**：否则 `ecclaw-settings.json` 里留着 `testProviderBeforeSave: true`，
+  会让后续轮次（甚至用户手动保存服务商）意外走进「先探测再落盘」的分支。
+- **`settings.set` 是浅合并**（phase77 铁律）→ 新键必须**顶层扁平**，不能写成 `{ testProviderBeforeSave: {…} }`。
+- **ctx 硬闸门（160K）会真拦 Bash**（只放行 Write / Edit）→ 验证装置与补丁脚本必须**早落盘**
+  （本轮的探针、自测、e2e、回归、收尾脚本全部先落盘再跑）。
+
+**交接**：见 `handoff-ecclaw-phase83-final-2026-11-12.md`（本阶段收官）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
