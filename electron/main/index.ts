@@ -191,7 +191,14 @@ function registerIpc(): void {
 
   ipcMain.handle('providers:list', () => listProviders())
   ipcMain.handle('providers:default', () => readDefaultModel())
-  ipcMain.handle('providers:save', (_e, provider) => saveProvider(provider))
+  ipcMain.handle('providers:save', async (_e, provider) => {
+    // 「保存服务商前先测连通性」开关（第八十三阶段）：开着时先真探测一次，探测不通过就不落盘
+    if (readSettings().testProviderBeforeSave === true) {
+      const probe = await testProvider(provider)
+      if (!probe.ok) throw new Error(`连通性测试未通过：${probe.message}`)
+    }
+    return saveProvider(provider)
+  })
   ipcMain.handle('providers:remove', (_e, id: string) => removeProvider(id))
   ipcMain.handle('providers:test', (_e, provider) => testProvider(provider))
   ipcMain.handle('providers:set-default', (_e, providerId: string, modelId: string) => {

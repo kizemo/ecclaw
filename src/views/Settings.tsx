@@ -251,6 +251,15 @@ export default function Settings(props: SettingsProps): JSX.Element {
   >([])
   const [updateMsg, setUpdateMsg] = useState('')
   const [updateBusy, setUpdateBusy] = useState(false)
+  /** 连通性测试（第八十三阶段接真数据） */
+  /** 保存服务商前是否先做一次真实探测（落盘在 settings 顶层扁平键 testProviderBeforeSave） */
+  const [testBeforeSave, setTestBeforeSave] = useState(false)
+  const [connBusy, setConnBusy] = useState(false)
+  const [connMsg, setConnMsg] = useState('')
+  /** 每个服务商的最近一次探测结果（真数据：后端返回的 ok / message / latencyMs） */
+  const [connResults, setConnResults] = useState<
+    Record<string, { ok: boolean; message: string; latencyMs?: number }>
+  >({})
 
   /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
@@ -365,6 +374,8 @@ export default function Settings(props: SettingsProps): JSX.Element {
       if (saved?.baseUrl) setRepoUrl(saved.baseUrl)
       // 「自动渲染首页位图」：缺省开，只有显式存了 false 才关
       if (settings.previewAutoRender === false) setPreviewAutoRender(false)
+      // 「保存服务商前先测连通性」：缺省关，只有显式存了 true 才开（第八十三阶段）
+      if (settings.testProviderBeforeSave === true) setTestBeforeSave(true)
     })
     // 文件库：库目录 + 库内文件清单（第八十一阶段）
     void api.files
@@ -534,6 +545,44 @@ export default function Settings(props: SettingsProps): JSX.Element {
       setUpdateMsg(`远端比对失败：${(err as Error).message}`)
     } finally {
       setUpdateBusy(false)
+    }
+  }
+
+  /** 「保存服务商前先测连通性」开关（落盘到 settings 顶层扁平键；主进程保存时据此先探测） */
+  const toggleTestBeforeSave = async (next: boolean): Promise<void> => {
+    setTestBeforeSave(next)
+    setConnMsg('')
+    try {
+      await api.settings.set({ testProviderBeforeSave: next })
+      setConnMsg(
+        next
+          ? '已开启：保存服务商会先做一次真实探测，探测不通过则不保存'
+          : '已关闭：保存服务商不做连通性探测'
+      )
+    } catch (err) {
+      setTestBeforeSave(!next)
+      setConnMsg(`保存失败：${(err as Error).message}`)
+    }
+  }
+
+  /** 按需探测单个服务商的连通性（真打接口；成功失败都如实显示后端返回） */
+  const testOneProvider = async (p: ModelProvider): Promise<void> => {
+    setConnBusy(true)
+    setConnMsg('')
+    try {
+      const r = await api.providers.test(p)
+      setConnResults((prev) => ({
+        ...prev,
+        [p.id]: { ok: r.ok, message: r.message, latencyMs: r.latencyMs }
+      }))
+      const latency = typeof r.latencyMs === 'number' ? ` · ${r.latencyMs} ms` : ''
+      setConnMsg(`${p.label}：${r.ok ? '连接正常' : '连接失败'} · ${r.message}${latency}`)
+    } catch (err) {
+      const message = (err as Error).message
+      setConnResults((prev) => ({ ...prev, [p.id]: { ok: false, message } }))
+      setConnMsg(`${p.label}：连接失败 · ${message}`)
+    } finally {
+      setConnBusy(false)
     }
   }
 
@@ -750,6 +799,63 @@ export default function Settings(props: SettingsProps): JSX.Element {
                 </li>
               ))}
             </ul>
+          </div>
+        )
+      case 'connectivity':
+        return (
+          <div data-testid="set-ctl-connectivity">
+            <div className="set-row">
+              <label htmlFor="set-test-before-save">保存前探测</label>
+              <select
+                id="set-test-before-save"
+                data-testid="set-conn-toggle"
+                value={testBeforeSave ? 'on' : 'off'}
+                onChange={(e) => void toggleTestBeforeSave(e.target.value === 'on')}
+              >
+                <option value="on">保存服务商前先测连通性</option>
+                <option value="off">保存服务商时不测</option>
+              </select>
+              <span className="set-msg">打开后保存服务商会先做一次真实探测，探测不通过则不落盘</span>
+            </div>
+            {connMsg ? (
+              <p className="set-msg" data-testid="set-conn-msg">
+                {connMsg}
+              </p>
+            ) : null}
+            {providers.length === 0 ? (
+              <p className="set-msg" data-testid="set-conn-empty">
+                尚无已配置的服务商，无法探测连通性
+              </p>
+            ) : (
+              <ul className="set-list" data-testid="set-conn-providers">
+                {providers.map((p) => {
+                  const r = connResults[p.id]
+                  return (
+                    <li key={p.id} data-testid={`set-conn-provider-${p.id}`}>
+                      {p.label} · {p.kind} · {p.hasApiKey ? '已配密钥' : '未配密钥'}
+                      <button
+                        className="ghost"
+                        data-testid={`set-conn-test-${p.id}`}
+                        disabled={connBusy}
+                        onClick={() => void testOneProvider(p)}
+                      >
+                        {connBusy ? '测试中…' : '测试'}
+                      </button>
+                      {r ? (
+                        <span
+                          className={r.ok ? 'set-msg' : 'set-msg err'}
+                          data-testid={`set-conn-result-${p.id}`}
+                        >
+                          {r.ok ? '连接正常' : '连接失败'} · {r.message}
+                          {typeof r.latencyMs === 'number' ? ` · ${r.latencyMs} ms` : ''}
+                        </span>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <p className="set-msg">按需触发：只有点「测试」才真的联网；打开设置不会自动探测</p>
           </div>
         )
       case 'libraryDir':
