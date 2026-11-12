@@ -31,6 +31,7 @@ import type {
   PlatformPackageSkillSyncResult,
   RemotePackageInstallResult,
   RemoteRepoIndex,
+  RolloutLocalInfo,
   ProviderTestResult,
   SkillInfo,
   WriteApproval,
@@ -68,6 +69,9 @@ const api: EcclawApi = {
       ipcRenderer.invoke('packages:sync-skills'),
     repoIndex: (baseUrl: string): Promise<RemoteRepoIndex> =>
       ipcRenderer.invoke('packages:repo-index', baseUrl),
+    /** 本机灰度身份 + 分桶自检（只读、零网络） */
+    rolloutInfo: (rolloutId?: string, percent?: number): Promise<RolloutLocalInfo> =>
+      ipcRenderer.invoke('packages:rollout-info', rolloutId, percent),
     repoInstall: (
       baseUrl: string,
       packageId: string,

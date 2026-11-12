@@ -10,6 +10,7 @@ import {
   type LibraryDirInfo,
   type DefaultModelInfo,
   type ModelProvider,
+  type RolloutLocalInfo,
   type WriteGuardMode
 } from '../api'
 
@@ -260,6 +261,12 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [connResults, setConnResults] = useState<
     Record<string, { ok: boolean; message: string; latencyMs?: number }>
   >({})
+  /** 灰度策略（第八十四阶段接真数据：本机匿名标识 + 本地分桶自检） */
+  const [rolloutInfo, setRolloutInfo] = useState<RolloutLocalInfo | null>(null)
+  const [rolloutId, setRolloutId] = useState('')
+  const [rolloutPercent, setRolloutPercent] = useState('')
+  const [rolloutMsg, setRolloutMsg] = useState('')
+  const [rolloutBusy, setRolloutBusy] = useState(false)
 
   /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
@@ -405,6 +412,11 @@ export default function Settings(props: SettingsProps): JSX.Element {
       .defaultModel()
       .then(setKernelModel)
       .catch(() => setKernelModel(null))
+    // 灰度策略：本机匿名标识 + 分桶区间（第八十四阶段；只读本地，不联网）
+    void api.packages
+      .rolloutInfo()
+      .then(setRolloutInfo)
+      .catch(() => setRolloutInfo(null))
     // 事件落盘概况 + 导出物清单（第八十阶段：事件保留 / 诊断导出接真数据）
     void api.host
       .hostEventLogInfo()
@@ -614,6 +626,42 @@ export default function Settings(props: SettingsProps): JSX.Element {
     }
   }
 
+  /** 本机分桶自检：分桶由主进程算（渲染侧不复刻算法，避免两套实现漂） */
+  const calcRollout = async (): Promise<void> => {
+    const id = rolloutId.trim()
+    if (!id) {
+      setRolloutMsg('请先填写灰度 ID（远端 index.json 里的 rollout.id）')
+      return
+    }
+    const raw = rolloutPercent.trim()
+    const percent = raw === '' ? undefined : Number(raw)
+    if (percent !== undefined && !Number.isFinite(percent)) {
+      setRolloutMsg('灰度比例必须是 0-100 的数字，或留空只算分桶')
+      return
+    }
+    setRolloutBusy(true)
+    setRolloutMsg('')
+    try {
+      const info = await api.packages.rolloutInfo(id, percent)
+      setRolloutInfo(info)
+      const probe = info.probe
+      if (!probe) {
+        setRolloutMsg('没有算出分桶结果')
+        return
+      }
+      setRolloutMsg(
+        `灰度 ID ${probe.rolloutId}：分桶 ${probe.bucket} · ` +
+          (probe.eligible === undefined
+            ? `需要灰度比例 ≥ ${probe.bucket + 1}% 才命中`
+            : `${probe.eligible ? '命中灰度' : '未命中灰度'}（比例 ${probe.percent}%）`)
+      )
+    } catch (err) {
+      setRolloutMsg(`计算失败：${(err as Error).message}`)
+    } finally {
+      setRolloutBusy(false)
+    }
+  }
+
   /** 有真实后端支撑的分组 → 真控件；其余 → 占位（明确写「尚未接入」） */
   const renderControl = (g: SetGroup): JSX.Element | null => {
     switch (g.key) {
@@ -707,6 +755,55 @@ export default function Settings(props: SettingsProps): JSX.Element {
             </div>
             {repoMsg ? <p className="set-msg">{repoMsg}</p> : null}
           </>
+        )
+      case 'rollout':
+        return (
+          <div data-testid="set-ctl-rollout">
+            <p className="set-value" data-testid="set-rollout-clientid">
+              本机客户端标识：{rolloutInfo ? rolloutInfo.clientId : '读取中…'}
+            </p>
+            <p className="set-msg" data-testid="set-rollout-rule">
+              分桶规则：sha256(客户端标识:灰度 ID) 取前 8 位十六进制 % 100 →
+              {rolloutInfo ? `${rolloutInfo.bucketMin}-${rolloutInfo.bucketMax}` : '0-99'} 桶；
+              准入顺序：排除名单 &gt; 内测名单 &gt; 分桶小于灰度比例
+            </p>
+            <div className="set-row">
+              <label htmlFor="set-rollout-id">灰度 ID</label>
+              <input
+                id="set-rollout-id"
+                type="text"
+                data-testid="set-rollout-id-input"
+                value={rolloutId}
+                placeholder="远端 index.json 里的 rollout.id"
+                onChange={(e) => setRolloutId(e.target.value)}
+              />
+              <label htmlFor="set-rollout-percent">灰度比例</label>
+              <input
+                id="set-rollout-percent"
+                type="text"
+                data-testid="set-rollout-percent-input"
+                value={rolloutPercent}
+                placeholder="0-100，可留空"
+                onChange={(e) => setRolloutPercent(e.target.value)}
+              />
+              <button
+                className="primary"
+                data-testid="set-rollout-calc"
+                disabled={rolloutBusy}
+                onClick={() => void calcRollout()}
+              >
+                {rolloutBusy ? '计算中…' : '本地计算分桶'}
+              </button>
+            </div>
+            {rolloutMsg ? (
+              <p className="set-msg" data-testid="set-rollout-msg">
+                {rolloutMsg}
+              </p>
+            ) : null}
+            <p className="set-msg">
+              客户端标识只落本地设置、绝不上传；同一标识 + 同一灰度 ID 恒定，重启不变
+            </p>
+          </div>
         )
       case 'writeMode':
         return (

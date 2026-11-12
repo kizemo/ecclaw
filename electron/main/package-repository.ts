@@ -11,7 +11,8 @@ import type {
   PlatformPackageManifest,
   RemotePackageEntry,
   RemotePackageInstallResult,
-  RemoteRepoIndex
+  RemoteRepoIndex,
+  RolloutLocalInfo
 } from '../shared/types'
 
 /**
@@ -193,6 +194,31 @@ function annotateEligibility(entry: RemotePackageEntry, clientId: string): Remot
     eligible: decision.eligible,
     bucket: decision.bucket,
     eligibleReason: decision.reason
+  }
+}
+
+/**
+ * 本机灰度信息（只读、零网络）：本机匿名标识 + 分桶区间 + 一次本地分桶计算。
+ * 分桶必须走 rolloutBucket —— 渲染侧不复刻算法，否则两套实现会漂。
+ * 传入灰度 ID 时按主进程同款口径算命中：bucket < percent。
+ */
+export function localRolloutInfo(rolloutId?: string, percent?: number): RolloutLocalInfo {
+  const clientId = readOrCreateClientId()
+  const id = typeof rolloutId === 'string' ? rolloutId.trim() : ''
+  if (!id) return { clientId, bucketMin: 0, bucketMax: 99 }
+  const bucket = rolloutBucket(clientId, id)
+  const hasPercent = typeof percent === 'number' && Number.isFinite(percent)
+  const p = hasPercent ? Math.min(100, Math.max(0, Math.round(percent))) : undefined
+  return {
+    clientId,
+    bucketMin: 0,
+    bucketMax: 99,
+    probe: {
+      rolloutId: id,
+      bucket,
+      percent: p,
+      eligible: p === undefined ? undefined : bucket < p
+    }
   }
 }
 

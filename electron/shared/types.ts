@@ -134,6 +134,30 @@ export interface RemoteRepoIndex {
   packages: RemotePackageEntry[]
 }
 
+/** 一次本机分桶计算结果（第八十四阶段；纯本地，不联网） */
+export interface RolloutLocalProbe {
+  /** 灰度批次标识（参与分桶的 rollout.id） */
+  rolloutId: string
+  /** 本机分桶值 0-99（与主进程 rolloutBucket 同一套算法） */
+  bucket: number
+  /** 灰度比例（未填则不判定命中） */
+  percent?: number
+  /** 是否命中：bucket < percent；percent 未填时为 undefined */
+  eligible?: boolean
+}
+
+/** 本机灰度身份与分桶自检信息（只读；零网络） */
+export interface RolloutLocalInfo {
+  /** 本机匿名标识：只落本地设置，绝不上传 */
+  clientId: string
+  /** 分桶区间下界（含） */
+  bucketMin: number
+  /** 分桶区间上界（含） */
+  bucketMax: number
+  /** 传入灰度 ID 时才有：一次本机分桶计算 */
+  probe?: RolloutLocalProbe
+}
+
 export interface RemotePackageInstallResult {
   packageId: string
   version: string
@@ -662,6 +686,11 @@ export interface EcclawApi {
     syncSkills(): Promise<PlatformPackageSkillSyncResult[]>
     /** 拉取远程包仓库清单 */
     repoIndex(baseUrl: string): Promise<RemoteRepoIndex>
+    /**
+     * 本机灰度身份 + 分桶自检（只读、零网络）。
+     * 不传灰度 ID 只回本机标识与分桶区间；传入则顺带算一次本机分桶与命中判定。
+     */
+    rolloutInfo(rolloutId?: string, percent?: number): Promise<RolloutLocalInfo>
     /**
      * 从远程仓库安装一个包（下载 → 安全解包 → 校验 → 写 current.json 指针）。
      * version 只用于选条目；灰度未放行时仍会拒绝，除非显式 bypassRollout（默认 false）。

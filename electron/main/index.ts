@@ -21,7 +21,7 @@ import {
   writeSettings
 } from './openclaw-config'
 import { listPackages } from './platform-packages'
-import { fetchRepoIndex, installRemotePackage } from './package-repository'
+import { fetchRepoIndex, installRemotePackage, localRolloutInfo } from './package-repository'
 import { loadAllCapabilities } from './platform-runtime'
 import {
   hostOpen,
@@ -211,6 +211,10 @@ function registerIpc(): void {
   ipcMain.handle('packages:capabilities', () => loadAllCapabilities())
   ipcMain.handle('packages:sync-skills', () => syncPackageSkills())
   ipcMain.handle('packages:repo-index', (_e, baseUrl: string) => fetchRepoIndex(baseUrl))
+  // 本机灰度身份 + 分桶自检（第八十四阶段）：只读、零网络，不碰远端清单
+  ipcMain.handle('packages:rollout-info', (_e, rolloutId?: string, percent?: number) =>
+    localRolloutInfo(rolloutId, percent)
+  )
   ipcMain.handle(
     'packages:repo-install',
     (
