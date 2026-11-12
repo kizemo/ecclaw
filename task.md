@@ -399,7 +399,7 @@ feat `cba03bd` + docs `4a7c90b`；交接见 `handoff-ecclaw-phase82-final-2026-1
 铁证：① IPC 面 8 族 65 条逐族核过（host 31 / packages 10 / providers 6 / files 6 / gateway 4 / skills 4 / chat 2 / settings 2）→ 剩余 5 组占位里**只有 `connectivity` 有现成后端**；② `providers:test` 通道早就在（`electron/main/index.ts:196` → `electron/main/openclaw-config.ts:259 testProvider()`，返回含 `latencyMs` 真数据）、preload 已透传（`electron/preload/index.ts:57`）→ 选定「连通性测试」接真数据；③ `startup`（`setLoginItemSettings`/`autoLaunch`/`powerMonitor` 0 命中，写注册表风险高）、`font`/`density`（0 命中，是新功能不是接真数据）、`rollout`（`package-repository.ts:163-190` 有 `rolloutBucket`/`decideRollout` 但**依赖未配置的远端 index**）→ **仍诚实占位**；④ `skills:delete` 后端有、渲染侧 0 调用，但**= 删用户文件**（红线，需用户显式同意）→ **本轮不做**；
 交付 2 个产品文件 —— `src/views/Settings.tsx`（新增 `case 'connectivity'`：列出**全部已配服务商**真数据（`api.providers.list()`，label/kind/是否已配密钥）+ 每个一个「测试」按钮走 `api.providers.test(p)`，成功显示「连接正常」+ 后端 message + **真实延迟毫秒**、失败**如实显示后端报错**、**按需触发不联网**；「保存服务商前先测连通性」开关落盘 **settings 顶层扁平键** `testProviderBeforeSave`（浅合并铁律），**缺省为关**）、`electron/main/index.ts`（`providers:save` 处理器：开关打开时先 `await testProvider(provider)`，**探测不通过抛错不落盘**（`连通性测试未通过：…`），关闭时行为与从前一致 → **让开关不是摆设**，避免「已落盘但没人读」的假开关）；真控件 16 → 17 组，诚实占位 5 → 4 组（剩 `startup`/`font`/`density`/`rollout`）；
 **连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-list`/`.set-msg`/`.set-msg.err`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；e2e 收尾把开关恢复为关（不污染后续轮次）；
-feat `80a490c` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase83-final-2026-11-12.md`。
+feat `80a490c` + docs `4ab2311`；交接见 `handoff-ecclaw-phase83-final-2026-11-12.md`。
 
 
 
