@@ -413,7 +413,7 @@ feat `72ebbbc` + docs `85abc03`；交接见 `handoff-ecclaw-phase84-final-2026-1
 **真机闭环首轮失败 → 根因已定位并修掉**：首轮 2 PASS / 3 FAIL（`openclaw gateway 未在 60s 内监听端口 43117`）→ 排除端口占用 / ENOENT / 主进程崩溃 → 用**与 `gateway.ts` 相同的环境变量**分别实测「纯 node」与「electron.exe + ELECTRON_RUN_AS_NODE」两条路径：端口可连耗时 **47s / 34s**，真 Electron 应用内自动拉起 **31s**，openclaw 自身启动日志 `total` 一路走到 **76s**（`cli.bootstrap.gateway-lock` 单段就占 3.1s）→ **根因 = `gateway.ts` 既有的 `waitForHealth(chosen, 60000)` 60s 上限正好卡在实测区间上沿 → 概率性失败**（手动点「启动内核」同样会踩，phase85 只是把它放大成「每次启动都发生」）→ 修法：健康检查预算提到 `GATEWAY_HEALTH_TIMEOUT_MS = 120_000`（覆盖实测最差值 + 一倍余量）、超时文案改用该常量、界面如实写明「内核冷启动可能要几十秒（本机实测 31–47 秒）」；**先量出实际耗时再改，没有在没定位前就调大超时**；
 **旧套件断言更新（6 条红点 → 按 phase76/54/79 先例更新断言、不回退产品）**：`startup` 转真控件后**常规分类**占位数 1 → 0，`phase76/77/78/79/80` 里「常规分类仍有占位 > 0」必然打红 → 把「诚实占位」不变量**挪到还成立的地方（外观分类 `font` / `density` 仍占位）**，断言条数不变（`patch-phase85-placeholder-asserts.cjs` + `fix-phase85-patch-position.cjs`，幂等）→ run119 红点回到 phase4s 1 + phase3r 2 的历史位置；
 **连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-msg`/`.set-msg.err`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；`electron/shared/types.ts` 与 `electron/preload/index.ts` 未改（复用既有 `settings:get/set` 通道）；
-feat `5d1538e` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase85-final-2026-11-14.md`。
+feat `5d1538e` + docs `33807a1`；交接见 `handoff-ecclaw-phase85-final-2026-11-14.md`。
 
 
 
