@@ -406,6 +406,14 @@ feat `80a490c` + docs `4ab2311`；交接见 `handoff-ecclaw-phase83-final-2026-1
 交付 6 个产品文件 —— `electron/main/package-repository.ts`（新增 `localRolloutInfo(rolloutId?, percent?)` → `{ clientId, bucketMin: 0, bucketMax: 99, probe? }`，分桶走主进程 `rolloutBucket`）、`electron/main/index.ts`（注册只读 IPC `packages:rollout-info`）、`electron/preload/index.ts`（透传）+ `electron/shared/types.ts`（新增 `RolloutLocalInfo`/`RolloutLocalProbe` 并挂 `EcclawApi.packages.rolloutInfo()`）+ `src/api.ts`（补类型导出）、`src/views/Settings.tsx`（新增 `case 'rollout'`：只读展示**本机客户端标识**（真值）+ **分桶规则**；填「灰度 ID」+ 可选「灰度比例」→ 点「本地计算分桶」→ 后端按主进程同款口径算 → 显示**分桶值**与**命中判定**（`bucket < percent`）；**不落盘任何键**、**零网络**）；真控件 17 → 18 组，诚实占位 4 → 3 组（剩 `startup`/`font`/`density`）；
 **连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-msg`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；**未新增任何持久化键**（只读组 → 没有假开关风险）；
 feat `72ebbbc` + docs `85abc03`；交接见 `handoff-ecclaw-phase84-final-2026-11-12.md`。
+> **第八十五阶段（设置页第七轮：「启动」组接真数据 + 网关 spawn 失败路径修复）已完成并真机验证（typecheck 通过 + build 通过 + 静态自测 **57/57** + CDP 断言 **13/13** + **真机闭环 5/5**（重启 Electron 后实测），真 Electron + CDP；**工具数仍 27、依赖零新增**；全量回归 **run119** **68 套**、累计 **1912** PASS（基线 run118 = 67 套 / 1899 PASS，**+13 = phase85 新增 13**），红点与 run117/118 同位置同数量（phase4s 1 + phase3r 2））**：
+**选题为探针铁证自选 —— 用户未显式勾选**（用户指令「L8，开始 phase85」只指定了 logo 方案 L8、未逐项确认本阶段选题设计 → 按八步法第 2 步 + 前八十四阶段先例自选，**README §5.89 / 本状态段 / handoff-final 三处均显著标注**）；
+铁证（探针落盘 `C:/Temp/ecclaw-verify/phase85-probe.json` + `phase85-probe2-spawn.json`，**全部现测**）：① 设置页 21 组 = 真控件 18 + 诚实占位 3（`startup` / `font` / `density`）；② 主进程启动路径里的 `startGateway()` 调用 **0 个**（唯一命中在 `gateway.ts` 内部的 `restartGateway`）→ `startup` 有现成 `gateway:start/stop/restart/status` 四个 IPC、开关语义与分组描述完全对齐、落盘键能被启动路径真读 → **不是假开关**；③ `font` / `density` 后端支撑 **0**（CSS 字体/密度变量各 0 条，`data-*` 只有 theme/kind/active）→ 要做真控件得**从零建** CSS 变量体系与 `data-density` 全局机制，属新基础设施，应单独立阶段 → **本轮不选**；④ settings 顶层「写入但无人读」的假开关 **0 个**；⑤ 渲染侧裸 hex 0（phase78 不变量保持）；⑥ 探针 2 铁证：`gateway.ts` 的 `spawn` 块 `spawnBlockHasErrorListener: false`（只挂 `exit`）→ 实测不监听 `'error'` 时 `spawn ENOENT` 是**未捕获异常**（主进程崩、子进程 exitCode -4058），监听后正常拿到 errEvent；
+交付 3 个产品文件 —— `electron/main/gateway.ts`（新增模块级 `spawnError`；`spawn` 后挂 `child.on('error', …)` 记真实原因并清 child/端口；`startGateway` 开头重置 `spawnError`；`waitForHealth` 循环开头 `if (spawnError) return false` 不再白等；失败信息区分「内核启动失败：<真实原因>」与「未在 N 秒内监听端口」）、`electron/main/index.ts`（新增 `autoStartGatewayOnBoot()`：读 `readSettings().autoStartGateway !== true` 直接返回 = **缺省关保持原有行为**；开启时 `void startGateway().then(…)` **刻意不 await** 绝不挡窗口创建；结果落盘顶层扁平键 `lastAutoStart` = `{ at, ok, port, error }`；调用点在 `app.whenReady()` 的 `createWindow()` 之后；新增 `app.on('before-quit', () => { void stopGateway() })` 回收内核）、`src/views/Settings.tsx`（新增 `interface AutoStartRecord` + `formatStamp()`；`toggleAutoStart()` 落盘 `api.settings.set({ autoStartGateway: next })` **顶层扁平键**、失败回滚；切到「常规」分类重读一次 settings；新增 `case 'startup'`：开关 select `set-autostart-toggle` + 「上次自动拉起」行 `set-startup-last` + 失败原因行 `set-startup-error` + 「内核可执行文件」行 `set-startup-binary` + 冷启动耗时说明行）；真控件 18 → 19 组，诚实占位 3 → 2 组（剩 `font` / `density`）；
+**真机闭环首轮失败 → 根因已定位并修掉**：首轮 2 PASS / 3 FAIL（`openclaw gateway 未在 60s 内监听端口 43117`）→ 排除端口占用 / ENOENT / 主进程崩溃 → 用**与 `gateway.ts` 相同的环境变量**分别实测「纯 node」与「electron.exe + ELECTRON_RUN_AS_NODE」两条路径：端口可连耗时 **47s / 34s**，真 Electron 应用内自动拉起 **31s**，openclaw 自身启动日志 `total` 一路走到 **76s**（`cli.bootstrap.gateway-lock` 单段就占 3.1s）→ **根因 = `gateway.ts` 既有的 `waitForHealth(chosen, 60000)` 60s 上限正好卡在实测区间上沿 → 概率性失败**（手动点「启动内核」同样会踩，phase85 只是把它放大成「每次启动都发生」）→ 修法：健康检查预算提到 `GATEWAY_HEALTH_TIMEOUT_MS = 120_000`（覆盖实测最差值 + 一倍余量）、超时文案改用该常量、界面如实写明「内核冷启动可能要几十秒（本机实测 31–47 秒）」；**先量出实际耗时再改，没有在没定位前就调大超时**；
+**旧套件断言更新（6 条红点 → 按 phase76/54/79 先例更新断言、不回退产品）**：`startup` 转真控件后**常规分类**占位数 1 → 0，`phase76/77/78/79/80` 里「常规分类仍有占位 > 0」必然打红 → 把「诚实占位」不变量**挪到还成立的地方（外观分类 `font` / `density` 仍占位）**，断言条数不变（`patch-phase85-placeholder-asserts.cjs` + `fix-phase85-patch-position.cjs`，幂等）→ run119 红点回到 phase4s 1 + phase3r 2 的历史位置；
+**连带效应**：`src/styles.css` **零新样式**（复用既有 `.set-row`/`.set-value`/`.set-msg`/`.set-msg.err`）；MCP 工具数仍 27、依赖零新增、`package.json` 未改；`electron/shared/types.ts` 与 `electron/preload/index.ts` 未改（复用既有 `settings:get/set` 通道）；
+feat `5d1538e` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase85-final-2026-11-14.md`。
 
 
 
@@ -1971,6 +1979,46 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   把「诚实占位」不变量挪到还成立的地方 → phase79 由 22 PASS + 1 FAIL 变 24 PASS / 0 FAIL。
 
 **交接**：`handoff-ecclaw-phase84-final-2026-11-12.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十五阶段（2026-11-14）：设置页第七轮（「启动」组接真数据 + 网关 spawn 失败路径修复） ✅
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「L8，开始 phase85」只指定了 logo 方案 L8、
+> 未逐项确认本阶段选题设计；按八步法第 2 步与前八十四阶段先例自选，
+> **README §5.89 / 本状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十四阶段收尾时设置页还剩 2 组占位（`font` / `density`）+ 1 组可做真控件（`startup`）。
+本轮逐个核这 3 组的**后端可得性**（探针落盘 `C:/Temp/ecclaw-verify/phase85-probe.json` /
+`phase85-probe2-spawn.json`，**全部现测，不引用口述数字**）。
+
+| # | 交付项 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | 选题前探针（三组后端可得性 + 假开关 + 裸 hex） | ✅ | 设置页 21 组 = 真控件 18 + 占位 3（`startup`/`font`/`density`）；主进程启动路径 `startGateway()` 调用 **0** 个；`font`/`density` 后端支撑 **0**（CSS 变量各 0 条）；settings 假开关 **0**；渲染侧裸 hex **0** |
+| 2 | 网关 spawn 失败路径（有铁证，非顺手重构） | ✅ | 探针 2：`spawnBlockHasErrorListener: false`（只挂 `exit`）→ 不监听 `'error'` 时 ENOENT 是未捕获异常（子进程 exitCode -4058）；改后记真实原因、清 child/端口、`waitForHealth` 开头即返回（不再白等） |
+| 3 | 启动时自动拉起内核 + 退出回收 | ✅ | `autoStartGatewayOnBoot()`：`autoStartGateway !== true` 直接返回（缺省关 = 保持原有行为）；`void startGateway()` 不阻塞窗口；结果落盘顶层扁平键 `lastAutoStart = { at, ok, port, error }`；`app.on('before-quit')` 回收内核 |
+| 4 | 设置页「启动」组接真数据 | ✅ | `case 'startup'`：开关 select（落盘 `settings.autoStartGateway`，失败回滚）+「上次自动拉起」行 + 失败原因行 +「内核可执行文件」行 + 冷启动耗时说明行；切到「常规」分类重读 settings |
+| 5 | 真机闭环与根因定位 | ✅ | 首轮 2 PASS / 3 FAIL（未在 60s 内监听 43117）→ 排除端口占用/ENOENT/主进程崩溃 → 实测纯 node **47s**、electron-as-node **34s**、真 Electron **31s**（openclaw 自身 `total` 到 76s）→ 根因 = **既有 60s 健康预算卡在实测区间上沿** → 提到 `GATEWAY_HEALTH_TIMEOUT_MS = 120_000` → 复跑 **5/5 PASS** |
+| 6 | 验证 | ✅ | typecheck（web + node）通过；`electron-vite build` 通过（main 477.48 kB / preload 6.81 kB / css 20.76 kB / renderer 733.13 kB）；静态自测 **57/57**；CDP **13/13**；真机闭环（重启 Electron 后）**5/5**；全量回归 **run119** **68 套 / 1912 PASS**（+13 = phase85 新增 13） |
+| 7 | 连带效应 | ✅ | 真控件 **18 → 19 组**、诚实占位 **3 → 2 组**（剩 `font` / `density`）；`src/styles.css` **零新样式**；MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared/types.ts` 与 `electron/preload/index.ts` 未改 |
+
+**第八十五阶段实证发现**：
+
+- **既有的超时上限会被本轮放大成常态失败**：`waitForHealth(…, 60000)` 是老代码，
+  手动点「启动内核」时偶尔踩到；一旦改成「每次启动都自动拉起」，
+  概率性失败就变成**每次启动都发生** —— 修既有缺陷比加新功能更要紧。
+- **先量出实际耗时再调超时**：分别实测「纯 node」「electron.exe + ELECTRON_RUN_AS_NODE」
+  「真 Electron 应用内」三条路径的端口可连耗时（47s / 34s / 31s），
+  才把预算定到 120s；**没定位就调大超时只是把失败推后**。
+- **spawn 的 `'error'` 事件不监听 = 未捕获异常**：主进程直接崩（子进程 exitCode -4058）。
+  自动拉起把这个路径变成常态，必须兜住。
+- **补丁脚本的锚点要用「main() 内的最后一个收尾行」**：第一版用「第一个收尾汇总行」→
+  `phase77` 插进了 `--boot` 分支里、`phase79/80` 插到了 `ws.close()` 之后（WebSocket 已关 →
+  `evaluate` 不返回 → 断言不跑）→ 断言条数变少、套件数对不上 expect。
+- **老 e2e 断言拿「占位 > 0」锁死分类**：产品转真控件后必然打红 —— 别回退产品，
+  把不变量挪到还成立的地方（phase76 / phase54 / phase79 已有先例）。
+- **探针脚本顶层不能直接写文件**：`(async () => {…})()` 不被 await → 文件先写、异步结果丢失；
+  必须 `async function main()` + `main().catch(…)`。
+
+**交接**：`handoff-ecclaw-phase85-final-2026-11-14.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
 ## 第六十二阶段（2026-11-09）：XLSX 命名空间前缀归一 ✅
 
