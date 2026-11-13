@@ -80,6 +80,28 @@ function formatBytes(n: number): string {
 }
 
 /**
+ * 上次自动拉起内核的结果（第八十五阶段）。
+ * 由主进程写进 settings 顶层扁平键 lastAutoStart —— 真数据，不是界面编的。
+ */
+interface AutoStartRecord {
+  /** ISO 时间戳 */
+  at: string
+  ok: boolean
+  port?: number | null
+  error?: string | null
+}
+
+/** ISO 时间戳 → 本地可读时间 */
+function formatStamp(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(
+    d.getMinutes()
+  )}:${p(d.getSeconds())}`
+}
+
+/**
  * 参与文档预览的格式（第八十一阶段）。
  * CSV 自第七十五阶段起后端已支持，但文件库路由门此前把它漏在外面 —— 本轮打通。
  */
@@ -267,6 +289,11 @@ export default function Settings(props: SettingsProps): JSX.Element {
   const [rolloutPercent, setRolloutPercent] = useState('')
   const [rolloutMsg, setRolloutMsg] = useState('')
   const [rolloutBusy, setRolloutBusy] = useState(false)
+  /** 启动时自动拉起内核（第八十五阶段；落盘在 settings 顶层扁平键 autoStartGateway） */
+  const [autoStart, setAutoStart] = useState(false)
+  /** 上次自动拉起的结果（主进程落盘的 lastAutoStart；真数据） */
+  const [lastAutoStart, setLastAutoStart] = useState<AutoStartRecord | null>(null)
+  const [startupMsg, setStartupMsg] = useState('')
 
   /** 搜索：命中的分组 + 只命中分类名/分类描述的分类（第八十阶段补齐分类级命中） */
   const hitGroups = useMemo<SetHit[]>(() => {
@@ -383,6 +410,10 @@ export default function Settings(props: SettingsProps): JSX.Element {
       if (settings.previewAutoRender === false) setPreviewAutoRender(false)
       // 「保存服务商前先测连通性」：缺省关，只有显式存了 true 才开（第八十三阶段）
       if (settings.testProviderBeforeSave === true) setTestBeforeSave(true)
+      // 「启动时自动拉起内核」：缺省关，只有显式存了 true 才开（第八十五阶段）
+      if (settings.autoStartGateway === true) setAutoStart(true)
+      const last = settings.lastAutoStart as AutoStartRecord | undefined
+      if (last && typeof last === 'object' && typeof last.at === 'string') setLastAutoStart(last)
     })
     // 文件库：库目录 + 库内文件清单（第八十一阶段）
     void api.files
@@ -577,6 +608,32 @@ export default function Settings(props: SettingsProps): JSX.Element {
     }
   }
 
+  /** 「启动时自动拉起内核」开关（落盘到 settings 顶层扁平键；主进程启动时读它） */
+  const toggleAutoStart = async (next: boolean): Promise<void> => {
+    setAutoStart(next)
+    setStartupMsg('')
+    try {
+      await api.settings.set({ autoStartGateway: next })
+      setStartupMsg(
+        next
+          ? '已开启：下次打开应用会自动拉起内核网关'
+          : '已关闭：打开应用不会自动拉起内核，需要手动启动'
+      )
+    } catch (err) {
+      setAutoStart(!next)
+      setStartupMsg(`保存失败：${(err as Error).message}`)
+    }
+  }
+
+  /** 切到「常规」分类时重读一次设置（主进程可能刚写完 lastAutoStart） */
+  useEffect(() => {
+    if (active.key !== 'general') return
+    void api.settings.get().then((settings) => {
+      const last = settings.lastAutoStart as AutoStartRecord | undefined
+      if (last && typeof last === 'object' && typeof last.at === 'string') setLastAutoStart(last)
+    })
+  }, [active.key])
+
   /** 按需探测单个服务商的连通性（真打接口；成功失败都如实显示后端返回） */
   const testOneProvider = async (p: ModelProvider): Promise<void> => {
     setConnBusy(true)
@@ -665,6 +722,46 @@ export default function Settings(props: SettingsProps): JSX.Element {
   /** 有真实后端支撑的分组 → 真控件；其余 → 占位（明确写「尚未接入」） */
   const renderControl = (g: SetGroup): JSX.Element | null => {
     switch (g.key) {
+      case 'startup':
+        return (
+          <div data-testid="set-ctl-startup">
+            <div className="set-row">
+              <label htmlFor="set-auto-start">启动行为</label>
+              <select
+                id="set-auto-start"
+                data-testid="set-autostart-toggle"
+                value={autoStart ? 'on' : 'off'}
+                onChange={(e) => void toggleAutoStart(e.target.value === 'on')}
+              >
+                <option value="on">打开应用时自动拉起内核</option>
+                <option value="off">不自动拉起（手动启动）</option>
+              </select>
+              <span className="set-msg">下次打开应用时生效；开关只落本地设置，不上传</span>
+            </div>
+            {startupMsg ? (
+              <p className="set-msg" data-testid="set-startup-msg">
+                {startupMsg}
+              </p>
+            ) : null}
+            <p className="set-msg" data-testid="set-startup-note">
+              内核冷启动可能要几十秒（本机实测 31–47 秒）；自动拉起在后台进行，不阻塞窗口
+            </p>
+            <p className="set-value" data-testid="set-startup-last">
+              上次自动拉起：
+              {lastAutoStart
+                ? `${formatStamp(lastAutoStart.at)} · ${lastAutoStart.ok ? '成功' : '失败'}`
+                : '尚无记录（开关关着，或本次启动还没自动拉起）'}
+            </p>
+            {lastAutoStart && !lastAutoStart.ok && lastAutoStart.error ? (
+              <p className="set-msg err" data-testid="set-startup-error">
+                失败原因：{lastAutoStart.error}
+              </p>
+            ) : null}
+            <p className="set-msg" data-testid="set-startup-binary">
+              内核可执行文件：{gateway?.binary ?? '未找到（将回落到 PATH 上的 openclaw）'}
+            </p>
+          </div>
+        )
       case 'defaultView':
         return (
           <div className="set-row" data-testid="set-ctl-defaultView">

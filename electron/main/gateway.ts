@@ -40,6 +40,24 @@ export function resolveOpenclaw(): OpenclawRuntime | null {
 let child: ChildProcess | null = null
 let runningPort = 0
 let lastError: string | undefined
+/**
+ * spawn 阶段的原始错误（ENOENT 等）。
+ * 第八十五阶段新增：自动拉起内核后，openclaw 不在 PATH 是常态失败路径，
+ * 必须和「起来了但 60s 没监听端口」区分开，否则用户只看到一句无用的超时。
+ */
+let spawnError: string | undefined
+
+/**
+ * 内核健康检查预算（从 spawn 到 TCP 端口可连）。
+ *
+ * 实测（2026-11-14，本机）：openclaw gateway 的端口真正可连要
+ * 31s（状态目录热）/ 47s（状态目录冷）；openclaw 自身启动日志的 total 会一路走到 76s，
+ * 其中 cli.bootstrap.gateway-lock 单段就占 3.1s（抢状态锁）。
+ * 原来的 60s 上限正好卡在实测区间的上沿 —— 概率性失败：
+ * phase85 真机闭环首次跑就挂在「未在 60s 内监听端口 43117」，手动跑同样的命令却 31s 就起来了。
+ * 给到 120s：覆盖实测最差值并留一倍余量。
+ */
+const GATEWAY_HEALTH_TIMEOUT_MS = 120_000
 
 function gatewayEnv(): NodeJS.ProcessEnv {
   return {
@@ -79,6 +97,7 @@ export async function startGateway(port = 0): Promise<GatewayStatus> {
   const chosen = port || 43117
   runningPort = chosen
   lastError = undefined
+  spawnError = undefined
   try {
     child = spawn(runtime.command, [...runtime.args, 'gateway', '--port', String(chosen)], {
       env: gatewayEnv(),
@@ -96,15 +115,26 @@ export async function startGateway(port = 0): Promise<GatewayStatus> {
   child.stderr?.on('data', (buf: Buffer) => {
     process.stderr.write(`[openclaw] ${buf.toString()}`)
   })
+  // 第八十五阶段：spawn 失败（如 openclaw 不在 PATH → ENOENT）是**异步**发 'error' 事件。
+  // 实测（phase85-probe2-spawn.json）：不监听 'error' 就是未捕获异常 → 主进程直接崩；
+  // 监听后能拿到 ENOENT。自动拉起内核把这个路径变成了常态，必须兜住。
+  child.on('error', (err) => {
+    spawnError = err.message
+    lastError = `openclaw 内核启动失败：${err.message}`
+    child = null
+    runningPort = 0
+  })
   child.on('exit', (code) => {
     child = null
     runningPort = 0
     lastError = `openclaw 已退出（code=${code}）`
   })
-  const healthy = await waitForHealth(chosen, 60000)
+  const healthy = await waitForHealth(chosen, GATEWAY_HEALTH_TIMEOUT_MS)
   if (!healthy) {
-    lastError = `openclaw gateway 未在 60s 内监听端口 ${chosen}`
-    child.kill()
+    lastError = spawnError
+      ? `openclaw 内核启动失败：${spawnError}`
+      : `openclaw gateway 未在 ${GATEWAY_HEALTH_TIMEOUT_MS / 1000}s 内监听端口 ${chosen}`
+    if (child) child.kill()
     child = null
     runningPort = 0
   }
@@ -130,6 +160,8 @@ async function waitForHealth(port: number, timeoutMs: number): Promise<boolean> 
   const net = await import('node:net')
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
+    // 第八十五阶段：spawn 已经失败（ENOENT 等）时不必再空等端口，直接返回
+    if (spawnError) return false
     const ok = await new Promise<boolean>((resolve) => {
       const socket = net.connect({ host: '127.0.0.1', port })
       socket.setTimeout(1500)

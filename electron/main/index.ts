@@ -183,6 +183,26 @@ function createWindow(): void {
   }
 }
 
+/**
+ * 启动时自动拉起内核（第八十五阶段）。
+ * 开关落盘在 settings 顶层扁平键 autoStartGateway（缺省关 = 保持原有行为）。
+ * 拉起结果落盘 lastAutoStart（顶层扁平键），设置页「启动」组直接读它。
+ * 刻意不 await：startGateway 内部最多等 120s 健康检查（openclaw 冷启动实测 31–47s），绝不能挡住窗口创建。
+ */
+function autoStartGatewayOnBoot(): void {
+  if (readSettings().autoStartGateway !== true) return
+  void startGateway().then((status) => {
+    writeSettings({
+      lastAutoStart: {
+        at: new Date().toISOString(),
+        ok: status.running === true,
+        port: status.port ?? null,
+        error: status.error ?? null
+      }
+    })
+  })
+}
+
 function registerIpc(): void {
   ipcMain.handle('gateway:status', () => gatewayStatus())
   ipcMain.handle('gateway:start', () => startGateway())
@@ -392,6 +412,8 @@ app.whenReady().then(() => {
   initHostEventLog()
   registerIpc()
   createWindow()
+  // 第八十五阶段：按设置决定是否在启动时自动拉起内核（缺省关 = 保持原有行为）
+  autoStartGatewayOnBoot()
   // 宿主桥（loopback HTTP）+ openclaw MCP 服务注册：
   // 让 agent 能通过 MCP 工具真正调用内嵌浏览器宿主（能力 id → 宿主调用）。
   startHostBridge()
@@ -408,4 +430,11 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+
+// 第八十五阶段：应用退出时回收内核。
+// 自动拉起后若不回收，反复开关应用会堆 openclaw 进程并占住 43117 端口，
+// 下次启动的新内核因端口占用起不来（表现为「未在 120s 内监听端口」）。
+app.on('before-quit', () => {
+  void stopGateway()
 })
