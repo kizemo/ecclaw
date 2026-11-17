@@ -3712,6 +3712,18 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 - **ctx 硬闸门（160K）真拦 Bash**（只放行 Write / Edit）→ 验证装置与收尾脚本必须**早落盘**。
 
 **交接**：见 `handoff-ecclaw-phase86-final-2026-11-17.md`（本阶段收官）。
+### 5.91 品牌图标落地：应用内左上角 + 窗口左上角 + 任务栏图标 = L8 ec 方章（第八十七阶段）
+
+| 项 | 内容 |
+|---|---|
+| 选题 | **用户显式指定**（用户指令：「修改软件左上角的图标和任务栏图标为选定的设计图标」；选定稿 = `docs/brand/logo-candidates/L8-ec-badge.svg`，第 8 号候选「ec 方章」，第 86 阶段后由用户选定） |
+| 交付 | ① **应用内左上角品牌章**：`.brand-mark` 从「ec 文本方块（渐变底 + 文字）」改为 **L8 内联 SVG**（`src/App.tsx` + `src/styles.css`）<br>② **窗口左上角与任务栏图标**：`BrowserWindow({ icon })`（`electron/main/index.ts`；Windows 用 `icon.ico`，其余平台用 `icon.png`）<br>③ **图标资源**：`resources/icon.png`（512×512）+ `resources/icon.ico`（8 尺寸 16/24/32/48/64/128/256/512，Vista+ PNG 压缩条目） |
+| 关键决定 | L8 底色 `#04395e` **恰是本应用既有 token `--accent-soft`** → 新增**主题不变 token `--brand-badge`**（亮色主题块**不覆盖**，品牌章深浅同色）；内联 SVG 走 `var(--brand-badge)` / `var(--pure-white)` → **渲染侧 .tsx 零裸 hex 不变量（第七十八阶段）不破** |
+| 图标生成 | `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs`：用**既有依赖 `@napi-rs/canvas`**（零新增依赖）把 SVG 栅格化为多尺寸 PNG，再手工拼 ICO（6 字节头 + 16 字节/项目录 + PNG 负载） |
+| 验证 | 静态自测 **20/20**；CDP e2e **11/11**（`.brand-mark` 已是 `<svg>`、rect 填充实测 `rgb(4, 57, 94)`、描边 `rgb(255,255,255)`、stroke-width `21px`、三条路径在、尺寸仍 30×30、亮色主题下章底不变）<br>**窗口图标实证**：从运行中窗口 HWND 取 `WM_GETICON` 句柄 → 抽出 48×48 位图存 `C:\Temp\ecclaw-verify\window-icon.png`，肉眼确认就是 L8 藏青圆角方章 + 白色 "ec"（GUI 验证走 CDP / Win32 取证，不靠截屏） |
+| 回归 | 全量 **run121**：**70 套 / 1947 PASS / 3 FAIL**（红点 phase4s 1 条 + phase3r 2 条 —— 与 run120 同位置同数量的历史固有点，非本轮引入；**本轮未跑真站套件 phase3s / phase3q**，红线不碰淘宝） |
+| 顺带实证 | 逆向 dabi 时确认「**达笔**」= **三层结构**：① **画布 UI**（`app.asar!/dist/renderer/assets/CanvasPanel-*.js`，React Flow v12 `@xyflow/react@12.11.2`，DOM+SVG，d3-zoom 视口）② **宿主**（`dist-electron/electron/canvas/host/main-runtime.js`，55 条 `canvas:*` IPC）③ **Agent 面**（运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具；宿主侧 capability v4.5.0 / 11 actions）→ 结论：**功能内置、插件可下载、文档真值在云端**（`dabids.cn`），**非硬编码内置模块** → 与本 README §8「画布宿主」候选同源，详见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md` |
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

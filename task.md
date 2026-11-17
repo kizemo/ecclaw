@@ -422,6 +422,7 @@ feat `5d1538e` + docs `33807a1`；交接见 `handoff-ecclaw-phase85-final-2026-1
 **旧套件断言更新（14 条红点 → 按 phase76 / 54 / 79 / 85 先例更新断言、不回退产品）**：font / density 转真控件后**全站占位归零** → `phase76/77/78/79/80` 的「外观分类仍有占位 > 0」「占位文案写『尚未接入』」必然打红，`phase79/80/84/85-selftest` 的真控件数 / 占位数快照必然过期 → 不变量从「占位 > 0」改成「**全站零占位**」，断言条数保持不变（`patch-phase86-placeholder-invariants.cjs` + `patch-phase86-selftest-counts.cjs`，幂等）；
 **连带效应**：`src/styles.css` 从「零新样式」变为本轮**唯一大量改动的样式文件**；新增 3 个持久化键（顶层扁平，均被渲染侧真读，不是假开关）；MCP 工具数仍 27、依赖零新增；
 feat `5ed5b01` + docs `39502a3`；交接见 `handoff-ecclaw-phase86-final-2026-11-17.md`。
+> **第八十七阶段（品牌图标落地：应用内左上角 + 窗口左上角 + 任务栏图标 = L8 ec 方章）已完成并真机验证（静态自测 **20/20** + CDP e2e **11/11**；全量回归 **run121** **70** 套、累计 **1947** PASS，红点 phase4s 1 条 + phase3r 2 条，与 run120 逐条一致，历史固有点）**：**选题为用户显式指定**（用户指令「修改软件左上角的图标和任务栏图标为选定的设计图标」→ 选定稿 `docs/brand/logo-candidates/L8-ec-badge.svg`，第 86 阶段后用户选定 L8「ec 方章」；**无需标注「用户未显式勾选」**）；铁证：L8 底色 `#04395e` **恰是本应用既有 token `--accent-soft`** → 新增主题不变 token `--brand-badge`（亮色块不覆盖），内联 SVG 走 token → **渲染侧 .tsx 零裸 hex 不变量不破**；交付 4 个文件 —— `resources/icon.png`（512×512）、`resources/icon.ico`（8 尺寸）、`src/App.tsx`（`.brand-mark` 文本方块 → L8 内联 SVG）、`src/styles.css`（新增 `--brand-badge` + `.brand-mark` 去渐变底）、`electron/main/index.ts`（`BrowserWindow` 挂 `icon`）；图标生成器 `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs` 用既有依赖 `@napi-rs/canvas` 栅格化（**零新增依赖**）；**窗口图标实证**：从运行中窗口 HWND 的 `WM_GETICON` 抽出 48×48 位图（`C:\Temp\ecclaw-verify\window-icon.png`）肉眼确认即 L8 藏青方章；顺带逆向确认「达笔」= **三层结构**（画布 UI：React Flow v12 `@xyflow/react@12.11.2` DOM+SVG；宿主：`canvas/host/main-runtime.js` 55 条 `canvas:*` IPC；Agent 面：运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具，宿主 capability v4.5.0 / 11 actions）→ **功能内置、插件可下载、文档真值在云端**，**非硬编码内置模块**，报告见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md`；交接见 `handoff-ecclaw-phase87-final-2026-11-17.md`。
 
 
 
@@ -2027,6 +2028,21 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   必须 `async function main()` + `main().catch(…)`。
 
 **交接**：`handoff-ecclaw-phase85-final-2026-11-14.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十七阶段（2026-11-17）：品牌图标落地 = L8 ec 方章 ✅
+
+**选题（用户显式指定）**：用户指令「修改软件左上角的图标和任务栏图标为选定的设计图标」→ 选定稿 = `docs/brand/logo-candidates/L8-ec-badge.svg`（第 8 号候选「ec 方章」，第 86 阶段后由用户选定）。
+
+| 项 | 内容 |
+|---|---|
+| 应用内左上角 | `.brand-mark` 从「ec 文本方块（渐变底 + 文字）」→ **L8 内联 SVG**（`src/App.tsx` / `src/styles.css`） |
+| 窗口左上角 + 任务栏 | `BrowserWindow({ icon })`（`electron/main/index.ts`；win32 → `resources/icon.ico`，其余 → `resources/icon.png`；路径相对构建产物 `out/main` → 仓库根 `resources/`） |
+| 图标资源 | `resources/icon.png`（512×512）+ `resources/icon.ico`（16/24/32/48/64/128/256/512） |
+| 关键决定 | L8 底色 `#04395e` = 既有 token `--accent-soft` → 新增**主题不变** token `--brand-badge`（亮色主题块不覆盖）→ SVG 走 `var(--brand-badge)` / `var(--pure-white)`，**零裸 hex 不变量不破** |
+| 生成器 | `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs`（`@napi-rs/canvas` 栅格化 + 手工拼 ICO，**零新增依赖**） |
+| 验证 | 静态自测 **20/20**、CDP e2e **11/11**、**窗口图标位图实证**（HWND → `WM_GETICON` → 48×48 PNG 肉眼确认为 L8） |
+| 回归 | **run121**：70 套 / 1947 PASS / 3 FAIL（红点 phase4s 1 条 + phase3r 2 条）；未跑 phase3s / phase3q（红线） |
+| 顺带 | 逆向确认「达笔」= **三层结构**（React Flow v12 画布 UI + `canvas/host/main-runtime.js` 55 条 `canvas:*` IPC + 运行时下载的 wasm 插件 `dabi-canvas` v1.4.8 / 13 个工具）→ **功能内置、插件可下载、文档真值在云端**，**非硬编码内置模块** → 见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md` |
 
 ## 第八十六阶段（2026-11-17）：设置页第八轮（界面字体 / 信息密度接真控件 + 新基础设施：CSS 变量体系与 data-density 全局机制） ✅
 
