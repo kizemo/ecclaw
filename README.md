@@ -3623,6 +3623,95 @@ run119 的 3 个红点因此回到 phase4s 1 + phase3r 2 的历史位置。
 - Playwright 渲染要显式 `executablePath`；CDP 脚本里模板字符串写正则要转义；Electron 截屏全黑 → GUI 验证走 CDP。
 
 **交接**：见 `handoff-ecclaw-phase85-final-2026-11-14.md`（本阶段收官）。
+### 5.90 设置页第八轮：界面字体 / 信息密度接真控件（新基础设施：CSS 变量体系 + data-density 全局机制）（第八十六阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令只给了「设置页 font / density 两组占位」这个候选方向、
+> 未逐项确认本阶段的设计与范围；按八步法第 2 步 + 前八十五阶段先例自选，
+> **README §5.90 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+**背景**：第八十五阶段收尾时设置页还剩 2 组诚实占位（`font` / `density`），而这两组**没有现成后端** ——
+第八十五阶段探针已实测：`font` / `density` 的后端支撑 **0**（CSS 字体 / 密度变量各 0 条、`data-*` 只有 theme / kind / active）。
+要把它们变成真控件，必须**从零建** CSS 变量体系与全局应用机制 → 属**新基础设施**，
+所以单独立阶段（本轮不是「接真数据」那一类轮次）。
+
+**探针铁证**（落盘 `C:/Temp/ecclaw-verify/phase86-probe.json`，**全部现测，不引用口述数字**）：
+
+| 探针项 | 实测 | 结论 |
+|---|---|---|
+| 设置页分组总数 | 21 = 真控件 19 + 诚实占位 2（`font` / `density`） | 只剩这两组没落地 |
+| CSS 里硬写的 `font-size` | **42 处**，字号值 **9 种**（9 / 11 / 11.5 / 12 / 12.5 / 13 / 15 / 17 / 19） | 没有变量体系 → 要建字号阶梯 |
+| CSS 里硬写的 `font-family` | **2 处**（`ui-monospace, Consolas, monospace`）+ body 短横线 `font: 13px/1.55` | 字体族没有 token |
+| 间距声明 | **92 处**；`rem` **0** 处、`calc` **0** 处 | 密度没有可覆盖的 token |
+| 渲染侧 `data-*` 属性 | 只有 `theme` / `kind` / `active` | 没有全局机制可挂 |
+| 后端 `uiFont` / `uiFontSize` / `uiDensity` | 命中 **0** | 无现成后端键 → 需自建落盘键 |
+| `settings:set` 通用通道 | 有 | **零新 IPC**、preload / shared types 不改 |
+
+**交付（5 个产品文件，MCP 工具数仍 27、依赖零新增）**：
+
+1. **`src/ui-prefs.ts`（新）** —— 界面偏好的**单一真源**：
+   类型 `UiFont = 'system'|'mono'|'serif'`、`UiDensity = 'compact'|'normal'|'spacious'`；
+   落盘键常量 `uiFont` / `uiFontSize` / `uiDensity`（**settings 顶层扁平键** —— settings 是浅合并，嵌套对象会被整体覆盖）；
+   允许值白名单 `UI_FONTS` / `UI_FONT_SIZES = [12,13,14,15,16]` / `UI_DENSITIES`；
+   清洗函数 `sanitizeFont` / `sanitizeFontSize` / `sanitizeDensity`（**脏值一律回落默认**，不让手改过的 settings 文件把界面搞坏）；
+   `applyUiPrefs(prefs)` 写 `<html>` 的 `dataset.font` / `dataset.fontSize` / `dataset.density`；
+   `readBootPrefs(search)` 从 URL 查询读首帧值。
+2. **`src/styles.css`** —— CSS 变量体系（本轮**唯一有大量改动的样式文件**）：
+   `:root` 新增 `--font-ui` / `--font-mono` / `--ui-fs: 13px`；字号阶梯 `--fs-9/11/115/12/125/13/15/17/19`
+   （rem，比例写到 8 位小数，**默认态与改造前像素等价**）；密度 token `--dens-line/row/head/pad/card/gap/grid/row-gap`；
+   **42 处 `font-size: Npx` → `var(--fs-N)`**、2 处 `font-family` → `var(--font-mono)`；
+   `html { font-size: var(--ui-fs) }`；body 由 `font: 13px/1.55 …` 改为
+   `font-family: var(--font-ui); font-size: var(--fs-13); line-height: var(--dens-line)`；
+   新增三块**全局机制**（紧跟 `[data-theme='light']` 之后）：`[data-font-size='12..16']` **只改 `--ui-fs`**、
+   `[data-font='mono'|'serif']` **只改 `--font-ui`**、`[data-density='compact'|'spacious']` **只覆盖 token、不含任何布局声明**；
+   密度落地到 `.item` padding / `.group-head` height / `.list li` / `.card` / `.messages` gap / `.cards` gap /
+   `.set-group` padding / `.set-row` margin-bottom。
+3. **`src/App.tsx`** —— 接线：`uiPrefs` state（初值走 `bootUiPrefs()` 并立刻 `applyUiPrefs`）；
+   启动读 settings 时用三个 sanitize 清洗；`useEffect` 把偏好写进 `<html data-*>`；
+   `changeUiFont` / `changeUiFontSize` / `changeUiDensity` = **先本地生效再落盘**（`api.settings.set`，落盘失败不阻塞界面）。
+4. **`src/views/Settings.tsx`** —— 两组真控件：`case 'font'`（字体族 `set-font-family` + 界面字号 `set-font-size`）、
+   `case 'density'`（信息密度 `set-density`）；分组描述改成「立即生效」。
+5. **`electron/main/index.ts`** —— **首帧机制**：`currentUiPrefs()`（允许值白名单，与渲染侧一致）把偏好挂到窗口 URL 查询
+   （devServer 与 `loadFile` 两条路径都改：`?theme=…&font=…&fs=…&density=…`）
+   → 渲染侧首帧就按真值渲染，**不闪一下默认样式**。
+
+**未改**：`electron/preload/index.ts`、`electron/shared/types.ts`（复用既有 `settings:get/set` 通用通道，**零新 IPC**）、
+`src/api.ts`、`package.json`（依赖零新增，MCP 工具数仍 27）。
+
+**验证证据**：
+
+| 装置 | 结果 |
+|---|---|
+| `npx tsc --noEmit -p tsconfig.web.json` + `-p tsconfig.node.json` | 通过（均无输出） |
+| `npx electron-vite build` | 通过（main 479.13 kB / preload 6.81 kB / css 23.56 kB / renderer 739.98 kB） |
+| `phase86-selftest.cjs`（静态） | **74/74 PASS** |
+| `phase86-e2e.cjs`（真 Electron + CDP） | **24/24 PASS**（两个分组是真控件、**全应用零占位**、字号 13px→16px **计算样式真的变**、密度 compact 后分组留白 14→10px / 行间距 8→4px / 行高 24.8→21.6px、三项都**真落盘**、**重载后仍在且控件回显**、收尾恢复默认） |
+| `phase86-e2e2-restart.cjs`（**重启 Electron** 后跑） | **6/6 PASS**（set 1 + verify 4 + reset 1；重启后 URL 查询带真值 `?theme=dark&font=serif&fs=15&density=spacious`、`data-*` 与计算样式全对：15px / 衬线） |
+| 全量回归 **run120** | **69 套 / 1936 PASS**（基线 run119 = 68 套 / 1912 PASS，**+24 = phase86 新增 24**；红点与 run117/118/119 同位置同数量：phase4s 1 + phase3r 2） |
+
+**旧套件断言更新（14 条红点 → 全部按先例更新断言，不回退产品）**：
+font / density 转真控件后**全站占位归零**，`phase76/77/78/79/80` 里「外观分类仍有占位 > 0」「占位文案写『尚未接入』」
+**必然打红**；`phase79/80/84/85-selftest` 的「真控件数 / 占位数」快照也必然过期。
+按 phase76 / phase54 / phase79 / phase85 先例：**更新断言，不回退产品** —— 把不变量从「占位 > 0」改成「**全站零占位**」，
+断言条数保持不变（`patch-phase86-placeholder-invariants.cjs` + `patch-phase86-selftest-counts.cjs`，**幂等**，重跑只报 already / skip）。
+
+**连带效应**：真控件 **19 → 21 组**、诚实占位 **2 → 0 组**（**设置页不再有假控件，全应用零 `.placeholder`**）；
+MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared/types.ts` 与 `electron/preload/index.ts` 未改；
+**新增 3 个持久化键**（`uiFont` / `uiFontSize` / `uiDensity`，顶层扁平）—— 三项都被渲染侧**真读**（不是假开关）。
+
+**本轮踩坑**：
+
+- **CSS token 化不能一上来就换单位**：42 处 `font-size: Npx` 直接换 rem 会让默认态字号漂移 →
+  先算好 `--fs-N` 的比例（写到 8 位小数）再替换，保证**默认态像素等价**、只有用户显式改字号才变。
+- **密度机制只能覆盖 token，不能含布局声明**：在 `[data-density=…]` 里写 `display` / `grid` 之类会误伤别的视图；
+  正确姿势是**密度块里只重定义 token**，各处布局自己消费 token。
+- **首帧要靠主进程 URL 查询**：渲染侧读 settings 是异步的 → 首帧会先按默认样式渲染一帧再跳变；
+  必须在 `createWindow()` 里把偏好挂到 URL 查询上，渲染侧同步读 `window.location.search`。
+- **settings 是浅合并** → 新键必须**顶层扁平**（`uiFont` 而不是 `ui.prefs.font`），嵌套对象会被整体覆盖。
+- **脏值必须清洗**：手改过的 settings 文件里 `uiFontSize: 999` 不能直接把界面搞坏 → 主进程与渲染侧各清洗一次（白名单一致）。
+- **拉 Electron 的启动脚本 env 必须与全量回归脚本 env 一致**：`ECCLAW_LOCAL_PACKAGES_DIR` 指向不同根时（应用写 `com.dabiai.desktop` 根、回归脚本读 `ecclaw` 根）→ `phase3u` A4 因 `current.json` 是**陈旧指针**而假红（首跑 23/24）；改用与回归一致的根启动 Electron 后复跑 **24/24**。
+- **ctx 硬闸门（160K）真拦 Bash**（只放行 Write / Edit）→ 验证装置与收尾脚本必须**早落盘**。
+
+**交接**：见 `handoff-ecclaw-phase86-final-2026-11-17.md`（本阶段收官）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
