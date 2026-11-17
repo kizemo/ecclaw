@@ -28,6 +28,8 @@
   --dim: #a0a0a0;
   --accent: #0078d4;
   --accent-soft: #04395e;
+  /* 第八十七阶段：品牌章（L8 ec 方章）底色 —— 主题不变，深浅两套同值（亮色块不覆盖） */
+  --brand-badge: #04395e;
   --accent-btn: #0e639c;
   --accent-btn-hover: #1177bb;
   --accent-sub: #c7e0f4;
@@ -201,12 +203,8 @@ button { font: inherit; color: inherit; }
   padding: 8px 0; gap: 2px;
 }
 .brand { width: 30px; height: 30px; margin-bottom: 6px; display: grid; place-items: center; }
-.brand-mark {
-  width: 30px; height: 30px; border-radius: 8px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  display: grid; place-items: center;
-  font-size: var(--fs-12); font-weight: 700; color: var(--pure-white);
-}
+/* 第八十七阶段：左上角品牌章 = L8 ec 方章（内联 SVG 替代旧的 "ec" 文本方块） */
+.brand-mark { width: 30px; height: 30px; display: block; }
 .act {
   position: relative; width: 48px; height: 44px;
   display: grid; place-items: center;

@@ -146,6 +146,13 @@ function createWindow(): void {
     minHeight: 680,
     backgroundColor: THEME_CHROME[theme].bg,
     title: 'ecclaw',
+    // 第八十七阶段：窗口左上角与任务栏图标 = L8 ec 方章
+    // （Windows 用 .ico，其余平台用 .png；路径相对构建产物 out/main → 仓库根 resources/）
+    icon: path.join(
+      __dirname,
+      '../../resources',
+      process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+    ),
     // 第七十六阶段：去掉系统窗框与菜单栏，改用渲染侧自绘标题栏。
     // 根因：Windows 11 会给原生标题栏画系统强调色（顶部蓝条），且原生窗框 + 默认菜单栏
     // 吃掉 65px 高度（实测 innerHeight 835 / outerHeight 900）。
