@@ -28,6 +28,19 @@ import Models from './views/Models'
 import HostEvents from './views/HostEvents'
 import Settings, { type UiTheme } from './views/Settings'
 import {
+  applyUiPrefs,
+  readBootPrefs,
+  sanitizeDensity,
+  sanitizeFont,
+  sanitizeFontSize,
+  UI_DENSITY_KEY,
+  UI_FONT_KEY,
+  UI_FONT_SIZE_KEY,
+  type UiDensity,
+  type UiFont,
+  type UiPrefs
+} from './ui-prefs'
+import {
   IconChat,
   IconFiles,
   IconHost,
@@ -149,6 +162,19 @@ function bootTheme(): UiTheme {
   }
 }
 
+/**
+ * 首屏界面偏好（字体 / 字号 / 密度，第八十六阶段）。
+ * 主进程把当前设置挂在 URL 查询上（?theme=…&font=…&fs=…&density=…），
+ * 首帧就按真实偏好渲染，避免「默认样式闪一下再跳变」。
+ */
+function bootUiPrefs(): UiPrefs {
+  try {
+    return readBootPrefs(window.location.search)
+  } catch {
+    return { font: 'system', fontSize: 13, density: 'normal' }
+  }
+}
+
 /** 默认工作区只能选业务视图（设置页本身不算） */
 function isBusinessView(key: string): key is View {
   return (
@@ -187,6 +213,16 @@ export default function App(): JSX.Element {
     document.documentElement.dataset.theme = t
     return t
   })
+  /**
+   * 界面偏好（字体族 / 界面字号 / 信息密度）—— 第八十六阶段。
+   * 落盘在 settings 顶层扁平键 uiFont / uiFontSize / uiDensity；
+   * 首帧先按 URL 查询里的真值上到 <html> 的 data-* 属性，避免闪一下默认样式。
+   */
+  const [uiPrefs, setUiPrefs] = useState<UiPrefs>(() => {
+    const p = bootUiPrefs()
+    applyUiPrefs(p)
+    return p
+  })
   /** 默认工作区（落盘在 settings 的 uiDefaultView） */
   const [defaultView, setDefaultView] = useState<string>('chat')
   /** 用户是否已手动切过视图：设置加载完不再把用户拽回默认工作区 */
@@ -216,7 +252,7 @@ export default function App(): JSX.Element {
     return () => clearInterval(timer)
   }, [refreshGateway, refreshShell])
 
-  // 启动读设置：主题 + 默认工作区（默认工作区只在用户还没手动切过视图时生效）
+  // 启动读设置：主题 + 默认工作区 + 界面偏好（默认工作区只在用户还没手动切过视图时生效）
   useEffect(() => {
     void api.settings.get().then((settings) => {
       const t = String(settings[THEME_KEY] ?? '') === 'light' ? 'light' : 'dark'
@@ -226,6 +262,12 @@ export default function App(): JSX.Element {
         setDefaultView(dv)
         if (!userNavRef.current) setView(dv)
       }
+      // 第八十六阶段：界面偏好（字体 / 字号 / 密度）——脏值一律清洗后回落默认值
+      setUiPrefs({
+        font: sanitizeFont(settings[UI_FONT_KEY]),
+        fontSize: sanitizeFontSize(settings[UI_FONT_SIZE_KEY]),
+        density: sanitizeDensity(settings[UI_DENSITY_KEY])
+      })
     })
   }, [])
 
@@ -233,6 +275,11 @@ export default function App(): JSX.Element {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
+
+  // 界面偏好写进 <html data-font/data-font-size/data-density>：CSS token 整块切换
+  useEffect(() => {
+    applyUiPrefs(uiPrefs)
+  }, [uiPrefs])
 
   /** 切视图（记住用户手动导航，别被默认工作区覆盖） */
   const go = (next: View): void => {
@@ -250,6 +297,24 @@ export default function App(): JSX.Element {
   const changeDefaultView = (next: string): void => {
     setDefaultView(next)
     void api.settings.set({ [DEFAULT_VIEW_KEY]: next })
+  }
+
+  /** 换界面字体族：立刻应用 + 落盘（第八十六阶段） */
+  const changeUiFont = (next: UiFont): void => {
+    setUiPrefs((p) => ({ ...p, font: next }))
+    void api.settings.set({ [UI_FONT_KEY]: next })
+  }
+
+  /** 换界面字号：立刻应用 + 落盘（第八十六阶段） */
+  const changeUiFontSize = (next: number): void => {
+    setUiPrefs((p) => ({ ...p, fontSize: next }))
+    void api.settings.set({ [UI_FONT_SIZE_KEY]: next })
+  }
+
+  /** 换信息密度：立刻应用 + 落盘（第八十六阶段） */
+  const changeUiDensity = (next: UiDensity): void => {
+    setUiPrefs((p) => ({ ...p, density: next }))
+    void api.settings.set({ [UI_DENSITY_KEY]: next })
   }
 
   // 写操作确认：主进程推送请求 → 这里显示确认卡片 → 用户点「允许 / 拒绝」
@@ -499,6 +564,12 @@ export default function App(): JSX.Element {
           <Settings
             theme={theme}
             onThemeChange={changeTheme}
+            uiFont={uiPrefs.font}
+            onUiFontChange={changeUiFont}
+            uiFontSize={uiPrefs.fontSize}
+            onUiFontSizeChange={changeUiFontSize}
+            uiDensity={uiPrefs.density}
+            onUiDensityChange={changeUiDensity}
             defaultView={defaultView}
             onDefaultViewChange={changeDefaultView}
             viewOptions={NAV.map((n) => ({ key: n.key, label: n.label }))}

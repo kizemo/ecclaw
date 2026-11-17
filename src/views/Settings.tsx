@@ -13,6 +13,13 @@ import {
   type RolloutLocalInfo,
   type WriteGuardMode
 } from '../api'
+import {
+  UI_DENSITIES,
+  UI_FONTS,
+  UI_FONT_SIZES,
+  type UiDensity,
+  type UiFont
+} from '../ui-prefs'
 
 /** 界面主题（深色 / 浅色）—— 与 settings 文件里的 uiTheme 对应 */
 export type UiTheme = 'dark' | 'light'
@@ -136,8 +143,8 @@ const SECTIONS: Array<{ group: string; items: SetSection[] }> = [
         desc: '界面配色、字号与信息密度。',
         groups: [
           { key: 'theme', title: '主题', desc: '界面配色方案（深色 / 浅色），立即生效并记住。' },
-          { key: 'font', title: '字体与字号', desc: '编辑器与消息区使用的字体。' },
-          { key: 'density', title: '信息密度', desc: '列表与卡片的行高、间距。' }
+          { key: 'font', title: '字体与字号', desc: '界面字体族与整体字号，立即生效。' },
+          { key: 'density', title: '信息密度', desc: '列表与卡片的行高与间距，立即生效。' }
         ]
       }
     ]
@@ -222,6 +229,15 @@ const GUARD_MODE_TEXT: Record<WriteGuardMode, string> = {
 interface SettingsProps {
   theme: UiTheme
   onThemeChange: (next: UiTheme) => void
+  /** 界面字体族（第八十六阶段） */
+  uiFont: UiFont
+  onUiFontChange: (next: UiFont) => void
+  /** 界面字号（第八十六阶段） */
+  uiFontSize: number
+  onUiFontSizeChange: (next: number) => void
+  /** 信息密度（第八十六阶段） */
+  uiDensity: UiDensity
+  onUiDensityChange: (next: UiDensity) => void
   defaultView: string
   onDefaultViewChange: (next: string) => void
   /** 可选的业务视图（活动栏那几项） */
@@ -235,7 +251,20 @@ interface SettingsProps {
  * 没有后端支撑的分组保留占位（明确写「尚未接入」，不做假开关）。
  */
 export default function Settings(props: SettingsProps): JSX.Element {
-  const { theme, onThemeChange, defaultView, onDefaultViewChange, viewOptions, appVersion } = props
+  const {
+    theme,
+    onThemeChange,
+    uiFont,
+    onUiFontChange,
+    uiFontSize,
+    onUiFontSizeChange,
+    uiDensity,
+    onUiDensityChange,
+    defaultView,
+    onDefaultViewChange,
+    viewOptions,
+    appVersion
+  } = props
   const [activeKey, setActiveKey] = useState('general')
   const [query, setQuery] = useState('')
   /** 模型与服务商 */
@@ -789,6 +818,62 @@ export default function Settings(props: SettingsProps): JSX.Element {
               <option value="light">浅色（VS Code Light Modern）</option>
             </select>
             <span className="set-msg">立即生效并记住</span>
+          </div>
+        )
+      case 'font':
+        return (
+          <div data-testid="set-ctl-font">
+            <div className="set-row">
+              <label htmlFor="set-font-family">界面字体</label>
+              <select
+                id="set-font-family"
+                data-testid="set-font-family"
+                value={uiFont}
+                onChange={(e) => onUiFontChange(e.target.value as UiFont)}
+              >
+                {UI_FONTS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <span className="set-msg">立即生效；代码与等宽文本仍用等宽字体</span>
+            </div>
+            <div className="set-row">
+              <label htmlFor="set-font-size">界面字号</label>
+              <select
+                id="set-font-size"
+                data-testid="set-font-size"
+                value={String(uiFontSize)}
+                onChange={(e) => onUiFontSizeChange(Number(e.target.value))}
+              >
+                {UI_FONT_SIZES.map((s) => (
+                  <option key={s} value={String(s)}>
+                    {s} px
+                  </option>
+                ))}
+              </select>
+              <span className="set-msg">整体等比缩放（消息、列表、设置页一起变）</span>
+            </div>
+          </div>
+        )
+      case 'density':
+        return (
+          <div className="set-row" data-testid="set-ctl-density">
+            <label htmlFor="set-density">信息密度</label>
+            <select
+              id="set-density"
+              data-testid="set-density"
+              value={uiDensity}
+              onChange={(e) => onUiDensityChange(e.target.value as UiDensity)}
+            >
+              {UI_DENSITIES.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <span className="set-msg">立即生效；影响列表与卡片的行高、间距</span>
           </div>
         )
       case 'defaultModel':

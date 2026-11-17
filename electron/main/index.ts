@@ -82,6 +82,23 @@ function currentTheme(): 'dark' | 'light' {
   return String(readSettings().uiTheme) === 'light' ? 'light' : 'dark'
 }
 
+/**
+ * 当前界面偏好（第八十六阶段）：字体族 / 界面字号 / 信息密度。
+ * 挂到首帧 URL 查询上，渲染侧首帧就按真值渲染，避免闪一下默认样式。
+ * 允许值与渲染侧 src/ui-prefs.ts 一致；脏值在这里先挡一道（渲染侧还会再清洗一次）。
+ */
+function currentUiPrefs(): { font: string; fs: number; density: string } {
+  const s = readSettings()
+  const font = String(s.uiFont ?? '')
+  const density = String(s.uiDensity ?? '')
+  const fs = Number(s.uiFontSize)
+  return {
+    font: font === 'mono' || font === 'serif' ? font : 'system',
+    fs: [12, 13, 14, 15, 16].includes(fs) ? fs : 13,
+    density: density === 'compact' || density === 'spacious' ? density : 'normal'
+  }
+}
+
 /** 把主题同步到原生窗口（底色 + 标题栏系统按钮区） */
 function applyTheme(win: BrowserWindow | null, theme: 'dark' | 'light'): void {
   if (!win || win.isDestroyed()) return
@@ -174,12 +191,16 @@ function createWindow(): void {
     mainWindow.webContents.send('host:host-event', event)
   })
 
-  // 主题挂到 URL 查询上：渲染侧首帧就能读到，避免深/浅色闪一下
+  // 主题 + 界面偏好挂到 URL 查询上：渲染侧首帧就能读到，避免深/浅色与字号闪一下
+  const prefs = currentUiPrefs()
+  const query = `theme=${theme}&font=${prefs.font}&fs=${prefs.fs}&density=${prefs.density}`
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) {
-    void mainWindow.loadURL(`${devServer}${devServer.includes('?') ? '&' : '?'}theme=${theme}`)
+    void mainWindow.loadURL(`${devServer}${devServer.includes('?') ? '&' : '?'}${query}`)
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { theme } })
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'), {
+      query: { theme, font: prefs.font, fs: String(prefs.fs), density: prefs.density }
+    })
   }
 }
 
