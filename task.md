@@ -421,7 +421,7 @@ feat `5d1538e` + docs `33807a1`；交接见 `handoff-ecclaw-phase85-final-2026-1
 **首帧不闪默认样式**：渲染侧读 settings 是异步的 → 必须主进程把偏好挂到 URL 查询、渲染侧同步读 `window.location.search`（实测重启后 `?theme=dark&font=serif&fs=15&density=spacious`，`data-*` 与计算样式全对：15px / 衬线）；
 **旧套件断言更新（14 条红点 → 按 phase76 / 54 / 79 / 85 先例更新断言、不回退产品）**：font / density 转真控件后**全站占位归零** → `phase76/77/78/79/80` 的「外观分类仍有占位 > 0」「占位文案写『尚未接入』」必然打红，`phase79/80/84/85-selftest` 的真控件数 / 占位数快照必然过期 → 不变量从「占位 > 0」改成「**全站零占位**」，断言条数保持不变（`patch-phase86-placeholder-invariants.cjs` + `patch-phase86-selftest-counts.cjs`，幂等）；
 **连带效应**：`src/styles.css` 从「零新样式」变为本轮**唯一大量改动的样式文件**；新增 3 个持久化键（顶层扁平，均被渲染侧真读，不是假开关）；MCP 工具数仍 27、依赖零新增；
-feat `5ed5b01` + docs `__DOCS__`；交接见 `handoff-ecclaw-phase86-final-2026-11-17.md`。
+feat `5ed5b01` + docs `39502a3`；交接见 `handoff-ecclaw-phase86-final-2026-11-17.md`。
 
 
 
