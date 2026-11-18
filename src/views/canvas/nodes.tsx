@@ -1,4 +1,12 @@
-import { useEffect, useState, type JSX } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type JSX
+} from 'react'
 import type { NodeProps } from '@xyflow/react'
 import { api, type CanvasNodeData } from '../../api'
 
@@ -7,18 +15,146 @@ import { api, type CanvasNodeData } from '../../api'
  *
  * 色值一律走 src/styles.css 里的 CSS 变量（渲染侧 .tsx 零裸 hex 不变量）。
  * 图片节点只拿到 mediaCode 引用，真实图片运行时再向主进程要 data URL。
+ *
+ * 第九十阶段（阶段二缺口⑨）：文本节点支持**双击内联编辑**。
+ * 写回**必须**走既有 `canvas:apply-operations` 操作管线（幂等键 + baseRevision 乐观锁），
+ * 绝不另开直接写盘的路径。
  */
 
-/** 文本节点（多行文案，中文友好） */
-export function CanvasTextNode({ data, selected }: NodeProps): JSX.Element {
+/** 文本写回通道（由 Canvas.tsx 通过 Context 注入，底层就是 apply-operations） */
+export interface CanvasNodePatchApi {
+  /**
+   * 写回节点正文。
+   *
+   * @returns ok=false 时带错误文案（版本冲突 / 节点不存在等）
+   */
+  patchText(nodeId: string, text: string): Promise<{ ok: boolean; error?: string }>
+}
+
+export const CanvasNodePatchContext = createContext<CanvasNodePatchApi | null>(null)
+
+/** 文本节点（多行文案，中文友好；双击进入内联编辑） */
+export function CanvasTextNode({ id, data, selected }: NodeProps): JSX.Element {
   const d = data as CanvasNodeData
+  const patch = useContext(CanvasNodePatchContext)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [err, setErr] = useState('')
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  /** 提交闸门：失焦 + Enter 可能连着来，只提交一次 */
+  const committing = useRef(false)
+
+  // 进入编辑：把当前正文灌进草稿并聚焦
+  useEffect(() => {
+    if (!editing) return
+    setDraft(d.text || '')
+    const ta = taRef.current
+    if (ta) {
+      ta.focus()
+      ta.setSelectionRange(ta.value.length, ta.value.length)
+    }
+  }, [editing, d.text])
+
+  /** 提交（走 apply-operations；失败给可见提示，不假装成功） */
+  const commit = useCallback(async (): Promise<void> => {
+    if (committing.current) return
+    committing.current = true
+    const next = draft
+    const origin = d.text ?? ''
+    if (next === origin) {
+      committing.current = false
+      setEditing(false)
+      return
+    }
+    try {
+      if (!patch) {
+        setErr('编辑通道不可用')
+        setEditing(false)
+        return
+      }
+      const res = await patch.patchText(id, next)
+      if (!res.ok) {
+        // 写回失败（版本冲突 / 节点不存在等）：留在编辑态并显示原因，草稿不丢
+        setErr(res.error || '保存失败')
+      } else {
+        setErr('')
+        setEditing(false)
+      }
+    } catch (e) {
+      setErr(`保存失败：${(e as Error).message}`)
+    } finally {
+      committing.current = false
+    }
+  }, [d.text, draft, id, patch])
+
+  /** 取消 */
+  const cancel = useCallback((): void => {
+    committing.current = true
+    setEditing(false)
+    setErr('')
+    // 下一帧解锁，避免紧接着的 blur 又触发一次提交
+    window.setTimeout(() => {
+      committing.current = false
+    }, 0)
+  }, [])
+
+  if (editing) {
+    return (
+      <div
+        className={`cnode cnode-text${selected ? ' is-sel' : ''}`}
+        data-testid="canvas-node-text"
+      >
+        <div className="cnode-head">{d.title || '文本'}</div>
+        {/* nodrag/nopan：编辑时不让 React Flow 拖动节点 / 平移画布 */}
+        <textarea
+          ref={taRef}
+          className="cnode-edit nodrag nopan"
+          data-testid="canvas-node-edit"
+          value={draft}
+          placeholder="输入正文…"
+          onChange={(e) => setDraft(e.target.value)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void commit()
+              return
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              cancel()
+            }
+          }}
+        />
+        {err ? (
+          <div className="cnode-edit-err" data-testid="canvas-node-edit-err">
+            {err}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div
       className={`cnode cnode-text${selected ? ' is-sel' : ''}`}
       data-testid="canvas-node-text"
+      title="双击编辑正文"
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        setErr('')
+        setEditing(true)
+      }}
     >
       <div className="cnode-head">{d.title || '文本'}</div>
       <div className="cnode-body">{d.text || ''}</div>
+      {err ? (
+        <div className="cnode-edit-err" data-testid="canvas-node-edit-err">
+          {err}
+        </div>
+      ) : null}
     </div>
   )
 }

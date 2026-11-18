@@ -32,6 +32,16 @@ import { listDocuments, previewDocument } from './document-preview'
 import { loadAllCapabilities } from './platform-runtime'
 import { listHostEvents, subscribeHostEvents } from './host-events'
 import { approvalStatus } from './write-guard'
+import { assertCanvasAgentCapabilityEnabled } from './canvas/agent-tools'
+import {
+  applyCanvasOperations,
+  canvasDocumentMeta,
+  createCanvasDocument,
+  getCanvasSnapshot,
+  listCanvasDocuments,
+  renameCanvasDocument
+} from './canvas/service'
+import type { CanvasDocumentMeta, CanvasOperationItem } from '../shared/types'
 
 /**
  * 解析桥参数里的 kind 列表（第十七阶段的多选过滤）。
@@ -112,6 +122,70 @@ async function capabilitiesPayload(): Promise<unknown> {
       }
     })
   }
+}
+
+/**
+ * 画布 Agent 工具面的载荷整形（第九十一阶段）。
+ *
+ * 为什么整形：内部结果里带整份 CanvasDocument（含 appliedOperationIds 等内部字段），
+ * 直接回给 agent 会把内部状态灌进上下文。这里只回 agent 真正需要的字段。
+ */
+
+/** 轻校验操作项数组（脏数据直接报错，不静默吞） */
+function parseCanvasOps(raw: unknown): CanvasOperationItem[] {
+  if (!Array.isArray(raw)) throw new Error('ops 必须是数组')
+  return raw.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error(`ops[${index}] 必须是对象`)
+    }
+    const type = (item as { type?: unknown }).type
+    if (typeof type !== 'string' || type.length === 0) {
+      throw new Error(`ops[${index}].type 缺失`)
+    }
+    return item as CanvasOperationItem
+  })
+}
+
+/** 快照信封：文档头 + 节点 + 连线（去掉内部幂等记录） */
+function canvasSnapshotPayload(snapshot: {
+  document: { documentId: string; title: string; revision: number; updatedAt: string; nodes: unknown[]; edges: unknown[] }
+}): Record<string, unknown> {
+  const doc = snapshot.document
+  return {
+    documentId: doc.documentId,
+    title: doc.title,
+    revision: doc.revision,
+    updatedAt: doc.updatedAt,
+    nodes: doc.nodes,
+    edges: doc.edges
+  }
+}
+
+/** 应用操作的结果信封（冲突等失败码如实回传，不抛异常） */
+function canvasApplyPayload(result: {
+  ok: boolean
+  revision: number
+  duplicate?: boolean
+  error?: string
+  code?: string
+  document: { nodes: unknown[]; edges: unknown[] } | null
+}): Record<string, unknown> {
+  return {
+    ok: result.ok,
+    revision: result.revision,
+    duplicate: result.duplicate === true,
+    error: result.error,
+    code: result.code,
+    nodeCount: result.document ? result.document.nodes.length : 0,
+    edgeCount: result.document ? result.document.edges.length : 0
+  }
+}
+
+/** 改标题的结果信封（只回这一份文档的摘要） */
+function canvasRenamePayload(documentId: string, title: string): CanvasDocumentMeta | null {
+  const metas = renameCanvasDocument(documentId, title)
+  const found = metas.find((m) => m.documentId === documentId)
+  return found ?? null
 }
 
 async function dispatch(op: string, params: Record<string, unknown>): Promise<unknown> {
@@ -261,6 +335,34 @@ async function dispatch(op: string, params: Record<string, unknown>): Promise<un
         startPage: params.startPage === undefined ? undefined : Number(params.startPage),
         endPage: params.endPage === undefined ? undefined : Number(params.endPage)
       })
+    case 'canvas-list':
+      // 内置画布 Agent 能力（第九十一阶段）：不是 MCP 工具，是随应用分发的命令行
+      // 调这里（见 canvas/skill.ts）。开关关着时一律拒（UI 照常能用画布）。
+      assertCanvasAgentCapabilityEnabled()
+      return listCanvasDocuments()
+    case 'canvas-create':
+      assertCanvasAgentCapabilityEnabled()
+      return canvasDocumentMeta(
+        createCanvasDocument(
+          String(params.text ?? ''),
+          typeof params.title === 'string' ? params.title : undefined
+        )
+      )
+    case 'canvas-snapshot':
+      assertCanvasAgentCapabilityEnabled()
+      return canvasSnapshotPayload(getCanvasSnapshot(String(params.documentId ?? '')))
+    case 'canvas-apply-operations':
+      assertCanvasAgentCapabilityEnabled()
+      return canvasApplyPayload(
+        applyCanvasOperations(String(params.documentId ?? ''), {
+          operationId: String(params.operationId ?? ''),
+          baseRevision: Number(params.baseRevision ?? 0),
+          ops: parseCanvasOps(params.ops)
+        })
+      )
+    case 'canvas-rename':
+      assertCanvasAgentCapabilityEnabled()
+      return canvasRenamePayload(String(params.documentId ?? ''), String(params.title ?? ''))
     default:
       throw new Error(`未知的宿主操作：${op}`)
   }

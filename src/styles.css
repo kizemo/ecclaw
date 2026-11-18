@@ -577,6 +577,25 @@ button.link:hover { color: var(--accent); }
 .cnode-group.is-sel { border-color: var(--accent); }
 .cnode-group-label { position: absolute; top: 4px; left: 8px; color: var(--muted); font-size: var(--fs-11); }
 
+/* 文本节点内联编辑（第九十阶段） */
+.cnode-edit {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  resize: none;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 6px 8px;
+  background: var(--canvas-node-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-12);
+  line-height: var(--dens-line);
+}
+.cnode-edit:focus { outline: none; }
+.cnode-edit-err { flex: 0 0 auto; color: var(--danger); font-size: var(--fs-11); line-height: var(--dens-line); }
+
 /* 会话消息里的「在画布中新建」 */
 .msg-actions { margin-top: 5px; }
 button.link { background: none; border: none; padding: 0; font: inherit; font-size: var(--fs-12); color: var(--accent); cursor: pointer; }

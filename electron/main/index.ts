@@ -69,6 +69,7 @@ import type { AllowRule, ApprovalScope, HostViewportBounds, WriteGuardMode } fro
 import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
 import { registerCanvasIpc } from './canvas'
+import { installCanvasSkill } from './canvas/skill'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -454,6 +455,14 @@ app.whenReady().then(() => {
     process.stderr.write(`[ecclaw] MCP 服务注册失败：${mcp.error ?? '未知原因'}\n`)
   } else {
     process.stdout.write(`[ecclaw] MCP 服务已注册：${mcp.serverName}（${mcp.scriptPath}）\n`)
+  }
+  // 内置画布 Agent 能力（第九十一阶段）：随包分发技能 + 命令行入口，**不注册 MCP 服务器**。
+  // 用户在画布视图用开关显式启用；关着时 host-bridge 的画布分支一律拒。
+  const canvasSkill = installCanvasSkill()
+  if (!canvasSkill.installed) {
+    process.stderr.write(`[ecclaw] 内置画布能力安装失败：${canvasSkill.error ?? '未知原因'}\n`)
+  } else {
+    process.stdout.write(`[ecclaw] 内置画布能力已就绪：${canvasSkill.skillPath}\n`)
   }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

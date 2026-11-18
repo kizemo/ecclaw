@@ -23,7 +23,13 @@ import {
   type CanvasOperation,
   type CanvasOperationItem
 } from '../api'
-import { CanvasGroupNode, CanvasImageNode, CanvasTextNode } from './canvas/nodes'
+import {
+  CanvasGroupNode,
+  CanvasImageNode,
+  CanvasNodePatchContext,
+  CanvasTextNode,
+  type CanvasNodePatchApi
+} from './canvas/nodes'
 
 /**
  * 画布视图（第八十八阶段；对标达笔「达笔 / 无限画布」阶段一）。
@@ -164,19 +170,53 @@ function CanvasInner({
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
+  const [agentCapabilityEnabled, setAgentCapabilityEnabled] = useState(false)
   /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
   const selectedRef = useRef<string[]>([])
+  /** 最近一次操作失败的原因（节点内联编辑要把失败原因回报给用户） */
+  const opErrorRef = useRef<string>('')
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
 
   /** 文档清单 */
-  const refreshDocs = useCallback(async (): Promise<void> => {
-    try {
+  const refreshDocs = useCallback(async (): Promise<void> => {    try {
       const list = await api.canvas.listDocuments()
       setDocs(list)
     } catch {
       /* 忽略：清单读不到不影响主流程 */
+    }
+  }, [])
+
+  /** 读一次内置画布 Agent 能力开关的当前值 */
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const on = await api.canvas.getAgentCapabilityEnabled()
+        if (alive) setAgentCapabilityEnabled(on)
+      } catch {
+        /* 读不到就按默认关 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  /** 切换内置画布 Agent 能力开关（写 <stateDir>/canvas-agent.json） */
+  const toggleAgentCapability = useCallback(async (next: boolean): Promise<void> => {
+    try {
+      const applied = await api.canvas.setAgentCapabilityEnabled(next)
+      setAgentCapabilityEnabled(applied)
+      setStatus(
+        applied
+          ? '已开启 Agent 画布能力（内置）：agent 现在可以通过应用自带命令操作画布。'
+          : '已关闭 Agent 画布能力（内置）：agent 侧不能再操作画布。'
+      )
+    } catch (err) {
+      setStatus(`切换 Agent 画布工具失败：${(err as Error).message || String(err)}`)
     }
   }, [])
 
@@ -235,6 +275,7 @@ function CanvasInner({
       try {
         const res = await api.canvas.applyOperations(cur.documentId, operation)
         if (!res.ok || !res.document) {
+          opErrorRef.current = res.error ?? '未知原因'
           setStatus(`操作被拒绝：${res.error ?? '未知原因'}`)
           return false
         }
@@ -251,6 +292,7 @@ function CanvasInner({
         void refreshDocs()
         return true
       } catch (err) {
+        opErrorRef.current = (err as Error).message
         setStatus(`操作失败：${(err as Error).message}`)
         return false
       } finally {
@@ -258,6 +300,23 @@ function CanvasInner({
       }
     },
     [refreshDocs]
+  )
+
+  /**
+   * 节点内联编辑的写回通道（第九十阶段）。
+   *
+   * **必须**复用 applyOps（= `canvas:apply-operations` 操作管线：幂等键 + baseRevision 乐观锁），
+   * 不另开直接写盘的路径；baseRevision 过期（版本冲突）时返回失败原因，不假装成功。
+   */
+  const patchApi = useMemo<CanvasNodePatchApi>(
+    () => ({
+      patchText: async (nodeId: string, text: string) => {
+        opErrorRef.current = ''
+        const ok = await applyOps([{ type: 'patchNodes', patches: [{ id: nodeId, text }] }])
+        return ok ? { ok: true } : { ok: false, error: opErrorRef.current || '保存失败' }
+      }
+    }),
+    [applyOps]
   )
 
   /** 撤销 / 重做（都走同一套 IPC；逆向操作回放） */
@@ -423,6 +482,24 @@ function CanvasInner({
         setStatus(file ? `已导出：${file}` : '已取消导出')
       } catch (err) {
         setStatus(`导出失败：${(err as Error).message}`)
+      }
+    })()
+  }, [])
+
+  /** 导出画布 PNG（第九十阶段：主进程光栅化整份文档） */
+  const exportPng = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    void (async () => {
+      try {
+        const res = await api.canvas.exportPng(cur.documentId)
+        if (!res) {
+          setStatus('已取消导出')
+          return
+        }
+        setStatus(`已导出 PNG：${res.filePath}（${res.width}×${res.height}）`)
+      } catch (err) {
+        setStatus(`导出 PNG 失败：${(err as Error).message}`)
       }
     })()
   }, [])
@@ -635,6 +712,14 @@ function CanvasInner({
         </button>
         <button
           className="tool"
+          data-testid="canvas-export-png"
+          disabled={!doc}
+          onClick={() => void exportPng()}
+        >
+          导出 PNG
+        </button>
+        <button
+          className="tool"
           data-testid="canvas-fit"
           onClick={() => void rf.fitView({ padding: 0.2, duration: 200 })}
         >
@@ -649,6 +734,18 @@ function CanvasInner({
           />
           滚轮缩放
         </label>
+        <label
+          className="canvas-toggle"
+          title="开启后 agent 可以通过应用自带的画布命令（内置技能）操作画布；默认关"
+        >
+          <input
+            type="checkbox"
+            checked={agentCapabilityEnabled}
+            data-testid="canvas-agent-tools-toggle"
+            onChange={(e) => void toggleAgentCapability(e.target.checked)}
+          />
+          Agent 画布能力（内置）
+        </label>
       </div>
 
       {status ? (
@@ -658,29 +755,31 @@ function CanvasInner({
       ) : null}
 
       <div className="canvas-canvas" ref={wrapRef} data-testid="canvas-canvas">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={NODE_TYPES}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onSelectionChange={onSelectionChange}
-          onNodeDragStop={onNodeDragStop}
-          zoomOnScroll={zoomOnScroll}
-          panOnScroll={false}
-          zoomActivationKeyCode="Control"
-          onlyRenderVisibleElements
-          minZoom={0.2}
-          maxZoom={2.5}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
-          deleteKeyCode={null}
-          nodesConnectable={false}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background color="var(--canvas-grid)" />
-          <Controls showInteractive={false} />
-        </ReactFlow>
+        <CanvasNodePatchContext.Provider value={patchApi}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onSelectionChange={onSelectionChange}
+            onNodeDragStop={onNodeDragStop}
+            zoomOnScroll={zoomOnScroll}
+            panOnScroll={false}
+            zoomActivationKeyCode="Control"
+            onlyRenderVisibleElements
+            minZoom={0.2}
+            maxZoom={2.5}
+            fitView
+            fitViewOptions={{ padding: 0.2 }}
+            deleteKeyCode={null}
+            nodesConnectable={false}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background color="var(--canvas-grid)" />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </CanvasNodePatchContext.Provider>
       </div>
     </section>
   )

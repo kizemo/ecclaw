@@ -814,6 +814,22 @@ export interface CanvasDocumentMeta {
   updatedAt: string
 }
 
+/**
+ * 画布 PNG 导出结果（第九十阶段）。
+ *
+ * 导出由**主进程**光栅化（`@napi-rs/canvas`），渲染进程只拿落盘路径与尺寸。
+ */
+export interface CanvasPngExportResult {
+  /** 落盘绝对路径 */
+  filePath: string
+  /** 输出像素宽 */
+  width: number
+  /** 输出像素高 */
+  height: number
+  /** 文件字节数 */
+  bytes: number
+}
+
 /** 导入图片的结果（节点只拿 mediaCode，dataUrl 只在渲染时用） */
 export interface CanvasMediaInfo {
   /** 媒体引用码（`<docId>/<fileName>`） */
@@ -1008,8 +1024,21 @@ export interface EcclawApi {
     mediaData(mediaCode: string): Promise<string | null>
     /** 导出文档 JSON（主进程弹另存为对话框） */
     exportDocument(documentId: string): Promise<string | null>
+    /**
+     * 导出画布 PNG（主进程弹另存为对话框 → 主进程光栅化整份文档）。
+     *
+     * @param background 底色；默认白色不透明（导出图给人看）
+     */
+    exportPng(
+      documentId: string,
+      background?: 'white' | 'transparent'
+    ): Promise<CanvasPngExportResult | null>
     /** 改文档标题 */
     rename(documentId: string, title: string): Promise<CanvasDocumentMeta[]>
+    /** 内置画布 Agent 能力当前是否已启用（默认关） */
+    getAgentCapabilityEnabled(): Promise<boolean>
+    /** 开关内置画布 Agent 能力（只写 <stateDir>/canvas-agent.json 这一个文件） */
+    setAgentCapabilityEnabled(enabled: boolean): Promise<boolean>
   }
 }
 

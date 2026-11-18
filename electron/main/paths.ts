@@ -40,6 +40,27 @@ export const paths = {
    * 文档落 <canvasDir>/<documentId>.json；媒体落 <canvasDir>/<documentId>/media/。
    */
   canvasDir: () => path.join(paths.openclawStateDir(), 'canvas'),
+
+  /**
+   * 宿主桥端点文件（agent 侧读它拿 port + token）。
+   * 放在这里是为了让画布能力（canvas/skill.ts）不用反向依赖 host-bridge.ts。
+   */
+  hostBridgeFile: () => path.join(paths.openclawStateDir(), 'host-bridge.json'),
+
+  /**
+   * 内置命令行工具目录（第九十一阶段）。
+   * 随包分发的 canvas-tool.mjs 会被复制到这里 —— 打包后应用资源在 asar 里，
+   * 外部 shell 进程读不了 asar，复制成普通文件后 agent 的 exec 才能直接跑。
+   */
+  canvasToolDir: () => path.join(paths.openclawStateDir(), 'tools'),
+
+  /**
+   * 画布 Agent 能力开关文件（第九十一阶段）。
+   * 刻意**不写进 openclaw.json** —— openclaw 配置有 schema 约束，
+   * 顶层乱加键有风险；这里单独一个 { enabled: boolean } 文件。
+   */
+  canvasAgentConfigFile: () => path.join(paths.openclawStateDir(), 'canvas-agent.json'),
+
   /** 日志 */
   logsDir: () => app.getPath('logs')
 }

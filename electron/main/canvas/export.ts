@@ -1,0 +1,394 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { app } from 'electron'
+import { resolveMediaPath } from './media'
+import type { CanvasDocument, CanvasNode } from '../../shared/types'
+
+/**
+ * 画布导出 PNG（第九十阶段 · 画布线阶段二缺口③）。
+ *
+ * 用既有依赖 `@napi-rs/canvas` 在主进程把整份文档光栅化成 PNG（**零新增依赖**）。
+ *
+ * 关键事实（探针铁证，见 C:\Temp\ecclaw-verify\phase90-probe-png.cjs）：
+ *   - 泛型字体 `sans-serif` 画中文 = **豆腐块**（两个不同汉字墨迹掩码完全相同，ink=104）
+ *   - 注册系统中文字体（msyh.ttc）后，必须**显式写族名** `48px "Microsoft YaHei"`，
+ *     中/国 掩码才不同（ink=520 / 778）→ 真实字形
+ *   - 因此本模块：先注册候选系统字体，再按偏好列表挑一个真在 GlobalFonts.families 里的族。
+ *
+ * 坐标语义：子节点 position **相对父节点**，与 React Flow 一致（见 shared/types.ts）。
+ */
+
+interface Canvas2D {
+  fillStyle: string
+  strokeStyle: string
+  lineWidth: number
+  font: string
+  textBaseline: string
+  fillRect(x: number, y: number, w: number, h: number): void
+  strokeRect(x: number, y: number, w: number, h: number): void
+  fillText(text: string, x: number, y: number): void
+  measureText(text: string): { width: number }
+  drawImage(img: unknown, x: number, y: number, w: number, h: number): void
+  setLineDash(segments: number[]): void
+  beginPath(): void
+  moveTo(x: number, y: number): void
+  lineTo(x: number, y: number): void
+  stroke(): void
+  save(): void
+  restore(): void
+}
+
+interface CanvasSurface {
+  getContext(type: '2d'): Canvas2D
+  toBuffer(mime: string): Buffer
+}
+
+interface CanvasImage {
+  width: number
+  height: number
+}
+
+interface CanvasModule {
+  createCanvas(width: number, height: number): CanvasSurface
+  loadImage?(path: string): Promise<CanvasImage>
+  GlobalFonts?: {
+    registerFromPath(path: string, nameAlias?: string): boolean
+    families: Array<{ family: string }>
+  }
+}
+
+/** 导出选项 */
+export interface CanvasPngExportOptions {
+  /** 底色：默认白色不透明（导出图给人看）；'transparent' = 透明底 */
+  background?: 'white' | 'transparent'
+  /** 内容外留白（px），默认 24 */
+  padding?: number
+}
+
+/** 导出结果 */
+export interface CanvasPngExportResult {
+  width: number
+  height: number
+  bytes: number
+}
+
+/** 中文字体候选路径（按优先级） */
+const CJK_FONT_PATHS = [
+  'C:/Windows/Fonts/msyh.ttc',
+  'C:/Windows/Fonts/simhei.ttf',
+  'C:/Windows/Fonts/simsun.ttc',
+  '/System/Library/Fonts/PingFang.ttc',
+  '/Library/Fonts/Arial Unicode.ttf',
+  '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+  '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
+]
+
+/** 中文字族偏好列表（注册后按此顺序挑一个真存在的族） */
+const CJK_FAMILY_PREF = [
+  'Microsoft YaHei',
+  'SimHei',
+  'SimSun',
+  'PingFang SC',
+  'Heiti SC',
+  'Noto Sans CJK SC',
+  'WenQuanYi Zen Hei',
+  'Microsoft JhengHei',
+  'Arial Unicode MS'
+]
+
+/** 导出配色（主进程侧；渲染侧零裸 hex 不变量只约束 src/） */
+const PALETTE = {
+  nodeFill: '#ffffff',
+  nodeBorder: '#cecece',
+  groupFill: '#f3f3f3',
+  groupBorder: '#b9b9b9',
+  title: '#1f1f1f',
+  body: '#3c3c3c',
+  edge: '#9aa0a6',
+  white: '#ffffff'
+}
+
+const DEFAULT_PADDING = 24
+const TEXT_NODE_DEFAULT_W = 260
+const TEXT_NODE_DEFAULT_H = 140
+const TITLE_SIZE = 13
+const BODY_SIZE = 12
+const LINE_HEIGHT = 18
+
+let cachedModule: CanvasModule | null = null
+let cachedFamily: string | null = null
+
+/** 取 @napi-rs/canvas（沿用 media.ts 的 createRequire 写法，打包后也能解析） */
+function canvasModule(): CanvasModule {
+  if (cachedModule) return cachedModule
+  const req = createRequire(path.join(app.getAppPath(), 'ecclaw-canvas-anchor.cjs'))
+  cachedModule = req('@napi-rs/canvas') as CanvasModule
+  return cachedModule
+}
+
+/**
+ * 挑一个能出中文的字体族。
+ *
+ * 泛型 `sans-serif` 在本机画中文是豆腐块（探针实证），所以必须显式族名。
+ * 先注册候选系统字体，再在 GlobalFonts.families 里按偏好列表找一个中文字族。
+ */
+function resolveCjkFamily(): string {
+  if (cachedFamily) return cachedFamily
+  const mod = canvasModule()
+  const fonts = mod.GlobalFonts
+  if (!fonts) {
+    cachedFamily = 'sans-serif'
+    return cachedFamily
+  }
+  // 注册系统字体（已注册过会返回 false，不影响）
+  for (const p of CJK_FONT_PATHS) {
+    if (!fs.existsSync(p)) continue
+    try {
+      fonts.registerFromPath(p)
+    } catch {
+      /* 注册失败就换下一个候选 */
+    }
+  }
+  const families = new Set((fonts.families || []).map((f) => f.family))
+  for (const fam of CJK_FAMILY_PREF) {
+    if (families.has(fam)) {
+      cachedFamily = fam
+      return cachedFamily
+    }
+  }
+  // 兜底：只要注册进来过任何带 CJK 关键字的族就用它
+  for (const fam of families) {
+    if (/YaHei|Hei|Sun|Song|Ming|Yahei|CJK|Noto|WenQuan|PingFang/i.test(fam)) {
+      cachedFamily = fam
+      return cachedFamily
+    }
+  }
+  cachedFamily = 'sans-serif'
+  return cachedFamily
+}
+
+/** 字体串（显式族名，避免中文变豆腐块） */
+function fontOf(size: number, family: string, bold = false): string {
+  return `${bold ? '600 ' : ''}${size}px "${family}"`
+}
+
+/** 节点绝对坐标（子节点 position 相对父节点） */
+function absolutePosition(doc: CanvasDocument, node: CanvasNode): { x: number; y: number } {
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]))
+  let x = node.position.x
+  let y = node.position.y
+  let cursor = node.parentId ?? null
+  let guard = 0
+  while (cursor && guard++ < 64) {
+    const parent = byId.get(cursor)
+    if (!parent) break
+    x += parent.position.x
+    y += parent.position.y
+    cursor = parent.parentId ?? null
+  }
+  return { x, y }
+}
+
+/** 节点矩形（绝对坐标） */
+function nodeRect(doc: CanvasDocument, node: CanvasNode): { x: number; y: number; w: number; h: number } {
+  const pos = absolutePosition(doc, node)
+  const w = node.width ?? (node.type === 'text' ? TEXT_NODE_DEFAULT_W : 0)
+  const h = node.height ?? (node.type === 'text' ? TEXT_NODE_DEFAULT_H : 0)
+  return { x: pos.x, y: pos.y, w, h }
+}
+
+/** 内容包围盒（含分组子节点自身包围盒与 group 自身尺寸） */
+function contentBBox(doc: CanvasDocument): { x: number; y: number; w: number; h: number } | null {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const add = (x: number, y: number, w: number, h: number): void => {
+    if (w <= 0 || h <= 0) return
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x + w)
+    maxY = Math.max(maxY, y + h)
+  }
+  for (const node of doc.nodes) {
+    // group 的框按自身尺寸算；其子节点已按绝对坐标单独计入
+    const r = nodeRect(doc, node)
+    add(r.x, r.y, r.w, r.h)
+  }
+  if (!Number.isFinite(minX)) return null
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+/** 按像素宽度折行（中文按字断行） */
+function wrapText(ctx: Canvas2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = []
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    if (raw === '') {
+      lines.push('')
+      continue
+    }
+    let cur = ''
+    for (const ch of raw) {
+      const next = cur + ch
+      if (cur && ctx.measureText(next).width > maxWidth) {
+        lines.push(cur)
+        cur = ch
+      } else {
+        cur = next
+      }
+    }
+    lines.push(cur)
+  }
+  return lines
+}
+
+/** 把一份文档渲染成 PNG 缓冲（不落盘） */
+export async function renderCanvasPng(
+  doc: CanvasDocument,
+  options?: CanvasPngExportOptions
+): Promise<{ buffer: Buffer; width: number; height: number }> {
+  if (!doc || !Array.isArray(doc.nodes)) throw new Error('画布文档不存在')
+  const bbox = contentBBox(doc)
+  if (!bbox) throw new Error('画布里没有可导出的内容')
+
+  const padding = Math.max(0, options?.padding ?? DEFAULT_PADDING)
+  const background = options?.background ?? 'white'
+  const width = Math.max(1, Math.ceil(bbox.w + padding * 2))
+  const height = Math.max(1, Math.ceil(bbox.h + padding * 2))
+
+  const mod = canvasModule()
+  const surface = mod.createCanvas(width, height)
+  const ctx = surface.getContext('2d')
+
+  if (background === 'white') {
+    ctx.fillStyle = PALETTE.white
+    ctx.fillRect(0, 0, width, height)
+  }
+
+  const family = resolveCjkFamily()
+  const offsetX = padding - bbox.x
+  const offsetY = padding - bbox.y
+
+  // ---- 连线（先画，压在节点下面）----
+  const rects = new Map<string, { x: number; y: number; w: number; h: number }>()
+  for (const node of doc.nodes) rects.set(node.id, nodeRect(doc, node))
+  ctx.save()
+  ctx.strokeStyle = PALETTE.edge
+  ctx.lineWidth = 1
+  for (const edge of doc.edges ?? []) {
+    const a = rects.get(edge.source)
+    const b = rects.get(edge.target)
+    if (!a || !b) continue
+    ctx.beginPath()
+    ctx.moveTo(a.x + a.w / 2 + offsetX, a.y + a.h / 2 + offsetY)
+    ctx.lineTo(b.x + b.w / 2 + offsetX, b.y + b.h / 2 + offsetY)
+    ctx.stroke()
+  }
+  ctx.restore()
+
+  // ---- 节点（按文档顺序，group 先画，子节点后画，压在 group 上）----
+  const ordered = [...doc.nodes].sort((a, b) => {
+    const ga = a.type === 'group' ? 0 : 1
+    const gb = b.type === 'group' ? 0 : 1
+    if (ga !== gb) return ga - gb
+    return 0
+  })
+
+  for (const node of ordered) {
+    const r = rects.get(node.id)
+    if (!r || r.w <= 0 || r.h <= 0) continue
+    const x = r.x + offsetX
+    const y = r.y + offsetY
+
+    if (node.type === 'group') {
+      ctx.save()
+      ctx.fillStyle = PALETTE.groupFill
+      ctx.fillRect(x, y, r.w, r.h)
+      ctx.strokeStyle = PALETTE.groupBorder
+      ctx.lineWidth = 1
+      ctx.setLineDash([5, 4])
+      ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+      ctx.setLineDash([])
+      ctx.fillStyle = PALETTE.body
+      ctx.font = fontOf(11, family)
+      ctx.textBaseline = 'top'
+      ctx.fillText(node.data?.title || '分组', x + 8, y + 4)
+      ctx.restore()
+      continue
+    }
+
+    if (node.type === 'image') {
+      const code = node.data?.mediaCode
+      if (!code) throw new Error(`图片节点缺少媒体引用：${node.id}`)
+      const file = resolveMediaPath(code)
+      if (!file || !fs.existsSync(file)) throw new Error(`图片缺失：${code}`)
+      if (!mod.loadImage) throw new Error('图片解码不可用（缺少 @napi-rs/canvas loadImage）')
+      const img = await mod.loadImage(file)
+      ctx.save()
+      ctx.fillStyle = PALETTE.nodeFill
+      ctx.fillRect(x, y, r.w, r.h)
+      ctx.strokeStyle = PALETTE.nodeBorder
+      ctx.lineWidth = 1
+      ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+      // contain 适配（与渲染侧 object-fit: contain 一致）
+      const iw = img.width || 1
+      const ih = img.height || 1
+      const scale = Math.min(r.w / iw, r.h / ih)
+      const dw = iw * scale
+      const dh = ih * scale
+      ctx.drawImage(img, x + (r.w - dw) / 2, y + (r.h - dh) / 2, dw, dh)
+      ctx.restore()
+      continue
+    }
+
+    // text 节点
+    ctx.save()
+    ctx.fillStyle = PALETTE.nodeFill
+    ctx.fillRect(x, y, r.w, r.h)
+    ctx.strokeStyle = PALETTE.nodeBorder
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+    ctx.textBaseline = 'top'
+    const title = node.data?.title || ''
+    if (title) {
+      ctx.fillStyle = PALETTE.title
+      ctx.font = fontOf(TITLE_SIZE, family, true)
+      ctx.fillText(title, x + 10, y + 8)
+    }
+    const bodyLines = wrapText(ctx, node.data?.text || '', Math.max(20, r.w - 20))
+    ctx.fillStyle = PALETTE.body
+    ctx.font = fontOf(BODY_SIZE, family)
+    let ty = y + (title ? 28 : 8)
+    for (const line of bodyLines) {
+      if (ty > y + r.h - 6) break
+      ctx.fillText(line, x + 10, ty)
+      ty += LINE_HEIGHT
+    }
+    ctx.restore()
+  }
+
+  const buffer = surface.toBuffer('image/png')
+  return { buffer, width, height }
+}
+
+/** 把一份文档导出成 PNG 文件（落盘） */
+export async function exportCanvasPng(
+  doc: CanvasDocument,
+  filePath: string,
+  options?: CanvasPngExportOptions
+): Promise<CanvasPngExportResult> {
+  const target = String(filePath ?? '')
+  if (!target) throw new Error('导出路径为空')
+  const { buffer, width, height } = await renderCanvasPng(doc, options)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, buffer)
+  return { width, height, bytes: buffer.length }
+}
+
+/** 文件名净化（标题里可能有 : / \ 等非法字符） */
+export function safeFileName(title: string, fallback = 'canvas'): string {
+  const raw = String(title ?? '').trim().replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim()
+  if (!raw) return fallback
+  return raw.slice(0, 80)
+}

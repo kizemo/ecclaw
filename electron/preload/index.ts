@@ -4,6 +4,7 @@ import type {
   CanvasMediaInfo,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasPngExportResult,
   CanvasSnapshot,
   ChatMessage,
   DomSnapshot,
@@ -238,8 +239,19 @@ const api: EcclawApi = {
       ipcRenderer.invoke('canvas:media-data', mediaCode),
     exportDocument: (documentId: string): Promise<string | null> =>
       ipcRenderer.invoke('canvas:export-document', documentId),
+    // 导出画布 PNG（第九十阶段：主进程光栅化整份文档）
+    exportPng: (
+      documentId: string,
+      background?: 'white' | 'transparent'
+    ): Promise<CanvasPngExportResult | null> =>
+      ipcRenderer.invoke('canvas:export-png', documentId, background),
     rename: (documentId: string, title: string): Promise<CanvasDocumentMeta[]> =>
-      ipcRenderer.invoke('canvas:rename', documentId, title)
+      ipcRenderer.invoke('canvas:rename', documentId, title),
+    // 内置画布 Agent 能力开关（第九十一阶段：内置能力，不是 MCP 服务器，默认关闭）
+    getAgentCapabilityEnabled: (): Promise<boolean> =>
+      ipcRenderer.invoke('canvas:get-agent-capability-enabled'),
+    setAgentCapabilityEnabled: (enabled: boolean): Promise<boolean> =>
+      ipcRenderer.invoke('canvas:set-agent-capability-enabled', enabled)
   }
 }
 

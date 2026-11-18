@@ -1,72 +1,41 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
-import { applyCanvasOperation } from './operations'
 import { importMediaFile, isImageFile, mediaDataUrl } from './media'
+import { exportCanvasPng, safeFileName } from './export'
+import { deleteDocument, isSafeId, readDocument } from './store'
 import {
-  deleteDocument,
-  emptyDocument,
-  isSafeId,
-  listDocuments,
-  newDocumentId,
-  readDocument,
-  writeDocument
-} from './store'
-import type {
-  CanvasDocument,
-  CanvasOperation,
-  CanvasOperationResult,
-  CanvasSnapshot
-} from '../../shared/types'
+  applyCanvasOperations,
+  createCanvasDocument,
+  getCanvasSnapshot,
+  listCanvasDocuments,
+  renameCanvasDocument
+} from './service'
+import { canvasAgentCapabilityEnabled, setCanvasAgentCapabilityEnabled } from './agent-tools'
+import type { CanvasOperation, CanvasOperationResult, CanvasSnapshot } from '../../shared/types'
 
 /**
  * 画布 IPC 注册（第八十八阶段）。
  *
- * 刻意**不走 MCP**：MCP 工具数恒 27 是铁律，画布入口用普通 UI 按钮 + IPC 实现。
+ * 刻意**不走宿主 MCP**：宿主 MCP 工具数恒 27 是铁律，画布入口用普通 UI 按钮 + IPC 实现。
+ *
+ * 第九十一阶段（阶段二缺口④）：画布 Agent 能力**内置**在应用里 ——
+ * 随包分发一份技能 + 一个命令行入口（见 `canvas/skill.ts`），agent 用内核自带的 exec 调它，
+ * 再经宿主桥（loopback HTTP）回到主进程。**不注册任何 MCP 服务器**（宿主工具面恒 27 个）。
+ * UI 与 Agent 共用 `canvas/service.ts` 一套实现，幂等键与乐观锁不在两侧分叉。
  */
 
-/** 从一段文案生成画布标题（取首行前 24 字） */
-function titleFromText(text: string): string {
-  const first = String(text ?? '')
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .find((s) => s.length > 0)
-  if (!first) return '未命名画布'
-  return first.length > 24 ? `${first.slice(0, 24)}…` : first
-}
-
-/** 新建一份画布文档（可带一个初始文本节点） */
-export function createCanvasDocument(text: string, title?: string): CanvasDocument {
-  const documentId = newDocumentId()
-  const doc = emptyDocument(documentId, title && title.trim() ? title.trim() : titleFromText(text))
-  const body = String(text ?? '')
-  if (body.trim()) {
-    doc.nodes.push({
-      id: `${documentId}-n1`,
-      type: 'text',
-      // 顶层节点：position 是画布绝对坐标
-      position: { x: 80, y: 80 },
-      data: { title: doc.title, text: body },
-      parentId: null,
-      width: 320,
-      height: 200
-    })
-  }
-  writeDocument(doc)
-  return doc
-}
+export { createCanvasDocument }
 
 /** 注册画布相关 IPC */
 export function registerCanvasIpc(): void {
   // 读快照
-  ipcMain.handle('canvas:get-snapshot', (_e, documentId: string): CanvasSnapshot => {
-    const doc = readDocument(String(documentId ?? ''))
-    if (!doc) throw new Error('画布文档不存在')
-    return { document: doc }
-  })
+  ipcMain.handle('canvas:get-snapshot', (_e, documentId: string): CanvasSnapshot =>
+    getCanvasSnapshot(String(documentId ?? ''))
+  )
 
   // 文档清单
-  ipcMain.handle('canvas:list-documents', () => listDocuments())
+  ipcMain.handle('canvas:list-documents', () => listCanvasDocuments())
 
   // 会话 → 画布：以文案建一份新文档
   ipcMain.handle('canvas:create-from-text', (_e, text: string, title?: string): CanvasSnapshot => {
@@ -76,29 +45,8 @@ export function registerCanvasIpc(): void {
   // 应用一批操作（幂等 + 乐观锁）
   ipcMain.handle(
     'canvas:apply-operations',
-    (_e, documentId: string, operation: CanvasOperation): CanvasOperationResult => {
-      const doc = readDocument(String(documentId ?? ''))
-      if (!doc) {
-        return { ok: false, revision: 0, document: null, error: '画布文档不存在', code: 'not-found' }
-      }
-      const outcome = applyCanvasOperation(doc, operation)
-      if (!outcome.ok) {
-        return {
-          ok: false,
-          revision: outcome.revision,
-          document: outcome.document,
-          error: outcome.error,
-          code: outcome.code
-        }
-      }
-      if (!outcome.duplicate) writeDocument(outcome.document)
-      return {
-        ok: true,
-        revision: outcome.revision,
-        document: outcome.document,
-        duplicate: outcome.duplicate
-      }
-    }
+    (_e, documentId: string, operation: CanvasOperation): CanvasOperationResult =>
+      applyCanvasOperations(String(documentId ?? ''), operation)
   )
 
   // 删一份画布文档（只删这一份）
@@ -140,16 +88,39 @@ export function registerCanvasIpc(): void {
     return res.filePath
   })
 
-  // 改标题
-  ipcMain.handle('canvas:rename', (_e, documentId: string, title: string) => {
-    const doc = readDocument(String(documentId ?? ''))
-    if (!doc) throw new Error('画布文档不存在')
-    const next: CanvasDocument = {
-      ...doc,
-      title: String(title ?? '').trim() || doc.title,
-      updatedAt: new Date().toISOString()
+  // 导出画布 PNG（主进程光栅化整份文档 → PNG 文件；第九十阶段）
+  ipcMain.handle(
+    'canvas:export-png',
+    async (_e, documentId: string, background?: 'white' | 'transparent') => {
+      const doc = readDocument(String(documentId ?? ''))
+      if (!doc) throw new Error('画布文档不存在')
+      const res = await dialog.showSaveDialog({
+        title: '导出画布 PNG',
+        defaultPath: `${safeFileName(doc.title)}.png`,
+        filters: [{ name: 'PNG', extensions: ['png'] }]
+      })
+      if (res.canceled || !res.filePath) return null
+      const out = await exportCanvasPng(doc, res.filePath, {
+        background: background === 'transparent' ? 'transparent' : 'white'
+      })
+      return {
+        filePath: res.filePath,
+        width: out.width,
+        height: out.height,
+        bytes: out.bytes
+      }
     }
-    writeDocument(next)
-    return listDocuments()
-  })
+  )
+
+  // 改标题
+  ipcMain.handle('canvas:rename', (_e, documentId: string, title: string) =>
+    renameCanvasDocument(String(documentId ?? ''), title)
+  )
+
+  // 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器）
+  ipcMain.handle('canvas:get-agent-capability-enabled', () => canvasAgentCapabilityEnabled())
+
+  ipcMain.handle('canvas:set-agent-capability-enabled', (_e, enabled: boolean) =>
+    setCanvasAgentCapabilityEnabled(Boolean(enabled))
+  )
 }
