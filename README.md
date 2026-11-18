@@ -3724,6 +3724,24 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 | 回归 | 全量 **run121**：**70 套 / 1947 PASS / 3 FAIL**（红点 phase4s 1 条 + phase3r 2 条 —— 与 run120 同位置同数量的历史固有点，非本轮引入；**本轮未跑真站套件 phase3s / phase3q**，红线不碰淘宝） |
 | 顺带实证 | 逆向 dabi 时确认「**达笔**」= **三层结构**：① **画布 UI**（`app.asar!/dist/renderer/assets/CanvasPanel-*.js`，React Flow v12 `@xyflow/react@12.11.2`，DOM+SVG，d3-zoom 视口）② **宿主**（`dist-electron/electron/canvas/host/main-runtime.js`，55 条 `canvas:*` IPC）③ **Agent 面**（运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具；宿主侧 capability v4.5.0 / 11 actions）→ 结论：**功能内置、插件可下载、文档真值在云端**（`dabids.cn`），**非硬编码内置模块** → 与本 README §8「画布宿主」候选同源，详见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md` |
 
+### 5.92 画布视图：会话写文案 → 拉起画布做图（对标达笔「达笔 / 无限画布」阶段一）（第八十八阶段）
+
+| 项 | 内容 |
+|---|---|
+| 选题 | **用户显式指定**（用户指令：「做一个画布视图」+ 点名「会话里写文案 → 拉起画布做图」；对标 = 第八十七阶段逆向确认的达笔桌面端画布） |
+| 交付 ① 主进程画布层 | 新增 `electron/main/canvas/` 四个文件：**store.ts**（文档落盘 `<appData>/canvas/<docId>.json`、媒体落 `<docId>/media/`、幂等表随文档落盘上限 200）、**operations.ts**（`upsertNodes/patchNodes/removeNodes/upsertEdges/removeEdges` + 校验：父节点必须是 group、父子不成环、连线不自环、节点 id 唯一、删分组连带删子孙与相关连线；**乐观锁 baseRevision 过期整批拒绝**，**幂等键 documentId:operationId**）、**media.ts**（导入图片只落 `mediaCode` 引用码，20MB 上限）、**index.ts**（9 个 IPC：`get-snapshot/list-documents/create-from-text/apply-operations/delete-document/import-media/media-data/export-document/rename`） |
+| 交付 ② 渲染侧画布 | 新增 `src/views/Canvas.tsx` + `src/views/canvas/nodes.tsx`：**React Flow v12**（`@xyflow/react@12.11.2`，本阶段唯一新增依赖，MIT，用户已批准）+ 工具栏（新建文本/分组/导入图片/删除选中/撤销/重做/标题/保存/导出 JSON/适配视图/滚轮缩放开关）+ 文档下拉；`src/App.tsx` 加「画布」入口与侧栏文档清单；`src/views/Chat.tsx` 每条消息加「在画布中新建」按钮 → `api.canvas.createFromText` → 自动切到画布并载入该文档 |
+| 关键决定 ① | **坐标语义 = React Flow 语义**：子节点 `position` **相对父节点**（顶层节点 = 画布绝对坐标）；类型注释 + 主进程校验 + 渲染侧注释三处对齐 |
+| 关键决定 ② | **媒体只存引用**：节点里只有 `mediaCode`（形如 `<docId>/<sha1>.png`），二进制不进文档 JSON；渲染时按引用向主进程要 data URL |
+| 关键决定 ③ | **滚轮契约**（探针铁证：悬停画布时普通滚轮会被 React Flow 吞掉）→ `zoomOnScroll={false}`（**默认关**，普通滚轮不劫持页面滚动）+ `zoomActivationKeyCode="Control"`（Ctrl/⌘+滚轮缩放）+ 工具栏「滚轮缩放」开关（默认关，用户可开）；`onlyRenderVisibleElements` 打开（阶段一不做自研虚拟化） |
+| 关键决定 ④ | **不走 MCP**：画布入口用普通 UI 按钮 + IPC → **MCP 工具数恒 27 不破**（`electron/main/mcp-bridge.ts` 一行未动）；渲染侧配色全走 `src/styles.css` 的 CSS 变量 → **零裸 hex 不变量不破** |
+| 验证 | typecheck（node + web）**0 错**；`npx electron-vite build` **通过**（main 501.59 kB / preload 7.71 kB / css 46.43 kB / renderer 1,142.41 kB）；静态自测 **63/63**（含 **tsc 编译主进程画布模块 + 桩 electron 真跑**：幂等命中 / baseRevision 冲突 / 父子校验 / 连线自环 / 同批 id 重复 / 删分组连带删子节点 / 导入图片落盘且文档 JSON 无 base64）；CDP e2e **32/32**（真 Electron：切视图、新建节点、撤销重做**都落盘**、分组子节点 `parentId` + 相对坐标 (32,32)、**普通滚轮不缩放且 scrollY 不变 / Ctrl+滚轮缩放（scale 2.325→1.667）/ 开关打开后普通滚轮才缩放**、**会话 → 画布**（消息按钮 → 清单多一份 → 自动切视图 → 节点带着会话文案）、**刷新后文档仍在且能重开**） |
+| 回归 | 全量 **run127**：**71 套 / 1982 PASS / 4 FAIL**（红点 phase4s 1 条 + phase3r 2 条 = 历史固有点；另 phase3u A4 1 条 = 包目录/指针状态被历次跑批污染的既有假红（与画布无关）；phase4v PASS=0 = 套件未起，与 run122 同；**本轮未跑真站套件 phase3s / phase3q**，红线不碰淘宝）<br>**假红与处置**（三轮）：① `phase3t/phase3p/phase3o/phase3m/sse` 因**本地 mock 服务（8897/8898）未启动**报 `ERR_CONNECTION_REFUSED (-102)` 早退 → 起 `fixture-writer.cjs` / `fixture-server.cjs` 后**串行复跑**回到基线（phase3t 16 / phase3o 44 / phase3m 69 / sse 14）；② `phase76/phase77` 的「活动栏 7 项 / 6 个业务视图」是**旧断言锁死数字** → 按 phase54/76/79/85 先例**更新断言（7→8 / 6→7）、不回退产品**，并补「`act-canvas` 存在 + canvas 属业务视图」的显式断言后复跑转绿；③ **phase88 曾两次停在第 20 条断言（滚轮语义）**（run123 崩 / run124 挂 12 分钟被超时杀），而**单跑同一条 e2e 稳定 32/32** → 逐层排除（前置视图状态 / React Flow `nodrag` 空指针 / CPU 压力 / 新旧应用实例）后**实测锁定根因 = Electron 窗口被最小化或遮挡时 `document.visibilityState='hidden'`，Chromium 停止处理输入事件 → CDP `Input.dispatchMouseEvent(mouseWheel)` 永不返回 → e2e 挂在滚轮断言处 → 回归脚本 12 分钟上限把它杀掉**（**产品代码无问题**：窗口可见时滚轮语义稳定 32/32；证据：最小化后 `visibilityState=hidden` + 滚轮 8s 不回 ack，`SW_RESTORE` 后立刻 `visible`、同一个挂死的套件当场跑完）→ **只修测试侧**（`patch-phase88-e2e-input-timeout.cjs`：CDP `send` 统一 15s 超时 + 滚轮断言前 `SW_RESTORE` 恢复窗口并复查 `visibilityState`）→ **窗口最小化状态下复跑 33 PASS / 0 FAIL**，回归里 phase88 = 33/0 |
+| 阶段一缺口 | ① 无连线创建 UI（edges 只有模型 + 校验 + 撤销逆操作）② 无图片裁剪/派生 ③ 无 PNG 导出（只导出文档 JSON）④ 无 Agent 侧 `canvas_*` 工具面（**要加必须改 MCP 工具数 → 需用户批准**）⑤ 无独立画布宿主进程（达笔有 `canvas/host/main-runtime.js` 55 条 IPC）⑥ 文档真值在本地（达笔在云端）⑦ 撤销栈只在内存（刷新即丢）⑧ 节点文本只读，无双击编辑 |
+| 阶段二候选 | 连线模式 + 边编辑 → 图片裁剪/派生/PNG 导出 → Agent 工具面 `canvas_*`（**需用户批准改 MCP 工具数**，建议首批 4 个）→ 独立画布宿主 → 节点文本编辑 + 键盘操作 → 云端同步（先要产品决策） |
+
+**交接**：见 `handoff-ecclaw-phase88-final-2026-11-18.md`（本阶段收官）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

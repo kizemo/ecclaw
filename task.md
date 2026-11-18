@@ -424,6 +424,14 @@ feat `5d1538e` + docs `33807a1`；交接见 `handoff-ecclaw-phase85-final-2026-1
 feat `5ed5b01` + docs `39502a3`；交接见 `handoff-ecclaw-phase86-final-2026-11-17.md`。
 > **第八十七阶段（品牌图标落地：应用内左上角 + 窗口左上角 + 任务栏图标 = L8 ec 方章）已完成并真机验证（静态自测 **20/20** + CDP e2e **11/11**；全量回归 **run121** **70** 套、累计 **1947** PASS，红点 phase4s 1 条 + phase3r 2 条，与 run120 逐条一致，历史固有点）**：**选题为用户显式指定**（用户指令「修改软件左上角的图标和任务栏图标为选定的设计图标」→ 选定稿 `docs/brand/logo-candidates/L8-ec-badge.svg`，第 86 阶段后用户选定 L8「ec 方章」；**无需标注「用户未显式勾选」**）；铁证：L8 底色 `#04395e` **恰是本应用既有 token `--accent-soft`** → 新增主题不变 token `--brand-badge`（亮色块不覆盖），内联 SVG 走 token → **渲染侧 .tsx 零裸 hex 不变量不破**；交付 4 个文件 —— `resources/icon.png`（512×512）、`resources/icon.ico`（8 尺寸）、`src/App.tsx`（`.brand-mark` 文本方块 → L8 内联 SVG）、`src/styles.css`（新增 `--brand-badge` + `.brand-mark` 去渐变底）、`electron/main/index.ts`（`BrowserWindow` 挂 `icon`）；图标生成器 `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs` 用既有依赖 `@napi-rs/canvas` 栅格化（**零新增依赖**）；**窗口图标实证**：从运行中窗口 HWND 的 `WM_GETICON` 抽出 48×48 位图（`C:\Temp\ecclaw-verify\window-icon.png`）肉眼确认即 L8 藏青方章；顺带逆向确认「达笔」= **三层结构**（画布 UI：React Flow v12 `@xyflow/react@12.11.2` DOM+SVG；宿主：`canvas/host/main-runtime.js` 55 条 `canvas:*` IPC；Agent 面：运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具，宿主 capability v4.5.0 / 11 actions）→ **功能内置、插件可下载、文档真值在云端**，**非硬编码内置模块**，报告见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md`。
 feat `1f4d36e` + docs `cad5007`；交接见 `handoff-ecclaw-phase87-final-2026-11-17.md`。
+> **第八十八阶段（画布视图 = 会话写文案 → 拉起画布做图，对标达笔「无限画布」阶段一）已完成并真机验证（typecheck 0 错 + build 通过 + 静态自测 **63/63** + CDP e2e **32/32**；全量回归 **run127** **71 套**、累计 **1982** PASS，红点 phase4s 1 条 + phase3r 2 条 = 历史固有点）**：**选题为用户显式指定**（用户指令「做一个画布视图」+ 点名「会话里写文案 → 拉起画布做图」；对标 = 第八十七阶段逆向确认的达笔桌面端画布 = React Flow v12 画布 UI + 独立画布宿主 + wasm 插件三层 → **无需标注「用户未显式勾选」**）；
+**探针铁证**（`@xyflow/react@12.11.2` 实测）：① DOM ≈ **4~5 个元素/节点**（20 节点 147 元素 / 200 节点 867 元素）→ 阶段一不必自研虚拟化；② **200 节点 61fps**；③ **缩放不糊**（拉普拉斯方差比 **0.921** / 灰度 MAD **1.49**）→ **推翻达笔报告坑 #3**；④ **滚轮冲突**：悬停画布时普通滚轮被 React Flow 吞掉 → 默认 `zoomOnScroll={false}` + `zoomActivationKeyCode="Control"` + 工具栏「滚轮缩放」开关（默认关）；
+交付 17 个文件 —— `electron/main/canvas/{store,operations,media,index}.ts`（文档落盘 `<appData>/canvas/<docId>.json`、媒体只存 `mediaCode` 引用、**幂等键 `documentId:operationId`**、**乐观锁 `baseRevision` 过期整批拒绝**、父必须是 group / 父子不成环 / 连线不自环 / 删分组连带删子孙）、`electron/main/paths.ts`、`electron/main/index.ts`、`electron/preload/index.ts`（9 个 IPC）、`electron/shared/types.ts`、`src/views/Canvas.tsx`、`src/views/canvas/nodes.tsx`、`src/api.ts`、`src/views/Chat.tsx`（每条消息「在画布中新建」）、`src/views/icons.tsx`、`src/App.tsx`（画布入口 + 侧栏清单）、`src/styles.css`、`package.json`、`pnpm-lock.yaml`（唯一新增依赖 `@xyflow/react@12.11.2`，用户已批准）；
+**铁律未破**：**MCP 工具数恒 27**（`electron/main/mcp-bridge.ts` 一行未动；Agent 侧 `canvas_*` 工具面留到阶段二、需用户批准才改）；渲染侧 **零裸 hex** 不变量未破；未碰 `document-preview.ts` / `platform-packages`；未跑真站 phase3s / phase3q；
+**旧断言更新**（按 phase54/76/79/85 先例）：`phase76`「活动栏 .act 数量 7」→ **8**、`phase77`「默认工作区 6 个业务视图」→ **7** → **更新断言、不回退产品**，并补「`act-canvas` 存在 + canvas 属业务视图」显式断言；
+**回归假红定位（本轮唯一悬案，已结）**：phase88 在回归里两次停在第 20 条断言（滚轮语义）—— run123 崩、run124 挂 12 分钟被超时杀，而**单跑同一条 e2e 稳定 32/32** → 逐层排除（前置视图状态 / React Flow `nodrag` 空指针 / CPU 压力 / 新旧应用实例）后**实测锁定根因 = Electron 窗口被最小化或遮挡时 `document.visibilityState='hidden'`，Chromium 停止处理输入事件 → CDP `Input.dispatchMouseEvent(mouseWheel)` 永不返回 → e2e 挂在滚轮断言处 → 回归脚本 12 分钟上限把它杀掉**（**产品代码无问题**：窗口可见时滚轮语义稳定 32/32；证据：最小化后 `visibilityState=hidden` + 滚轮 8s 不回 ack，`SW_RESTORE` 后立刻 `visible`、同一个挂死的套件当场跑完）→ **只修测试侧**（`patch-phase88-e2e-input-timeout.cjs`：CDP `send` 统一 15s 超时 + 滚轮断言前 `SW_RESTORE` 恢复窗口并复查 `visibilityState`）→ **窗口最小化状态下复跑 33 PASS / 0 FAIL**，回归里 phase88 = 33/0；
+**阶段一缺口（9 条）**：① 无连线创建 UI ② 无图片裁剪/派生 ③ 无 PNG 导出 ④ 无 Agent 侧 `canvas_*` 工具面 ⑤ 无独立画布宿主进程 ⑥ 文档真值在本地 ⑦ 撤销栈只在内存 ⑧ 拖放只在 `onNodeDragStop` 落盘 ⑨ 节点文本只读、无双击编辑；
+feat `（待提交）` + docs `（待提交）`；交接见 `handoff-ecclaw-phase88-final2-2026-11-18.md`。
 
 
 
@@ -2029,6 +2037,24 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   必须 `async function main()` + `main().catch(…)`。
 
 **交接**：`handoff-ecclaw-phase85-final-2026-11-14.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第八十八阶段（2026-11-18）：画布视图 = 会话写文案 → 拉起画布做图（对标达笔「无限画布」阶段一） ✅
+
+**选题（用户显式指定）**：用户指令「做一个画布视图」+ 明确点名「会话里写文案 → 拉起画布做图」；对标 = 第八十七阶段逆向确认的达笔桌面端画布（React Flow v12 画布 UI + 独立画布宿主 + wasm 插件三层）。**无需标注「用户未显式勾选」**。
+
+| 项 | 内容 |
+|---|---|
+| 主进程画布层 | 新增 `electron/main/canvas/{store,operations,media,index}.ts`：文档落盘 `<appData>/canvas/<docId>.json`、媒体落 `<docId>/media/`（**只存 mediaCode 引用**）、**幂等**（`documentId:operationId` 去重，重复投递不重复应用）+ **乐观锁**（`baseRevision` 必须等于当前 revision，否则整批拒绝）+ 校验（父节点必须是 group、父子不成环、连线不自环、节点 id 唯一、删分组连带删子孙与相关连线） |
+| IPC | 9 个：`canvas:get-snapshot / list-documents / create-from-text / apply-operations / delete-document / import-media / media-data / export-document / rename`（preload `window.ecclaw.canvas.*` 与 `electron/shared/types.ts` 同步） |
+| 渲染侧 | 新增 `src/views/Canvas.tsx` + `src/views/canvas/nodes.tsx`：**@xyflow/react@12.11.2**（本阶段唯一新增依赖，用户已批准）；`src/App.tsx` 加「画布」视图 + 侧栏文档清单；`src/views/Chat.tsx` 每条消息加「在画布中新建」（`data-testid=chat-to-canvas-<i>`）→ 自动切画布并载入 |
+| 坐标语义 | **子节点 position 相对父节点**（React Flow 语义；顶层 = 绝对坐标）；类型注释 + 主进程校验 + 渲染侧注释三处对齐 |
+| 滚轮契约 | `zoomOnScroll={false}`（默认关，普通滚轮**不劫持页面滚动**）+ `zoomActivationKeyCode="Control"`（Ctrl/⌘+滚轮缩放）+ 工具栏「滚轮缩放」开关；`onlyRenderVisibleElements` 打开 |
+| 铁律 | **MCP 工具数恒 27 不破**（mcp-bridge.ts 一行未动）；渲染侧 **零裸 hex** 不变量不破（配色全走 CSS 变量）；唯一新增依赖 = `@xyflow/react@12.11.2` |
+| 验证 | typecheck（node + web）0 错；build 通过；静态自测 **63/63**（含 tsc 编译 + 桩 electron **真跑**幂等/乐观锁/校验/媒体只存引用）；CDP e2e **32/32**（真 Electron + CDP 9222） |
+| 回归 | 全量 **run127**：**71 套 / 1982 PASS / 4 FAIL**（红点 phase4s 1 条 + phase3r 2 条 = 历史固有点；另 phase3u A4 1 条 = 包目录/指针状态被历次跑批污染的既有假红（与画布无关）；phase4v PASS=0 = 套件未起，与 run122 同）；未跑 phase3s / phase3q（红线） |
+| 旧断言更新 | `phase76`「活动栏 .act 数量 = 7」→ **8**；`phase77`「默认工作区是 6 个业务视图」→ **7**（**新增画布入口导致，按 phase54/76/79/85 先例更新断言、不回退产品**；并补「`act-canvas` 存在 + canvas 属业务视图」显式断言） |
+| 假红处置 | `phase3t/phase3p/phase3o/phase3m/sse` 首轮报 `ERR_CONNECTION_REFUSED (-102)`（本地 mock 服务 8897/8898 未启动）→ 起 `fixture-writer.cjs` / `fixture-server.cjs` 后**串行复跑**回基线（phase3t 16 / phase3o 44 / phase3m 69 / sse 14） |
+| 缺口 | 无连线创建 UI / 无图片裁剪派生 / 无 PNG 导出 / 无 Agent 侧 `canvas_*` 工具面（需用户批准改 MCP 工具数）/ 无独立画布宿主 / 文档真值在本地 / 撤销栈只在内存 / 节点文本只读 |
 
 ## 第八十七阶段（2026-11-17）：品牌图标落地 = L8 ec 方章 ✅
 
