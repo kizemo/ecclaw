@@ -431,7 +431,7 @@ feat `1f4d36e` + docs `cad5007`；交接见 `handoff-ecclaw-phase87-final-2026-1
 **旧断言更新**（按 phase54/76/79/85 先例）：`phase76`「活动栏 .act 数量 7」→ **8**、`phase77`「默认工作区 6 个业务视图」→ **7** → **更新断言、不回退产品**，并补「`act-canvas` 存在 + canvas 属业务视图」显式断言；
 **回归假红定位（本轮唯一悬案，已结）**：phase88 在回归里两次停在第 20 条断言（滚轮语义）—— run123 崩、run124 挂 12 分钟被超时杀，而**单跑同一条 e2e 稳定 32/32** → 逐层排除（前置视图状态 / React Flow `nodrag` 空指针 / CPU 压力 / 新旧应用实例）后**实测锁定根因 = Electron 窗口被最小化或遮挡时 `document.visibilityState='hidden'`，Chromium 停止处理输入事件 → CDP `Input.dispatchMouseEvent(mouseWheel)` 永不返回 → e2e 挂在滚轮断言处 → 回归脚本 12 分钟上限把它杀掉**（**产品代码无问题**：窗口可见时滚轮语义稳定 32/32；证据：最小化后 `visibilityState=hidden` + 滚轮 8s 不回 ack，`SW_RESTORE` 后立刻 `visible`、同一个挂死的套件当场跑完）→ **只修测试侧**（`patch-phase88-e2e-input-timeout.cjs`：CDP `send` 统一 15s 超时 + 滚轮断言前 `SW_RESTORE` 恢复窗口并复查 `visibilityState`）→ **窗口最小化状态下复跑 33 PASS / 0 FAIL**，回归里 phase88 = 33/0；
 **阶段一缺口（9 条）**：① 无连线创建 UI ② 无图片裁剪/派生 ③ 无 PNG 导出 ④ 无 Agent 侧 `canvas_*` 工具面 ⑤ 无独立画布宿主进程 ⑥ 文档真值在本地 ⑦ 撤销栈只在内存 ⑧ 拖放只在 `onNodeDragStop` 落盘 ⑨ 节点文本只读、无双击编辑；
-feat `（待提交）` + docs `（待提交）`；交接见 `handoff-ecclaw-phase88-final2-2026-11-18.md`。
+feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-11-18.md`。
 
 
 
