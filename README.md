@@ -3717,7 +3717,7 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 | 项 | 内容 |
 |---|---|
 | 选题 | **用户显式指定**（用户指令：「修改软件左上角的图标和任务栏图标为选定的设计图标」；选定稿 = `docs/brand/logo-candidates/L8-ec-badge.svg`，第 8 号候选「ec 方章」，第 86 阶段后由用户选定） |
-| 交付 | ① **应用内左上角品牌章**：`.brand-mark` 从「ec 文本方块（渐变底 + 文字）」改为 **L8 内联 SVG**（`src/App.tsx` + `src/styles.css`）<br>② **窗口左上角与任务栏图标**：`BrowserWindow({ icon })`（`electron/main/index.ts`；Windows 用 `icon.ico`，其余平台用 `icon.png`）<br>③ **图标资源**：`resources/icon.png`（512×512）+ `resources/icon.ico`（8 尺寸 16/24/32/48/64/128/256/512，Vista+ PNG 压缩条目） |
+| 交付 | ① **应用内左上角品牌章**：`.brand-mark` 从「ec 文本方块（渐变底 + 文字）」改为 **L8 内联 SVG**（`src/App.tsx` + `src/styles.css`）<br>（**第八十九阶段起该品牌位改为位图** `src/brand-icon.png`，字形换用用户指定源，详见 §5.93）<br>② **窗口左上角与任务栏图标**：`BrowserWindow({ icon })`（`electron/main/index.ts`；Windows 用 `icon.ico`，其余平台用 `icon.png`）<br>③ **图标资源**：`resources/icon.png`（512×512）+ `resources/icon.ico`（8 条目 16/24/32/48/64/128/256/256，Vista+ PNG 压缩条目；**ICO 目录宽高各 1 字节，0 只能表达 256，512 不可表达** —— 第八十九阶段按此更正，512 仅以 `icon.png` 形式提供） |
 | 关键决定 | L8 底色 `#04395e` **恰是本应用既有 token `--accent-soft`** → 新增**主题不变 token `--brand-badge`**（亮色主题块**不覆盖**，品牌章深浅同色）；内联 SVG 走 `var(--brand-badge)` / `var(--pure-white)` → **渲染侧 .tsx 零裸 hex 不变量（第七十八阶段）不破** |
 | 图标生成 | `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs`：用**既有依赖 `@napi-rs/canvas`**（零新增依赖）把 SVG 栅格化为多尺寸 PNG，再手工拼 ICO（6 字节头 + 16 字节/项目录 + PNG 负载） |
 | 验证 | 静态自测 **20/20**；CDP e2e **11/11**（`.brand-mark` 已是 `<svg>`、rect 填充实测 `rgb(4, 57, 94)`、描边 `rgb(255,255,255)`、stroke-width `21px`、三条路径在、尺寸仍 30×30、亮色主题下章底不变）<br>**窗口图标实证**：从运行中窗口 HWND 取 `WM_GETICON` 句柄 → 抽出 48×48 位图存 `C:\Temp\ecclaw-verify\window-icon.png`，肉眼确认就是 L8 藏青圆角方章 + 白色 "ec"（GUI 验证走 CDP / Win32 取证，不靠截屏） |
@@ -3741,6 +3741,25 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 | 阶段二候选 | 连线模式 + 边编辑 → 图片裁剪/派生/PNG 导出 → Agent 工具面 `canvas_*`（**需用户批准改 MCP 工具数**，建议首批 4 个）→ 独立画布宿主 → 节点文本编辑 + 键盘操作 → 云端同步（先要产品决策） |
 
 **交接**：见 `handoff-ecclaw-phase88-final-2026-11-18.md`（本阶段收官）。
+
+### 5.93 图标重制：用户指定 `src/logo_ec.png` → app 图标 + 应用内品牌位（第八十九阶段）
+
+| 项 | 内容 |
+|---|---|
+| 选题 | **用户显式指定**（用户指令：以 `F:\soft\00selfmade\ecclaw\src\logo_ec.png` 为源制作 app 图标并在应用中使用）→ **无需标注「用户未显式勾选」** |
+| 探针铁证 | 源图 `src/logo_ec.png` = 18 732 B，PNG 签名 `89 50 4E 47 0D 0A 1A 0A` ✓，IHDR **600×600** / bitDepth 8 / **colorType 6 (RGBA)** / 非隔行；四角与中心 alpha=0 → **透明底**；主色 11/13/12 灰阶 = 近黑 **#0b0b0b**（描边型字形）；可见内容 bbox (7,113)-(593,485) = **587×373**（左右几乎贴边，上下各留白 113/114 px）→ 字形扁宽、画布大量留白<br>原 `resources/icon.ico` 目录 = 8 条目 16/24/32/48/64/128/**256/256**（两条 256）→ **ICO 目录宽高各 1 字节，0 只表达 256，512 不可表达**（第八十七阶段 §5.91「8 尺寸含 512」表述与容器实际不符，本轮更正）<br>`electron/main/index.ts:152` 已按平台取 `resources/icon.ico`(win32) / `icon.png` → **文件名不变则主进程零改动** |
+| 交付 ① 窗口/任务栏图标 | `resources/icon.png`（24 330 B，512×512，藏青方章 bbox 28..483、底 **rgb(4,57,94)=#04395e**、白色字形 29 387 px、四角透明）+ `resources/icon.ico`（18 363 B，**8 条目 16/24/32/40/48/64/128/256**，全部 PNG 压缩条目）；512 仅以 `icon.png` 形式提供 |
+| 交付 ② 应用内品牌位 | `src/brand-icon.png`（与 `resources/icon.png` **同字节**）；`src/App.tsx` 的 `.brand-mark` 由**内联 SVG** 改为 `<div className="brand-mark" role="img" aria-label="ecclaw" />`；`src/styles.css` 的 `.brand-mark` 改走 `background-image: url('./brand-icon.png')`（30×30、`contain`、不重复、居中）；**`--brand-badge` token 保留不删** |
+| 交付 ③ 生成器 | 新增 `tools/gen-app-icon.cjs`（仓库相对路径版，`node tools/gen-app-icon.cjs`）：用**既有依赖 `@napi-rs/canvas`** 读用户源图 alpha 遮罩 → 重染纯白字形 + 合成藏青圆角方章 → 出 512 PNG + 8 尺寸 ICO + 品牌位 PNG（**零新增依赖**；二进制产物无生成器不可复现，先例 phase69 `tools/axe-census.cjs`） |
+| 关键决定 ① | **图标配方 = 藏青方章 + 源字形 alpha 遮罩重染纯白**：源图是透明底近黑描边字形，直接当窗口图标在深色任务栏不可见 → 沿用第八十七阶段方章 chrome（#04395e、rounded rect 28..483、rx=108）保对比度，**字形几何全部来自用户指定源**。代价：图标是「用户字形 + 品牌底」而非「纯用户原图」（若用户要求像素级原样 → 改不透明底重采样） |
+| 关键决定 ② | **品牌位从内联 SVG 改为位图**：与窗口/任务栏图标**同字节同像素**；避开 tsx 里 import PNG（不需补 `vite/client` 类型声明）、不产生 .tsx 裸 hex → **渲染侧零裸 hex 不变量（第七十八阶段）不破**；代价：品牌位不再随主题 token 变色（本就地主题不变） |
+| 关键决定 ③ | **ICO 尺寸表 = 16/24/32/40/48/64/128/256**：512 在 ICO 目录不可表达；已同步更正 §5.91 表述 |
+| 关键决定 ④ | **旧断言随改动失效 → 更新断言不回退产品**（phase54/76/77/79/85/86 先例）：第八十七阶段 e2e/自测断言的是「`.brand-mark` 是 `<svg>` + 三条 L8 路径 + rect fill」→ 本轮改为位图口径后必然假红，故**改断言** |
+| 验证 | `npx tsc -p tsconfig.web.json --noEmit` → **0 错**；`npx electron-vite build` → **通过**（产物 `out/renderer/assets/brand-icon-DIbvf8v_.png` 24.33 kB）；静态自测 **23/23**（新 `phase89-selftest.cjs`：源图合法 + 三产物同源 + **重跑生成器三产物字节不变＝可复现** + 渲染侧零裸 hex）；CDP e2e **20/20**（新 `phase89-e2e.cjs`：资源层字节/像素 + 打包产物同字节 + DOM 背景指向 `brand-icon-DIbvf8v_.png` + **`Page.captureScreenshot` 取品牌位真实像素** navy 11 372 / white 2 020 + **窗口图标走 Win32 `WM_GETICON` 取位图** 48×48 navy 1 389 / white 246，**不靠截屏**）；第八十七阶段回归套件同步更新后 **e2e 12/12 + 静态自测 20/20** |
+| 回归 | 全量 **run128**：**72 套 / 1983 PASS / 13 FAIL**（基线 run127 = 71 套 / 1982 PASS / 4 FAIL）。13 条红里 **phase79 的 10 条 = 跑批期抖动**：跑批结束后**单跑复验 `phase79-e2e.cjs`（必传 host-server.mjs + host-bridge.json 两参）= 24 PASS / 0 FAIL 全绿**（该套件历史 run126 亦 FAIL=3，本就是抖动套件）→ **非本轮改动引起**；其余红点 **phase4s 1 + phase3r 2** 为基线已知红（**phase3u 本轮转绿 24/0**）；`phase4v` PASS=0/FAIL=0 = 套件未起，**不算红** |
+| 顺带 | `src/logo_ec.psd`（286 KB 设计源）**不入库**，留在工作区由用户自持；设计源不进版本库，避免仓库二进制膨胀 |
+
+**交接**：见 `handoff-ecclaw-phase89-final-2026-11-18.md`（本阶段收官）。
 
 ## 6. 技能与文件库
 
