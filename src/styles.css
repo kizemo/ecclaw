@@ -217,8 +217,8 @@ button { font: inherit; color: inherit; }
   padding: 8px 0; gap: 2px;
 }
 .brand { width: 30px; height: 30px; margin-bottom: 6px; display: grid; place-items: center; }
-/* 第八十七阶段：左上角品牌章 = L8 ec 方章（内联 SVG 替代旧的 "ec" 文本方块） */
-.brand-mark { width: 30px; height: 30px; display: block; }
+/* 第八十九阶段：品牌位 = src/logo_ec.png 生成的方章位图（与窗口/任务栏图标同源同像素） */
+.brand-mark { width: 30px; height: 30px; display: block; background-image: url('./brand-icon.png'); background-size: contain; background-repeat: no-repeat; background-position: center; }
 .act {
   position: relative; width: 48px; height: 44px;
   display: grid; place-items: center;

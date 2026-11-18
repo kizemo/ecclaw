@@ -511,15 +511,8 @@ export default function App(): JSX.Element {
       {/* 活动栏 */}
       <div className="activity">
         <div className="brand">
-          {/* 第八十七阶段：左上角品牌章 = L8 ec 方章（内联 SVG，色值走 token，零裸 hex） */}
-          <svg className="brand-mark" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
-            <rect x="14" y="14" width="228" height="228" rx="54" fill="var(--brand-badge)" />
-            <g fill="none" stroke="var(--pure-white)" strokeWidth="21" strokeLinecap="round">
-              <path d="M119 128A32 32 0 1 0 103 155.7" />
-              <path d="M55 128H119" />
-              <path d="M201.4 101.8A32 32 0 1 0 201.4 154.2" />
-            </g>
-          </svg>
+          {/* 第八十九阶段：品牌位改用 src/logo_ec.png 生成的方章位图（与窗口/任务栏图标同一份资源、同一像素） */}
+          <div className="brand-mark" role="img" aria-label="ecclaw" />
         </div>
         {NAV.map((item) => (
           <button
