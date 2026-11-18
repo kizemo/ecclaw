@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { api, type ChatMessage, type GatewayStatus } from '../api'
 
-export default function Chat({ gateway }: { gateway: GatewayStatus | null }): JSX.Element {
+export default function Chat({
+  gateway,
+  onOpenCanvas
+}: {
+  gateway: GatewayStatus | null
+  /** 「在画布中新建」：把这条消息的文案变成一份画布文档 */
+  onOpenCanvas?: (documentId: string) => void
+}): JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
+  const [note, setNote] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -42,6 +50,17 @@ export default function Chat({ gateway }: { gateway: GatewayStatus | null }): JS
     }
   }
 
+  /** 第八十八阶段：会话 → 画布（对标达笔「先在会话里写文案 → 再拉起画布做图」） */
+  const toCanvas = async (text: string): Promise<void> => {
+    try {
+      const snap = await api.canvas.createFromText(text)
+      setNote('')
+      onOpenCanvas?.(snap.document.documentId)
+    } catch (err) {
+      setNote(`新建画布失败：${(err as Error).message}`)
+    }
+  }
+
   return (
     <section className="view chat">
       <div className="view-head">
@@ -54,11 +73,22 @@ export default function Chat({ gateway }: { gateway: GatewayStatus | null }): JS
         ) : null}
         {messages.map((msg, index) => (
           <div key={index} className={msg.role === 'user' ? 'msg user' : 'msg bot'}>
-            {msg.content}
+            <div className="msg-body">{msg.content}</div>
+            <div className="msg-actions">
+              <button
+                className="link"
+                data-testid={`chat-to-canvas-${index}`}
+                title="用这条文案新建一份画布"
+                onClick={() => void toCanvas(msg.content)}
+              >
+                在画布中新建
+              </button>
+            </div>
           </div>
         ))}
         <div ref={endRef} />
       </div>
+      {note ? <p className="empty">{note}</p> : null}
       <div className="composer">
         <textarea
           rows={3}

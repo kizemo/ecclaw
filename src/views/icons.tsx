@@ -26,6 +26,18 @@ export function IconChat(props: IconProps): JSX.Element {
   )
 }
 
+/** 画布（第八十八阶段） */
+export function IconCanvas(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <rect x="3" y="4" width="8" height="7" rx="1.2" />
+      <rect x="13" y="4" width="8" height="11" rx="1.2" />
+      <rect x="3" y="13" width="8" height="7" rx="1.2" />
+      <path d="M16.5 18.5h.01" />
+    </svg>
+  )
+}
+
 /** 大模型 */
 export function IconModels(props: IconProps): JSX.Element {
   return (

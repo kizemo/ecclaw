@@ -58,6 +58,13 @@
   --chart-bar: #4c8dff;
   --chart-label: #8a93a6;
   --img-border: #ddd;
+  /* ===== 第八十八阶段：画布视图 token ===== */
+  --canvas-bg: #1e1e1e;
+  --canvas-grid: #2a2f3a;
+  --canvas-node-bg: #2d2d30;
+  --canvas-node-border: #45494e;
+  --canvas-group-bg: #232323;
+  --canvas-group-border: #5a5a5a;
   /* ===== 第八十六阶段：字体 / 字号 / 密度 token（新基础设施）=====
      字号：rem 化 —— 根字号 = --ui-fs（界面字号），改字号 → 整套字号等比缩放。
      密度：--dens-* 一组节奏 token（行高 / 行内边距 / 分组标题高 / 内边距 / 间距）。 */
@@ -132,6 +139,13 @@
   --chart-bar: #005fb8;
   --chart-label: #6b6b6b;
   --img-border: #cecece;
+  /* ===== 第八十八阶段：画布视图 token（亮色）===== */
+  --canvas-bg: #ffffff;
+  --canvas-grid: #dfe3e8;
+  --canvas-node-bg: #ffffff;
+  --canvas-node-border: #cecece;
+  --canvas-group-bg: #f3f3f3;
+  --canvas-group-border: #b9b9b9;
   color-scheme: light;
 }
 
@@ -514,3 +528,57 @@ button.link:hover { color: var(--accent); }
 .doc-preview-outline-item:disabled { color: var(--muted); cursor: default; }
 .doc-preview-outline-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-preview-outline-page { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+
+/* ==========================================================================
+   第八十八阶段：画布视图（对标达笔「达笔 / 无限画布」阶段一）
+   结构：画布容器（.canvas-canvas）→ React Flow → 自绘节点（.cnode-*）
+   色值全部走 :root / [data-theme='light'] 里的 token（渲染侧零裸 hex 不变量）。
+   ========================================================================== */
+
+.view.canvas-view { height: 100%; overflow: hidden; gap: 10px; }
+.canvas-bar,
+.canvas-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.canvas-select,
+.canvas-title {
+  background: var(--input-bg); color: var(--text);
+  border: 1px solid var(--input-border); border-radius: 3px;
+  padding: 3px 6px; font: inherit; font-size: var(--fs-12);
+}
+.canvas-title { min-width: 190px; }
+.canvas-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-12); }
+.canvas-status { color: var(--muted); font-size: var(--fs-12); }
+.canvas-canvas {
+  position: relative; flex: 1 1 auto; min-height: 260px;
+  border: 1px solid var(--line); border-radius: 4px;
+  overflow: hidden; background: var(--canvas-bg);
+}
+.canvas-canvas .react-flow { background: var(--canvas-bg); }
+.canvas-canvas .react-flow__attribution { display: none; }
+.canvas-canvas .react-flow__node { background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); color: var(--text); border-radius: 4px; font-size: var(--fs-12); }
+.canvas-canvas .react-flow__node.selected { box-shadow: 0 0 0 1px var(--accent); }
+.canvas-canvas .react-flow__controls { box-shadow: none; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.canvas-canvas .react-flow__controls-button { background: var(--panel); border-bottom: 1px solid var(--line); color: var(--text); }
+.canvas-canvas .react-flow__controls-button:hover { background: var(--hover); }
+.canvas-canvas .react-flow__controls-button svg { fill: var(--text); }
+.canvas-canvas .react-flow__edge-path { stroke: var(--muted); }
+
+/* 节点内部（三类节点共用外壳） */
+.cnode { width: 100%; height: 100%; border-radius: 4px; overflow: hidden; }
+.cnode-text { background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.cnode-text.is-sel { border-color: var(--accent); }
+.cnode-head { font-weight: 600; color: var(--text-strong); font-size: var(--fs-12); flex: 0 0 auto; }
+.cnode-body { color: var(--text); white-space: pre-wrap; word-break: break-word; overflow: auto; font-size: var(--fs-12); line-height: var(--dens-line); }
+.cnode-image { background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); display: flex; flex-direction: column; }
+.cnode-image.is-sel { border-color: var(--accent); }
+.cnode-img { width: 100%; flex: 1 1 auto; min-height: 0; object-fit: contain; background: var(--surface-sunken); }
+.cnode-img-missing { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--faint); font-size: var(--fs-12); }
+.cnode-group { background: var(--canvas-group-bg); border: 1px dashed var(--canvas-group-border); }
+.cnode-group.is-sel { border-color: var(--accent); }
+.cnode-group-label { position: absolute; top: 4px; left: 8px; color: var(--muted); font-size: var(--fs-11); }
+
+/* 会话消息里的「在画布中新建」 */
+.msg-actions { margin-top: 5px; }
+button.link { background: none; border: none; padding: 0; font: inherit; font-size: var(--fs-12); color: var(--accent); cursor: pointer; }
+button.link:hover { text-decoration: underline; }
+.msg.user button.link { color: var(--on-accent); opacity: 0.85; }

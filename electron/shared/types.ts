@@ -660,6 +660,173 @@ export interface ChatMessage {
   sessionId?: string
 }
 
+/* ===================== 第八十八阶段：画布视图（对标达笔「达笔 / 无限画布」阶段一）===================== */
+
+/**
+ * 画布节点类型。
+ * - text：多行文案节点（中文友好）
+ * - image：图片节点（只存媒体引用，不存二进制）
+ * - group：分组容器（可装子节点）
+ */
+export type CanvasNodeType = 'text' | 'image' | 'group'
+
+/**
+ * 画布节点数据。
+ *
+ * 刻意用 `type` 而不是 `interface`：`Node<CanvasNodeData>` 要求
+ * `CanvasNodeData extends Record<string, unknown>`，而 TS 只给**类型别名**
+ * 推导隐式索引签名（interface 没有），用 interface 会直接编译不过。
+ */
+export type CanvasNodeData = {
+  /** 节点标题 */
+  title?: string
+  /** 文本节点正文（多行） */
+  text?: string
+  /**
+   * 图片节点的媒体引用码（格式 `<docId>/<fileName>`）。
+   * 节点里**只存引用**，图片二进制一律留在主进程 appData 目录里。
+   */
+  mediaCode?: string
+  /** 图片原始像素宽高 */
+  mediaWidth?: number
+  mediaHeight?: number
+}
+
+/** 画布节点 */
+export interface CanvasNode {
+  /** 节点 id（文档内唯一） */
+  id: string
+  type: CanvasNodeType
+  /**
+   * 节点位置。
+   *
+   * 坐标语义（React Flow 语义，**子节点 position 是相对父节点的**）：
+   * - 顶层节点（无 parentId）：position 是画布绝对坐标
+   * - 子节点（parentId 指向某个 group）：position 是**相对该 group 左上角**的偏移
+   */
+  position: { x: number; y: number }
+  data: CanvasNodeData
+  /** 父节点 id（必须是文档内已存在的 group 节点）；null / undefined = 顶层节点 */
+  parentId?: string | null
+  /** 显示宽高（px）；group 用它撑开容器 */
+  width?: number
+  height?: number
+}
+
+/** 画布连线（source / target 必须是已存在的节点，且不能自环） */
+export interface CanvasEdge {
+  id: string
+  source: string
+  target: string
+}
+
+/** 画布文档（落盘为 <appData>/canvas/<documentId>.json） */
+export interface CanvasDocument {
+  documentId: string
+  title: string
+  /** 版本号（乐观锁基准；每次成功应用一批操作 +1） */
+  revision: number
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
+  updatedAt: string
+  /** 已应用的操作 id（幂等表；只保留最近若干条） */
+  appliedOperationIds?: string[]
+}
+
+/** 操作类型 */
+export type CanvasOperationType =
+  | 'upsertNodes'
+  | 'patchNodes'
+  | 'removeNodes'
+  | 'upsertEdges'
+  | 'removeEdges'
+
+/** 节点局部修改（patchNodes 用） */
+export interface CanvasNodePatch {
+  id: string
+  title?: string
+  text?: string
+  /**
+   * 新位置。
+   * - 若同一批里同时改了 parentId：新 parentId 非空 → position 相对**新父节点**；
+   *   新 parentId 为空（移出分组）→ position 是**画布绝对坐标**。
+   * - 若没改 parentId：沿用原语义（子节点=相对父节点 / 顶层=绝对）。
+   */
+  position?: { x: number; y: number }
+  /** 改父节点：必须是已存在的 group；null = 移出分组 */
+  parentId?: string | null
+  width?: number
+  height?: number
+}
+
+/** 批内子操作（整体原子应用） */
+export interface CanvasOperationItem {
+  type: CanvasOperationType
+  /** upsertNodes 的载荷 */
+  nodes?: CanvasNode[]
+  /** patchNodes 的载荷 */
+  patches?: CanvasNodePatch[]
+  /** removeNodes 的载荷 */
+  nodeIds?: string[]
+  /** upsertEdges 的载荷 */
+  edges?: CanvasEdge[]
+  /** removeEdges 的载荷 */
+  edgeIds?: string[]
+}
+
+/**
+ * 一批操作（对齐达笔的 operations 语义，自己实现）。
+ *
+ * - operationId：幂等键（主进程按 `documentId:operationId` 去重，重复投递不重复应用）
+ * - baseRevision：乐观锁（不等于文档当前 revision 就报冲突，不做部分应用）
+ */
+export interface CanvasOperation {
+  operationId: string
+  baseRevision: number
+  ops: CanvasOperationItem[]
+}
+
+/** 操作结果 */
+export interface CanvasOperationResult {
+  ok: boolean
+  /** 应用后的版本（失败时 = 当前版本） */
+  revision: number
+  /** 应用后的文档（失败时 = 当前文档） */
+  document: CanvasDocument | null
+  error?: string
+  /** 失败码：conflict = 版本冲突；invalid = 校验不通过；not-found = 文档/节点不存在 */
+  code?: 'conflict' | 'invalid' | 'not-found'
+  /** 幂等命中（重复投递，本次未重复应用） */
+  duplicate?: boolean
+}
+
+/** 文档快照 */
+export interface CanvasSnapshot {
+  document: CanvasDocument
+}
+
+/** 文档清单项 */
+export interface CanvasDocumentMeta {
+  documentId: string
+  title: string
+  revision: number
+  nodeCount: number
+  updatedAt: string
+}
+
+/** 导入图片的结果（节点只拿 mediaCode，dataUrl 只在渲染时用） */
+export interface CanvasMediaInfo {
+  /** 媒体引用码（`<docId>/<fileName>`） */
+  mediaCode: string
+  fileName: string
+  /** 原始像素宽高（读不出来时为 null） */
+  width: number | null
+  height: number | null
+  bytes: number
+  /** data: URL（渲染进程直接塞 <img src>；不落进节点数据） */
+  dataUrl: string
+}
+
 export interface EcclawApi {
   gateway: {
     status(): Promise<GatewayStatus>
@@ -822,6 +989,27 @@ export interface EcclawApi {
   settings: {
     get(): Promise<Record<string, unknown>>
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>
+  }
+  /** 画布视图（第八十八阶段） */
+  canvas: {
+    /** 读一份文档快照 */
+    getSnapshot(documentId: string): Promise<CanvasSnapshot>
+    /** 列出全部画布文档 */
+    listDocuments(): Promise<CanvasDocumentMeta[]>
+    /** 以一段文案新建画布文档（会话 → 画布入口） */
+    createFromText(text: string, title?: string): Promise<CanvasSnapshot>
+    /** 应用一批操作（幂等键 + 乐观锁） */
+    applyOperations(documentId: string, operation: CanvasOperation): Promise<CanvasOperationResult>
+    /** 删除一份画布文档（只删这一份，不碰别的） */
+    deleteDocument(documentId: string): Promise<boolean>
+    /** 导入图片（主进程弹系统文件对话框；复制进 appData/canvas/<docId>/media/） */
+    importMedia(documentId: string): Promise<CanvasMediaInfo | null>
+    /** 取媒体的 data URL（渲染时用；节点里不存） */
+    mediaData(mediaCode: string): Promise<string | null>
+    /** 导出文档 JSON（主进程弹另存为对话框） */
+    exportDocument(documentId: string): Promise<string | null>
+    /** 改文档标题 */
+    rename(documentId: string, title: string): Promise<CanvasDocumentMeta[]>
   }
 }
 

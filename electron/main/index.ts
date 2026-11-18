@@ -68,6 +68,7 @@ import {
 import type { AllowRule, ApprovalScope, HostViewportBounds, WriteGuardMode } from '../shared/types'
 import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
+import { registerCanvasIpc } from './canvas'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -433,6 +434,9 @@ function registerIpc(): void {
     }
     return next
   })
+
+  // 画布视图（第八十八阶段）：普通 IPC，不动 MCP 工具数
+  registerCanvasIpc()
 }
 
 app.whenReady().then(() => {

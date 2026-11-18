@@ -1,0 +1,687 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import {
+  Background,
+  Controls,
+  ReactFlow,
+  ReactFlowProvider,
+  applyEdgeChanges,
+  applyNodeChanges,
+  useReactFlow,
+  type Edge,
+  type EdgeChange,
+  type InternalNode,
+  type Node,
+  type NodeChange,
+  type NodeTypes
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import {
+  api,
+  type CanvasDocument,
+  type CanvasDocumentMeta,
+  type CanvasNode,
+  type CanvasOperation,
+  type CanvasOperationItem
+} from '../api'
+import { CanvasGroupNode, CanvasImageNode, CanvasTextNode } from './canvas/nodes'
+
+/**
+ * 画布视图（第八十八阶段；对标达笔「达笔 / 无限画布」阶段一）。
+ *
+ * 分层：
+ *   主进程 electron/main/canvas/*  —— 文档落盘 + 操作校验（幂等 + 乐观锁）
+ *   本文件                            —— React Flow 画布 + 工具栏 + 撤销/重做
+ *
+ * 交互约定（探针铁证）：
+ *   - 滚轮缩放**默认关**（zoomOnScroll=false）：普通滚轮不被画布劫持，交给页面滚动
+ *   - Ctrl/⌘ + 滚轮缩放（zoomActivationKeyCode）
+ *   - onlyRenderVisibleElements 打开（阶段一不做自研虚拟化）
+ *   - 文本随 viewport transform 缩放（Chrome 会为 transform 重栅格化，不糊）
+ */
+
+const NODE_TYPES: NodeTypes = {
+  text: CanvasTextNode,
+  image: CanvasImageNode,
+  group: CanvasGroupNode
+}
+
+/** 撤销栈的一格：正向操作 + 逆向操作 */
+interface HistoryEntry {
+  forward: CanvasOperationItem[]
+  inverse: CanvasOperationItem[]
+}
+
+/** 文档 → React Flow 节点 */
+function toFlowNodes(doc: CanvasDocument, selected: Set<string>): Node[] {
+  return doc.nodes.map((n) => ({
+    id: n.id,
+    type: n.type,
+    position: { x: n.position.x, y: n.position.y },
+    data: { ...n.data } as Record<string, unknown>,
+    parentId: n.parentId ?? undefined,
+    width: n.width,
+    height: n.height,
+    selected: selected.has(n.id)
+  }))
+}
+
+/** 文档 → React Flow 连线 */
+function toFlowEdges(doc: CanvasDocument): Edge[] {
+  return doc.edges.map((e) => ({ id: e.id, source: e.source, target: e.target }))
+}
+
+/** 两个节点是否等价（用于算逆操作） */
+function sameNode(a: CanvasNode, b: CanvasNode): boolean {
+  return (
+    a.type === b.type &&
+    a.position.x === b.position.x &&
+    a.position.y === b.position.y &&
+    (a.parentId ?? null) === (b.parentId ?? null) &&
+    a.width === b.width &&
+    a.height === b.height &&
+    JSON.stringify(a.data) === JSON.stringify(b.data)
+  )
+}
+
+/**
+ * 由「前一个文档 → 后一个文档」算出逆操作（撤销用）。
+ *
+ * 顺序有讲究：
+ *   1. 恢复节点（upsertNodes）
+ *   2. 恢复连线（upsertEdges）
+ *   3. 删掉新增的连线（removeEdges）—— 必须在删节点**之前**，否则线已被连带删掉
+ *   4. 删掉新增的节点（removeNodes）
+ */
+function computeInverse(prev: CanvasDocument, next: CanvasDocument): CanvasOperationItem[] {
+  const ops: CanvasOperationItem[] = []
+  const prevNodes = new Map(prev.nodes.map((n) => [n.id, n]))
+  const nextNodes = new Map(next.nodes.map((n) => [n.id, n]))
+  const restore = prev.nodes.filter((n) => {
+    const after = nextNodes.get(n.id)
+    return !after || !sameNode(n, after)
+  })
+  const added = next.nodes.filter((n) => !prevNodes.has(n.id))
+  const prevEdges = new Map(prev.edges.map((e) => [e.id, e]))
+  const nextEdges = new Map(next.edges.map((e) => [e.id, e]))
+  const restoreEdges = prev.edges.filter((e) => !nextEdges.has(e.id))
+  const addedEdges = next.edges.filter((e) => !prevEdges.has(e.id))
+
+  if (restore.length > 0) ops.push({ type: 'upsertNodes', nodes: restore })
+  if (restoreEdges.length > 0) ops.push({ type: 'upsertEdges', edges: restoreEdges })
+  if (addedEdges.length > 0) ops.push({ type: 'removeEdges', edgeIds: addedEdges.map((e) => e.id) })
+  if (added.length > 0) ops.push({ type: 'removeNodes', nodeIds: added.map((n) => n.id) })
+  return ops
+}
+
+/** 生成一个幂等键 */
+function newOperationId(): string {
+  return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/** 新节点 id */
+function newNodeId(): string {
+  return `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/** 文本节点默认尺寸 */
+const TEXT_NODE_W = 260
+const TEXT_NODE_H = 140
+/** 分组容器默认尺寸 */
+const GROUP_NODE_W = 520
+const GROUP_NODE_H = 360
+/** 图片节点最大显示宽度 */
+const IMAGE_MAX_W = 420
+
+export default function CanvasView(props: {
+  documentId: string | null
+  onSelectDocument: (documentId: string) => void
+}): JSX.Element {
+  return (
+    <ReactFlowProvider>
+      <CanvasInner {...props} />
+    </ReactFlowProvider>
+  )
+}
+
+function CanvasInner({
+  documentId,
+  onSelectDocument
+}: {
+  documentId: string | null
+  onSelectDocument: (documentId: string) => void
+}): JSX.Element {
+  const rf = useReactFlow()
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const docRef = useRef<CanvasDocument | null>(null)
+  const [docs, setDocs] = useState<CanvasDocumentMeta[]>([])
+  const [doc, setDoc] = useState<CanvasDocument | null>(null)
+  const [nodes, setNodes] = useState<Node[]>([])
+  const [edges, setEdges] = useState<Edge[]>([])
+  const [selected, setSelected] = useState<string[]>([])
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
+  const [zoomOnScroll, setZoomOnScroll] = useState(false)
+  const [title, setTitle] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
+  const selectedRef = useRef<string[]>([])
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
+
+  /** 文档清单 */
+  const refreshDocs = useCallback(async (): Promise<void> => {
+    try {
+      const list = await api.canvas.listDocuments()
+      setDocs(list)
+    } catch {
+      /* 忽略：清单读不到不影响主流程 */
+    }
+  }, [])
+
+  /** 载入一份文档 */
+  const loadDoc = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        const snap = await api.canvas.getSnapshot(id)
+        docRef.current = snap.document
+        setDoc(snap.document)
+        setTitle(snap.document.title)
+        setNodes(toFlowNodes(snap.document, new Set()))
+        setEdges(toFlowEdges(snap.document))
+        setSelected([])
+        setUndoStack([])
+        setRedoStack([])
+        setStatus('')
+        onSelectDocument(id)
+      } catch (err) {
+        setStatus(`打开画布失败：${(err as Error).message}`)
+      }
+    },
+    [onSelectDocument]
+  )
+
+  // 首次进入：拉清单 + 打开当前（或第一份）文档
+  useEffect(() => {
+    void (async () => {
+      await refreshDocs()
+      const list = await api.canvas.listDocuments()
+      const target = documentId ?? list[0]?.documentId ?? null
+      if (target) await loadDoc(target)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 外部（会话 → 画布）切到另一份文档
+  useEffect(() => {
+    if (!documentId) return
+    if (docRef.current?.documentId === documentId) return
+    void loadDoc(documentId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentId])
+
+  /** 应用一批操作（幂等 + 乐观锁由主进程兜底） */
+  const applyOps = useCallback(
+    async (items: CanvasOperationItem[]): Promise<boolean> => {
+      const cur = docRef.current
+      if (!cur || items.length === 0) return false
+      const operation: CanvasOperation = {
+        operationId: newOperationId(),
+        baseRevision: cur.revision,
+        ops: items
+      }
+      setBusy(true)
+      try {
+        const res = await api.canvas.applyOperations(cur.documentId, operation)
+        if (!res.ok || !res.document) {
+          setStatus(`操作被拒绝：${res.error ?? '未知原因'}`)
+          return false
+        }
+        if (!res.duplicate) {
+          const inverse = computeInverse(cur, res.document)
+          setUndoStack((s) => [...s, { forward: items, inverse }].slice(-100))
+          setRedoStack([])
+        }
+        docRef.current = res.document
+        setDoc(res.document)
+        setNodes(toFlowNodes(res.document, new Set(selectedRef.current)))
+        setEdges(toFlowEdges(res.document))
+        setStatus('')
+        void refreshDocs()
+        return true
+      } catch (err) {
+        setStatus(`操作失败：${(err as Error).message}`)
+        return false
+      } finally {
+        setBusy(false)
+      }
+    },
+    [refreshDocs]
+  )
+
+  /** 撤销 / 重做（都走同一套 IPC；逆向操作回放） */
+  const replay = useCallback(
+    async (entry: HistoryEntry, dir: 'undo' | 'redo'): Promise<void> => {
+      const cur = docRef.current
+      if (!cur) return
+      const items = dir === 'undo' ? entry.inverse : entry.forward
+      if (items.length === 0) return
+      const operation: CanvasOperation = {
+        operationId: newOperationId(),
+        baseRevision: cur.revision,
+        ops: items
+      }
+      setBusy(true)
+      try {
+        const res = await api.canvas.applyOperations(cur.documentId, operation)
+        if (!res.ok || !res.document) {
+          setStatus(`${dir === 'undo' ? '撤销' : '重做'}失败：${res.error ?? '未知原因'}`)
+          return
+        }
+        docRef.current = res.document
+        setDoc(res.document)
+        setNodes(toFlowNodes(res.document, new Set(selectedRef.current)))
+        setEdges(toFlowEdges(res.document))
+        setStatus('')
+        void refreshDocs()
+      } catch (err) {
+        setStatus(`${dir === 'undo' ? '撤销' : '重做'}失败：${(err as Error).message}`)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [refreshDocs]
+  )
+
+  const undo = useCallback((): void => {
+    const entry = undoStack[undoStack.length - 1]
+    if (!entry) return
+    setUndoStack((s) => s.slice(0, -1))
+    setRedoStack((s) => [...s, entry])
+    void replay(entry, 'undo')
+  }, [undoStack, redoStack, replay])
+
+  const redo = useCallback((): void => {
+    const entry = redoStack[redoStack.length - 1]
+    if (!entry) return
+    setRedoStack((s) => s.slice(0, -1))
+    setUndoStack((s) => [...s, entry])
+    void replay(entry, 'redo')
+  }, [undoStack, redoStack, replay])
+
+  /** 画布中心（flow 坐标） */
+  const centerInFlow = useCallback((): { x: number; y: number } => {
+    const el = wrapRef.current
+    const vp = rf.getViewport()
+    const w = el?.clientWidth ?? 800
+    const h = el?.clientHeight ?? 600
+    return { x: (w / 2 - vp.x) / vp.zoom, y: (h / 2 - vp.y) / vp.zoom }
+  }, [rf])
+
+  /** 选中的分组容器（新建节点时塞进去） */
+  const selectedGroup = useMemo((): Node | null => {
+    const groups = nodes.filter((n) => n.type === 'group' && selected.includes(n.id))
+    return groups.length === 1 ? groups[0] : null
+  }, [nodes, selected])
+
+  /** 新建文本节点 */
+  const newTextNode = useCallback((): void => {
+    const group = selectedGroup
+    const node: CanvasNode = {
+      id: newNodeId(),
+      type: 'text',
+      // 有分组父节点时：position 是**相对父节点**的偏移（React Flow 语义）
+      position: group ? { x: 32, y: 32 } : { ...centerInFlow() },
+      data: { title: '文本', text: '' },
+      parentId: group ? group.id : null,
+      width: TEXT_NODE_W,
+      height: TEXT_NODE_H
+    }
+    void applyOps([{ type: 'upsertNodes', nodes: [node] }])
+  }, [applyOps, centerInFlow, selectedGroup])
+
+  /** 新建分组容器 */
+  const newGroupNode = useCallback((): void => {
+    const node: CanvasNode = {
+      id: newNodeId(),
+      type: 'group',
+      position: { ...centerInFlow() },
+      data: { title: '分组' },
+      parentId: null,
+      width: GROUP_NODE_W,
+      height: GROUP_NODE_H
+    }
+    void applyOps([{ type: 'upsertNodes', nodes: [node] }])
+  }, [applyOps, centerInFlow])
+
+  /** 导入图片（主进程弹对话框 → 复制进 appData → 节点只存引用） */
+  const importImage = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    void (async () => {
+      setBusy(true)
+      try {
+        const media = await api.canvas.importMedia(cur.documentId)
+        if (!media) return
+        const ratio =
+          media.width && media.height ? media.height / media.width : 0.62
+        const w = Math.min(IMAGE_MAX_W, media.width ?? IMAGE_MAX_W)
+        const group = selectedGroup
+        const node: CanvasNode = {
+          id: newNodeId(),
+          type: 'image',
+          position: group ? { x: 32, y: 32 } : { ...centerInFlow() },
+          data: {
+            title: media.fileName,
+            // 节点里**只存引用**，二进制不进文档
+            mediaCode: media.mediaCode,
+            mediaWidth: media.width ?? undefined,
+            mediaHeight: media.height ?? undefined
+          },
+          parentId: group ? group.id : null,
+          width: w,
+          height: Math.round(w * ratio)
+        }
+        await applyOps([{ type: 'upsertNodes', nodes: [node] }])
+      } catch (err) {
+        setStatus(`导入图片失败：${(err as Error).message}`)
+      } finally {
+        setBusy(false)
+      }
+    })()
+  }, [applyOps, centerInFlow, selectedGroup])
+
+  /** 删除选中 */
+  const deleteSelected = useCallback((): void => {
+    if (selected.length === 0) return
+    void applyOps([{ type: 'removeNodes', nodeIds: selected }])
+  }, [applyOps, selected])
+
+  /** 保存（标题落盘；节点改动每批操作已经落盘） */
+  const save = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    void (async () => {
+      try {
+        const list = await api.canvas.rename(cur.documentId, title)
+        setDocs(list)
+        setStatus('已保存')
+      } catch (err) {
+        setStatus(`保存失败：${(err as Error).message}`)
+      }
+    })()
+  }, [title])
+
+  /** 导出文档 JSON */
+  const exportDoc = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    void (async () => {
+      try {
+        const file = await api.canvas.exportDocument(cur.documentId)
+        setStatus(file ? `已导出：${file}` : '已取消导出')
+      } catch (err) {
+        setStatus(`导出失败：${(err as Error).message}`)
+      }
+    })()
+  }, [])
+
+  /** 新建一份空文档 */
+  const newDocument = useCallback((): void => {
+    void (async () => {
+      try {
+        const snap = await api.canvas.createFromText('', '未命名画布')
+        await refreshDocs()
+        await loadDoc(snap.document.documentId)
+      } catch (err) {
+        setStatus(`新建画布失败：${(err as Error).message}`)
+      }
+    })()
+  }, [loadDoc, refreshDocs])
+
+  /** 删除当前文档 */
+  const deleteDocument = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    if (!window.confirm(`删除画布「${cur.title}」？`)) return
+    void (async () => {
+      try {
+        await api.canvas.deleteDocument(cur.documentId)
+        docRef.current = null
+        setDoc(null)
+        setNodes([])
+        setEdges([])
+        const list = await api.canvas.listDocuments()
+        setDocs(list)
+        if (list[0]) await loadDoc(list[0].documentId)
+      } catch (err) {
+        setStatus(`删除失败：${(err as Error).message}`)
+      }
+    })()
+  }, [loadDoc])
+
+  /** 节点本地变化（拖动 / 选择） */
+  const onNodesChange = useCallback((changes: NodeChange[]): void => {
+    setNodes((nds) => applyNodeChanges(changes, nds))
+  }, [])
+
+  const onEdgesChange = useCallback((changes: EdgeChange[]): void => {
+    setEdges((eds) => applyEdgeChanges(changes, eds))
+  }, [])
+
+  const onSelectionChange = useCallback(
+    ({ nodes: sel }: { nodes: Node[]; edges: Edge[] }): void => {
+      setSelected(sel.map((n) => n.id))
+    },
+    []
+  )
+
+  /**
+   * 拖动结束：把最终位置落盘（子节点存**相对父节点**的偏移）。
+   * 顺手做「拖进 / 拖出分组」的改父节点。
+   */
+  const onNodeDragStop = useCallback(
+    (_event: MouseEvent | TouchEvent, node: Node): void => {
+      const internal = rf.getInternalNode(node.id) as InternalNode | undefined
+      const abs = internal?.internals?.positionAbsolute
+      if (!abs) return
+      const cur = docRef.current
+      if (!cur) return
+      const self = cur.nodes.find((n) => n.id === node.id)
+      if (!self) return
+
+      // 找落点分组：中心点落在哪个 group 里
+      let target: CanvasNode | null = null
+      if (self.type !== 'group') {
+        for (const g of cur.nodes) {
+          if (g.type !== 'group' || g.id === self.id) continue
+          const gi = rf.getInternalNode(g.id) as InternalNode | undefined
+          const ga = gi?.internals?.positionAbsolute
+          if (!ga) continue
+          const gw = gi?.measured?.width ?? g.width ?? 0
+          const gh = gi?.measured?.height ?? g.height ?? 0
+          const cx = abs.x + (node.measured?.width ?? self.width ?? 0) / 2
+          const cy = abs.y + (node.measured?.height ?? self.height ?? 0) / 2
+          if (cx >= ga.x && cx <= ga.x + gw && cy >= ga.y && cy <= ga.y + gh) {
+            target = g
+            break
+          }
+        }
+      }
+      const nextParent = target ? target.id : null
+      const parentChanged = (self.parentId ?? null) !== nextParent
+
+      // 位置：顶层 = 绝对坐标；子节点 = 相对父节点的偏移
+      let position = { x: abs.x, y: abs.y }
+      if (nextParent) {
+        const pi = rf.getInternalNode(nextParent) as InternalNode | undefined
+        const pa = pi?.internals?.positionAbsolute
+        if (pa) position = { x: abs.x - pa.x, y: abs.y - pa.y }
+      }
+      const moved = self.position.x !== position.x || self.position.y !== position.y
+      if (!moved && !parentChanged) return
+
+      void applyOps([
+        {
+          type: 'patchNodes',
+          patches: [
+            {
+              id: self.id,
+              position,
+              ...(parentChanged ? { parentId: nextParent } : {})
+            }
+          ]
+        }
+      ])
+    },
+    [applyOps, rf]
+  )
+
+  const currentDocId = doc?.documentId ?? documentId ?? ''
+
+  return (
+    <section className="view canvas-view" data-testid="canvas-view">
+      <div className="view-head">
+        <h1>画布</h1>
+        <span className="tag">
+          {doc ? `${doc.title} · 版本 ${doc.revision} · ${doc.nodes.length} 个节点` : '还没有画布'}
+        </span>
+      </div>
+
+      <div className="canvas-bar" data-testid="canvas-docs">
+        <select
+          className="canvas-select"
+          value={currentDocId}
+          data-testid="canvas-doc-select"
+          onChange={(e) => void loadDoc(e.target.value)}
+        >
+          {docs.length === 0 ? <option value="">（还没有画布文档）</option> : null}
+          {docs.map((d) => (
+            <option key={d.documentId} value={d.documentId}>
+              {d.title}（{d.nodeCount} 节点）
+            </option>
+          ))}
+        </select>
+        <button className="tool" data-testid="canvas-new-doc" onClick={() => void newDocument()}>
+          新建画布
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-del-doc"
+          disabled={!doc}
+          onClick={() => void deleteDocument()}
+        >
+          删除画布
+        </button>
+      </div>
+
+      <div className="canvas-toolbar" data-testid="canvas-toolbar">
+        <button className="tool" data-testid="canvas-new-text" onClick={() => void newTextNode()}>
+          新建文本
+        </button>
+        <button className="tool" data-testid="canvas-new-group" onClick={() => void newGroupNode()}>
+          新建分组
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-import-image"
+          disabled={busy || !doc}
+          onClick={() => void importImage()}
+        >
+          导入图片
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-delete"
+          disabled={selected.length === 0}
+          onClick={() => void deleteSelected()}
+        >
+          删除选中
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-undo"
+          disabled={undoStack.length === 0}
+          onClick={() => undo()}
+        >
+          撤销
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-redo"
+          disabled={redoStack.length === 0}
+          onClick={() => redo()}
+        >
+          重做
+        </button>
+        <input
+          className="canvas-title"
+          value={title}
+          data-testid="canvas-title"
+          placeholder="画布标题"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <button className="tool" data-testid="canvas-save" disabled={!doc} onClick={() => void save()}>
+          保存
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-export"
+          disabled={!doc}
+          onClick={() => void exportDoc()}
+        >
+          导出 JSON
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-fit"
+          onClick={() => void rf.fitView({ padding: 0.2, duration: 200 })}
+        >
+          适配视图
+        </button>
+        <label className="canvas-toggle" title="默认关：普通滚轮不劫持页面滚动">
+          <input
+            type="checkbox"
+            checked={zoomOnScroll}
+            data-testid="canvas-zoom-toggle"
+            onChange={(e) => setZoomOnScroll(e.target.checked)}
+          />
+          滚轮缩放
+        </label>
+      </div>
+
+      {status ? (
+        <div className="canvas-status" data-testid="canvas-status">
+          {status}
+        </div>
+      ) : null}
+
+      <div className="canvas-canvas" ref={wrapRef} data-testid="canvas-canvas">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={NODE_TYPES}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onSelectionChange={onSelectionChange}
+          onNodeDragStop={onNodeDragStop}
+          zoomOnScroll={zoomOnScroll}
+          panOnScroll={false}
+          zoomActivationKeyCode="Control"
+          onlyRenderVisibleElements
+          minZoom={0.2}
+          maxZoom={2.5}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
+          deleteKeyCode={null}
+          nodesConnectable={false}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background color="var(--canvas-grid)" />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+    </section>
+  )
+}

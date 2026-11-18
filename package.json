@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.0",
+    "@xyflow/react": "12.11.2",
     "fflate": "^0.8.3",
     "openclaw": "^2026.10.9",
     "pdfjs-dist": "^6.5.438",

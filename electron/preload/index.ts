@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  CanvasDocumentMeta,
+  CanvasMediaInfo,
+  CanvasOperation,
+  CanvasOperationResult,
+  CanvasSnapshot,
   ChatMessage,
   DomSnapshot,
   EcclawApi,
@@ -212,6 +217,29 @@ const api: EcclawApi = {
     get: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('settings:get'),
     set: (patch: Record<string, unknown>): Promise<Record<string, unknown>> =>
       ipcRenderer.invoke('settings:set', patch)
+  },
+  // 画布视图（第八十八阶段）：普通 IPC，不进 MCP
+  canvas: {
+    getSnapshot: (documentId: string): Promise<CanvasSnapshot> =>
+      ipcRenderer.invoke('canvas:get-snapshot', documentId),
+    listDocuments: (): Promise<CanvasDocumentMeta[]> => ipcRenderer.invoke('canvas:list-documents'),
+    createFromText: (text: string, title?: string): Promise<CanvasSnapshot> =>
+      ipcRenderer.invoke('canvas:create-from-text', text, title),
+    applyOperations: (
+      documentId: string,
+      operation: CanvasOperation
+    ): Promise<CanvasOperationResult> =>
+      ipcRenderer.invoke('canvas:apply-operations', documentId, operation),
+    deleteDocument: (documentId: string): Promise<boolean> =>
+      ipcRenderer.invoke('canvas:delete-document', documentId),
+    importMedia: (documentId: string): Promise<CanvasMediaInfo | null> =>
+      ipcRenderer.invoke('canvas:import-media', documentId),
+    mediaData: (mediaCode: string): Promise<string | null> =>
+      ipcRenderer.invoke('canvas:media-data', mediaCode),
+    exportDocument: (documentId: string): Promise<string | null> =>
+      ipcRenderer.invoke('canvas:export-document', documentId),
+    rename: (documentId: string, title: string): Promise<CanvasDocumentMeta[]> =>
+      ipcRenderer.invoke('canvas:rename', documentId, title)
   }
 }
 

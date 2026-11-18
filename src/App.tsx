@@ -3,6 +3,7 @@ import {
   api,
   type AllowRule,
   type ApprovalScope,
+  type CanvasDocumentMeta,
   type ChatMessage,
   type DocumentOutlineNode,
   type DocumentPageImage,
@@ -24,6 +25,7 @@ import {
   type WriteGuardMode
 } from './api'
 import Chat from './views/Chat'
+import CanvasView from './views/Canvas'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
 import Settings, { type UiTheme } from './views/Settings'
@@ -41,6 +43,7 @@ import {
   type UiPrefs
 } from './ui-prefs'
 import {
+  IconCanvas,
   IconChat,
   IconFiles,
   IconHost,
@@ -53,7 +56,7 @@ import {
   type IconProps
 } from './views/icons'
 
-type View = 'chat' | 'models' | 'skills' | 'packages' | 'files' | 'host' | 'settings'
+type View = 'chat' | 'models' | 'skills' | 'packages' | 'files' | 'host' | 'canvas' | 'settings'
 
 /** 写操作票据状态在卡片上的文案 */
 const APPROVAL_STATUS_TEXT: Record<WriteApprovalStatus, string> = {
@@ -103,7 +106,8 @@ const NAV: NavEntry[] = [
   { key: 'skills', label: '技能', Icon: IconSkills },
   { key: 'packages', label: '平台包', Icon: IconPackages },
   { key: 'files', label: '文件库', Icon: IconFiles },
-  { key: 'host', label: '宿主事件', Icon: IconHost }
+  { key: 'host', label: '宿主事件', Icon: IconHost },
+  { key: 'canvas', label: '画布', Icon: IconCanvas }
 ]
 
 /** 侧栏标题与筛选框占位文案（按视图切换） */
@@ -114,6 +118,7 @@ const SIDE_META: Record<View, { title: string; filter: string }> = {
   packages: { title: '平台包', filter: '筛选平台包…' },
   files: { title: '文件库', filter: '筛选文件…' },
   host: { title: '宿主事件', filter: '筛选事件…' },
+  canvas: { title: '画布', filter: '' },
   settings: { title: '设置', filter: '' }
 }
 
@@ -183,7 +188,8 @@ function isBusinessView(key: string): key is View {
     key === 'skills' ||
     key === 'packages' ||
     key === 'files' ||
-    key === 'host'
+    key === 'host' ||
+    key === 'canvas'
   )
 }
 
@@ -227,6 +233,10 @@ export default function App(): JSX.Element {
   const [defaultView, setDefaultView] = useState<string>('chat')
   /** 用户是否已手动切过视图：设置加载完不再把用户拽回默认工作区 */
   const userNavRef = useRef(false)
+  /** 当前画布文档 id（第八十八阶段；画布视图的当前文档） */
+  const [canvasDocId, setCanvasDocId] = useState<string | null>(null)
+  /** 画布文档清单（侧栏显示） */
+  const [canvasDocs, setCanvasDocs] = useState<CanvasDocumentMeta[]>([])
 
   const refreshGateway = useCallback(async () => {
     setGateway(await api.gateway.status())
@@ -270,6 +280,15 @@ export default function App(): JSX.Element {
       })
     })
   }, [])
+
+  // 第八十八阶段：进画布视图时拉一次文档清单（侧栏显示）
+  useEffect(() => {
+    if (view !== 'canvas') return
+    void api.canvas
+      .listDocuments()
+      .then(setCanvasDocs)
+      .catch(() => setCanvasDocs([]))
+  }, [view])
 
   // 主题写进 <html data-theme>：CSS token 整块切换
   useEffect(() => {
@@ -437,6 +456,16 @@ export default function App(): JSX.Element {
             items: files.map((f) => ({ label: f.name, sub: `${f.size} B` }))
           }
         ]
+      case 'canvas':
+        return [
+          {
+            head: '画布文档',
+            items: canvasDocs.map((d) => ({
+              label: d.title,
+              sub: `${d.nodeCount} 节点 · v${d.revision}`
+            }))
+          }
+        ]
       case 'host':
         return [
           {
@@ -585,7 +614,12 @@ export default function App(): JSX.Element {
           />
         ) : (
           <div className="work" data-testid="work">
-            {view === 'chat' && <Chat gateway={gateway} />}
+            {view === 'chat' && (
+              <Chat gateway={gateway} onOpenCanvas={(id) => { setCanvasDocId(id); go('canvas') }} />
+            )}
+            {view === 'canvas' && (
+              <CanvasView documentId={canvasDocId} onSelectDocument={setCanvasDocId} />
+            )}
             {view === 'models' && <Models />}
             {view === 'skills' && (
               <SkillsView skills={skills} onChange={setSkills} />

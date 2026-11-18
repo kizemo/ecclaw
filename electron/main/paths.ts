@@ -35,6 +35,11 @@ export const paths = {
   workspaceDir: () => path.join(paths.openclawStateDir(), 'workspace'),
   /** 文件库 */
   fileLibraryDir: () => path.join(paths.openclawStateDir(), 'file-library'),
+  /**
+   * 画布目录（第八十八阶段）。
+   * 文档落 <canvasDir>/<documentId>.json；媒体落 <canvasDir>/<documentId>/media/。
+   */
+  canvasDir: () => path.join(paths.openclawStateDir(), 'canvas'),
   /** 日志 */
   logsDir: () => app.getPath('logs')
 }
