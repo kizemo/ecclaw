@@ -433,6 +433,8 @@ feat `1f4d36e` + docs `cad5007`；交接见 `handoff-ecclaw-phase87-final-2026-1
 **阶段一缺口（9 条）**：① 无连线创建 UI ② 无图片裁剪/派生 ③ 无 PNG 导出 ④ 无 Agent 侧 `canvas_*` 工具面 ⑤ 无独立画布宿主进程 ⑥ 文档真值在本地 ⑦ 撤销栈只在内存 ⑧ 拖放只在 `onNodeDragStop` 落盘 ⑨ 节点文本只读、无双击编辑；
 feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-11-18.md`。
 > **第八十九阶段（图标重制 = 用户指定 `src/logo_ec.png` → app 图标 + 应用内品牌位）已完成并真机验证（typecheck 0 错 + build 通过 + 静态自测 **23/23** + CDP e2e **20/20**；全量回归 **run128**：**72 套 / 1983 PASS / 13 FAIL**，其中 phase79 的 10 条为跑批期抖动、单跑复验 24/24 全绿）**：**选题为用户显式指定**（用户指令「以 `F:\soft\00selfmade\ecclaw\src\logo_ec.png` 为源制作 app 图标并在应用中使用」→ **无需标注「用户未显式勾选」**）；
+> **第九十 / 九十一阶段（画布 Agent 能力「内置」化 = 内置技能 + 内置 CLI + 本地回环桥，不用 MCP、非可下载插件）已完成并真机验证（typecheck 0 错 + build 通过 + 静态自测 **59/59** + **35/35** + 真机 e2e **27/27** + **agent 真调两轮 failures:0**（第二轮不带 `--bridge`）；全量回归 **run129**：**73 套 / 2028 PASS / 6 FAIL**（红点=历史固有 phase4s 1 + phase3r 2；phase79 跑批 FAIL=3 单跑复验 24/24 全绿（抖动套件）；phase4v 记 0/0 为旧计数口径，单跑 17/17 全绿））**：**选题为用户显式指定**（用户指令「希望我们的 ecclaw 进行改进，画布的 Agent 能力直接内置，而不是通过可下载独立插件，不使用 MCP。请根据这个要求优化」→ **无需标注「用户未显式勾选」**）；铁证：宿主 `host-server.mjs` 的 **27** 个 `ecclaw_*` 工具一字未改（`git diff` 干净）、**无第二个 MCP server**、CLI **零外部依赖**（只用 `node:` 内置模块）、`package.json`/`pnpm-lock.yaml` 未改；交付 = 内置 CLI `resources/canvas/canvas-tool.mjs` + 内置技能 `resources/skills/canvas/SKILL.md` + 安装器 `electron/main/canvas/skill.ts` + 开关闸门 `electron/main/canvas/agent-tools.ts` + 共用服务层 `electron/main/canvas/service.ts` + PNG 导出 `electron/main/canvas/export.ts`，并撤除已被用户否决的 `ecclaw-canvas` stdio MCP 方案；**桥文件自动发现**（`--bridge` > env > 安装位置推导）与 **CLI 失败不吞**（`unwrap()`）两个真问题由本轮 e2e 抓到并修复；铁律：MCP 工具数恒 27、依赖零新增、渲染侧零裸 hex 不破、未碰真站套件。
+
 **探针铁证**（源图 `src/logo_ec.png` 实测）：① 18 732 B、PNG 签名 ✓、IHDR **600×600** / bitDepth 8 / **colorType 6 (RGBA)** / 非隔行；② 四角与中心 alpha=0 → **透明底**，主色 11/13/12 灰阶 = 近黑 **#0b0b0b**（描边型字形）；③ 可见内容 bbox (7,113)-(593,485) = **587×373**（左右几乎贴边、上下各留白 113/114 px）→ 字形扁宽、画布大量留白；④ 原 `resources/icon.ico` 目录 = 8 条目 16/24/32/48/64/128/**256/256** → **ICO 目录宽高各 1 字节，0 只表达 256，512 不可表达**（README §5.91「8 尺寸含 512」表述与容器实际不符，本轮更正）；⑤ `electron/main/index.ts:152` 已按平台取 `resources/icon.ico`(win32) / `icon.png` → **文件名不变 → 主进程零改动**；
 交付 7 个文件 —— `resources/icon.png`（24 330 B，512×512，藏青方章 bbox 28..483、底 **rgb(4,57,94)=#04395e**、白字形 29 387 px、四角透明）、`resources/icon.ico`（18 363 B，8 条目 **16/24/32/40/48/64/128/256**）、`src/brand-icon.png`（与 `resources/icon.png` **同字节**）、`src/logo_ec.png`（用户指定源，18 732 B）、`tools/gen-app-icon.cjs`（生成器，**零新增依赖**，复用既有 `@napi-rs/canvas`）、`src/App.tsx`（`.brand-mark` 内联 SVG → `<div className="brand-mark" role="img" aria-label="ecclaw" />`）、`src/styles.css`（`.brand-mark` 改走 `background-image: url('./brand-icon.png')`，**`--brand-badge` token 保留不删**）；
 **关键决定**：① 配方 = **藏青方章 + 源字形 alpha 遮罩重染纯白**（源图透明底近黑，直接当窗口图标在深色任务栏不可见 → 沿用第八十七阶段方章 chrome 保对比度，**字形几何全部来自用户指定源**；代价 = 「用户字形 + 品牌底」而非「纯用户原图」，若要像素级原样须改不透明底重采样）② **品牌位由内联 SVG 改为位图**（与窗口/任务栏图标**同字节同像素**；避开 tsx import PNG 与 `vite/client` 类型声明、不产生 .tsx 裸 hex → 渲染侧零裸 hex 不变量不破；代价 = 品牌位不再随主题 token 变色，本就地主题不变）③ **ICO 尺寸表 = 16/24/32/40/48/64/128/256**（512 只以 `resources/icon.png` 提供）④ **`tools/gen-app-icon.cjs` 进仓库**（二进制产物无生成器不可复现，先例 phase69 `tools/axe-census.cjs`；零新增依赖）⑤ `src/logo_ec.psd`（286 KB 设计源）**不入库**，留在工作区由用户自持；
@@ -2045,6 +2047,65 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
   必须 `async function main()` + `main().catch(…)`。
 
 **交接**：`handoff-ecclaw-phase85-final-2026-11-14.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
+
+## 第九十阶段（2026-11-18）：画布 Agent 能力形态定案（内置 vs 可下载插件 vs MCP） 📐
+
+**触发**：用户指令「希望我们的 ecclaw 进行改进，画布的 Agent 能力直接内置，而不是通过可下载独立插件，不使用 MCP。请根据这个要求优化」。
+
+**候选与定案**（详见 `handoff-ecclaw-phase90-plan-2026-11-18.md` / `handoff-ecclaw-phase90-plan2-2026-11-18.md`）：
+
+- 方案 A（已实现但被否决）：第二个 stdio MCP 服务器 `ecclaw-canvas`（`resources/mcp/canvas-server.mjs`）→ **违反「不使用 MCP」**，已从 `electron/main/mcp-bridge.ts` 撤除（该文件 git diff 干净 → 旧方案从未进 HEAD，无需回滚提交）；遗留文件**不提交也不删**。
+- 方案 B（已否决）：可下载插件层 → **违反「不是可下载独立插件」**。
+- **方案 C（定案）**：内置技能 + 内置 CLI + 既有 loopback host-bridge → agent 用内核**自带 exec 工具**跑应用自带命令，宿主 27 个 `ecclaw_*` 工具一字未改，MCP 面零扩张。
+
+**为何选 C**：三条用户约束同时满足的唯一解；且复用第八十八阶段已有的 `host-bridge.dispatch()` 与画布服务层 → **UI 与 agent 走同一实现**（幂等键 + 乐观锁两侧都生效），不产生第二套语义。
+
+## 第九十一阶段（2026-11-18）：画布 Agent 能力「内置」落地（内置技能 + 内置 CLI + 本地回环桥） ✅
+
+### 交付表
+
+| 文件 | 作用 |
+|---|---|
+| `resources/canvas/canvas-tool.mjs` | 内置命令行入口，**零外部依赖**（只用 `node:` 内置模块）；5 op = `list` / `create` / `snapshot` / `apply` / `rename`；桥文件优先级 `--bridge` > `ECCLAW_HOST_BRIDGE_FILE` > 安装位置推导；`unwrap()` 保证内层 `ok:false` 不被包成成功 |
+| `resources/skills/canvas/SKILL.md` | 内置技能模板（frontmatter `name: ecclaw-canvas`；占位符 `{{CANVAS_TOOL_CMD}}` / `{{HOST_BRIDGE_FILE}}`） |
+| `electron/main/canvas/skill.ts` | 安装器：复制 CLI → `<stateDir>/tools/`，生成 `.cmd`/`.sh` 包装脚本，渲染并写托管技能 `<stateDir>/skills/ecclaw-canvas/SKILL.md`（幂等：内容相同不重写，返回 `rewritten`） |
+| `electron/main/canvas/agent-tools.ts` | 开关 + 闸门：读写 `<stateDir>/canvas-agent.json`；导出 `canvasAgentCapabilityEnabled()` / `setCanvasAgentCapabilityEnabled()` / `assertCanvasAgentCapabilityEnabled()`；**刻意不 import `openclaw-config`**（openclaw schema 硬约束）、**不 import host-bridge**（避免反向依赖成环） |
+| `electron/main/canvas/service.ts` | 画布服务层（UI 与 agent 同一套实现，幂等键 + 乐观锁都生效） |
+| `electron/main/canvas/export.ts` | 主进程光栅化导出 PNG |
+| `electron/main/host-bridge.ts` | 5 个 canvas 分支统一过 `assertCanvasAgentCapabilityEnabled()` 闸门 |
+| `electron/main/canvas/index.ts` | IPC 改 `canvas:get-agent-capability-enabled` / `canvas:set-agent-capability-enabled`；**不注册任何 MCP 服务器** |
+| `electron/main/paths.ts` | 新增 `canvasToolDir()`（`<stateDir>/tools`）、`canvasAgentConfigFile()`（`<stateDir>/canvas-agent.json`） |
+| `electron/main/index.ts` | 启动时 `installCanvasSkill()`，打印「[ecclaw] 内置画布能力已就绪：<skillPath>」 |
+| `electron/preload/index.ts` / `electron/shared/types.ts` | `canvas.getAgentCapabilityEnabled()` / `setAgentCapabilityEnabled(enabled)`；删 `CANVAS_MCP_SERVER_NAME` |
+| `src/views/Canvas.tsx` / `src/views/canvas/nodes.tsx` / `src/api.ts` / `src/styles.css` | 「Agent 画布能力（内置）」开关（`data-testid="canvas-agent-tools-toggle"`）；节点文字双击编辑（Enter 提交 / Esc 取消 / 失焦提交，写回只走 `applyOps({type:"patchNodes"})`）；前端接线与样式 |
+
+### 验证
+
+| 套件 | 结果 | 说明 |
+|---|---|---|
+| `phase90b-selftest.cjs` | **59 PASS / 0 FAIL** | 静态自测：宿主 27 工具未改 + git diff 干净 / 无第二个 MCP server / CLI 零外部依赖 + 5 op 映射 + `x-ecclaw-token` + `/rpc` / 技能两占位符 / 安装器幂等 / 5 分支过闸门 / IPC-preload-UI 新命名 / 渲染侧零裸 hex / package.json 未改 / 假桥实跑 CLI |
+| `phase90-selftest.cjs` | 35 PASS / 0 FAIL | 前一子代理成果套件仍全绿 |
+| `phase91-e2e.cjs` | **27 PASS / 0 FAIL** | 真机端到端（对真跑的 ecclaw 实例）：开关关→桥拒 / 开→list、create、snapshot、apply、rename 全通 / 幂等键（同 `operationId` → `duplicate:true` 且 revision 不变）/ 乐观锁（错 `baseRevision` → `ok:false, code:"conflict"` 并回传 revision）/ 真落盘 / `.cmd` 包装脚本可用 / 技能占位符已渲染 |
+| agent 真调（第 1 轮） | **成功** | `toolSummary={calls:5,tools:[skills_read,tool_call,exec],failures:0}` → 读技能 → exec 跑 `canvas-tool.cmd create` → 建出 `cv-mwm466fb-3vajga`（标题 `agent-e2e`） |
+| agent 真调（第 2 轮，**不带 `--bridge`**） | **成功** | `toolSummary={calls:1,tools:[exec],failures:0}` → 建出 `cv-mwm5cs0j-bt6kq7`（标题 `agent-e2e2`）→ **桥自动发现（安装位置推导）实证**；日志 `C:/Temp/ecclaw-verify/phase91-agent-e2e2.log` |
+| `npm run typecheck` / `npx electron-vite build` | 0 错 / 通过 | node + web |
+| 全量回归 | **run129** | 73 套 / 2028 PASS / 6 FAIL（红点=历史固有 phase4s 1 + phase3r 2；phase79 跑批 FAIL=3 单跑复验 24/24 全绿（抖动套件）；phase4v 记 0/0 为旧计数口径，单跑 17/17 全绿） |
+
+### 本轮 e2e 抓到并已修的两个真问题
+
+1. **CLI 把失败包成成功**：宿主桥对「乐观锁冲突」不抛异常而回 `{ok:false,code:"conflict"}`；CLI 原样包进 `{ok:true,result}` → agent 会把冲突当成功。已加 `unwrap()`：内层 `ok===false` → CLI 级失败（`{ok:false,error,code,revision}` + 非 0 退出）；`rename` 回 null 也算失败。
+2. **agent 必须手动补 `--bridge`**：agent 进程环境没有 `ECCLAW_HOST_BRIDGE_FILE`。已在 `resolveBridgeFile` 加 `defaultBridgeFile()` = `path.resolve(path.dirname(SELF),"..","host-bridge.json")`；优先级 `--bridge` > env > 安装位置推导。**已复装修 CLI 后复验通过**（第 2 轮 agent 真调）。
+
+### 铁律保持
+
+- MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；**依赖零新增**（`package.json` / `pnpm-lock.yaml` 未改）。
+- 渲染侧 `.tsx` **零裸 hex** 不变量不破（第七十八阶段）；settings 新键**顶层扁平**（浅合并）。
+- 未碰 `electron/main/document-preview.ts`、未碰 `platform-packages`、未跑真站 `phase3s` / `phase3q`。
+- 本轮测试产生的画布文档（`cv-mwm42gps-btxu4d` / `cv-mwm43lw9-zy9qjl` / `cv-mwm466fb-3vajga` / `cv-mwm5azew-pziok1` / `cv-mwm5cs0j-bt6kq7`）留在用户画布里，**由用户自行在画布视图删除**（不代删用户数据）。
+
+### 已知缺口（阶段二余下）
+
+画布内图片不能裁剪 / 派生新图；连线只能程序生成、无手动画线界面；撤销栈只在内存（刷新即丢，文档本身已落盘）；拖动位置只在 `onNodeDragStop` 落盘；文档真值只在本地（达笔在云端），无云端同步与分享；富文本与分层（PSD）导出属阶段三。
 
 ## 第八十九阶段（2026-11-18）：图标重制 = 用户指定 `src/logo_ec.png` → app 图标 + 应用内品牌位 ✅
 

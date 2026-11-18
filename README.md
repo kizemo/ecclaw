@@ -3761,6 +3761,35 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 
 **交接**：见 `handoff-ecclaw-phase89-final-2026-11-18.md`（本阶段收官）。
 
+### 5.94 画布 Agent 能力「内置」化：内置技能 + 内置 CLI + 本地回环桥（不用 MCP、非可下载插件）（第九十 / 九十一阶段）
+
+**用户口径**：「希望我们的 ecclaw 进行改进，画布的 Agent 能力直接内置，而不是通过可下载独立插件，不使用 MCP。」
+
+**落地形态**（满足三条：随包分发的内置能力 / 不走 MCP / 不是可插拔下载层）：
+
+```
+openclaw agent（内核自带 exec 工具）
+  └─ exec: "<stateDir>/tools/canvas-tool.cmd" list|create|snapshot|apply|rename
+       └─ 读 <stateDir>/host-bridge.json → POST http://127.0.0.1:<port>/rpc {op:"canvas-*"} + x-ecclaw-token
+            └─ 主进程 host-bridge.dispatch() → electron/main/canvas/service.ts → 画布落盘
+```
+
+| 关键点 | 做法 |
+|---|---|
+| 不用 MCP | 宿主 `host-server.mjs` 的 27 个 `ecclaw_*` 工具**一字未改**，没有第二个 MCP server；早前的 `ecclaw-canvas` stdio 方案已被用户否决并彻底撤除（`mcp-bridge.ts` 当前 git diff 干净 → 从未进 HEAD） |
+| 不是可下载插件 | CLI `resources/canvas/canvas-tool.mjs` 与技能 `resources/skills/canvas/SKILL.md` **随包分发**；启动时 `canvas/skill.ts` 安装器复制 CLI 到 `<stateDir>/tools/`、生成 `.cmd`/`.sh` 包装脚本、渲染托管技能（占位符 `{{CANVAS_TOOL_CMD}}` / `{{HOST_BRIDGE_FILE}}`）；内容相同不重写（幂等，返回 `rewritten`） |
+| 零新增依赖 | CLI 只用 `node:` 内置模块；`package.json` / `pnpm-lock.yaml` 本阶段未改 |
+| 桥文件自动发现 | 优先级 `--bridge` > `ECCLAW_HOST_BRIDGE_FILE` > **安装位置推导**（CLI 装在 `<stateDir>/tools/`，上一级即 stateDir）→ agent 不必手动补 `--bridge` |
+| 失败不吞 | 宿主桥对乐观锁冲突回 `{ok:false,code:"conflict"}` 而**不抛异常** → CLI 加 `unwrap()`：内层 `ok===false`、或 `rename` 回 null，一律判 CLI 级失败（`{ok:false,error,code,revision}` + 非 0 退出），否则 agent 会把冲突当成功 |
+| UI 与 agent 同一实现 | 两侧都走 `canvas/service.ts`，**幂等键**（同 `operationId` → `duplicate:true` 且 revision 不变）与**乐观锁**（错 `baseRevision` → `conflict` 并回传当前 revision）都生效 |
+| 能力闸门 | `<stateDir>/canvas-agent.json` 开关（默认关 → 桥直接拒）；`host-bridge.ts` 的 5 个 canvas 分支（list / create / snapshot / apply-operations / rename）统一过 `assertCanvasAgentCapabilityEnabled()` |
+| 刻意不 import | `canvas/agent-tools.ts` 不 import `openclaw-config`（openclaw schema 硬约束）、不 import `host-bridge`（避免反向依赖成环） |
+| 铁律保持 | MCP 工具数恒 **27**；依赖**零新增**；渲染侧 `.tsx` **零裸 hex** 不变量不破；未碰 `document-preview.ts` / `platform-packages`；未跑真站 phase3s / phase3q |
+
+**同阶段交付**：① 画布导出 PNG（主进程光栅化 `canvas/export.ts`）；② 节点文字双击编辑（Enter 提交 / Esc 取消 / 失焦提交，写回只走 `applyOps({type:"patchNodes"})`）；③ 前端「Agent 画布能力（内置）」开关（`data-testid="canvas-agent-tools-toggle"`）+ IPC 改名 `canvas:get|set-agent-capability-enabled`。
+
+**验证**：typecheck 0 错（node + web）、build 通过；静态自测 `phase90b-selftest` **59/59**（宿主 27 工具未改 + 无第二个 MCP server + CLI 零外部依赖 + 5 op 映射 + `x-ecclaw-token` + `/rpc` + 技能两占位符 + 安装器幂等 + 5 分支过闸门 + IPC/preload/UI 新命名 + 零裸 hex + package.json 未改 + 假桥实跑 CLI）与 `phase90-selftest` **35/35**；真机 e2e `phase91-e2e` **27/27**（开关关→桥拒、开→list/create/snapshot/apply/rename 全通、幂等键、乐观锁、真落盘、`.cmd` 包装脚本可用、技能占位符已渲染）；**agent 真调两轮**（`openclaw agent --local --json`）：第一轮 `calls:5, tools:[skills_read,tool_call,exec], failures:0`，第二轮**不带 `--bridge`** `calls:1, tools:[exec], failures:0` → 桥自动发现实证。全量回归 **run129**：**73 套 / 2028 PASS / 6 FAIL**（红点=历史固有 phase4s 1 + phase3r 2；phase79 跑批 FAIL=3 单跑复验 24/24 全绿（抖动套件）；phase4v 记 0/0 为旧计数口径，单跑 17/17 全绿）
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
