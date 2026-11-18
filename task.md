@@ -439,7 +439,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 **旧断言更新**（按 phase54/76/77/79/85/86 先例，**更新断言不回退产品**）：第八十七阶段 e2e/自测断言的是「`.brand-mark` 是 `<svg>` + 三条 L8 路径 + rect fill」→ 品牌位改位图后必然假红 → **改断言**（改后 e2e **12/12** + 静态自测 **20/20**）；
 **真机实证**：新 `phase89-e2e.cjs` **20/20** —— 资源层字节/像素 + 打包产物 `out/renderer/assets/brand-icon-DIbvf8v_.png` 同字节 + DOM 背景指向该产物 + **`Page.captureScreenshot` 取品牌位真实像素**（navy 11 372 / white 2 020）+ **窗口图标走 Win32 `WM_GETICON` 取位图**（48×48，navy 1 389 / white 246，**不靠截屏**）；新 `phase89-selftest.cjs` **23/23**（含**重跑生成器三产物字节不变＝可复现**）；
 **回归假红定位（本轮唯一新红，已结）**：phase79 在 run128 跑批里 PASS=3 / FAIL=10 —— 进设置页 PASS 后**设置搜索输入框 `set-search` 的值未生效 → hits=0** → 后续 `set-hit-skills-packageRepo` 取到 null 触发 `Cannot read properties of null (reading 'click')`；跑批结束后**单跑复验 `phase79-e2e.cjs`（必传 host-server.mjs + host-bridge.json 两参）= 24 PASS / 0 FAIL 全绿** → 判为**跑批期抖动**（该套件历史 run126 亦 FAIL=3，本就是抖动套件），**非本轮改动引起**（本轮只动 `.brand-mark` 品牌位与图标资源，不碰设置页搜索逻辑；同批 phase78 / phase80 两个设置搜索套件均全绿）→ **不改产品、不回退**（按 phase54/76/77/79/85/86 先例「更新断言不回退产品」，本轮连断言都不用改）；
-feat `(待提交)` + docs `(待提交)`；交接见 `handoff-ecclaw-phase89-final-2026-11-18.md`。
+feat `0c44741` + docs `e261601`；交接见 `handoff-ecclaw-phase89-final-2026-11-18.md`。
 
 
 
