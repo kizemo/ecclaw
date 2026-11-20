@@ -3870,6 +3870,42 @@ openclaw agent（内核自带 exec 工具）
 
 **未做**：达笔 P0 其余项（网格吸附、背景网格随缩放、加载遮罩 + 失败三态卡、统一确认弹窗、文档名内联编辑、拖拽上传遮罩、节点标题双击编辑）→ 后续轮次逐个做。
 
+### 5.98 画布网格吸附：拖动节点对齐到背景网格（第九十四阶段 · 达笔 UI 优化第三轮）
+
+**用户口径**：按达笔 P0 清单优化画布 UI，每轮只做一个功能点。第三轮 = P0-4 网格吸附（**用户未逐字勾选**：用户 2026-11-20 会话内给出 P0 候选清单并说「下一轮从达笔 P0 剩余里选一个功能点」，本轮按此授权选 P0-4）。
+
+**落地形态**：吸附开关**并入既有控件条**（`.canvas-controls`，不另起浮层），按钮文案随当前态显示「吸附」/「吸附·开」：
+
+    [ 平移 ] [ − ] [ 145% ] [ + ] [ 适配 ] [ 完整/聚焦/精简 ] [ 吸附 ]
+
+| 关键点 | 做法 |
+|---|---|
+| 吸附状态 | `snapToGrid: boolean`，**默认关** —— 与既有拖拽行为逐字一致，零回归；网格边长 `GRID_SIZE = 20` |
+| RF props | `<ReactFlow snapToGrid={snapToGrid} snapGrid={[20, 20]}>`；`snapGrid` 用 `useMemo` 固定引用，避免每次渲染改 store |
+| 快捷键 | **G = 开/关吸附**；`INPUT`/`TEXTAREA`/contenteditable 聚焦不劫持、画布不可见（`offsetParent===null`）不响应、带 Ctrl/⌘/Alt 不响应（护栏与 H/V 一致） |
+| 控件条并入 | 吸附按钮**追加**在「视图」按钮之后（红线 12：新交互不另起浮层），`data-testid="canvas-ctrl-snap"` + `data-snap="on\|off"` |
+| 背景同源 | `<Background gap={20} offset={0.5}>` —— 吸附网格必须与背景格点**同源同相位**，否则吸附角点落在格点半格上 |
+| 视觉 | 根容器 `data-canvas-snap="on\|off"`；按钮选中态走 `--accent-soft` / `--on-accent-soft` token（渲染侧零裸 hex 不变量不破） |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；`host-server.mjs` 一字未改；`placeFreeSlot` 未改（双不变量原样成立）；未碰真站 phase3s / phase3q |
+
+**本轮抓到的真问题**（库源码铁证，非试错）：
+
+1. **吸附是拖动过程中实时发生的**，不是松手才吸 —— `@xyflow/system` 的 `XYDrag.updateNodes`：
+   `let nextPosition = { x: x - dragItem.distance.x, ... }; if (snapToGrid) nextPosition = snapPosition(nextPosition, snapGrid)`
+   → `snapPosition = grid * Math.round(p / grid)`，是**绝对**网格（相对世界原点），不是相对位移。
+2. **`<Background>` 默认 `offset=0` 会让格点与吸附网格差半个格且随缩放漂移** —— RF 内部 `offsetXY[0] * zoom || 1 + dims / 2` 的 `|| 1 +` 分支使点位世界坐标 = `m*20 - (10 + 1/zoom)`；传 `offset={0.5}` 后 `scaledOffset = 0.5*zoom`（真值，不再走 `||` 分支）→ `patternTransform = translate(-0.5z)`、dot 的 `cx = z/2` → 点位世界坐标 = `m*20`，**任意缩放下都精确落在整数倍**。
+3. **运行时切换即时生效** —— `snapToGrid` / `snapGrid` 在 RF 的 `reactFlowFieldsToTrack` 里 → 走 `useDirectStoreUpdater` → 点按钮不用重启。
+4. **RF v12.11.2 的 `snapToGrid` 只支持布尔**（不支持新文档里的函数式写法）；store 默认 `snapToGrid=false` / `snapGrid=[15,15]`。
+5. **多选拖拽是另一条分支**：`multiDragSnapOffset` 存在时是 `Math.round(nextPosition.x + offset)` → **多选拖拽只吸附到整数，不是网格整数倍**。库行为，本轮如实记录不修。
+6. **拖拽锚点吃掉首段位移（不是产品缺陷）**：`XYDrag` 的 `'start'` 与首个 `'drag'` 事件里 `startDrag(event)` 与 `updateNodes(pointerPos)` 用**同一坐标** → 首个被投递的 mousemove 位移被吃掉（`nodeDragThreshold=1`）；Chrome 会合并高频 mousemove，16ms 步长时首段可达 ~5 屏幕 px。逐点采样（`phase94-drag-diag.cjs`）：step1 位移 = 0，step2 起 deficit ≈ ±0.6 屏幕 px（取整噪声）→ **稳态 1:1 跟随**，别再当 bug 查。
+7. **`onlyRenderVisibleElements` 开着** → 拖拽终点必须留在画布内，否则节点出视口不渲染、e2e 读到 null。
+
+**验证**：typecheck 0 错、build 通过；新 GUI e2e（CDP 真鼠标真按键）`phase94-snap` **22/22** —— 其中「吸附开 → 落点是 GRID 整数倍」实测 549.5 → 580/300，「吸附关 → 落点非整数倍」实测 580/300 → 613.815/321.357，`effectiveZoom` 1.68566 与控件条读数一致（指针位移换算 1:1）。全量回归 `run134`：**74 套 / 2034 PASS / 27 FAIL**（跑批期抖动红点 phase80(23) + phase81(1) —— **两项单跑均全绿**（phase80 26/26、phase81 26/26），判为环境抖动非本轮回归；固有噪声 phase4s(1)、phase3r(2) = run131/run133 同名同数；phase4v 记 0/0 = 旧计数口径）→ **扣除抖动后 2058 PASS / 3 FAIL，与 run131/run133 基线（74 套 / 2058 PASS / 3 FAIL）逐字一致**
+
+**已知取舍**：背景格点整体平移了 ~10 世界单位（密度/样式不变）——这是「格点与吸附网格同相位」的必要代价；若要回退，去掉 `<Background>` 的 `offset={0.5}` 即可（代价：吸附角点与格点差半格）。新节点落位 `placeFreeSlot` **刻意不吸附化**（吸附化会破坏「绝不重合 / 绝不推出视口」两条不变量）→ 新节点首拖才吸。
+
+**未做**：达笔 P0 其余项（背景网格随缩放、加载遮罩 + 失败三态卡、统一确认弹窗、文档名内联编辑、拖拽上传遮罩、节点标题双击编辑）→ 后续轮次逐个做。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
