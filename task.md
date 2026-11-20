@@ -435,6 +435,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第八十九阶段（图标重制 = 用户指定 `src/logo_ec.png` → app 图标 + 应用内品牌位）已完成并真机验证（typecheck 0 错 + build 通过 + 静态自测 **23/23** + CDP e2e **20/20**；全量回归 **run128**：**72 套 / 1983 PASS / 13 FAIL**，其中 phase79 的 10 条为跑批期抖动、单跑复验 24/24 全绿）**：**选题为用户显式指定**（用户指令「以 `F:\soft\00selfmade\ecclaw\src\logo_ec.png` 为源制作 app 图标并在应用中使用」→ **无需标注「用户未显式勾选」**）；
 > **第九十 / 九十一阶段（画布 Agent 能力「内置」化 = 内置技能 + 内置 CLI + 本地回环桥，不用 MCP、非可下载插件）已完成并真机验证（typecheck 0 错 + build 通过 + 静态自测 **59/59** + **35/35** + 真机 e2e **27/27** + **agent 真调两轮 failures:0**（第二轮不带 `--bridge`）；全量回归 **run129**：**73 套 / 2028 PASS / 6 FAIL**（红点=历史固有 phase4s 1 + phase3r 2；phase79 跑批 FAIL=3 单跑复验 24/24 全绿（抖动套件）；phase4v 记 0/0 为旧计数口径，单跑 17/17 全绿））**：**选题为用户显式指定**（用户指令「希望我们的 ecclaw 进行改进，画布的 Agent 能力直接内置，而不是通过可下载独立插件，不使用 MCP。请根据这个要求优化」→ **无需标注「用户未显式勾选」**）；feat `8898f5d` + docs `f8b9575`；铁证：宿主 `host-server.mjs` 的 **27** 个 `ecclaw_*` 工具一字未改（`git diff` 干净）、**无第二个 MCP server**、CLI **零外部依赖**（只用 `node:` 内置模块）、`package.json`/`pnpm-lock.yaml` 未改；交付 = 内置 CLI `resources/canvas/canvas-tool.mjs` + 内置技能 `resources/skills/canvas/SKILL.md` + 安装器 `electron/main/canvas/skill.ts` + 开关闸门 `electron/main/canvas/agent-tools.ts` + 共用服务层 `electron/main/canvas/service.ts` + PNG 导出 `electron/main/canvas/export.ts`，并撤除已被用户否决的 `ecclaw-canvas` stdio MCP 方案；**桥文件自动发现**（`--bridge` > env > 安装位置推导）与 **CLI 失败不吞**（`unwrap()`）两个真问题由本轮 e2e 抓到并修复；铁律：MCP 工具数恒 27、依赖零新增、渲染侧零裸 hex 不破、未碰真站套件。
 > **第九十二阶段（画布手动画线 = source→target 把手拖拽成边 + 新节点落位避让）已完成并真机验证（typecheck 0 错 + build 通过 + phase92 数据契约 e2e **27/27** + 真机 GUI e2e（CDP 真鼠标）**22/22** + phase88 复验 **33/33**；全量回归 **run130**：**74 套 / 2024 PASS / 28 FAIL**，其中 28 FAIL 全部定性为多实例环境假红 + 已修复复验 + 固有噪声，红点单跑复验 phase3m 69/69 / phase4u 43/43 / phase3p 45/45 / phase3o 44/44 / phase3u 24/24 **全绿**）**：**§2-B 用户拍板改产品（不绕脚本）**——RF v12 `Handle` 每节点 top=target / bottom=source，`onConnect` 落盘 `document.edges`（revision 递增），点选→删除、撤销走 `applyOps`（`addedEdges`/`removeEdges` 互逆）；`placeFreeSlot` 可视区落位避让（`onlyRenderVisibleElements` 下视口外节点不进 DOM，故必须限可视区）；抓到的真问题：`data-handletype` 值空串→按 class token 判、新节点重合致手动画线不可用→改产品避让、`placeFreeSlot` 首版推分组节点出视口致 phase88 三红；**回归环境坑**：`start-electron.ps1` 无 BOM UTF-8 被 PS5.1 按 GBK 读吞 LF→端口漂→多实例，`stop-electron.cjs` 误指 9222（别项目 Edge）关不掉旧实例→批准卡片不出现→phase3m/3p/4u 集体假红（已修 **9223 单一实例** + 桥 pid **精确 taskkill**，五项单跑全绿 → 三红结案为环境假红，未动产品代码）；铁律：MCP 工具数恒 27、依赖零新增、渲染侧零裸 hex 不破、`host-server.mjs` 一字未改、未碰真站 phase3s/3q。feat `4cda52b` + `b574b4f` + docs `3b332e8`；交接见 `handoff-ecclaw-phase92-final-2026-11-20.md`。
+> **第九十三阶段第一轮（画布控件条 = 自绘缩放控件 + fit-to-selection + 视图三态，达笔 UI 优化开局）已完成并真机验证（typecheck 0 错 + build 通过 + 新真机 GUI e2e（CDP 真鼠标真按键）**23/23** + 复验 phase92 GUI **22/22** + phase88 **33/33**；全量回归 **run131**：**74 套 / 2058 PASS / 3 FAIL**，3 红 = phase4s×1 + phase3r×2 = run130 基线固有噪声）**：**替代 RF 原生 `<Controls>`** 自绘控件条（−/百分比/+/适配选区）+ 三态视图（`cv-focus` 隐节点头、`cv-minimal` 正文收一行，纯 CSS 零节点组件改动，Tab 循环不劫持输入框）；**抓到并修掉两个真缺陷**：① 高 zoom 下 `placeFreeSlot` 候选点被 clamp 全折叠 → 新节点同点重合（phase92 手动画线失效同源复发路径）→ 兜底「小步偏移」（可部分重叠、绝不同点、绝不推出口外）；② 切换文档继承旧 viewport → 有节点 fitView / 空文档回 zoom 1；铁证链：`phase93-probe-drag.mjs` 实测两节点 handle 坐标完全重合定位根因；铁律：MCP 恒 27、零新依赖、渲染侧零裸 hex（控件条全走 token）、`host-server.mjs` 一字未改、未碰真站。feat `211a3a4`；交接见 `handoff-ecclaw-phase93-final-2026-11-20.md`。
 
 **探针铁证**（源图 `src/logo_ec.png` 实测）：① 18 732 B、PNG 签名 ✓、IHDR **600×600** / bitDepth 8 / **colorType 6 (RGBA)** / 非隔行；② 四角与中心 alpha=0 → **透明底**，主色 11/13/12 灰阶 = 近黑 **#0b0b0b**（描边型字形）；③ 可见内容 bbox (7,113)-(593,485) = **587×373**（左右几乎贴边、上下各留白 113/114 px）→ 字形扁宽、画布大量留白；④ 原 `resources/icon.ico` 目录 = 8 条目 16/24/32/48/64/128/**256/256** → **ICO 目录宽高各 1 字节，0 只表达 256，512 不可表达**（README §5.91「8 尺寸含 512」表述与容器实际不符，本轮更正）；⑤ `electron/main/index.ts:152` 已按平台取 `resources/icon.ico`(win32) / `icon.png` → **文件名不变 → 主进程零改动**；
 交付 7 个文件 —— `resources/icon.png`（24 330 B，512×512，藏青方章 bbox 28..483、底 **rgb(4,57,94)=#04395e**、白字形 29 387 px、四角透明）、`resources/icon.ico`（18 363 B，8 条目 **16/24/32/40/48/64/128/256**）、`src/brand-icon.png`（与 `resources/icon.png` **同字节**）、`src/logo_ec.png`（用户指定源，18 732 B）、`tools/gen-app-icon.cjs`（生成器，**零新增依赖**，复用既有 `@napi-rs/canvas`）、`src/App.tsx`（`.brand-mark` 内联 SVG → `<div className="brand-mark" role="img" aria-label="ecclaw" />`）、`src/styles.css`（`.brand-mark` 改走 `background-image: url('./brand-icon.png')`，**`--brand-badge` token 保留不删**）；
@@ -2060,6 +2061,20 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 - **方案 C（定案）**：内置技能 + 内置 CLI + 既有 loopback host-bridge → agent 用内核**自带 exec 工具**跑应用自带命令，宿主 27 个 `ecclaw_*` 工具一字未改，MCP 面零扩张。
 
 **为何选 C**：三条用户约束同时满足的唯一解；且复用第八十八阶段已有的 `host-bridge.dispatch()` 与画布服务层 → **UI 与 agent 走同一实现**（幂等键 + 乐观锁两侧都生效），不产生第二套语义。
+
+## 第九十三阶段第一轮（2026-11-20）：画布控件条（自绘缩放 + fit-to-selection + 视图三态）✅
+
+**范围**（达笔 UI 优化第一轮，P0-1 + P0-2 合并 = 控件条一个功能点）：
+- 替代 RF 原生 `<Controls>` 自绘左下角控件条：− / 实时百分比 / + / 适配（选中节点 fitView 选区，空选退化适配全部）
+- 视图三态 all→focus→minimal：根容器 `cv-focus`/`cv-minimal` class 纯 CSS（focus 隐 `.cnode-head`；minimal 正文 line-clamp 1 行）；Tab 循环，输入控件聚焦不劫持，画布不可见不响应
+- 附带修复①：高 zoom 可视区放不下时 `placeFreeSlot` 候选被 clamp 折叠 → 新节点同点重合（phase92 画线失效同源）→ 兜底「小步偏移」（可部分重叠、绝不同点、不出视口）
+- 附带修复②：切换文档继承旧 viewport → 80ms 后重置（有节点 fitView / 空文档 setViewport zoom 1）
+
+**验证**：tsc(web) 0 错 + build；新 e2e `phase93` 23/23（CDP 真鼠标真按键）；复验 `phase92` GUI 22/22、`phase88` 33/33；全量回归 `run131` = 74 套 / 2058 PASS / 3 FAIL（3 红 = phase4s×1 + phase3r×2 = run130 基线固有噪声，与本轮无关）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase93-gui-e2e.cjs`（23 断言）、`run131-summary.txt`、`phase93-probe-drag.mjs`（坐实同点重合根因）。
+
+**下一步候选**（达笔 P0 剩余，每轮一个）：平移/框选双模式（H/V）、网格吸附、背景网格随缩放、加载遮罩+失败三态卡、统一确认弹窗、文档名内联编辑、拖拽上传遮罩、节点标题双击编辑。
 
 ## 第九十二阶段（2026-11-20）：画布手动画线（source→target 把手拖拽成边）+ 新节点落位避让 ✅
 

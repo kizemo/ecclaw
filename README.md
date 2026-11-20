@@ -3817,6 +3817,28 @@ openclaw agent（内核自带 exec 工具）
 
 **未做**：媒体派生（裁剪 / 翻转 / 图层）、Agent 侧 `canvas_*` MCP 工具面、撤销栈跨重启持久化、云端分享与授权、达笔 UI 优化（另起 phase93）。
 
+### 5.96 画布控件条：自绘缩放控件 + fit-to-selection + 视图三态（第九十三阶段 · 达笔 UI 优化第一轮）
+
+**用户口径**：按达笔 P0 清单优化画布 UI，每轮只做一个功能点。第一轮 = 画布控件条（P0-1 自绘缩放控件 + 适配选区，P0-2 视图三态，同落控件区合并交付）。
+
+**落地形态**：画布左下角自绘控件条（替代 React Flow 原生 `<Controls>`）：
+
+    [ − ] [ 145% ] [ + ] [ 适配 ] [ 完整/聚焦/精简 ]
+
+| 关键点 | 做法 |
+|---|---|
+| 缩放 | `useViewport().zoom` 实时百分比 + `rf.zoomIn/zoomOut`；范围仍 0.2–2.5 |
+| 适配选区 | 选中 ≥1 节点 → `rf.fitView({ nodes })` 只框选区；未选中退化为适配全部（达笔 `oc-canvas-zoom-controls` 的 fit 语义） |
+| 视图三态 | 根容器 class `cv-focus` / `cv-minimal`：**focus** 隐藏节点副信息（`.cnode-head`），**minimal** 再把正文收成一行（`-webkit-line-clamp:1`）；纯 CSS 实现，节点组件零改动 |
+| Tab 快捷键 | 三态循环 完整→聚焦→精简→完整（对齐达笔）；`INPUT` / `TEXTAREA` / contenteditable 聚焦时不劫持；画布不可见（`offsetParent===null`）时不响应 |
+| 缺陷修复① | **高 zoom 下新节点同点重合**：可视 flow 区放不下两个节点时 `placeFreeSlot` 候选点全被 clamp 折叠 → 兜底改「小步偏移」（允许部分重叠、绝不同点）——同点会让手动画线失效（phase92 坑 #2 同源），推出视口会让节点不渲染（phase92 坑 #3），两头都不能踩 |
+| 缺陷修复② | **切换文档继承旧 viewport**：换文档后 80ms 重置视野——有节点 `fitView`，空文档 `setViewport({x:0,y:0,zoom:1})`，保证新文档有落位空间 |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；渲染侧零裸 hex（控件条全走 `--panel/--line/--text/--hover/--muted` token）；`host-server.mjs` 一字未改 |
+
+**验证**：typecheck 0 错、build 通过；新 GUI e2e（CDP 真鼠标真按键）`phase93` **23/23**；复验 `phase92` GUI **22/22**、`phase88` **33/33**。全量回归 `run131`：**74 套 / 2058 PASS / 3 FAIL**（3 红 = phase4s×1 + phase3r×2，与 run130 基线完全同名的固有噪声，与本轮改动无关）。
+
+**未做**：达笔 P0 其余项（平移/框选双模式 H/V、网格吸附、背景网格随缩放、加载遮罩、统一确认弹窗、文档名内联编辑、拖拽上传遮罩）→ 后续轮次逐个做。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
