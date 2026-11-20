@@ -45,6 +45,7 @@ import type {
   HostPageInfo,
   HostProfileState,
   HostStatus,
+  HostTabInfo,
   HostViewportBounds,
   HostWatch
 } from '../shared/types'
@@ -183,6 +184,60 @@ export async function hostRunObserve(
 /** 宿主当前状态（页面信息 + 摆放位置） */
 export function hostStatus(): HostStatus {
   return requireHost().status()
+}
+
+/* ------------------------------------------------------------------
+ * 标签页（第九十五阶段：工作台）
+ * ------------------------------------------------------------------ */
+
+/** 全部标签页（活动页在前） */
+export function hostTabs(): HostTabInfo[] {
+  return requireHost().tabs()
+}
+
+/** 新开标签页并激活 */
+export async function hostOpenTab(url: string): Promise<HostTabInfo[]> {
+  const target = url.trim()
+  if (!target) throw new Error('URL 不能为空')
+  await requireHost().openTab(target)
+  return requireHost().tabs()
+}
+
+/** 关掉一个标签页 */
+export function hostCloseTab(tabId: number): HostTabInfo[] {
+  return requireHost().closeTab(tabId)
+}
+
+/** 切换活动标签页 */
+export function hostSwitchTab(tabId: number): HostTabInfo[] {
+  return requireHost().switchTab(tabId)
+}
+
+/** 在活动页里导航 */
+export async function hostNavigate(url: string): Promise<HostTabInfo[]> {
+  const target = url.trim()
+  if (!target) throw new Error('URL 不能为空')
+  return requireHost().navigate(target)
+}
+
+/** 后退 */
+export function hostGoBack(): HostTabInfo[] {
+  return requireHost().goBack()
+}
+
+/** 前进 */
+export function hostGoForward(): HostTabInfo[] {
+  return requireHost().goForward()
+}
+
+/** 刷新活动页 */
+export function hostReload(): HostTabInfo[] {
+  return requireHost().reload()
+}
+
+/** 停止加载活动页 */
+export function hostStop(): HostTabInfo[] {
+  return requireHost().stop()
 }
 
 /* ------------------------------------------------------------------

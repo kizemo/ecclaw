@@ -28,6 +28,7 @@ import type {
   HostPageInfo,
   HostProfileState,
   HostStatus,
+  HostTabInfo,
   HostViewportBounds,
   HostWatch,
   DefaultModelInfo,
@@ -110,6 +111,23 @@ const api: EcclawApi = {
     setViewport: (bounds: HostViewportBounds | null): Promise<void> =>
       ipcRenderer.invoke('host:set-viewport', bounds),
     status: (): Promise<HostStatus> => ipcRenderer.invoke('host:status'),
+    // 标签页（第九十五阶段：工作台）
+    tabs: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tabs'),
+    openTab: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-open', url),
+    closeTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-close', tabId),
+    switchTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-switch', tabId),
+    navigate: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:navigate', url),
+    goBack: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-back'),
+    goForward: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-forward'),
+    reload: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:reload'),
+    stop: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:stop'),
+    onTabUpdate: (cb: (tabs: HostTabInfo[]) => void): (() => void) => {
+      const listener = (_e: unknown, tabs: HostTabInfo[]): void => cb(tabs)
+      ipcRenderer.on('host:tab-updated', listener)
+      return () => {
+        ipcRenderer.removeListener('host:tab-updated', listener)
+      }
+    },
     bridgeStatus: (): Promise<{ ready: boolean; port?: number; pid?: number; startedAt?: string }> =>
       ipcRenderer.invoke('host:bridge-status'),
     writeGuardMode: (): Promise<WriteGuardMode> => ipcRenderer.invoke('host:write-guard-mode'),

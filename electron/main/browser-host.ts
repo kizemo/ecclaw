@@ -22,6 +22,35 @@ export interface HostPageInfo {
   title: string
 }
 
+/**
+ * 宿主标签页信息（第九十五阶段：工作台标签条 + 工具条状态）。
+ *
+ * 一个标签页 = 一个 WebContentsView；工作台（达笔「桌面」同款）按这个列表画标签条，
+ * 并用 canGoBack / canGoForward 决定后退/前进按钮是否可点。
+ */
+export interface HostTabInfo {
+  /** 标签页 id（宿主分配，递增） */
+  tabId: number
+  /** 当前地址 */
+  url: string
+  /** 页面标题 */
+  title: string
+  /** 是否是当前活动页 */
+  active: boolean
+  /** 能否后退 */
+  canGoBack: boolean
+  /** 能否前进 */
+  canGoForward: boolean
+  /** 是否正在加载 */
+  loading: boolean
+}
+
+/** 宿主内部的一个标签页 */
+interface HostTab {
+  id: number
+  view: WebContentsView
+}
+
 export interface HostEvalOptions {
   timeoutMs?: number
 }
@@ -122,13 +151,34 @@ export interface WriteOptions {
 }
 
 export class BrowserHost {
-  private view: WebContentsView | null = null
+  /**
+   * 标签页表（第九十五阶段：一个标签页 = 一个 WebContentsView）。
+   *
+   * 旧实现只有**一个** view，`open()` 复用它 —— 工作台要显示多个标签就必须拆开。
+   * 活动页 = tabs 里 active 的那个；非活动页 `setVisible(false)` 但**继续加载**、
+   * 保留登录态（隐藏不等于卸载）。
+   */
+  private tabMap = new Map<number, HostTab>()
+  /** 当前活动标签页 id（null = 一个都没开） */
+  private activeTabId: number | null = null
+  /**
+   * agent 专用标签页（第九十五阶段）。
+   *
+   * agent 的读 / 写操作（eval / readDom / click / scroll / interceptNext）打**这个**页，
+   * 不受用户在工作台切标签的影响 —— 否则用户一切标签，agent 的点击就打到别的页面上了。
+   * 只有 `open()`（agent 链路）会改它；工作台的导航操作只改 activeTabId。
+   */
+  private agentTabId: number | null = null
   private tabSeq = 0
+  /** 标签页数量上限：超出后关掉最老的**非活动**页（防止 agent 反复开页把内存吃光） */
+  private static readonly MAX_TABS = 12
   /** 当前可视区域（null = 隐藏，只作为「可求值的页面容器」存在） */
   private viewport: HostViewportBounds | null = null
   /** CDP Network 域：requestId → 请求信息 */
-  private netRequests = new Map<string, { url: string; method: string; headers: Record<string, string>; postData?: string; status?: number }>()
+  private netRequests = new Map<string, { url: string; method: string; headers: Record<string, string>; postData?: string; status?: number; wc: Electron.WebContents }>()
   private netMatchers: HostNetworkMatcher[] = []
+  /** CDP Network 域是否已开启（开着的话新建标签页也要挂上） */
+  private netCaptureEnabled = false
   private netListener: ((event: HostNetworkEvent) => void) | null = null
   /** dom-signal：console 监听器与包内给的停止脚本 */
   private domSignalListener: ((event: HostDomSignalEvent) => void) | null = null
@@ -137,7 +187,8 @@ export class BrowserHost {
   private domSignalPrefix = ''
   private domSignalObservationId = ''
   private domSignalStopScript: string | null = null
-  private consoleListenerAttached = false
+  /** 已挂 console 监听的 webContents（多标签后每个标签页各挂一次） */
+  private consoleListenerWcs = new WeakSet<Electron.WebContents>()
   /** 写操作：等待中的「下一次匹配请求」拦截器 */
   private interceptors: Array<{
     pattern: string
@@ -155,26 +206,132 @@ export class BrowserHost {
     this.partition = partition
   }
 
+  /**
+   * 取 agent 链路的操作目标 view（eval / readDom / click / scroll 都打这里）。
+   * 优先 agent 自己的标签页；没有就借活动页；再没有就现建一个
+   * （保持旧语义：「宿主页面作为可求值的容器始终存在」）。
+   */
   private ensureView(): WebContentsView {
-    if (!this.view) {
-      const view = new WebContentsView({
-        webPreferences: {
-          contextIsolation: true,
-          nodeIntegration: false,
-          sandbox: true,
-          webSecurity: true,
-          // 第十阶段：独立持久化 partition —— 登录态（cookie / localStorage）在
-          // 应用重启后保留，agent 才能在用户登录过的站点上继续干活。
-          // 用独立 partition 而不是默认 session，是为了别跟宿主自己的渲染进程共享 cookie。
-          // 第十五阶段：partition 由「店铺登录态 profile」决定（默认仍是 HOST_PARTITION）。
-          partition: this.partition
-        }
-      })
-      this.owner.contentView.addChildView(view)
-      this.view = view
-      this.applyViewport()
+    const agent = this.agentTabId !== null ? this.tabMap.get(this.agentTabId) : undefined
+    if (agent && !agent.view.webContents.isDestroyed()) return agent.view
+    const active = this.activeTabId !== null ? this.tabMap.get(this.activeTabId) : undefined
+    if (active) {
+      this.agentTabId = active.id
+      return active.view
     }
-    return this.view
+    const tab = this.createTab()
+    this.agentTabId = tab.id
+    this.setActiveTab(tab.id)
+    return tab.view
+  }
+
+  /** 取活动标签页（工作台的导航 / 前进后退只作用在它身上） */
+  private activeTab(): HostTab | undefined {
+    if (this.activeTabId === null) return undefined
+    const tab = this.tabMap.get(this.activeTabId)
+    return tab && !tab.view.webContents.isDestroyed() ? tab : undefined
+  }
+
+  /** 新建一个标签页（不激活） */
+  private createTab(): HostTab {
+    const id = ++this.tabSeq
+    const view = new WebContentsView({
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        // 第十阶段：独立持久化 partition —— 登录态（cookie / localStorage）在
+        // 应用重启后保留，agent 才能在用户登录过的站点上继续干活。
+        // 用独立 partition 而不是默认 session，是为了别跟宿主自己的渲染进程共享 cookie。
+        // 第十五阶段：partition 由「店铺登录态 profile」决定（默认仍是 HOST_PARTITION）。
+        partition: this.partition
+      }
+    })
+    this.owner.contentView.addChildView(view)
+    const tab: HostTab = { id, view }
+    this.tabMap.set(id, tab)
+    this.wireTab(tab)
+    // 网络捕获是开着的 → 新页也要挂上（否则 observe 在新页上抓不到请求）
+    if (this.netCaptureEnabled) {
+      try {
+        this.attachDebugger(view.webContents)
+        void view.webContents.debugger.sendCommand('Network.enable').catch(() => undefined)
+      } catch {
+        /* 附着失败不影响开页 */
+      }
+    }
+    this.pruneTabs()
+    return tab
+  }
+
+  /** 挂标签页事件（标题 / 导航 / 加载状态）→ 推给渲染侧刷新标签条 */
+  private wireTab(tab: HostTab): void {
+    const wc = tab.view.webContents
+    const emit = (): void => {
+      this.emitTabs()
+    }
+    wc.on('page-title-updated', emit)
+    wc.on('did-navigate', emit)
+    wc.on('did-navigate-in-page', emit)
+    wc.on('did-start-loading', emit)
+    wc.on('did-stop-loading', emit)
+    wc.on('destroyed', () => {
+      this.tabMap.delete(tab.id)
+      if (this.agentTabId === tab.id) this.agentTabId = null
+      if (this.activeTabId === tab.id) {
+        this.activeTabId = null
+        // 活动页没了 → 顺位激活最后一个还活着的页
+        const last = [...this.tabMap.keys()].pop()
+        if (last !== undefined) this.setActiveTab(last)
+      }
+      this.emitTabs()
+    })
+  }
+
+  /** 推标签页快照给渲染侧（主进程 → 渲染进程） */
+  private emitTabs(): void {
+    try {
+      if (this.owner.isDestroyed()) return
+      this.owner.webContents.send('host:tab-updated', this.tabs())
+    } catch {
+      /* 窗口没了就不推了 */
+    }
+  }
+
+  /** 切换活动标签页 */
+  private setActiveTab(tabId: number): void {
+    if (!this.tabMap.has(tabId)) return
+    this.activeTabId = tabId
+    this.applyViewport()
+    this.emitTabs()
+  }
+
+  /** 标签页超限时关掉最老的非活动页 */
+  private pruneTabs(): void {
+    if (this.tabMap.size <= BrowserHost.MAX_TABS) return
+    for (const id of [...this.tabMap.keys()].sort((a, b) => a - b)) {
+      if (this.tabMap.size <= BrowserHost.MAX_TABS) break
+      if (id === this.activeTabId) continue
+      this.destroyTab(id)
+    }
+  }
+
+  /** 销毁一个标签页（关掉 webContents + 从主窗口摘掉） */
+  private destroyTab(tabId: number): void {
+    const tab = this.tabMap.get(tabId)
+    if (!tab) return
+    this.tabMap.delete(tabId)
+    try {
+      this.owner.contentView.removeChildView(tab.view)
+    } catch {
+      /* 窗口已销毁 */
+    }
+    try {
+      if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close()
+    } catch {
+      /* 已销毁 */
+    }
   }
 
   /**
@@ -195,30 +352,40 @@ export class BrowserHost {
   }
 
   /**
- * 把可视区域套用到 view 上。
- * 隐藏时不能收成 0×0（那样页面布局宽度为 0，元素坐标全废），
- * 也不能挪到画面外（那样视口宽度会被裁成 0）——
- * 实测只有「保持 1280×800 布局 + setVisible(false)」能拿到正确布局。
- * 代价：隐藏的 widget 不接收 CDP 真实鼠标事件（实测点击无效），
- * 所以隐藏态走 DOM 点击，可见态才派发真实鼠标事件。
- */
+   * 把可视区域套用到 view 上。
+   * 隐藏时不能收成 0×0（那样页面布局宽度为 0，元素坐标全废），
+   * 也不能挪到画面外（那样视口宽度会被裁成 0）——
+   * 实测只有「保持 1280×800 布局 + setVisible(false)」能拿到正确布局。
+   * 代价：隐藏的 widget 不接收 CDP 真实鼠标事件（实测点击无效），
+   * 所以隐藏态走 DOM 点击，可见态才派发真实鼠标事件。
+   *
+   * 第九十五阶段：多标签 —— 只有**活动页**摆到可视区域并显示，
+   * 其余页退到隐藏布局（继续加载、保留登录态，只是不显示）。
+   */
   private applyViewport(): void {
-    const view = this.view
-    if (!view) return
     const box = this.viewport
-    if (!box || box.width <= 0 || box.height <= 0) {
-      view.setBounds(HIDDEN_LAYOUT)
-      view.setVisible(false)
-    } else {
-      view.setBounds({ x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) })
-      view.setVisible(true)
+    const visible = !!box && box.width > 0 && box.height > 0
+    for (const tab of this.tabMap.values()) {
+      const isActive = tab.id === this.activeTabId
+      if (!isActive || !visible) {
+        tab.view.setBounds(HIDDEN_LAYOUT)
+        tab.view.setVisible(false)
+      } else {
+        tab.view.setBounds({
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          width: Math.round(box.width),
+          height: Math.round(box.height)
+        })
+        tab.view.setVisible(true)
+      }
     }
   }
 
   /** 宿主页面当前是否真的显示在屏幕上（决定走真实鼠标事件还是 DOM 事件） */
   private get pageVisible(): boolean {
     const box = this.viewport
-    return !!box && box.width > 0 && box.height > 0
+    return this.activeTabId !== null && !!box && box.width > 0 && box.height > 0
   }
 
   /**
@@ -230,11 +397,12 @@ export class BrowserHost {
     this.applyViewport()
   }
 
-  /** 当前页面信息（未打开任何页面时 url/title 为空串） */
+  /** 当前页面信息（agent 链路的操作目标页；未打开任何页面时 url/title 为空串） */
   info(): HostPageInfo {
-    const wc = this.view?.webContents
+    const tab = this.agentTabId !== null ? this.tabMap.get(this.agentTabId) : undefined
+    const wc = tab?.view.webContents
     return {
-      tabId: this.tabSeq,
+      tabId: this.agentTabId ?? this.tabSeq,
       url: wc?.getURL() ?? '',
       title: wc?.getTitle() ?? ''
     }
@@ -245,12 +413,139 @@ export class BrowserHost {
     return { info: this.info(), bounds: this.viewport }
   }
 
+  /* ------------------------------------------------------------------
+   * 标签页（第九十五阶段：工作台）
+   * ------------------------------------------------------------------ */
+
+  /** 全部标签页快照（活动页在前） */
+  tabs(): HostTabInfo[] {
+    const out: HostTabInfo[] = []
+    for (const tab of this.tabMap.values()) {
+      const wc = tab.view.webContents
+      if (wc.isDestroyed()) continue
+      const history = wc.navigationHistory
+      out.push({
+        tabId: tab.id,
+        url: wc.getURL(),
+        title: wc.getTitle(),
+        active: tab.id === this.activeTabId,
+        canGoBack: history.canGoBack(),
+        canGoForward: history.canGoForward(),
+        loading: wc.isLoading()
+      })
+    }
+    out.sort((a, b) => (a.active === b.active ? a.tabId - b.tabId : a.active ? -1 : 1))
+    return out
+  }
+
+  /** 新开一个标签页并激活（工作台的「新标签」/ 磁贴点击走这里） */
+  async openTab(url: string): Promise<HostTabInfo> {
+    const tab = this.createTab()
+    this.setActiveTab(tab.id)
+    await this.safeLoad(tab, url)
+    this.emitTabs()
+    return this.tabs().find((t) => t.tabId === tab.id) ?? {
+      tabId: tab.id,
+      url: '',
+      title: '',
+      active: true,
+      canGoBack: false,
+      canGoForward: false,
+      loading: false
+    }
+  }
+
+  /**
+   * 载入 URL；失败（断网 / 域名不通）**不抛** ——
+   * 标签页照样建出来（用户能看到「打不开」的错误页），
+   * 抛出去会让整个工作台动作链断掉。
+   */
+  private async safeLoad(tab: HostTab, url: string): Promise<void> {
+    try {
+      await tab.view.webContents.loadURL(url)
+    } catch {
+      /* 载入失败：保留标签页（页面区显示错误页） */
+    }
+  }
+
+  /** 关掉一个标签页（活动页被关掉 → 顺位激活下一个） */
+  closeTab(tabId: number): HostTabInfo[] {
+    if (!this.tabMap.has(tabId)) return this.tabs()
+    const wasActive = this.activeTabId === tabId
+    const wasAgent = this.agentTabId === tabId
+    this.destroyTab(tabId)
+    if (wasAgent) this.agentTabId = null
+    if (wasActive) {
+      this.activeTabId = null
+      const last = [...this.tabMap.keys()].sort((a, b) => a - b).pop()
+      if (last !== undefined) this.setActiveTab(last)
+    }
+    this.applyViewport()
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /** 切换活动标签页 */
+  switchTab(tabId: number): HostTabInfo[] {
+    if (!this.tabMap.has(tabId)) return this.tabs()
+    this.setActiveTab(tabId)
+    return this.tabs()
+  }
+
+  /** 在活动页里导航（工作台地址栏 / 书签 / 磁贴的内链） */
+  async navigate(url: string): Promise<HostTabInfo[]> {
+    const tab = this.activeTab() ?? this.ensureTab()
+    await this.safeLoad(tab, url)
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /** 没有活动页时现建一个并激活 */
+  private ensureTab(): HostTab {
+    const tab = this.createTab()
+    this.setActiveTab(tab.id)
+    return tab
+  }
+
+  /** 后退 */
+  goBack(): HostTabInfo[] {
+    const tab = this.activeTab()
+    if (tab) tab.view.webContents.navigationHistory.goBack()
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /** 前进 */
+  goForward(): HostTabInfo[] {
+    const tab = this.activeTab()
+    if (tab) tab.view.webContents.navigationHistory.goForward()
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /** 刷新活动页 */
+  reload(): HostTabInfo[] {
+    const tab = this.activeTab()
+    if (tab) tab.view.webContents.reload()
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /** 停止加载活动页 */
+  stop(): HostTabInfo[] {
+    const tab = this.activeTab()
+    if (tab) tab.view.webContents.stop()
+    this.emitTabs()
+    return this.tabs()
+  }
+
   /**
    * 打开 CDP Network 域，开始捕获宿主页面的网络请求/响应。
    * dabi 的 observe 路径依赖它：`page.observations()` 给出 urlIncludes/method，
    * 宿主匹配到响应后把 body 喂给 `page.observe(context)`。
    */
   async enableNetworkCapture(): Promise<void> {
+    this.netCaptureEnabled = true
     const wc = this.ensureDebugger()
     await wc.debugger.sendCommand('Network.enable')
   }
@@ -262,13 +557,21 @@ export class BrowserHost {
    */
   private ensureDebugger(): Electron.WebContents {
     const wc = this.ensureView().webContents
-    if (!wc.debugger.isAttached()) {
-      wc.debugger.attach('1.3')
-      wc.debugger.on('message', (_event, method, params) => {
-        void this.onDebuggerMessage(method, params as Record<string, unknown>)
-      })
-    }
+    this.attachDebugger(wc)
     return wc
+  }
+
+  /**
+   * 给某个 webContents 挂 CDP 调试器（写操作要发 Input.* 事件，必须先 attach）。
+   * 幂等：已挂着就不重复挂（重复挂会抛）。
+   */
+  private attachDebugger(wc: Electron.WebContents): void {
+    if (wc.isDestroyed()) return
+    if (wc.debugger.isAttached()) return
+    wc.debugger.attach('1.3')
+    wc.debugger.on('message', (_event, method, params) => {
+      void this.onDebuggerMessage(wc, method, params as Record<string, unknown>)
+    })
   }
 
   /** 设置请求匹配条件（来自包内 observations()） */
@@ -305,8 +608,8 @@ export class BrowserHost {
     this.domSignalPrefix = opts.prefix
     this.domSignalObservationId = opts.observationId ?? ''
     this.domSignalStopScript = opts.stopScript ?? null
-    if (!this.consoleListenerAttached) {
-      this.consoleListenerAttached = true
+    if (!this.consoleListenerWcs.has(wc)) {
+      this.consoleListenerWcs.add(wc)
       // Electron 45：console-message 的第一个参数即 Event<WebContentsConsoleMessageEventParams>
       wc.on('console-message', (event) => {
         const message = String(event?.message ?? '')
@@ -340,7 +643,7 @@ export class BrowserHost {
     }
   }
 
-  private async onDebuggerMessage(method: string, params: Record<string, unknown>): Promise<void> {
+  private async onDebuggerMessage(wc: Electron.WebContents, method: string, params: Record<string, unknown>): Promise<void> {
     if (method === 'Network.requestWillBeSent') {
       const request = (params.request ?? {}) as Record<string, unknown>
       const id = String(params.requestId ?? '')
@@ -348,7 +651,8 @@ export class BrowserHost {
         url: String(request.url ?? ''),
         method: String(request.method ?? 'GET'),
         headers: (request.headers ?? {}) as Record<string, string>,
-        postData: typeof request.postData === 'string' ? request.postData : undefined
+        postData: typeof request.postData === 'string' ? request.postData : undefined,
+        wc
       })
       return
     }
@@ -371,7 +675,7 @@ export class BrowserHost {
         let bodyText = ''
         let base64Encoded = false
         try {
-          const body = (await this.ensureView().webContents.debugger.sendCommand(
+          const body = (await hit.wc.debugger.sendCommand(
             'Network.getResponseBody',
             { requestId: id }
           )) as { body?: string; base64Encoded?: boolean }
@@ -396,7 +700,7 @@ export class BrowserHost {
       let base64Encoded = false
       if (matcher.captureBody !== false) {
         try {
-          const body = (await this.ensureView().webContents.debugger.sendCommand(
+          const body = (await hit.wc.debugger.sendCommand(
             'Network.getResponseBody',
             { requestId: id }
           )) as { body?: string; base64Encoded?: boolean }
@@ -429,11 +733,18 @@ export class BrowserHost {
     return includes.some((part) => req.url.includes(part))
   }
 
-  /** 打开一个页面（分配新的 tabId） */
+  /**
+   * 打开一个页面（分配新的 tabId）。
+   *
+   * 第九十五阶段：改成「每次开页 = 一个新标签页」（对齐 dabi 的 openUrlInNewTab）。
+   * 旧实现复用同一个 view —— 工作台要显示多个标签就必须拆开；
+   * tabId 语义不变（每次开页递增），agent 链路（eval / click / scroll）只认活动页。
+   */
   async open(url: string): Promise<HostPageInfo> {
-    const view = this.ensureView()
-    this.tabSeq += 1
-    await view.webContents.loadURL(url)
+    const tab = this.createTab()
+    this.agentTabId = tab.id
+    this.setActiveTab(tab.id)
+    await this.safeLoad(tab, url)
     const info = this.info()
     // 页面事件（第十九阶段）：'page' 这一类此前只在类型里声明、全项目零产生点 ——
     // 「agent 打开了哪些页面」完全无痕。开页不走写操作护栏（护栏只管 click/scroll），
@@ -876,14 +1187,14 @@ export class BrowserHost {
     })
   }
 
-  /** 关闭宿主页面（不销毁主窗口） */
+  /** 关闭宿主页面（不销毁主窗口）；第九十五阶段：关掉**全部**标签页 */
   async close(): Promise<void> {
-    if (!this.view) return
-    const view = this.view
-    this.view = null
     this.viewport = null
-    this.owner.contentView.removeChildView(view)
-    view.webContents.close()
+    this.activeTabId = null
+    this.agentTabId = null
+    for (const id of [...this.tabMap.keys()]) this.destroyTab(id)
+    this.tabMap.clear()
+    this.emitTabs()
   }
 }
 

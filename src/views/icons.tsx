@@ -26,6 +26,81 @@ export function IconChat(props: IconProps): JSX.Element {
   )
 }
 
+/** 桌面 / 工作台（第九十五阶段） */
+export function IconDesktop(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <rect x="2.5" y="4" width="19" height="13" rx="1.6" />
+      <path d="M9 20.5h6M12 17v3.5" />
+    </svg>
+  )
+}
+
+/** 首页（工作台主页磁贴页） */
+export function IconHome(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M3.5 11 12 4l8.5 7" />
+      <path d="M6 10v9.5h12V10" />
+    </svg>
+  )
+}
+
+/** 后退 */
+export function IconArrowLeft(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M14.5 5 8 12l6.5 7" />
+    </svg>
+  )
+}
+
+/** 前进 */
+export function IconArrowRight(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M9.5 5 16 12l-6.5 7" />
+    </svg>
+  )
+}
+
+/** 刷新 */
+export function IconReload(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M20 12a8 8 0 1 1-2.6-5.9" />
+      <path d="M20 4v5h-5" />
+    </svg>
+  )
+}
+
+/** 自定义及控制（竖排三点） */
+export function IconMore(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" />
+    </svg>
+  )
+}
+
+/** 新建 */
+export function IconPlus(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+/** 关闭 */
+export function IconClose(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+
 /** 画布（第八十八阶段） */
 export function IconCanvas(props: IconProps): JSX.Element {
   return (

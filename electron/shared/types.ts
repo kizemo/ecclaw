@@ -302,6 +302,24 @@ export interface HostPageInfo {
   title: string
 }
 
+/** 内嵌浏览器宿主的标签页信息（第九十五阶段：工作台标签条 / 工具条状态） */
+export interface HostTabInfo {
+  /** 标签页 id（宿主分配，递增） */
+  tabId: number
+  /** 当前地址 */
+  url: string
+  /** 页面标题 */
+  title: string
+  /** 是否是当前活动页 */
+  active: boolean
+  /** 能否后退 */
+  canGoBack: boolean
+  /** 能否前进 */
+  canGoForward: boolean
+  /** 是否正在加载 */
+  loading: boolean
+}
+
 /** 宿主只读动作：页面 DOM 概览 */
 export interface DomSnapshot {
   url: string
@@ -913,6 +931,27 @@ export interface EcclawApi {
     setViewport(bounds: HostViewportBounds | null): Promise<void>
     /** 宿主当前状态（页面信息 + 摆放位置） */
     status(): Promise<HostStatus>
+    /* ----- 标签页（第九十五阶段：工作台）----- */
+    /** 全部标签页（活动页在前） */
+    tabs(): Promise<HostTabInfo[]>
+    /** 新开一个标签页并激活 */
+    openTab(url: string): Promise<HostTabInfo[]>
+    /** 关掉一个标签页 */
+    closeTab(tabId: number): Promise<HostTabInfo[]>
+    /** 切换活动标签页 */
+    switchTab(tabId: number): Promise<HostTabInfo[]>
+    /** 在活动页里导航 */
+    navigate(url: string): Promise<HostTabInfo[]>
+    /** 后退 */
+    goBack(): Promise<HostTabInfo[]>
+    /** 前进 */
+    goForward(): Promise<HostTabInfo[]>
+    /** 刷新活动页 */
+    reload(): Promise<HostTabInfo[]>
+    /** 停止加载活动页 */
+    stop(): Promise<HostTabInfo[]>
+    /** 订阅标签页变化（标题 / 导航 / 加载状态，主进程推送） */
+    onTabUpdate(cb: (tabs: HostTabInfo[]) => void): () => void
     /** 宿主桥（loopback HTTP）是否就绪 */
     bridgeStatus(): Promise<{ ready: boolean; port?: number; pid?: number; startedAt?: string }>
     /** 当前写操作护栏策略 */

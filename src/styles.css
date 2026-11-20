@@ -65,6 +65,39 @@
   --canvas-node-border: #45494e;
   --canvas-group-bg: #232323;
   --canvas-group-border: #5a5a5a;
+  /* ===== 第九十五阶段：工作台（内置浏览器）token =====
+     达笔「桌面」同款：标签条 / 工具条 / 书签条 / 磁贴页。
+     颜色一律在这里定义 —— 渲染侧 .tsx 零裸 hex（phase78 不变量）。 */
+  --wb-strip-bg: #252526;
+  --wb-bar-bg: #2d2d30;
+  --wb-bm-bg: #1e1e1e;
+  --wb-page-bg: #181818;
+  --wb-home-bg: #1b1b1d;
+  --wb-line: #3c3c3c;
+  --wb-line-soft: #2a2a2a;
+  --wb-text: #cccccc;
+  --wb-text-strong: #e7e7e7;
+  --wb-muted: #8b8b8b;
+  --wb-faint: #6f6f6f;
+  --wb-hover: #2a2d2e;
+  --wb-active: #37373d;
+  --wb-url-bg: #3c3c3c;
+  --wb-menu-bg: #252526;
+  /* 磁贴品牌色（外部站点） */
+  --wb-tile-taobao: #ff5000;
+  --wb-tile-qianniu: #ff7a00;
+  --wb-tile-sycm: #e8352c;
+  --wb-tile-dmp: #6a4bd8;
+  --wb-tile-alibaba: #ff6a00;
+  --wb-tile-bi: #2f6bff;
+  --wb-tile-research: #12a37a;
+  --wb-tile-xiaohongshu: #ff2442;
+  --wb-tile-douyin: #00b7c5;
+  --wb-tile-jingdong: #e1251b;
+  /* 磁贴色调（内部入口） */
+  --wb-tone-purple: #8b5cf6;
+  --wb-tone-amber: #f59e0b;
+  --wb-tone-teal: #14b8a6;
   /* ===== 第八十六阶段：字体 / 字号 / 密度 token（新基础设施）=====
      字号：rem 化 —— 根字号 = --ui-fs（界面字号），改字号 → 整套字号等比缩放。
      密度：--dens-* 一组节奏 token（行高 / 行内边距 / 分组标题高 / 内边距 / 间距）。 */
@@ -138,6 +171,22 @@
   --chart-grid: #e5e5e5;
   --chart-bar: #005fb8;
   --chart-label: #6b6b6b;
+  /* ===== 第九十五阶段：工作台 token（浅色覆盖）===== */
+  --wb-strip-bg: #f3f3f3;
+  --wb-bar-bg: #f8f8f8;
+  --wb-bm-bg: #ffffff;
+  --wb-page-bg: #ffffff;
+  --wb-home-bg: #fafafa;
+  --wb-line: #e5e5e5;
+  --wb-line-soft: #ededed;
+  --wb-text: #3b3b3b;
+  --wb-text-strong: #1f1f1f;
+  --wb-muted: #6b6b6b;
+  --wb-faint: #8a8a8a;
+  --wb-hover: #e8e8e8;
+  --wb-active: #e0e0e0;
+  --wb-url-bg: #ffffff;
+  --wb-menu-bg: #ffffff;
   --img-border: #cecece;
   /* ===== 第八十八阶段：画布视图 token（亮色）===== */
   --canvas-bg: #ffffff;
@@ -638,3 +687,169 @@ button.link:hover { color: var(--accent); }
 button.link { background: none; border: none; padding: 0; font: inherit; font-size: var(--fs-12); color: var(--accent); cursor: pointer; }
 button.link:hover { text-decoration: underline; }
 .msg.user button.link { color: var(--on-accent); opacity: 0.85; }
+
+/* ==========================================================================
+   第九十五阶段 · 工作台（达笔「桌面」同款内置浏览器）
+   标签条 → 工具条 → 书签条 → 页面区（磁贴首页 / 内嵌浏览器占位盒）
+   ========================================================================== */
+
+/* 桌面视图：隐藏左侧栏，让浏览器占满主区（达笔即如此） */
+.shell.wb-mode { grid-template-columns: 48px 0 1fr; }
+.shell.wb-mode .sidebar { display: none; }
+.shell.wb-mode .work { overflow: hidden; }
+
+.wb {
+  display: flex; flex-direction: column;
+  height: 100%; min-height: 0; min-width: 0;
+  background: var(--wb-page-bg);
+  color: var(--wb-text);
+}
+
+/* ---------- 标签条 ---------- */
+.wb-tabs {
+  display: flex; align-items: flex-end; gap: 2px;
+  height: 32px; flex: 0 0 auto;
+  padding: 4px 8px 0;
+  background: var(--wb-strip-bg);
+  border-bottom: 1px solid var(--wb-line);
+  overflow-x: auto; overflow-y: hidden;
+}
+.wb-tab {
+  display: flex; align-items: center; gap: 6px;
+  height: 27px; max-width: 220px; min-width: 90px;
+  padding: 0 8px; border: 0; border-radius: 5px 5px 0 0;
+  background: transparent; color: var(--wb-muted);
+  font-size: var(--fs-12); cursor: pointer;
+  white-space: nowrap;
+}
+.wb-tab:hover { background: var(--wb-hover); color: var(--wb-text); }
+.wb-tab.active { background: var(--wb-page-bg); color: var(--wb-text-strong); }
+.wb-tab.home { min-width: 0; }
+.wb-tab-title { overflow: hidden; text-overflow: ellipsis; }
+.wb-tab-x {
+  display: grid; place-items: center;
+  width: 16px; height: 16px; padding: 0;
+  border: 0; border-radius: 3px;
+  background: transparent; color: var(--wb-muted); cursor: pointer;
+}
+.wb-tab-x:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-tab-add {
+  display: grid; place-items: center;
+  width: 26px; height: 26px; margin-bottom: 1px;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--wb-muted); cursor: pointer;
+}
+.wb-tab-add:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+
+/* ---------- 工具条 ---------- */
+.wb-bar {
+  display: flex; align-items: center; gap: 4px;
+  height: 34px; flex: 0 0 auto;
+  padding: 0 8px;
+  background: var(--wb-bar-bg);
+  border-bottom: 1px solid var(--wb-line-soft);
+}
+.wb-btn {
+  display: grid; place-items: center;
+  width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--wb-text); cursor: pointer;
+}
+.wb-btn:hover:not(:disabled) { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-btn:disabled { color: var(--wb-faint); cursor: default; }
+.wb-url { position: relative; flex: 1; min-width: 0; display: flex; }
+.wb-url input {
+  flex: 1; min-width: 0; height: 24px;
+  padding: 0 10px; border: 1px solid transparent; border-radius: 12px;
+  background: var(--wb-url-bg); color: var(--wb-text);
+  font-size: var(--fs-12); outline: none;
+}
+.wb-url input:focus { border-color: var(--accent); }
+.wb-url input::placeholder { color: var(--wb-faint); }
+.wb-url-hint {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font-size: var(--fs-11); color: var(--warn); pointer-events: none;
+}
+.wb-menu-wrap { position: relative; }
+.wb-menu {
+  position: absolute; right: 0; top: 28px; z-index: 20;
+  min-width: 132px; padding: 4px;
+  background: var(--wb-menu-bg); border: 1px solid var(--wb-line);
+  border-radius: 4px; box-shadow: 0 4px 14px var(--wb-line-soft);
+}
+.wb-menu button {
+  display: block; width: 100%; text-align: left;
+  padding: 5px 10px; border: 0; border-radius: 3px;
+  background: transparent; color: var(--wb-text);
+  font-size: var(--fs-12); cursor: pointer;
+}
+.wb-menu button:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+
+/* ---------- 书签条 ---------- */
+.wb-bms {
+  display: flex; align-items: center; gap: 4px;
+  height: 28px; flex: 0 0 auto;
+  padding: 0 8px;
+  background: var(--wb-bm-bg);
+  border-bottom: 1px solid var(--wb-line-soft);
+  overflow-x: auto;
+}
+.wb-bm {
+  display: flex; align-items: center; gap: 6px;
+  height: 20px; padding: 0 8px 0 4px;
+  border: 0; border-radius: 10px;
+  background: transparent; color: var(--wb-muted);
+  font-size: var(--fs-11); cursor: pointer; white-space: nowrap;
+}
+.wb-bm:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-bm-glyph {
+  display: grid; place-items: center;
+  width: 15px; height: 15px; border-radius: 3px;
+  background: var(--wb-active); color: var(--wb-text-strong);
+  font-size: var(--fs-9);
+}
+
+/* ---------- 页面区 ---------- */
+.wb-page { flex: 1; min-height: 0; position: relative; background: var(--wb-page-bg); }
+.wb-viewport { position: absolute; inset: 0; background: var(--wb-page-bg); }
+.wb-blank {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  color: var(--wb-faint); font-size: var(--fs-12);
+}
+
+/* ---------- 首页磁贴页 ---------- */
+.wb-home {
+  position: absolute; inset: 0; overflow: auto;
+  background: var(--wb-home-bg);
+}
+.wb-home-head {
+  padding: 26px 30px 10px;
+}
+.wb-hello { font-size: var(--fs-19); font-weight: 600; color: var(--wb-text-strong); }
+.wb-sub { margin-top: 4px; font-size: var(--fs-12); color: var(--wb-muted); }
+.wb-clock { margin-top: 14px; display: flex; flex-direction: column; gap: 2px; }
+.wb-clock-time { font-size: var(--fs-19); color: var(--wb-text-strong); }
+.wb-clock-date { font-size: var(--fs-12); color: var(--wb-muted); }
+.wb-launch { padding: 6px 30px 30px; }
+.wb-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+}
+.wb-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 14px; border: 1px solid var(--wb-line-soft); border-radius: 8px;
+  background: var(--wb-bar-bg); color: var(--wb-text);
+  text-align: left; cursor: pointer;
+}
+.wb-tile:hover { border-color: var(--accent); background: var(--wb-hover); }
+.wb-tile-icon {
+  display: grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 8px;
+  color: var(--pure-white); font-size: var(--fs-15); font-weight: 600;
+}
+.wb-tile-name { font-size: var(--fs-13); color: var(--wb-text-strong); }
+.wb-tile-sub {
+  font-size: var(--fs-11); color: var(--wb-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}

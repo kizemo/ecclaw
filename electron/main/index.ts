@@ -49,6 +49,15 @@ import {
   hostCreateProfile,
   hostUseProfile,
   hostRemoveProfile,
+  hostTabs,
+  hostOpenTab,
+  hostCloseTab,
+  hostSwitchTab,
+  hostNavigate,
+  hostGoBack,
+  hostGoForward,
+  hostReload,
+  hostStop,
   initHost
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
@@ -292,6 +301,16 @@ function registerIpc(): void {
   ipcMain.handle('host:read-dom', (_e, url: string) => hostReadDom(url))
   ipcMain.handle('host:set-viewport', (_e, bounds: HostViewportBounds | null) => hostSetViewport(bounds))
   ipcMain.handle('host:status', () => hostStatus())
+  // 标签页（第九十五阶段：工作台）
+  ipcMain.handle('host:tabs', () => hostTabs())
+  ipcMain.handle('host:tab-open', (_e, url: string) => hostOpenTab(url))
+  ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
+  ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
+  ipcMain.handle('host:navigate', (_e, url: string) => hostNavigate(url))
+  ipcMain.handle('host:go-back', () => hostGoBack())
+  ipcMain.handle('host:go-forward', () => hostGoForward())
+  ipcMain.handle('host:reload', () => hostReload())
+  ipcMain.handle('host:stop', () => hostStop())
   ipcMain.handle('host:bridge-status', () => {
     const ep = hostBridgeStatus()
     return ep ? { ready: true, port: ep.port, pid: ep.pid, startedAt: ep.startedAt } : { ready: false }

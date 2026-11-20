@@ -29,6 +29,7 @@ import CanvasView from './views/Canvas'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
 import Settings, { type UiTheme } from './views/Settings'
+import Workbench from './views/Workbench'
 import {
   applyUiPrefs,
   readBootPrefs,
@@ -45,6 +46,7 @@ import {
 import {
   IconCanvas,
   IconChat,
+  IconDesktop,
   IconFiles,
   IconHost,
   IconModels,
@@ -56,7 +58,16 @@ import {
   type IconProps
 } from './views/icons'
 
-type View = 'chat' | 'models' | 'skills' | 'packages' | 'files' | 'host' | 'canvas' | 'settings'
+type View =
+  | 'desktop'
+  | 'chat'
+  | 'models'
+  | 'skills'
+  | 'packages'
+  | 'files'
+  | 'host'
+  | 'canvas'
+  | 'settings'
 
 /** 写操作票据状态在卡片上的文案 */
 const APPROVAL_STATUS_TEXT: Record<WriteApprovalStatus, string> = {
@@ -101,6 +112,7 @@ interface NavEntry {
 }
 
 const NAV: NavEntry[] = [
+  { key: 'desktop', label: '桌面', Icon: IconDesktop },
   { key: 'chat', label: '对话', Icon: IconChat },
   { key: 'models', label: '大模型', Icon: IconModels },
   { key: 'skills', label: '技能', Icon: IconSkills },
@@ -112,6 +124,7 @@ const NAV: NavEntry[] = [
 
 /** 侧栏标题与筛选框占位文案（按视图切换） */
 const SIDE_META: Record<View, { title: string; filter: string }> = {
+  desktop: { title: '工作台', filter: '' },
   chat: { title: '对话', filter: '筛选对话…' },
   models: { title: '大模型', filter: '筛选服务商…' },
   skills: { title: '技能', filter: '筛选技能…' },
@@ -183,6 +196,7 @@ function bootUiPrefs(): UiPrefs {
 /** 默认工作区只能选业务视图（设置页本身不算） */
 function isBusinessView(key: string): key is View {
   return (
+    key === 'desktop' ||
     key === 'chat' ||
     key === 'models' ||
     key === 'skills' ||
@@ -503,8 +517,8 @@ export default function App(): JSX.Element {
   const pendingCount = approvals.filter((a) => a.status === 'pending').length
   /** 默认模型（状态栏） */
   const defaultModel = providers.find((p) => p.defaultModel)?.defaultModel ?? '未设置'
-  /** 外壳类名：设置页收起侧栏；slim = 手动折叠 */
-  const shellClass = `shell${view === 'settings' ? ' set-mode' : ''}${slim ? ' slim' : ''}`
+  /** 外壳类名：设置页收起侧栏；slim = 手动折叠；wb-mode = 桌面工作台（隐藏侧栏） */
+  const shellClass = `shell${view === 'settings' ? ' set-mode' : ''}${slim ? ' slim' : ''}${view === 'desktop' ? ' wb-mode' : ''}`
 
   return (
     <div className={shellClass}>
@@ -607,6 +621,7 @@ export default function App(): JSX.Element {
           />
         ) : (
           <div className="work" data-testid="work">
+            {view === 'desktop' && <Workbench onNavigate={go} />}
             {view === 'chat' && (
               <Chat gateway={gateway} onOpenCanvas={(id) => { setCanvasDocId(id); go('canvas') }} />
             )}
