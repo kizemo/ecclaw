@@ -378,26 +378,29 @@ function CanvasInner({
     void replay(entry, 'redo')
   }, [undoStack, redoStack, replay])
 
-  /** 画布中心（flow 坐标） */
-  const centerInFlow = useCallback((): { x: number; y: number } => {
-    const el = wrapRef.current
-    const vp = rf.getViewport()
-    const w = el?.clientWidth ?? 800
-    const h = el?.clientHeight ?? 600
-    return { x: (w / 2 - vp.x) / vp.zoom, y: (h / 2 - vp.y) / vp.zoom }
-  }, [rf])
-
   /**
-   * 新节点落位：在画布中心附近找一个**不与已有顶层节点重叠**的空位。
+   * 新节点落位：在画布**可视区**内找一个不与已有顶层节点重叠的空位。
    *
-   * 第九十二阶段踩坑：原先所有新节点都固定落在视口中心 → 连点两次得到两个**完全重合**的节点，
-   * 拖 source 把手时命中的是节点自己的 target 把手 → 被「不能连到自己」守卫拒 → 手动画线不可用。
-   * 这里只做「就近避让」，不引入网格/对齐等额外语义。
+   * 第九十二阶段踩坑：
+   *   ① 原先所有新节点都固定落在视口中心 → 连点两次得到两个**完全重合**的节点，
+   *      拖 source 把手时命中的是节点自己的 target 把手 → 被「不能连到自己」守卫拒 → 手动画线不可用。
+   *   ② 只做「就近避让」但不约束在可视区内 → 大尺寸分组节点被推到视口外，
+   *      而画布开了 onlyRenderVisibleElements → 节点根本不渲染（点了「新建分组」屏幕上什么都没有）。
+   * 这里只做「可视区内就近避让」，不引入网格/对齐等额外语义。
    */
   const placeFreeSlot = useCallback(
     (w: number, h: number): { x: number; y: number } => {
-      const c = centerInFlow()
+      const el = wrapRef.current
+      const vp = rf.getViewport()
+      const cw = el?.clientWidth ?? 800
+      const ch = el?.clientHeight ?? 600
       const gap = 24
+      const pad = 8
+      // 可视区范围（flow 坐标）
+      const vLeft = -vp.x / vp.zoom
+      const vTop = -vp.y / vp.zoom
+      const vRight = vLeft + cw / vp.zoom
+      const vBottom = vTop + ch / vp.zoom
       const rects = nodes
         .filter((n) => !n.parentId)
         .map((n) => ({
@@ -411,25 +414,34 @@ function CanvasInner({
           (r) =>
             x < r.x + r.w && r.x < x + w + gap && y < r.y + r.h && r.y < y + h + gap
         )
-      const cands: { x: number; y: number }[] = [
-        { x: c.x, y: c.y },
-        { x: c.x + w + gap, y: c.y },
-        { x: c.x, y: c.y + h + gap },
-        { x: c.x - w - gap, y: c.y },
-        { x: c.x, y: c.y - h - gap }
+      const clampX = (x: number): number =>
+        Math.min(Math.max(x, vLeft + pad), Math.max(vLeft + pad, vRight - w - pad))
+      const clampY = (y: number): number =>
+        Math.min(Math.max(y, vTop + pad), Math.max(vTop + pad, vBottom - h - pad))
+      // 起点 = 视口中心，夹进可视区
+      const startX = clampX((cw / 2 - vp.x) / vp.zoom)
+      const startY = clampY((ch / 2 - vp.y) / vp.zoom)
+      // 候选顺序：右 → 下 → 左 → 上（水平优先，让第二个节点的 target 把手离第一个节点的 source 足够远）
+      const dirs: [number, number][] = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1]
       ]
-      for (let i = 1; i < 8; i++) {
-        cands.push({ x: c.x + i * (w + gap), y: c.y })
-        cands.push({ x: c.x - i * (w + gap), y: c.y })
-        cands.push({ x: c.x, y: c.y + i * (h + gap) })
-        cands.push({ x: c.x, y: c.y - i * (h + gap) })
+      const seen = new Set<string>()
+      for (let i = 0; i < 12; i++) {
+        for (const [dx, dy] of dirs) {
+          const x = clampX(startX + dx * i * (w + gap))
+          const y = clampY(startY + dy * i * (h + gap))
+          const key = `${Math.round(x)}:${Math.round(y)}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          if (!hits(x, y)) return { x, y }
+        }
       }
-      for (const p of cands) {
-        if (!hits(p.x, p.y)) return p
-      }
-      return { x: c.x, y: c.y }
+      return { x: startX, y: startY }
     },
-    [centerInFlow, nodes]
+    [nodes]
   )
 
   /** 选中的分组容器（新建节点时塞进去） */
