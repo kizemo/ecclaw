@@ -572,6 +572,8 @@ button.link:hover { color: var(--accent); }
 /* 平移/框选双模式（第九十三阶段第二轮 · 达笔 P0-3）：框选态用十字光标提示可拉框 */
 .canvas-canvas.cv-mode-select .react-flow__pane { cursor: crosshair; }
 .canvas-canvas .canvas-ctrl-btn[data-mode="select"] { background: var(--accent-soft); color: var(--on-accent-soft); }
+/* 网格吸附开关（第九十四阶段 · 达笔 P0-4）：开启态与框选态同款高亮 */
+.canvas-canvas .canvas-ctrl-btn[data-snap="on"] { background: var(--accent-soft); color: var(--on-accent-soft); }
 .canvas-canvas .canvas-ctrl-zoom {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 40px; padding: 0 4px;

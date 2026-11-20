@@ -146,6 +146,14 @@ const GROUP_NODE_H = 360
 const IMAGE_MAX_W = 420
 
 /**
+ * 画布网格边长（第九十四阶段 · 达笔 P0-4 网格吸附）。
+ *
+ * 吸附网格必须与背景网格**同源**：否则「吸到的点」和「看到的格点」是两套坐标系，
+ * 节点角点落在格点之间，看着像没吸上。
+ */
+const GRID_SIZE = 20
+
+/**
  * 画布交互模式（第九十三阶段第二轮 · 达笔 P0-3）。
  *
  * pan    —— 平移模式：空白处左键拖拽 = 平移画布（**保持 ecclaw 既有默认行为**）
@@ -191,6 +199,8 @@ function CanvasInner({
   const [canvasView, setCanvasView] = useState<'all' | 'focus' | 'minimal'>('all')
   /** 平移 / 框选双模式（第九十三阶段第二轮 · 达笔 P0-3）：默认平移 = 保持既有左键拖拽平移行为 */
   const [canvasMode, setCanvasMode] = useState<CanvasMode>('pan')
+  /** 网格吸附（第九十四阶段 · 达笔 P0-4）：拖动节点时实时对齐背景网格；默认关（零回归） */
+  const [snapToGrid, setSnapToGrid] = useState(false)
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
@@ -244,6 +254,30 @@ function CanvasInner({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  /**
+   * 网格吸附快捷键（第九十四阶段 · 达笔 P0-4）：G = 开 / 关网格吸附。
+   *
+   * 护栏与 H/V 一致：输入控件聚焦时不劫持、画布不可见（被其他视图隐藏）时不响应、
+   * 带 Ctrl/⌘/Alt 时不响应（留给系统与快捷键组合）。
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key.toLowerCase() !== 'g') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const wrap = wrapRef.current
+      if (!wrap || wrap.offsetParent === null) return
+      e.preventDefault()
+      setSnapToGrid((v) => !v)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /** 吸附网格（与背景 gap 同源；引用稳定，避免每次渲染都改动 store） */
+  const snapGrid = useMemo<[number, number]>(() => [GRID_SIZE, GRID_SIZE], [])
 
   /** 自绘缩放控件（第九十三阶段 · 达笔 P0-1）：适配当前选区，未选中时退化为适配全部 */
   const fitSelection = useCallback((): void => {
@@ -954,6 +988,7 @@ function CanvasInner({
         data-testid="canvas-canvas"
         data-canvas-view={canvasView}
         data-canvas-mode={canvasMode}
+        data-canvas-snap={snapToGrid ? 'on' : 'off'}
       >
         <CanvasNodePatchContext.Provider value={patchApi}>
           <ReactFlow
@@ -974,6 +1009,13 @@ function CanvasInner({
                （布尔 true 会被库静默关掉框选），故框选态必须给数组而非 true。 */
             panOnDrag={canvasMode === 'pan' ? true : [1]}
             selectionOnDrag={canvasMode === 'select'}
+            /* 网格吸附（第九十四阶段 · 达笔 P0-4）：
+               RF v12 铁证（@xyflow/system XYDrag.updateNodes）：
+               `if (snapToGrid) nextPosition = snapPosition(nextPosition, snapGrid)`
+               → 拖动过程中**实时**吸附（不是松手才吸），snapPosition = 取网格最近整数倍。
+               多选拖拽时 RF 走的是另一条分支（Math.round 到整数），不保证落在网格点上。 */
+            snapToGrid={snapToGrid}
+            snapGrid={snapGrid}
             onlyRenderVisibleElements
             minZoom={0.2}
             maxZoom={2.5}
@@ -984,7 +1026,11 @@ function CanvasInner({
             onConnect={onConnect}
             proOptions={{ hideAttribution: true }}
           >
-            <Background color="var(--canvas-grid)" />
+            {/* 背景格点与吸附网格同源：
+                offset=0.5 让点中心落在世界坐标 GRID_SIZE 的整数倍上。
+                RF 默认 offset=0 时点位相位是 -(GRID_SIZE/2 + 1/zoom)，随缩放漂移，
+                节点角点吸附后会与可见格点错开半个格 → 看着像没吸上。 */}
+            <Background gap={GRID_SIZE} offset={0.5} color="var(--canvas-grid)" />
             <div className="canvas-controls" data-testid="canvas-controls">
               <button
                 className="canvas-ctrl-btn"
@@ -1031,6 +1077,15 @@ function CanvasInner({
                 }
               >
                 {canvasView === 'all' ? '完整' : canvasView === 'focus' ? '聚焦' : '精简'}
+              </button>
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-snap"
+                data-snap={snapToGrid ? 'on' : 'off'}
+                title="网格吸附：拖动节点时对齐到背景网格（快捷键 G）"
+                onClick={() => setSnapToGrid((v) => !v)}
+              >
+                {snapToGrid ? '吸附·开' : '吸附'}
               </button>
             </div>
           </ReactFlow>
