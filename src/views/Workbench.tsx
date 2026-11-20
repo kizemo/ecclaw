@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { api, type HostTabInfo } from '../api'
+import { api, type HostAccount, type HostTabInfo } from '../api'
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -125,6 +125,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [urlHint, setUrlHint] = useState('')
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(DEFAULT_BOOKMARKS)
   const [menuOpen, setMenuOpen] = useState(false)
+  /** 账号菜单（第九十六阶段：千牛多账号 / 淘宝买家账号同时在线） */
+  const [accounts, setAccounts] = useState<HostAccount[]>([])
+  const [acctOpen, setAcctOpen] = useState(false)
+  const [acctName, setAcctName] = useState('')
+  const [acctHint, setAcctHint] = useState('')
+  /** 待二次确认移除的账号 id（null = 没有待确认项） */
+  const [acctConfirm, setAcctConfirm] = useState<string | null>(null)
   const [now, setNow] = useState(() => new Date())
   /** 页面占位盒（主进程按它的位置摆 WebContentsView） */
   const hostBoxRef = useRef<HTMLDivElement | null>(null)
@@ -297,6 +304,83 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     void api.settings.set({ [BOOKMARK_KEY]: next })
   }, [activeTab, urlText, bookmarks])
 
+  /* ---------- 账号（第九十六阶段：多账号同时保活） ---------- */
+
+  /** 拉账号清单（登录态判定在主进程只读 cookie，渲染侧不发任何网络请求） */
+  const loadAccounts = useCallback(async (): Promise<void> => {
+    try {
+      setAccounts(await api.host.accounts())
+    } catch {
+      setAccounts([])
+    }
+  }, [])
+
+  /** 在指定账号的登录态分区里打开站点（**不改默认账号**，其它账号继续在线保活） */
+  const openAccount = useCallback(
+    async (id: string, url: string): Promise<void> => {
+      try {
+        setAcctHint('')
+        await api.host.openAccountTab(id, url)
+        void api.host.tabs().then(applyTabs)
+        await loadAccounts()
+      } catch (err) {
+        setAcctHint(`打开失败：${(err as Error).message}`)
+      }
+    },
+    [applyTabs, loadAccounts]
+  )
+
+  /** 设为默认账号（切默认 partition；**其它账号的标签页不受影响**，继续保活） */
+  const useAccount = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        setAcctHint('')
+        await api.host.useProfile(id)
+        void api.host.tabs().then(applyTabs)
+        await loadAccounts()
+      } catch (err) {
+        setAcctHint(`切换失败：${(err as Error).message}`)
+      }
+    },
+    [applyTabs, loadAccounts]
+  )
+
+  /** 新建账号（= 一个新的独立 partition，登录数据落在本地磁盘） */
+  const createAccount = useCallback(
+    async (): Promise<void> => {
+      const name = acctName.trim()
+      if (!name) {
+        setAcctHint('请输入账号名称')
+        return
+      }
+      try {
+        setAcctHint('')
+        await api.host.createProfile(name)
+        setAcctName('')
+        await loadAccounts()
+      } catch (err) {
+        setAcctHint(`新建失败：${(err as Error).message}`)
+      }
+    },
+    [acctName, loadAccounts]
+  )
+
+  /** 移除账号（两段式确认；**只删记录，不删磁盘上的登录数据**） */
+  const removeAccount = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        setAcctHint('')
+        await api.host.removeProfile(id)
+        setAcctConfirm(null)
+        void api.host.tabs().then(applyTabs)
+        await loadAccounts()
+      } catch (err) {
+        setAcctHint(`移除失败：${(err as Error).message}`)
+      }
+    },
+    [applyTabs, loadAccounts]
+  )
+
   const clock = useMemo(() => clockOf(now), [now])
   const greeting = useMemo(() => greetingOf(now.getHours()), [now])
   const canBack = !homeActive && !!activeTab?.canGoBack
@@ -415,6 +499,143 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             <span className="wb-url-hint" data-testid="wb-url-hint">
               {urlHint}
             </span>
+          ) : null}
+        </div>
+        <div className="wb-acct-wrap">
+          <button
+            type="button"
+            className="wb-btn"
+            data-testid="wb-accounts"
+            title="商家账号（多账号同时在线）"
+            onClick={() => {
+              setAcctOpen((v) => !v)
+              void loadAccounts()
+            }}
+          >
+            账号
+          </button>
+          {acctOpen ? (
+            <div className="wb-acct-menu" data-testid="wb-acct-menu">
+              <div className="wb-acct-title">
+                <span>商家账号</span>
+                <span data-testid="wb-acct-count">{accounts.length} 个</span>
+              </div>
+              {accounts.map((a) => (
+                <div key={a.id} className="wb-acct-row" data-testid={`wb-acct-row-${a.id}`}>
+                  <span
+                    className={
+                      a.loginState === 'logged-in'
+                        ? 'wb-acct-dot on'
+                        : a.loginState === 'logged-out'
+                          ? 'wb-acct-dot off'
+                          : 'wb-acct-dot'
+                    }
+                    data-testid={`wb-acct-dot-${a.id}`}
+                    data-state={a.loginState}
+                    title={
+                      a.loginState === 'logged-in'
+                        ? '已登录'
+                        : a.loginState === 'logged-out'
+                          ? '未登录'
+                          : '未知'
+                    }
+                  />
+                  <div className="wb-acct-main">
+                    <span className="wb-acct-name">{a.name}</span>
+                    <span className="wb-acct-meta">
+                      {a.loginState === 'logged-in'
+                        ? '已登录'
+                        : a.loginState === 'logged-out'
+                          ? '未登录'
+                          : '未知'}
+                      {a.active ? ' · 默认' : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-qianniu-${a.id}`}
+                    title="在该账号的登录态里打开千牛工作台"
+                    onClick={() => void openAccount(a.id, 'https://myseller.taobao.com/home.htm')}
+                  >
+                    千牛
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-taobao-${a.id}`}
+                    title="在该账号的登录态里打开淘宝"
+                    onClick={() => void openAccount(a.id, 'https://www.taobao.com')}
+                  >
+                    淘宝
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-default-${a.id}`}
+                    title="设为默认账号"
+                    onClick={() => void useAccount(a.id)}
+                  >
+                    默认
+                  </button>
+                  {!a.builtin ? (
+                    <button
+                      type="button"
+                      className="wb-acct-act"
+                      data-testid={`wb-acct-remove-${a.id}`}
+                      title="移除该账号（磁盘上的登录数据保留）"
+                      onClick={() => setAcctConfirm(a.id)}
+                    >
+                      移除
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+              {acctConfirm ? (
+                <div className="wb-acct-new" data-testid="wb-acct-confirm">
+                  <span className="wb-acct-meta">移除该账号？磁盘上的登录数据会保留。</span>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid="wb-acct-confirm-ok"
+                    onClick={() => void removeAccount(acctConfirm)}
+                  >
+                    确认
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    onClick={() => setAcctConfirm(null)}
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : null}
+              <div className="wb-acct-new">
+                <input
+                  data-testid="wb-acct-name"
+                  placeholder="新账号名称"
+                  value={acctName}
+                  onChange={(e) => setAcctName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void createAccount()
+                  }}
+                />
+                <button
+                  type="button"
+                  className="wb-acct-act"
+                  data-testid="wb-acct-create"
+                  onClick={() => void createAccount()}
+                >
+                  新建
+                </button>
+              </div>
+              {acctHint ? (
+                <div className="wb-acct-hint" data-testid="wb-acct-hint">
+                  {acctHint}
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
         <div className="wb-menu-wrap">

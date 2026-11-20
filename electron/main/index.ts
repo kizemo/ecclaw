@@ -61,6 +61,7 @@ import {
   initHost
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
+import { hostAccounts, hostExtractContent, hostOpenAccountTab } from './host-service'
 import { syncPackageSkills } from './package-skills'
 import { hostBridgeStatus, startHostBridge } from './host-bridge'
 import { ensureMcpServer } from './mcp-bridge'
@@ -304,6 +305,12 @@ function registerIpc(): void {
   // 标签页（第九十五阶段：工作台）
   ipcMain.handle('host:tabs', () => hostTabs())
   ipcMain.handle('host:tab-open', (_e, url: string) => hostOpenTab(url))
+  // 账号（第九十六阶段：多账号同时保活 + 页面内容喂 Agents）
+  ipcMain.handle('host:accounts', () => hostAccounts())
+  ipcMain.handle('host:account-tab-open', (_e, profileId: string, url: string) =>
+    hostOpenAccountTab(String(profileId ?? ''), String(url ?? ''))
+  )
+  ipcMain.handle('host:content-extract', () => hostExtractContent())
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
   ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
   ipcMain.handle('host:navigate', (_e, url: string) => hostNavigate(url))

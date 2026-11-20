@@ -318,6 +318,8 @@ export interface HostTabInfo {
   canGoForward: boolean
   /** 是否正在加载 */
   loading: boolean
+  /** 该标签页绑定的登录态分区（= 账号；第九十六阶段：多账号同时在线） */
+  partition: string
 }
 
 /** 宿主只读动作：页面 DOM 概览 */
@@ -936,6 +938,13 @@ export interface EcclawApi {
     tabs(): Promise<HostTabInfo[]>
     /** 新开一个标签页并激活 */
     openTab(url: string): Promise<HostTabInfo[]>
+    /* ----- 账号（第九十六阶段：多账号同时保活）----- */
+    /** 账号清单（含登录态判定） */
+    accounts(): Promise<HostAccount[]>
+    /** 在指定账号的登录态分区里新开标签页（多账号同时在线的关键动作） */
+    openAccountTab(profileId: string, url: string): Promise<HostTabInfo[]>
+    /** 提取当前活动页正文（给 Agents 对话用） */
+    extractContent(): Promise<HostContentExtract>
     /** 关掉一个标签页 */
     closeTab(tabId: number): Promise<HostTabInfo[]>
     /** 切换活动标签页 */
@@ -1095,4 +1104,36 @@ export interface HostProfile {
 export interface HostProfileState {
   profiles: HostProfile[]
   activeId: string
+}
+
+/**
+ * 浏览器账号（第九十六阶段 · 多账号同时保活）
+ *
+ * 一个账号 = 一个 profile = 一个持久化 partition（cookie / localStorage 各自独立）。
+ * 与第十五阶段「一次只能激活一个 profile」的区别：现在**多个账号可以同时在线** ——
+ * 每个账号各开自己的标签页，登录态互不串味（对齐达笔的「商家账号」多开）。
+ */
+export interface HostAccount {
+  /** profile id */
+  id: string
+  /** 账号名（用户自取，如「千牛A」「买家B」） */
+  name: string
+  /** 登录态分区名（persist:ecclaw-*） */
+  partition: string
+  /** 内置默认账号（不可移除） */
+  builtin: boolean
+  /** 是否是当前默认账号（新开的标签页默认用它） */
+  active: boolean
+  /** 登录态判定（读 partition 里的淘宝系登录 cookie —— 达笔同款信号 cookie） */
+  loginState: 'logged-in' | 'logged-out' | 'unknown'
+}
+
+/** 从页面提取出来的正文（喂给 Agents 对话用） */
+export interface HostContentExtract {
+  url: string
+  title: string
+  /** 正文纯文本（不含脚本/样式渲染噪音） */
+  text: string
+  /** 是否被截断（正文超长时截） */
+  truncated: boolean
 }

@@ -853,3 +853,88 @@ button.link:hover { text-decoration: underline; }
   font-size: var(--fs-11); color: var(--wb-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
 }
+
+/* ===== 第九十六阶段：多账号 + Agents 侧栏浏览器 =====
+   颜色一律走既有 token（渲染侧零裸 hex 不变量，phase78）。 */
+
+/* 工作台 · 账号菜单 */
+.wb-acct-wrap { position: relative; display: flex; }
+.wb-acct-menu {
+  position: absolute; right: 0; top: 30px; z-index: 40;
+  width: 320px; max-height: 70vh; overflow-y: auto;
+  background: var(--wb-menu-bg); border: 1px solid var(--wb-line);
+  border-radius: 6px; padding: 6px;
+  box-shadow: 0 8px 24px var(--wb-hover);
+}
+.wb-acct-title {
+  font-size: var(--fs-11); color: var(--wb-muted);
+  padding: 4px 8px 6px; display: flex; justify-content: space-between;
+}
+.wb-acct-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 4px;
+}
+.wb-acct-row:hover { background: var(--wb-hover); }
+.wb-acct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wb-acct-name {
+  font-size: var(--fs-12); color: var(--wb-text-strong);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wb-acct-meta { font-size: var(--fs-9); color: var(--wb-faint); }
+.wb-acct-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--wb-faint); flex: none; }
+.wb-acct-dot.on { background: var(--ok); }
+.wb-acct-dot.off { background: var(--warn); }
+.wb-acct-act {
+  font-size: var(--fs-11); color: var(--wb-text);
+  background: var(--wb-url-bg); border: 1px solid var(--wb-line);
+  border-radius: 4px; padding: 2px 6px; cursor: pointer;
+}
+.wb-acct-act:hover { background: var(--wb-hover); }
+.wb-acct-new { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--wb-line-soft); }
+.wb-acct-new input {
+  flex: 1; min-width: 0; font-size: var(--fs-12);
+  background: var(--wb-url-bg); color: var(--wb-text);
+  border: 1px solid var(--wb-line); border-radius: 4px; padding: 3px 6px;
+}
+.wb-acct-hint { font-size: var(--fs-9); color: var(--wb-faint); padding: 2px 8px 4px; }
+
+/* 对话视图 · 右侧浏览器栏 */
+.chat-split { display: flex; min-height: 0; flex: 1; }
+.chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.chat-side {
+  width: 380px; flex: none; display: flex; flex-direction: column;
+  border-left: 1px solid var(--line); background: var(--panel);
+}
+.chat-side-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line-soft); }
+.chat-side-url {
+  flex: 1; min-width: 0; font-size: var(--fs-11); color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--input-bg); color: var(--text);
+  border: 1px solid var(--btn-border); border-radius: 4px; padding: 2px 6px;
+}
+.chat-side-btn {
+  font-size: var(--fs-11); color: var(--text); background: var(--btn-bg);
+  border: 1px solid var(--btn-border); border-radius: 4px; padding: 2px 6px; cursor: pointer;
+}
+.chat-side-btn:hover { background: var(--btn-bg-hover); }
+.chat-side-btn[disabled] { opacity: 0.5; cursor: default; }
+.chat-side-page { flex: 1; min-height: 120px; position: relative; background: var(--surface-sunken); }
+.chat-side-viewport { position: absolute; inset: 0; }
+.chat-side-tabs { display: flex; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--line-soft); overflow-x: auto; }
+.chat-side-tab {
+  font-size: var(--fs-11); color: var(--muted); background: none;
+  border: 1px solid transparent; border-radius: 4px; padding: 2px 6px;
+  cursor: pointer; white-space: nowrap; max-width: 160px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.chat-side-tab.active { color: var(--text-strong); border-color: var(--line); background: var(--hover); }
+.chat-side-empty { padding: 12px; font-size: var(--fs-11); color: var(--muted); }
+.chat-attach {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-top: 1px solid var(--line-soft); background: var(--panel);
+}
+.chat-attach-chip {
+  flex: 1; min-width: 0; font-size: var(--fs-11); color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chat-attach-chip span { color: var(--muted); }

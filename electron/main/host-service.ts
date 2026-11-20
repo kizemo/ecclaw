@@ -1,5 +1,6 @@
-import type { BrowserWindow } from 'electron'
+import { session, type BrowserWindow } from 'electron'
 import { BrowserHost } from './browser-host'
+import type { HostAccount, HostContentExtract } from '../shared/types'
 import { listPackages } from './platform-packages'
 import { runtimeFile } from './platform-runtime'
 import {
@@ -426,8 +427,75 @@ export async function hostUseProfile(id: string): Promise<HostProfileState> {
  * 删的是当前 profile 时激活项复位到默认 profile，宿主 partition 一并切回去。
  */
 export async function hostRemoveProfile(id: string): Promise<HostProfileState> {
+  // 第九十六阶段：移除前先记住它的 partition —— 账号没了，它那个分区的标签页要收掉
+  // （**只关页面，不删磁盘登录数据**）。
+  const before = getProfileState().profiles.find((p) => p.id === id)
   const removed = removeHostProfile(id)
   if (!removed) throw new Error('未找到该店铺，或内置默认店铺不可移除')
+  if (before) requireHost().closeTabsOfPartition(before.partition)
   await requireHost().usePartition(getActiveProfile().partition)
   return getProfileState()
+}
+
+/* ------------------------------------------------------------------
+ * 账号（第九十六阶段：多账号同时保活）
+ *
+ * 达笔逆向结论（见 handoff-ecclaw-phase96-wip-2026-11-20.md）：
+ * 达笔的「商家账号」= 每个账号一个持久化 partition（persist:browser-merchant-login-*），
+ * 各账号各开自己的后台页面，**同时在线**；登录态用淘宝系信号 cookie 判定。
+ * ecclaw 复用第十五阶段的 profile（= partition）做账号，只是把「一次只能激活一个」
+ * 放宽成「多账号并行在线」。
+ * ------------------------------------------------------------------ */
+
+/** 淘宝系登录信号 cookie（达笔同款：sgcookie / unb / wk_unb） */
+const LOGIN_SIGNAL_COOKIES = new Set(['sgcookie', 'unb', 'wk_unb'])
+
+/**
+ * 判定某个分区里有没有淘宝系登录态（只读 cookie，**不发任何网络请求**）。
+ * 读不到（分区还没建 / cookie 读失败）→ 'unknown'，不假装「没登录」。
+ */
+async function loginStateOf(partition: string): Promise<'logged-in' | 'logged-out' | 'unknown'> {
+  try {
+    const ses = session.fromPartition(partition)
+    const cookies = await ses.cookies.get({ url: 'https://www.taobao.com' })
+    if (cookies.some((c) => LOGIN_SIGNAL_COOKIES.has(c.name) && !!c.value)) return 'logged-in'
+    return 'logged-out'
+  } catch {
+    return 'unknown'
+  }
+}
+
+/** 账号清单（profile + 登录态判定） */
+export async function hostAccounts(): Promise<HostAccount[]> {
+  const state = getProfileState()
+  const out: HostAccount[] = []
+  for (const p of state.profiles) {
+    out.push({
+      id: p.id,
+      name: p.name,
+      partition: p.partition,
+      builtin: p.builtin,
+      active: p.id === state.activeId,
+      loginState: await loginStateOf(p.partition)
+    })
+  }
+  return out
+}
+
+/**
+ * 在指定账号的登录态分区里新开标签页 —— 多账号同时在线的关键动作。
+ * 不改默认账号（默认账号只影响「无账号上下文的新标签页」）。
+ */
+export async function hostOpenAccountTab(profileId: string, url: string): Promise<HostTabInfo[]> {
+  const target = url.trim()
+  if (!target) throw new Error('URL 不能为空')
+  const profile = getProfileState().profiles.find((p) => p.id === profileId)
+  if (!profile) throw new Error(`未找到账号：${profileId}`)
+  await requireHost().openTab(target, { partition: profile.partition })
+  return requireHost().tabs()
+}
+
+/** 提取当前活动页正文（喂给 Agents 对话） */
+export async function hostExtractContent(): Promise<HostContentExtract> {
+  return requireHost().extractContent()
 }

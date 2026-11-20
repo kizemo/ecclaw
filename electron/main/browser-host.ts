@@ -43,12 +43,16 @@ export interface HostTabInfo {
   canGoForward: boolean
   /** 是否正在加载 */
   loading: boolean
+  /** 该标签页绑定的登录态分区（= 账号；第九十六阶段：多账号同时在线） */
+  partition: string
 }
 
 /** 宿主内部的一个标签页 */
 interface HostTab {
   id: number
   view: WebContentsView
+  /** 该页绑定的登录态分区（第九十六阶段：一个标签页 = 一个账号的登录态） */
+  partition: string
 }
 
 export interface HostEvalOptions {
@@ -233,23 +237,29 @@ export class BrowserHost {
   }
 
   /** 新建一个标签页（不激活） */
-  private createTab(): HostTab {
+  private createTab(partition?: string): HostTab {
     const id = ++this.tabSeq
+    // 第九十六阶段：partition 可以按标签页指定 —— 多账号（千牛多账号 / 淘宝买家账号）
+    // 各自一个持久化 partition，同时在线、互不串味。
+    const tabPartition = partition ?? this.partition
     const view = new WebContentsView({
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        // 第九十六阶段：后台标签页**不节流** —— 千牛 / 淘宝页面自己的心跳请求
+        // 在隐藏标签里继续跑，隐藏的账号才算「保活」（Electron 默认会把后台页定时器降频）。
+        backgroundThrottling: false,
         // 第十阶段：独立持久化 partition —— 登录态（cookie / localStorage）在
         // 应用重启后保留，agent 才能在用户登录过的站点上继续干活。
         // 用独立 partition 而不是默认 session，是为了别跟宿主自己的渲染进程共享 cookie。
         // 第十五阶段：partition 由「店铺登录态 profile」决定（默认仍是 HOST_PARTITION）。
-        partition: this.partition
+        partition: tabPartition
       }
     })
     this.owner.contentView.addChildView(view)
-    const tab: HostTab = { id, view }
+    const tab: HostTab = { id, view, partition: tabPartition }
     this.tabMap.set(id, tab)
     this.wireTab(tab)
     // 网络捕获是开着的 → 新页也要挂上（否则 observe 在新页上抓不到请求）
@@ -335,6 +345,25 @@ export class BrowserHost {
   }
 
   /**
+   * 关掉某个分区下的全部标签页（第九十六阶段：移除账号时收尾）。
+   *
+   * 账号没了，它那个 partition 的页面就不该继续留着（但**磁盘上的登录数据不动** ——
+   * 那是用户文件，删除权在用户手上，见 host-profiles.ts）。
+   */
+  closeTabsOfPartition(partition: string): void {
+    for (const [id, tab] of [...this.tabMap.entries()]) {
+      if (tab.partition === partition) this.destroyTab(id)
+    }
+    if (this.agentTabId !== null && !this.tabMap.has(this.agentTabId)) this.agentTabId = null
+    if (this.activeTabId !== null && !this.tabMap.has(this.activeTabId)) {
+      this.activeTabId = null
+      const last = [...this.tabMap.keys()].sort((a, b) => a - b).pop()
+      if (last !== undefined) this.setActiveTab(last)
+    }
+    this.emitTabs()
+  }
+
+  /**
    * 切换登录态 partition（第十五阶段：店铺登录态 profile）。
    *
    * 实现要点：
@@ -342,13 +371,28 @@ export class BrowserHost {
    * - 旧 view 直接销毁（cookie 落在磁盘上，不受影响），下次 ensureView 按新 partition 重建；
    * - viewport 要留着：close() 会把 viewport 清成 null，不恢复的话内嵌浏览器会「看不见」
    *   （占位盒还在、页面却不在屏幕上）。
+   *
+   * 第九十六阶段（多账号同时在线）：**只关旧默认分区的标签页**，
+   * 其它账号（各自独立 partition）的标签页继续开着、继续保活 ——
+   * 这是「千牛多账号 + 淘宝买家账号同时在线」的关键：切默认账号不再踢掉别人。
    */
   async usePartition(partition: string): Promise<void> {
     if (partition === this.partition) return
     const box = this.viewport
-    await this.close()
+    const previous = this.partition
+    for (const [id, tab] of [...this.tabMap.entries()]) {
+      if (tab.partition === previous) this.destroyTab(id)
+    }
+    if (this.agentTabId !== null && !this.tabMap.has(this.agentTabId)) this.agentTabId = null
+    if (this.activeTabId !== null && !this.tabMap.has(this.activeTabId)) {
+      this.activeTabId = null
+      const last = [...this.tabMap.keys()].sort((a, b) => a - b).pop()
+      if (last !== undefined) this.setActiveTab(last)
+    }
     this.viewport = box
     this.partition = partition
+    this.applyViewport()
+    this.emitTabs()
   }
 
   /**
@@ -431,7 +475,8 @@ export class BrowserHost {
         active: tab.id === this.activeTabId,
         canGoBack: history.canGoBack(),
         canGoForward: history.canGoForward(),
-        loading: wc.isLoading()
+        loading: wc.isLoading(),
+        partition: tab.partition
       })
     }
     out.sort((a, b) => (a.active === b.active ? a.tabId - b.tabId : a.active ? -1 : 1))
@@ -439,8 +484,8 @@ export class BrowserHost {
   }
 
   /** 新开一个标签页并激活（工作台的「新标签」/ 磁贴点击走这里） */
-  async openTab(url: string): Promise<HostTabInfo> {
-    const tab = this.createTab()
+  async openTab(url: string, options?: { partition?: string }): Promise<HostTabInfo> {
+    const tab = this.createTab(options?.partition)
     this.setActiveTab(tab.id)
     await this.safeLoad(tab, url)
     this.emitTabs()
@@ -451,7 +496,8 @@ export class BrowserHost {
       active: true,
       canGoBack: false,
       canGoForward: false,
-      loading: false
+      loading: false,
+      partition: tab.partition
     }
   }
 
@@ -537,6 +583,42 @@ export class BrowserHost {
     if (tab) tab.view.webContents.stop()
     this.emitTabs()
     return this.tabs()
+  }
+
+  /**
+   * 提取当前活动页的正文（第九十六阶段：把浏览器内容喂给 Agents 对话）。
+   *
+   * 用 `document.body.innerText` 而不是 textContent：innerText 只取**渲染出来的**文字，
+   * 脚本 / 样式 / 隐藏元素的噪音天然不在里面，而且**不改页面 DOM**（不克隆、不删节点）。
+   * 活动页没有 → 抛错（调用方负责给提示，不静默返回空串）。
+   */
+  async extractContent(maxChars = 12000): Promise<{
+    url: string
+    title: string
+    text: string
+    truncated: boolean
+  }> {
+    const tab = this.activeTab()
+    if (!tab) throw new Error('当前没有打开的页面')
+    const source = `(() => {
+      const raw = (document.body && (document.body.innerText || '')) || ''
+      const text = raw.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim()
+      return { url: location.href, title: document.title || '', text }
+    })()`
+    let value: { url?: string; title?: string; text?: string } = {}
+    try {
+      value = (await tab.view.webContents.executeJavaScript(source, true)) as typeof value
+    } catch {
+      value = {}
+    }
+    const text = value.text ?? ''
+    const truncated = text.length > maxChars
+    return {
+      url: value.url ?? '',
+      title: value.title ?? '',
+      text: truncated ? text.slice(0, maxChars) : text,
+      truncated
+    }
   }
 
   /**

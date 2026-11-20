@@ -114,6 +114,11 @@ const api: EcclawApi = {
     // 标签页（第九十五阶段：工作台）
     tabs: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tabs'),
     openTab: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-open', url),
+    /* ----- 账号（第九十六阶段：多账号同时保活）----- */
+    accounts: () => ipcRenderer.invoke('host:accounts'),
+    openAccountTab: (profileId: string, url: string) =>
+      ipcRenderer.invoke('host:account-tab-open', profileId, url),
+    extractContent: () => ipcRenderer.invoke('host:content-extract'),
     closeTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-close', tabId),
     switchTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-switch', tabId),
     navigate: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:navigate', url),
