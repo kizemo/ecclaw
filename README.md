@@ -3790,6 +3790,33 @@ openclaw agent（内核自带 exec 工具）
 
 **验证**：typecheck 0 错（node + web）、build 通过；静态自测 `phase90b-selftest` **59/59**（宿主 27 工具未改 + 无第二个 MCP server + CLI 零外部依赖 + 5 op 映射 + `x-ecclaw-token` + `/rpc` + 技能两占位符 + 安装器幂等 + 5 分支过闸门 + IPC/preload/UI 新命名 + 零裸 hex + package.json 未改 + 假桥实跑 CLI）与 `phase90-selftest` **35/35**；真机 e2e `phase91-e2e` **27/27**（开关关→桥拒、开→list/create/snapshot/apply/rename 全通、幂等键、乐观锁、真落盘、`.cmd` 包装脚本可用、技能占位符已渲染）；**agent 真调两轮**（`openclaw agent --local --json`）：第一轮 `calls:5, tools:[skills_read,tool_call,exec], failures:0`，第二轮**不带 `--bridge`** `calls:1, tools:[exec], failures:0` → 桥自动发现实证。全量回归 **run129**：**73 套 / 2028 PASS / 6 FAIL**（红点=历史固有 phase4s 1 + phase3r 2；phase79 跑批 FAIL=3 单跑复验 24/24 全绿（抖动套件）；phase4v 记 0/0 为旧计数口径，单跑 17/17 全绿）
 
+### 5.95 画布手动画线：source→target 把手拖拽成边（第九十二阶段）
+
+**用户口径**：画布要能手动把两个节点连起来（达笔不支持连线，ecclaw 有意做进去）。
+
+**落地形态**：
+
+    节点 A 底部 source 把手 ──拖拽──▶ 节点 B 顶部 target 把手 → 落一条 edge
+
+| 关键点 | 做法 |
+|---|---|
+| 交互 | React Flow v12 `Handle`（每节点 top=target / bottom=source 各一个），`nodesConnectable` + `onConnect` 落盘 |
+| 落盘 | 边随画布 JSON 一起存（`document.edges`），revision 递增；撤销/重做走既有 `applyOps` 管线（`addedEdges` / `removeEdges` 互逆） |
+| 选边 / 删边 | 边可点选 → 「删除选中」删除该边（DOM 与落盘同时归零） |
+| 新节点落位 | `placeFreeSlot(w,h)`：在**可视区内**就近避让已有顶层节点（gap 24），候选序 右→下→左→上；**必须限可视区**（画布开了 `onlyRenderVisibleElements`，落到视口外的节点不进 DOM → 点不到、选不中） |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；渲染侧 `.tsx` 零裸 hex 不变量不破；`host-server.mjs` 一字未改 |
+
+**本轮抓到的真问题**：
+
+1. **RF v12 的 Handle 不渲染 `data-handletype`**（属性在但值为空串）→ type 只能按 **class token** 判（`source` / `target` + `react-flow__handle-top|bottom`）；e2e 断言按 class 判，否则全红。
+2. **新节点全落视口中心 → 两节点完全重合** → 拖 source 命中的是自己的 target → 被「不能连到自己」守卫拒 → 手动画线事实上不可用 → 改产品加 `placeFreeSlot` 避让（不是改脚本绕过）。
+3. **`placeFreeSlot` 首版把 520×360 分组节点推到视口外** → 节点不进 DOM → 「能选中小组容器 / 子节点挂到分组下 / 子节点相对坐标」三条红（phase88 30/3）→ 改为可视区内夹取候选点。
+4. **回归环境坑（多实例假红）**：`start-electron.ps1` 无 BOM UTF-8 被 PowerShell 5.1 按 GBK 读、吞掉 LF → 端口传空随机漂 → 多实例；`stop-electron.cjs` 又误指 **9222**（别项目的 Edge）关不掉旧实例 → 批准卡片永不出现 → phase3m / 3p / 4u 集体假红（run130 的 28 FAIL）。把回归链路脚本端口统一到 **9223 单一实例** + `stop-electron.cjs` 改读 `host-bridge.json` 的桥 pid **精确 `taskkill /F /T /PID`** 后，五项单跑复验 **phase3m 69/69 / phase4u 43/43 / phase3p 45/45 / phase3o 44/44 / phase3u 24/24 全绿** → run130 三红全部结案为环境假红，**无需再动任何产品代码**。
+
+**验证**：typecheck 0 错（node + web）、build 通过；数据契约 e2e `phase92` **27/27**；真机 GUI e2e（CDP 真鼠标）**22/22** —— 拖拽成边 → 落盘与 DOM 各 1 条边 → source/target 正确 → 点选边 → 删除归零 → 二次拖拽 + 撤销回滚，全绿；phase88 复验 **33/33**。全量回归 `run130`：**74 套 / 2024 PASS / 28 FAIL**（红点全部定性为多实例环境假红 + 已修复复验 + 固有噪声，见上文坑 #4）。
+
+**未做**：媒体派生（裁剪 / 翻转 / 图层）、Agent 侧 `canvas_*` MCP 工具面、撤销栈跨重启持久化、云端分享与授权、达笔 UI 优化（另起 phase93）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
