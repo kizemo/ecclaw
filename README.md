@@ -3951,6 +3951,54 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase95-workbench-e2e.cjs`（50 断言，含本地小站做确定性导航）、`run135-summary.txt`。
 
+### 5.100 浏览器多账号同时保活 + Agents 对话右侧栏浏览器（第九十六阶段 · 达笔「商家账号 / 侧栏浏览器」同款）
+
+**用户口径**：**选题为用户显式指定**（用户 2026-11-20 说「达笔浏览器，可以实现千牛多账号及淘宝买家账号同时保活登录……同时，在 Agents 对话窗口右侧栏，可以打开浏览器，并直接调取浏览器内容给 Agents 对话。请调用 rea 逆向这些功能」→ **无需标注「用户未显式勾选」**）。
+
+**逆向铁证**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase96-wip-2026-11-20.md`）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 账号面板 | `browser-popover-*.js`：文案「商家账号 / 共 N 个名额 / 登录新账号 / 保存当前页账号 / 移除账号 / 打开后台 / 当前账号 / 超出名额」；动作走 `window.popover.action('merchant-start-login' \| 'merchant-migrate-current' \| 'merchant-release', { profileId })` |
+| 分区模型 | `main.js`：`BROWSER_PARTITION_PREFIX = "persist:browser-"`，每账号独立 partition `persist:browser-merchant-login-<n>` → **各账号各开自己的后台页，同时在线** |
+| 登录态判定 | `LOGIN_SIGNAL_COOKIE_NAMES = { sgcookie, unb, wk_unb }`（淘宝系信号 cookie）；`SELLER_CENTER_HOST = "myseller.taobao.com"` |
+| IPC 面 | `browser:merchant-profiles` / `merchant-start-login` / `merchant-migrate-current` / `merchant-open` / `merchant-release` |
+| 侧栏浏览器 | `browser:toggle-agent-panel` / `browser:start-chat` / `browser-newtab:send-to-chat` / `browser:screenshot` / `browser:site-payload`；`DABI_SIDE_PANEL_BROWSER_PROFILE_ID = "agent-dabi"` → `persist:browser-agent-dabi`（**侧栏浏览器独立 partition**） |
+| 页面→文本 | `browser/automation/markdown-runtime.js`（326KB，页面转 markdown 运行时） |
+
+**对齐口径**：**对齐多账号模型与侧栏交互，不复用达笔的云端保活** —— 达笔的 `profile-maintenance-utility.js` 把账号 payload AES-256-GCM 加密后 POST 到达笔私有 portal `/api/client/info`（硬编码信封密钥），那是**达笔私有云**，ecclaw 不可复用；ecclaw 的保活是**纯本地**机制（多 partition 并行 + 隐藏页不节流），对外如实说明，不假装有云端保活。
+
+**落地形态**：工作台工具条「账号」菜单（账号清单 + 登录态圆点 + 新建 / 设为默认 / 千牛 / 淘宝 / 两段式移除）+ 对话视图右侧栏浏览器（地址栏 / 新标签 / 刷新 / 标签条 / 附加当前页到对话）。
+
+| 关键点 | 做法 |
+|---|---|
+| 标签页带 partition | `HostTab` / `HostTabInfo` 加 `partition`；`createTab(partition?)` 按标签页指定分区；`openTab(url, { partition })` |
+| 后台不节流 | 标签页 `webPreferences.backgroundThrottling = false` —— 千牛 / 淘宝页自己的心跳请求在隐藏标签里继续跑，隐藏的账号才算**保活**（Electron 默认会把后台页定时器降频） |
+| 切账号不踢人 | `usePartition()` 重写：**只销毁旧默认分区的标签页**，其它账号（各自独立 partition）的标签页继续开着、继续保活（原实现 `close()` 关掉全部标签 → 切账号把别人踢下线） |
+| 移除账号收尾 | 新增 `closeTabsOfPartition(partition)`：账号没了它那个 partition 的页面要收掉（**只关页面，不删磁盘登录数据** —— 那是用户文件） |
+| 登录态判定 | `loginStateOf(partition)`：**只读 cookie、零网络请求**，读淘宝系信号 cookie（`sgcookie`/`unb`/`wk_unb`，达笔同款）；读不到 → `'unknown'`（**不假装「没登录」**） |
+| 账号清单 | `hostAccounts()`：profile 清单 + 逐个登录态 → `HostAccount`（id/name/partition/builtin/active/loginState） |
+| 按账号开页 | `hostOpenAccountTab(profileId, url)`：按该账号的 partition 开页，**不改默认账号**（默认账号只影响「无账号上下文的新标签页」） |
+| 页面正文提取 | `extractContent(maxChars = 12000)`：对**活动页**执行 `document.body.innerText` —— 只取**渲染出来的**文字（脚本 / 样式 / 隐藏元素的噪音天然不在）、**不改页面 DOM** |
+| 侧栏浏览器 | `src/views/Chat.tsx` 拆成 `.chat-split`（`.chat-main` + `.chat-side`）：地址栏 / 新标签 / 刷新 / 标签条 / viewport 占位盒（`setViewport` 同步）；**侧栏与工作台共用同一套标签页**（同一个内嵌浏览器 —— 好处是账号保活状态一致，代价是侧栏里看到的就是工作台的标签页） |
+| 页面内容喂 Agents | 抽出纯函数 `src/views/chat-payload.ts` 的 `buildChatPayload(text, attach)` → `[浏览器页面上下文]\n标题：…\nURL：…\n正文\n\n用户原话`，**消息仍是纯文本**（不改 chat 协议） |
+| IPC | 新增 3 个普通 IPC（`host:accounts` / `host:account-tab-open` / `host:content-extract`），**不进 MCP 面** |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；`host-server.mjs` 一字未改；未碰真站套件 phase3s / phase3q（**不碰淘宝**） |
+
+**本轮抓到的真问题**：
+
+1. **`usePartition()` 原来调 `close()` 关掉全部标签页** —— 第十五阶段「一次只激活一个店铺」的老语义，切账号会把**别的账号的页面一起踢掉**；改成只销毁旧默认分区的标签页后，多账号才能同时在线；
+2. **`HostTabInfo` 加 `partition` 是破坏性类型变更** —— `openTab()` 的兜底返回对象漏了字段 → TS2322；补齐后通过；
+3. **移除账号前要先记住它的 partition** —— `removeHostProfile()` 只返回布尔，删完就查不到分区 → 它的标签页收不掉；改成先取 profile 再删；
+4. **`window.ecclaw` 被 contextBridge 冻结**（`writable:false` / `configurable:false`）→ e2e 没法给 `chat.send` 打桩截获 payload；把消息拼装抽成**纯函数**后，node 侧直接转译运行、生产代码同款断言（e2e 里另有「气泡只显示用户原话」「内核未启动时显式报错」两条 CDP 真机断言兜底）；
+5. **达笔的云端保活不可复用**（私有 portal + 硬编码信封密钥）→ ecclaw 明确做本地保活，文档里如实写清差异，不假装对齐；
+6. **账号菜单是「切换」语义** —— e2e 里重复点「账号」会把菜单收起来（曾导致新建账号静默失败）；
+7. **「发送后气泡只显示原话」只对乐观气泡成立** —— 内核侧会话历史存的是**发出去的完整 payload**（含 `[浏览器页面上下文]` 块），所以**重新挂载对话视图**时历史里的 user 气泡会带上下文块（这是「不改 chat 协议」的必然结果，如实说明；e2e 断言改为看**最后一个** user 气泡）。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；**新真机 GUI e2e `phase96` 60 PASS / 0 FAIL / 1 SKIP**（CDP 真机：账号清单 / 菜单 / 新建 / 多账号分区隔离与同时在线 / 切默认不踢人 / 提取正文 / 侧栏 viewport 对拍 / 附加内容进消息）；全量回归 `run136`：**76 套 / 2168 PASS / 5 FAIL**（跑批期抖动红点 phase88(1) + phase81(1) = 2 —— **2 项单跑均全绿**（phase88 33/33、phase81 26/26），判为环境抖动非本轮回归；其余红点 phase4s(1)、phase3r(2)；本轮新增 phase96 单跑 60 PASS / 0 FAIL / 1 SKIP）→ **扣除抖动后 2170 PASS / 3 FAIL（76 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase96-e2e.cjs`（60 PASS / 0 FAIL / 1 SKIP，含本地小站做确定性导航，**全程不碰淘宝真站**）、`run136-summary.txt`。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
