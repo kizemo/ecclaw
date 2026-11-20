@@ -7,7 +7,7 @@ import {
   useState,
   type JSX
 } from 'react'
-import type { NodeProps } from '@xyflow/react'
+import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { api, type CanvasNodeData } from '../../api'
 
 /**
@@ -32,6 +32,21 @@ export interface CanvasNodePatchApi {
 }
 
 export const CanvasNodePatchContext = createContext<CanvasNodePatchApi | null>(null)
+
+/**
+ * 连线把手（第九十二阶段：手动画线）。
+ *
+ * 每个节点**各一个** target（上）和 source（下），因此连线不需要带 handle id
+ * （文档模型 CanvasEdge 只有 source/target 三个字段）。
+ */
+function CanvasHandles(): JSX.Element {
+  return (
+    <>
+      <Handle type="target" position={Position.Top} className="cnode-handle nodrag nopan" />
+      <Handle type="source" position={Position.Bottom} className="cnode-handle nodrag nopan" />
+    </>
+  )
+}
 
 /** 文本节点（多行文案，中文友好；双击进入内联编辑） */
 export function CanvasTextNode({ id, data, selected }: NodeProps): JSX.Element {
@@ -148,6 +163,7 @@ export function CanvasTextNode({ id, data, selected }: NodeProps): JSX.Element {
         setEditing(true)
       }}
     >
+      <CanvasHandles />
       <div className="cnode-head">{d.title || '文本'}</div>
       <div className="cnode-body">{d.text || ''}</div>
       {err ? (
@@ -187,6 +203,7 @@ export function CanvasImageNode({ data, selected }: NodeProps): JSX.Element {
       className={`cnode cnode-image${selected ? ' is-sel' : ''}`}
       data-testid="canvas-node-image"
     >
+      <CanvasHandles />
       {src ? (
         <img className="cnode-img" src={src} alt={d.title || '图片'} draggable={false} />
       ) : (
@@ -205,6 +222,7 @@ export function CanvasGroupNode({ data, selected }: NodeProps): JSX.Element {
       className={`cnode cnode-group${selected ? ' is-sel' : ''}`}
       data-testid="canvas-node-group"
     >
+      <CanvasHandles />
       <span className="cnode-group-label">{d.title || '分组'}</span>
     </div>
   )

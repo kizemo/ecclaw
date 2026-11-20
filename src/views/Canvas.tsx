@@ -9,6 +9,7 @@ import {
   useReactFlow,
   type Edge,
   type EdgeChange,
+  type Connection,
   type InternalNode,
   type Node,
   type NodeChange,
@@ -19,6 +20,7 @@ import {
   api,
   type CanvasDocument,
   type CanvasDocumentMeta,
+  type CanvasEdge,
   type CanvasNode,
   type CanvasOperation,
   type CanvasOperationItem
@@ -129,6 +131,11 @@ function newNodeId(): string {
   return `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** 新连线 id（第九十二阶段：与节点 id 同风格的前缀） */
+function newEdgeId(): string {
+  return `e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 /** 文本节点默认尺寸 */
 const TEXT_NODE_W = 260
 const TEXT_NODE_H = 140
@@ -164,6 +171,8 @@ function CanvasInner({
   const [nodes, setNodes] = useState<Node[]>([])
   const [edges, setEdges] = useState<Edge[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  /** 选中的连线（第九十二阶段：手动画线后要能选中并删除） */
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([])
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
   const [zoomOnScroll, setZoomOnScroll] = useState(false)
@@ -378,6 +387,51 @@ function CanvasInner({
     return { x: (w / 2 - vp.x) / vp.zoom, y: (h / 2 - vp.y) / vp.zoom }
   }, [rf])
 
+  /**
+   * 新节点落位：在画布中心附近找一个**不与已有顶层节点重叠**的空位。
+   *
+   * 第九十二阶段踩坑：原先所有新节点都固定落在视口中心 → 连点两次得到两个**完全重合**的节点，
+   * 拖 source 把手时命中的是节点自己的 target 把手 → 被「不能连到自己」守卫拒 → 手动画线不可用。
+   * 这里只做「就近避让」，不引入网格/对齐等额外语义。
+   */
+  const placeFreeSlot = useCallback(
+    (w: number, h: number): { x: number; y: number } => {
+      const c = centerInFlow()
+      const gap = 24
+      const rects = nodes
+        .filter((n) => !n.parentId)
+        .map((n) => ({
+          x: n.position.x,
+          y: n.position.y,
+          w: (n.width ?? 0) + gap,
+          h: (n.height ?? 0) + gap
+        }))
+      const hits = (x: number, y: number): boolean =>
+        rects.some(
+          (r) =>
+            x < r.x + r.w && r.x < x + w + gap && y < r.y + r.h && r.y < y + h + gap
+        )
+      const cands: { x: number; y: number }[] = [
+        { x: c.x, y: c.y },
+        { x: c.x + w + gap, y: c.y },
+        { x: c.x, y: c.y + h + gap },
+        { x: c.x - w - gap, y: c.y },
+        { x: c.x, y: c.y - h - gap }
+      ]
+      for (let i = 1; i < 8; i++) {
+        cands.push({ x: c.x + i * (w + gap), y: c.y })
+        cands.push({ x: c.x - i * (w + gap), y: c.y })
+        cands.push({ x: c.x, y: c.y + i * (h + gap) })
+        cands.push({ x: c.x, y: c.y - i * (h + gap) })
+      }
+      for (const p of cands) {
+        if (!hits(p.x, p.y)) return p
+      }
+      return { x: c.x, y: c.y }
+    },
+    [centerInFlow, nodes]
+  )
+
   /** 选中的分组容器（新建节点时塞进去） */
   const selectedGroup = useMemo((): Node | null => {
     const groups = nodes.filter((n) => n.type === 'group' && selected.includes(n.id))
@@ -391,28 +445,28 @@ function CanvasInner({
       id: newNodeId(),
       type: 'text',
       // 有分组父节点时：position 是**相对父节点**的偏移（React Flow 语义）
-      position: group ? { x: 32, y: 32 } : { ...centerInFlow() },
+      position: group ? { x: 32, y: 32 } : placeFreeSlot(TEXT_NODE_W, TEXT_NODE_H),
       data: { title: '文本', text: '' },
       parentId: group ? group.id : null,
       width: TEXT_NODE_W,
       height: TEXT_NODE_H
     }
     void applyOps([{ type: 'upsertNodes', nodes: [node] }])
-  }, [applyOps, centerInFlow, selectedGroup])
+  }, [applyOps, placeFreeSlot, selectedGroup])
 
   /** 新建分组容器 */
   const newGroupNode = useCallback((): void => {
     const node: CanvasNode = {
       id: newNodeId(),
       type: 'group',
-      position: { ...centerInFlow() },
+      position: placeFreeSlot(GROUP_NODE_W, GROUP_NODE_H),
       data: { title: '分组' },
       parentId: null,
       width: GROUP_NODE_W,
       height: GROUP_NODE_H
     }
     void applyOps([{ type: 'upsertNodes', nodes: [node] }])
-  }, [applyOps, centerInFlow])
+  }, [applyOps, placeFreeSlot])
 
   /** 导入图片（主进程弹对话框 → 复制进 appData → 节点只存引用） */
   const importImage = useCallback((): void => {
@@ -430,7 +484,9 @@ function CanvasInner({
         const node: CanvasNode = {
           id: newNodeId(),
           type: 'image',
-          position: group ? { x: 32, y: 32 } : { ...centerInFlow() },
+          position: group
+            ? { x: 32, y: 32 }
+            : placeFreeSlot(w, Math.round(w * ratio)),
           data: {
             title: media.fileName,
             // 节点里**只存引用**，二进制不进文档
@@ -449,13 +505,21 @@ function CanvasInner({
         setBusy(false)
       }
     })()
-  }, [applyOps, centerInFlow, selectedGroup])
+  }, [applyOps, placeFreeSlot, selectedGroup])
 
-  /** 删除选中 */
+  /**
+   * 删除选中（第九十二阶段：节点 + 连线一起删）。
+   *
+   * **先删线、再删节点**：removeNodes 会连带删掉挂在节点上的线，
+   * 若先删节点，后面那批 removeEdges 会因「连线不存在」被整批拒绝。
+   */
   const deleteSelected = useCallback((): void => {
-    if (selected.length === 0) return
-    void applyOps([{ type: 'removeNodes', nodeIds: selected }])
-  }, [applyOps, selected])
+    if (selected.length === 0 && selectedEdgeIds.length === 0) return
+    const ops: CanvasOperationItem[] = []
+    if (selectedEdgeIds.length > 0) ops.push({ type: 'removeEdges', edgeIds: selectedEdgeIds })
+    if (selected.length > 0) ops.push({ type: 'removeNodes', nodeIds: selected })
+    void applyOps(ops)
+  }, [applyOps, selected, selectedEdgeIds])
 
   /** 保存（标题落盘；节点改动每批操作已经落盘） */
   const save = useCallback((): void => {
@@ -547,9 +611,35 @@ function CanvasInner({
     setEdges((eds) => applyEdgeChanges(changes, eds))
   }, [])
 
+  /**
+   * 拖线落点 → 新建一条连线（第九十二阶段：手动画线）。
+   *
+   * 走既有 `canvas:apply-operations` 管线（幂等键 + baseRevision 乐观锁），
+   * 不另开写盘路径；后端 assertEdge 会再兜一层（禁自环、两端必须存在）。
+   */
+  const onConnect = useCallback(
+    (params: Connection): void => {
+      const { source, target } = params
+      if (!source || !target) return
+      if (source === target) {
+        setStatus('不能连到自己')
+        return
+      }
+      const cur = docRef.current
+      if (cur?.edges.some((e) => e.source === source && e.target === target)) {
+        setStatus('这两个节点已经连过了')
+        return
+      }
+      const edge: CanvasEdge = { id: newEdgeId(), source, target }
+      void applyOps([{ type: 'upsertEdges', edges: [edge] }])
+    },
+    [applyOps]
+  )
+
   const onSelectionChange = useCallback(
-    ({ nodes: sel }: { nodes: Node[]; edges: Edge[] }): void => {
+    ({ nodes: sel, edges: selEdges }: { nodes: Node[]; edges: Edge[] }): void => {
       setSelected(sel.map((n) => n.id))
+      setSelectedEdgeIds(selEdges.map((e) => e.id))
     },
     []
   )
@@ -671,7 +761,7 @@ function CanvasInner({
         <button
           className="tool"
           data-testid="canvas-delete"
-          disabled={selected.length === 0}
+          disabled={selected.length === 0 && selectedEdgeIds.length === 0}
           onClick={() => void deleteSelected()}
         >
           删除选中
@@ -773,7 +863,8 @@ function CanvasInner({
             fitView
             fitViewOptions={{ padding: 0.2 }}
             deleteKeyCode={null}
-            nodesConnectable={false}
+            nodesConnectable={true}
+            onConnect={onConnect}
             proOptions={{ hideAttribution: true }}
           >
             <Background color="var(--canvas-grid)" />

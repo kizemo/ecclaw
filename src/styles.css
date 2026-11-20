@@ -562,6 +562,18 @@ button.link:hover { color: var(--accent); }
 .canvas-canvas .react-flow__controls-button:hover { background: var(--hover); }
 .canvas-canvas .react-flow__controls-button svg { fill: var(--text); }
 .canvas-canvas .react-flow__edge-path { stroke: var(--muted); }
+.canvas-canvas .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); }
+.canvas-canvas .react-flow__connectionline { stroke: var(--accent); }
+
+/* 连线把手（第九十二阶段：手动画线） */
+.cnode-handle {
+  width: 10px;
+  height: 10px;
+  background: var(--canvas-node-border);
+  border: 1px solid var(--canvas-node-bg);
+  border-radius: 50%;
+}
+.cnode-handle:hover { background: var(--accent); }
 
 /* 节点内部（三类节点共用外壳） */
 .cnode { width: 100%; height: 100%; border-radius: 4px; overflow: hidden; }
