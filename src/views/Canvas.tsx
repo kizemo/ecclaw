@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import {
   Background,
-  Controls,
   ReactFlow,
   ReactFlowProvider,
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
+  useViewport,
   type Edge,
   type EdgeChange,
   type Connection,
@@ -164,6 +164,7 @@ function CanvasInner({
   onSelectDocument: (documentId: string) => void
 }): JSX.Element {
   const rf = useReactFlow()
+  const vp = useViewport()
   const wrapRef = useRef<HTMLDivElement>(null)
   const docRef = useRef<CanvasDocument | null>(null)
   const [docs, setDocs] = useState<CanvasDocumentMeta[]>([])
@@ -176,6 +177,8 @@ function CanvasInner({
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
   const [zoomOnScroll, setZoomOnScroll] = useState(false)
+  /** 视图三态（第九十三阶段 · 达笔 P0-2）：all=完整 / focus=隐藏节点副信息 / minimal=只留主视觉 */
+  const [canvasView, setCanvasView] = useState<'all' | 'focus' | 'minimal'>('all')
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
@@ -188,6 +191,37 @@ function CanvasInner({
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
+
+  // 视图三态循环（Tab，对齐达笔 oc-canvas-zoom-controls；输入控件聚焦时不劫持 Tab）
+  useEffect(() => {
+    const cycleView = (): void => {
+      setCanvasView((v) => (v === 'all' ? 'focus' : v === 'focus' ? 'minimal' : 'all'))
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      // 画布不可见（被其他视图隐藏）时不响应，避免劫持全局 Tab 焦点遍历
+      const wrap = wrapRef.current
+      if (!wrap || wrap.offsetParent === null) return
+      e.preventDefault()
+      cycleView()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /** 自绘缩放控件（第九十三阶段 · 达笔 P0-1）：适配当前选区，未选中时退化为适配全部 */
+  const fitSelection = useCallback((): void => {
+    const targets = selectedRef.current
+      .map((id) => rf.getInternalNode(id))
+      .filter((n): n is InternalNode => n != null)
+    void rf.fitView({
+      nodes: targets.length > 0 ? targets : undefined,
+      padding: 0.2,
+      duration: 200
+    })
+  }, [rf])
 
   /** 文档清单 */
   const refreshDocs = useCallback(async (): Promise<void> => {    try {
@@ -439,10 +473,34 @@ function CanvasInner({
           if (!hits(x, y)) return { x, y }
         }
       }
+      // 第九十三阶段修复：可视区小到放不下两个不重叠节点（高 zoom）时，
+      // 退而求其次「小步偏移」：允许部分重叠但绝不同点——
+      // 同点会让手动画线失效（phase92 缺陷），推出视口会让节点不渲染（phase92 坑②），两头都不能踩
+      const off = Math.max(24, Math.min(w, h) / 2)
+      for (let i = 1; i <= 8; i++) {
+        for (const [dx, dy] of dirs) {
+          const x = startX + dx * i * off
+          const y = startY + dy * i * off
+          if (!rects.some((r) => Math.abs(r.x - x) < 1 && Math.abs(r.y - y) < 1)) return { x, y }
+        }
+      }
       return { x: startX, y: startY }
     },
     [nodes]
   )
+
+  // 第九十三阶段修复：切换文档时重置视野，
+  // 否则新文档继承旧文档的高 zoom/平移，placeFreeSlot 可视区小到没处落位。
+  // 有节点 → fit 到内容；空文档 → 回到 zoom 1 的原点（保证有落位空间）
+  useEffect(() => {
+    if (!doc) return
+    const t = window.setTimeout(() => {
+      if (rf.getNodes().length > 0) void rf.fitView({ padding: 0.2, duration: 0 })
+      else void rf.setViewport({ x: 0, y: 0, zoom: 1 })
+    }, 80)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.documentId])
 
   /** 选中的分组容器（新建节点时塞进去） */
   const selectedGroup = useMemo((): Node | null => {
@@ -856,7 +914,12 @@ function CanvasInner({
         </div>
       ) : null}
 
-      <div className="canvas-canvas" ref={wrapRef} data-testid="canvas-canvas">
+      <div
+        className={`canvas-canvas${canvasView === 'focus' ? ' cv-focus' : canvasView === 'minimal' ? ' cv-minimal' : ''}`}
+        ref={wrapRef}
+        data-testid="canvas-canvas"
+        data-canvas-view={canvasView}
+      >
         <CanvasNodePatchContext.Provider value={patchApi}>
           <ReactFlow
             nodes={nodes}
@@ -880,7 +943,45 @@ function CanvasInner({
             proOptions={{ hideAttribution: true }}
           >
             <Background color="var(--canvas-grid)" />
-            <Controls showInteractive={false} />
+            <div className="canvas-controls" data-testid="canvas-controls">
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-zoom-out"
+                title="缩小"
+                onClick={() => void rf.zoomOut({ duration: 150 })}
+              >
+                −
+              </button>
+              <span className="canvas-ctrl-zoom" data-testid="canvas-ctrl-zoom-pct">
+                {Math.round(vp.zoom * 100)}%
+              </span>
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-zoom-in"
+                title="放大"
+                onClick={() => void rf.zoomIn({ duration: 150 })}
+              >
+                +
+              </button>
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-fit-selection"
+                title="适配当前选区（未选中时适配全部）"
+                onClick={fitSelection}
+              >
+                适配
+              </button>
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-view"
+                title="切换视图：完整 → 聚焦 → 精简（快捷键 Tab）"
+                onClick={() =>
+                  setCanvasView((v) => (v === 'all' ? 'focus' : v === 'focus' ? 'minimal' : 'all'))
+                }
+              >
+                {canvasView === 'all' ? '完整' : canvasView === 'focus' ? '聚焦' : '精简'}
+              </button>
+            </div>
           </ReactFlow>
         </CanvasNodePatchContext.Provider>
       </div>
