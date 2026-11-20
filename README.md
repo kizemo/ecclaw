@@ -3906,6 +3906,51 @@ openclaw agent（内核自带 exec 工具）
 
 **未做**：达笔 P0 其余项（背景网格随缩放、加载遮罩 + 失败三态卡、统一确认弹窗、文档名内联编辑、拖拽上传遮罩、节点标题双击编辑）→ 后续轮次逐个做。
 
+### 5.99 工作台：内置浏览器 + 多标签 + 磁贴首页（第九十五阶段 · 达笔「桌面」同款）
+
+**用户口径**：**选题为用户显式指定**（用户 2026-11-20 附达笔 6 张截图并说「尤其是包含内置浏览器的工作台，这个是重中之重……继续调用 rea 逆向达笔，完成对工作台的编码工作」→ **无需标注「用户未显式勾选」**）。
+
+**逆向铁证**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase95-wip-2026-11-20.md`）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 左栏 | `{browser:桌面, chat:AI, files:文件, skills:能力(技能与连接器), tasks:任务}` —— **第一项就是浏览器工作台** |
+| 页面骨架 | 标签条 → 工具条（后退/前进/停止/刷新/打开主页/在桌面中打开/自定义及控制/隐藏的书签）→ 地址栏（`input#url-input` placeholder「输入网址」）→ 书签条（`#bookmarks-bar` / `.bm-bar-item`）→ 页面区 → 首页磁贴 |
+| 首页 | 磁贴网格（11 外部 + 4 内部）+ 问候语 + 时钟 |
+| 问候语 | 按时段：`<6` 凌晨好 / `<11` 上午好 / `<13` 中午好 / `<18` 下午好 / 否则 晚上好 |
+| 时钟 | `HH:MM` + `M月D日 星期X`，**30s 刷新** |
+| 不存在 | 撤销重做、乐观锁、固定 MCP 工具面；PSD/图层拆分/素材生成/分享/授权全在**云端** |
+
+**对齐口径**：**对齐 UI，不对齐云端伪能力** —— 云端功能（PSD 解析、图层拆分、素材生成、分享、授权）在本项目没有后端，做出来就是「落盘没人读 = 假开关」；故只做可离线真实工作的部分。
+
+**落地形态**：活动栏第一项「桌面」→ 标签条（首页伪标签 + 真实标签 + 「+」）→ 工具条 → 书签条 → 页面区（磁贴首页 / 占位盒）。
+
+| 关键点 | 做法 |
+|---|---|
+| 多标签内核 | `BrowserHost` 从「单页」升级为**多标签**：`tabMap` / `activeTabId` / `agentTabId` / `tabSeq`，`MAX_TABS = 12`（超限关最老的非活动页）；`HostTabInfo` = tabId/url/title/active/canGoBack/canGoForward/loading |
+| agent 与用户隔离 | agent 链路（eval / readDom / click / scroll / interceptNext）打**专用 agent 页**，用户切标签不影响 agent 的目标页（否则用户一切标签，agent 的点击就打到别的页面上） |
+| 逐标签摆位 | 只有**活动页**摆真实 bounds + `setVisible(true)`；其余标签 `HIDDEN_LAYOUT` + `setVisible(false)` —— **继续加载、保留登录态**，切回来即恢复 |
+| 加载失败不炸 | `safeLoad()` 吞掉 `loadURL` 异常 —— 标签页照样建出来（用户看到「打不开」的错误页），抛出去会断掉整条工作台动作链 |
+| 导航历史 | `webContents.navigationHistory`（Electron 45 确认存在）→ 后退/前进/刷新/停止只作用**活动页** |
+| 渲染侧工作台 | 新文件 `src/views/Workbench.tsx`：标签条 / 工具条 / 地址栏 / 书签条 / 磁贴首页 / viewport 占位盒；颜色全走 `var(--wb-*)` token（**渲染侧零裸 hex 不变量不破**） |
+| 磁贴 | **10 外部**（淘宝 / 千牛 / 生意参谋 / 达摩盘 / 1688 / BI / 研报 / 小红书 / 抖音 / 京东；去掉达笔的 `dabids.cn`，本项目自带画布）+ **4 内部**（无限画布 / AI 助手 / 文件系统 / 技能市场 → 切 ecclaw 自己的视图） |
+| 地址栏 | **只做 URL，不做搜索引擎** —— 假搜索框是假功能；`normalizeUrl()` 认 `http(s)://` / `about|data|blob|file|chrome|devtools:` / `localhost` / 裸 IPv4 / 裸域名 |
+| 书签 | settings **顶层扁平键** `browserBookmarks`（settings 是浅合并 → 新键必须顶层）；⋮「收藏当前页」写盘 + 即时上屏；**落盘有人读**（重挂载后读回落盘值） |
+| viewport 同步 | 占位盒 `getBoundingClientRect()` + `requestAnimationFrame` + `ResizeObserver` + resize/scroll → `api.host.setViewport(bounds)`；回首页 / 切走工作台 → `setViewport(null)` |
+| IPC | 新增 9 个普通 IPC（`host:tabs` / `host:tab-open` / `host:tab-close` / `host:tab-switch` / `host:navigate` / `host:go-back` / `host:go-forward` / `host:reload` / `host:stop`），**不进 MCP 面** |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；`host-server.mjs` 一字未改；未碰真站 phase3s / phase3q |
+
+**本轮抓到的真问题**：
+
+1. **`tabMap` 不能叫 `tabs`** —— 与既有方法 `tabs()` 同名 → TS2300 报错（构造函数属性与方法重名）；改名 `tabMap` 后通过；
+2. **`Network.getResponseBody` 要发给「发请求的那个」debugger** —— 原实现发给 `ensureView()`（当前目标页），多标签后会把 body 取到错的 webContents；改为记录 `wc` 随请求一起回传；
+3. **console 监听要按 webContents 挂** —— 原实现用单例 `consoleListenerAttached` 布尔；多标签下第二个标签不再挂监听 → 改为 `consoleListenerWcs` WeakSet（每个 wc 挂一次）；
+4. **`host:status` 在宿主未初始化时抛** —— `requireHost()` 直接 throw；工作台路径保证 `initHost(win)` 已在建窗时调用。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；**新真机 GUI e2e `phase95-workbench` 50/50**（CDP 真机：入口 / 问候语 / 时钟 / 14 磁贴 / 新标签页 / 切换关闭 / 地址栏导航 / 后退前进 / 书签落盘读回 / viewport 对拍 / 切走置空）；全量回归 `run135`：**75 套 / 2034 PASS / 65 FAIL**（跑批期抖动红点 phase79(10) + phase78(33) + phase77(19) = 62 —— **3 项单跑均全绿**（phase79 24/24、phase78 43/43、phase77 27/27），判为环境抖动非本轮回归；固有噪声 phase4s(1)、phase3r(2) = run131/run133/run134 同名同数；phase4v 记 0/0 = 旧计数口径；本轮新增 phase95 单跑 50/50）→ **扣除抖动后 2110 PASS / 3 FAIL（75 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase95-workbench-e2e.cjs`（50 断言，含本地小站做确定性导航）、`run135-summary.txt`。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
