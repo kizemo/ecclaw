@@ -145,6 +145,16 @@ const GROUP_NODE_H = 360
 /** 图片节点最大显示宽度 */
 const IMAGE_MAX_W = 420
 
+/**
+ * 画布交互模式（第九十三阶段第二轮 · 达笔 P0-3）。
+ *
+ * pan    —— 平移模式：空白处左键拖拽 = 平移画布（**保持 ecclaw 既有默认行为**）
+ * select —— 框选模式：空白处左键拖拽 = 拉框选节点
+ *
+ * 快捷键 H / V（对齐达笔 oc-canvas-mode-switch）。
+ */
+type CanvasMode = 'pan' | 'select'
+
 export default function CanvasView(props: {
   documentId: string | null
   onSelectDocument: (documentId: string) => void
@@ -179,6 +189,8 @@ function CanvasInner({
   const [zoomOnScroll, setZoomOnScroll] = useState(false)
   /** 视图三态（第九十三阶段 · 达笔 P0-2）：all=完整 / focus=隐藏节点副信息 / minimal=只留主视觉 */
   const [canvasView, setCanvasView] = useState<'all' | 'focus' | 'minimal'>('all')
+  /** 平移 / 框选双模式（第九十三阶段第二轮 · 达笔 P0-3）：默认平移 = 保持既有左键拖拽平移行为 */
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('pan')
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
@@ -206,6 +218,28 @@ function CanvasInner({
       if (!wrap || wrap.offsetParent === null) return
       e.preventDefault()
       cycleView()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /**
+   * 平移 / 框选双模式快捷键（第九十三阶段第二轮 · 达笔 P0-3）：H = 平移，V = 框选。
+   *
+   * 护栏与 Tab 键一致：输入控件聚焦时不劫持、画布不可见（被其他视图隐藏）时不响应，
+   * 带 Ctrl/⌘/Alt 时不响应（留给系统与快捷键组合）。
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k !== 'h' && k !== 'v') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const wrap = wrapRef.current
+      if (!wrap || wrap.offsetParent === null) return
+      e.preventDefault()
+      setCanvasMode(k === 'h' ? 'pan' : 'select')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -915,10 +949,11 @@ function CanvasInner({
       ) : null}
 
       <div
-        className={`canvas-canvas${canvasView === 'focus' ? ' cv-focus' : canvasView === 'minimal' ? ' cv-minimal' : ''}`}
+        className={`canvas-canvas${canvasView === 'focus' ? ' cv-focus' : canvasView === 'minimal' ? ' cv-minimal' : ''}${canvasMode === 'select' ? ' cv-mode-select' : ' cv-mode-pan'}`}
         ref={wrapRef}
         data-testid="canvas-canvas"
         data-canvas-view={canvasView}
+        data-canvas-mode={canvasMode}
       >
         <CanvasNodePatchContext.Provider value={patchApi}>
           <ReactFlow
@@ -932,6 +967,13 @@ function CanvasInner({
             zoomOnScroll={zoomOnScroll}
             panOnScroll={false}
             zoomActivationKeyCode="Control"
+            /* 平移/框选双模式（达笔 P0-3）：
+               - pan    ：panOnDrag=true → 空白处左键拖拽平移
+               - select ：panOnDrag=[1]（仅中键可平移）+ selectionOnDrag=true → 空白处左键拖拽拉框选
+               RF v12 源码铁证：`selectionOnDrag` 只在 `panOnDrag !== true` 时才生效
+               （布尔 true 会被库静默关掉框选），故框选态必须给数组而非 true。 */
+            panOnDrag={canvasMode === 'pan' ? true : [1]}
+            selectionOnDrag={canvasMode === 'select'}
             onlyRenderVisibleElements
             minZoom={0.2}
             maxZoom={2.5}
@@ -944,6 +986,15 @@ function CanvasInner({
           >
             <Background color="var(--canvas-grid)" />
             <div className="canvas-controls" data-testid="canvas-controls">
+              <button
+                className="canvas-ctrl-btn"
+                data-testid="canvas-ctrl-mode"
+                data-mode={canvasMode}
+                title="当前模式：点击切换 平移 ⇄ 框选（快捷键 H 平移 / V 框选）"
+                onClick={() => setCanvasMode((m) => (m === 'pan' ? 'select' : 'pan'))}
+              >
+                {canvasMode === 'pan' ? '平移' : '框选'}
+              </button>
               <button
                 className="canvas-ctrl-btn"
                 data-testid="canvas-ctrl-zoom-out"
