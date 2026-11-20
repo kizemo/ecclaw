@@ -3837,7 +3837,38 @@ openclaw agent（内核自带 exec 工具）
 
 **验证**：typecheck 0 错、build 通过；新 GUI e2e（CDP 真鼠标真按键）`phase93` **23/23**；复验 `phase92` GUI **22/22**、`phase88` **33/33**。全量回归 `run131`：**74 套 / 2058 PASS / 3 FAIL**（3 红 = phase4s×1 + phase3r×2，与 run130 基线完全同名的固有噪声，与本轮改动无关）。
 
-**未做**：达笔 P0 其余项（平移/框选双模式 H/V、网格吸附、背景网格随缩放、加载遮罩、统一确认弹窗、文档名内联编辑、拖拽上传遮罩）→ 后续轮次逐个做。
+**未做**：达笔 P0 其余项（网格吸附、背景网格随缩放、加载遮罩、统一确认弹窗、文档名内联编辑、拖拽上传遮罩）→ 后续轮次逐个做（平移/框选双模式 H/V 已于 §5.97 交付）。
+
+### 5.97 画布平移/框选双模式：H 平移 / V 框选（第九十三阶段第二轮 · 达笔 UI 优化第二轮）
+
+**用户口径**：按达笔 P0 清单优化画布 UI，每轮只做一个功能点。第二轮 = P0-3 画布平移/框选双模式（H / V）。
+
+**落地形态**：模式开关**并入既有控件条**（`.canvas-controls`，不另起浮层），按钮文案随当前态显示「平移」/「框选」，并带 `data-mode`：
+
+    [ 平移 ] [ − ] [ 145% ] [ + ] [ 适配 ] [ 完整/聚焦/精简 ]
+
+| 关键点 | 做法 |
+|---|---|
+| 模式状态 | `canvasMode: 'pan' \| 'select'`，**默认 pan** —— 保持 ecclaw 既有「空白处左键拖拽 = 平移」行为，零回归 |
+| RF props 切换 | 平移态 `panOnDrag={true}`；框选态 `panOnDrag={[1]}`（仅中键可平移）+ `selectionOnDrag` —— **必须传鼠标键数组，不能传布尔 true**（见下） |
+| 快捷键 | **H = 平移 / V = 框选**（对齐达笔 `oc-canvas-mode-switch`）；`INPUT`/`TEXTAREA`/contenteditable 聚焦不劫持、画布不可见（`offsetParent===null`）不响应、带 Ctrl/⌘/Alt 不响应（护栏与 Tab 键三态一致） |
+| 控件条并入 | 模式按钮是控件条第 1 个坑位（红线 12：新交互不另起浮层），点击即切换，`data-testid="canvas-ctrl-mode"` |
+| 视觉 | 根容器 class `cv-mode-select` / `cv-mode-pan` + 属性 `data-canvas-mode`；框选态 `.react-flow__pane` 光标改十字；模式按钮选中态走 `--accent-soft` / `--on-accent-soft` token（渲染侧零裸 hex 不变量不破） |
+| 铁律保持 | MCP 工具数恒 **27**；依赖零新增；`host-server.mjs` 一字未改；`placeFreeSlot` 未改（双不变量原样成立）；未碰真站 phase3s / phase3q |
+
+**本轮抓到的真问题**（库源码铁证，非试错）：
+
+1. **RF v12 里 `panOnDrag` 传布尔 `true` 会「静默关掉」框选** —— `node_modules/@xyflow/react/dist/esm/index.js:2104`：
+   `const _selectionOnDrag = selectionOnDrag && panOnDrag !== true;`
+   → 框选态若同样传 `true`，`selectionOnDrag` 被库内部短路，**框选永远不触发且无任何报错**。
+   → 修法：框选态必须传**鼠标键数组**（`[1]` = 仅中键可平移）；`@xyflow/system` 的 `createFilter` 判定数组不含 button 0 时左键 mousedown 不进 d3-zoom，手势才落到 RF 的框选逻辑。
+2. **`panActivationKeyCode` 默认 `'Space'`** → 空格 + 左键在**两种模式下都能临时平移**（框选态按住空格 = 临时平移）。库默认行为，非缺陷，判读时别当成「框选失效」。
+3. **探针 v1 假阴性**：拖拽起点落在画布**外面** → pointerdown 没打在 `.react-flow__pane` 上 → 框选当然不发生。**不是产品缺陷**；e2e 里所有拖拽起点必须「在画布内 + 无节点」。
+4. **边缘自动平移污染判读**：框选期间 `autoPanOnSelection` 默认开 → 指针拖到画布边缘会**自动平移 viewport** → 拖拽终点也必须留在画布内，否则 transform 变化是自动平移不是误平移。
+
+**验证**：typecheck 0 错、build 通过；新 GUI e2e（CDP 真鼠标真按键）`phase93-r2` **20/20**；复验 `phase93` **23/23**、`phase92` **22/22**、`phase88` **33/33**；冷启动核对 `data-canvas-mode=pan` + 按钮文案「平移」→ PASS（默认口径单测）。全量回归 `run133`：**74 套 / 2035 PASS / 26 FAIL**（跑批期抖动红点 phase80(23) —— **单跑全部全绿**，判为环境抖动非本轮回归；固有噪声 phase4s(1)、phase3r(2) = run131 同名同数；phase4v 记 0/0 = 旧计数口径）→ **扣除抖动后 2058 PASS / 3 FAIL，与 run131 基线（74 套 / 2058 PASS / 3 FAIL）逐字一致**。
+
+**未做**：达笔 P0 其余项（网格吸附、背景网格随缩放、加载遮罩 + 失败三态卡、统一确认弹窗、文档名内联编辑、拖拽上传遮罩、节点标题双击编辑）→ 后续轮次逐个做。
 
 ## 6. 技能与文件库
 
