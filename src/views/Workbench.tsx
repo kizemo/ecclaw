@@ -344,6 +344,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
   }, [])
 
+  /** 达笔 newtab 同款：首页可见时按登录态刷新问候语账号名（登录/退出后回首页即更新） */
+  useEffect(() => {
+    if (showHome) void loadAccounts()
+  }, [showHome, loadAccounts])
+
   /** 在指定账号的登录态分区里打开站点（**不改默认账号**，其它账号继续在线保活） */
   const openAccount = useCallback(
     async (id: string, url: string): Promise<void> => {
@@ -412,6 +417,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   const clock = useMemo(() => clockOf(now), [now])
   const greeting = useMemo(() => greetingOf(now.getHours()), [now])
+  /**
+   * 达笔 newtab 同款问候名：登录态账号用账号名，否则「卖家朋友」。
+   * 达笔原文 `T(e)`：`e.status === 'logged-in' && e.profile.dname?.trim() || '卖家朋友'`；
+   * ecclaw 的账号名即 profile 名（默认店铺 / 用户自建），登录态沿用 hostAccounts 的 cookie 判定。
+   */
+  const greetName = useMemo(() => {
+    const act = accounts.find((a) => a.active)
+    return act && act.loginState === 'logged-in' && act.name.trim() ? act.name.trim() : '卖家朋友'
+  }, [accounts])
   const canBack = !homeActive && !!activeTab?.canGoBack
   const canForward = !homeActive && !!activeTab?.canGoForward
 
@@ -767,7 +781,10 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           <div className="wb-home" data-testid="wb-home">
             <header className="wb-home-head">
               <div className="wb-hello" data-testid="wb-hello">
-                {greeting}，卖家朋友
+                {greeting}，
+                <span className="wb-hello-name" data-testid="wb-hello-name">
+                  {greetName}
+                </span>
               </div>
               <div className="wb-sub" data-testid="wb-sub">
                 欢迎回来！选择应用开始你的工作
