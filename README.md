@@ -4155,6 +4155,28 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase102-e2e.cjs`、`phase102-e2e.log`、`run141-l0-summary.txt`、`dabi-probe/`（asar 抽取物）。
 
+### 5.107 账号卡片显示真实淘宝登录昵称（对齐达笔商家账号卡「登录账号」行，第一百零三阶段）
+
+**用户口径**：**选题为用户未显式勾选**（第一百零二阶段收官 handoff §8 候选 ①「达笔账号弹层其余轴」；无人值守跑批按 AGENTS.md 铁律 10 自选；README / task.md 状态段 / handoff-final 三处标注）。候选 ②（`regress-diff.cjs` 工具线）与候选 ③「侧栏独立 partition」（需用户显式确认）本轮不选。
+
+**探针先行**（达笔 asar 直读，未启动 dabi.exe；读取器 `C:/Temp/ecclaw-verify/asar-tool.cjs` 零依赖直解 asar header）：
+- 候选 `merchant-profile-release` 命中 3 个文件（`main.js` 1 + `browser-popover-*.js` 1 + CSS 5）：达笔商家账号卡每行一个「移除账号」图标按钮 → `window.confirm(Fi(displayName))`，`Fi(t)` = `移除「${t}」？\n\n释放后会清除账号的登录信息，无法恢复。`——**「释放」语义 = 清掉登录信息且不可恢复**，ecclaw 的「移除」= 只删记录、磁盘登录数据保留，**照抄这段文案就是假话** → 不选（ecclaw 现有两段式确认文案已如实说明）。
+- 候选 `bmfly` 命中 1 处：不是右键菜单，而是**书签栏拖拽浮层**（`data-bm-overlay` + `onDragOver/onDrop`）里拖到文件夹时弹出的飞菜单；ecclaw 书签是**扁平列表、无文件夹、无拖拽** → 落地面为零 → 不选。
+- 同批探针捞到真正有落地面且尚未实现的轴：达笔 `main.js` 的 `identity2(cookies)` 用**一组 cookie 派生「这是哪个淘宝账号」**（id + 昵称），商家账号卡据此显示「登录账号：{nick}」行；ecclaw 的账号卡只有自取账号名 + 登录态，**多账号时分辨不出哪个淘宝账号在登录**。
+
+| 关键点 | 做法 |
+|---|---|
+| 派生算法 | 达笔 `identity2` 同款：域白名单 `taobao.com/login.taobao.com/tmall.com/login.tmall.com`；账号 id 优先 `wk_unb` 否则 `unb`；昵称优先 `lid`，否则 `dnk`→`tracknick`→`_nk_`（URL 解码后去重）；**候选不唯一 → 认不出，不猜** |
+| 数据源 | 分区 cookie（`session.cookies.get({})`），**只读、零网络**；读不到 → 不给昵称（字段缺省，不塞空串） |
+| 契约 | `HostAccount` 增 `taobaoNick?: string`（可选字段） |
+| 界面 | 账号行姓名下方新增「登录账号：{nick}」行；**昵称与账号名相同则不显示**（达笔同款规则）；复用 `.wb-acct-meta` 类 → **零新样式值** |
+| 差异声明 | 达笔那一行的 sellerNick 来自**页面内注入**的店铺身份（插件场景 + 云端账号表）；ecclaw 无插件场景、无云端账号表 → 改用**同一套 cookie 派生**出昵称（纯本地、零网络）。概念同源、实现不同，此处显式声明 |
+| 范围 | 3 文件：`electron/main/host-service.ts` + `electron/shared/types.ts` + `src/views/Workbench.tsx`；零新 IPC、零新依赖、零新样式值，MCP 恒 **27** |
+
+**验证**：tsc(node+web) 0 错 + `electron-vite build` 通过；新真机 e2e `phase103-e2e.cjs`（独立实例 CDP 9235 + 独立 userData）**20 PASS / 0 FAIL** —— 未登录无「登录账号」行 → 在标签页 target 注入**合成 cookie**（unb/sgcookie 走 url、tracknick 走 `domain=.taobao.com`，零真站网络）→ `accounts()` 派生出「小明」→ 账号行显示「登录账号：小明」→ 再注入第二个昵称 cookie（候选 2 个）→ **不猜**（行消失）→ 清 cookie → 回落。L1 全量回归 `run142`（78 套）原始 PASS=2220 / FAIL=10；与基线 `run138`（PASS=2226 / FAIL=5）逐套差分 → **新增红点 2 项**（phase79、phase76）经**单跑复核全绿**（phase76 42/0、phase79 24/0）判为跑批期抖动，扣除后 PASS=2226 / FAIL=4（phase81 自愈）→ **无新增回归**；另 `phase4v` 的「PASS=0 且 FAIL=0」为摘要前缀漏计（原始日志 17/17 通过）
+
+**证据**：`C:/Temp/ecclaw-verify/phase103-e2e.cjs`、`phase103-e2e.log`、`run142-summary.txt`、`regress-diff-run142.txt`、`dabi-*.js`（asar 抽取物，读后即弃）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
