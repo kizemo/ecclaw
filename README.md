@@ -4177,6 +4177,28 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase103-e2e.cjs`、`phase103-e2e.log`、`run142-summary.txt`、`regress-diff-run142.txt`、`dabi-*.js`（asar 抽取物，读后即弃）。
 
+### 5.108 回归判读基础设施收口 + 视图状态可观测（`data-view` 锚点 + 差分判读器入仓，第一百零四阶段）
+
+**用户口径**：**选题为用户未显式勾选**（第一百零三阶段收官 handoff §8 候选 ①「phase76 / phase79 跑批期抖动根因」→ 探针后收敛为「回归判读基础设施收口 + 视图状态可观测」；候选 ②「差分判读工具线」与候选 ① 同源，**并入同轮执行**；候选 ③「达笔账号弹层剩余轴」与「侧栏独立 partition」需用户显式确认，本轮不选；无人值守跑批按 AGENTS.md 铁律 10 自选 → README / task.md 状态段 / handoff-final 三处标注）。
+
+**探针先行**（先判别三条候选，再决定改产品还是改断言）：A 渲染进程 reload / B React 重建活动栏 DOM / C 点击没进 React handler。
+- `phase104-probe-viewswitch.cjs`（哨兵 + 节点存活 + className 变化四路取证）：3 轮 × 9 个活动栏 = **27 次全绿** → window 哨兵始终存活（**排除 reload**）、捕获节点 `isConnected=true` 未 detached（**排除 DOM 重建**）、每次 `active` 正确且主区内容与目标视图一致（**排除「点击没进 handler」**）→ **产品侧视图切换未证实有缺陷**。
+- `phase104-repro.sh`：`phase95 → phase76 → phase79` 连跑 **2 轮全绿**（phase95 50/0、phase76 42/0、phase79 24/0）；`phase104-prefix.sh` 按 run142 顺序跑 19 套 UI 前缀后接 phase76，跑到 phase96 未复现即中止（单套数分钟，19 套要数小时）。
+- run142 失败样本（`run142-phase76.log`）的关键特征：5 条红**全是「活动栏 act-* 选中态生效」**，而「切换后主区非空」照样 PASS → **弱断言掩盖了问题**（主区停在别的视图也算过）；失败时主区读到的是 **chat 视图内容（658 字）**，而紧邻其前的 act-models 读到**正确的 492 字「大模型接入」** → 不是渲染滞后；step 5 里同一个 act-settings 点击**成功** → 不是「该视图进不去」。
+- phase79 红点的唯一成因：`src/views/Settings.tsx:413-427` 的 `hit-flash` **只挂 1200ms**，而 e2e **固定等 700ms 单次采样** → 跑批期渲染繁忙时必假红（典型「固定等待不够」）。
+
+| 关键点 | 做法 |
+|---|---|
+| 视图状态可观测 | `src/App.tsx` 主区加 `data-view={view}`（沿用既有 `data-theme` / `data-density` / `data-font` 的 dataset 机制，**零新样式值、零裸 hex**）→ 断言可精确判定「切到了哪个视图」，不再靠 innerText 猜 |
+| 断言加固（phase76） | 每次重新 `querySelector`（不再整轮复用捕获的旧节点）+ **轮询至多 3s 等 `.main[data-view]` 变成目标视图**（不再固定 700ms 单次采样）+ 新增「视图已切换」断言 → 断言条数 **42 → 51**（**只增不减**） |
+| 断言加固（phase79） | 「目标分组闪烁定位」改为**轮询至多 3s 等 `.set-group.hit-flash` 出现**（闪烁只存在 1200ms）→ 断言条数仍 **24** |
+| 差分判读器入仓 | `tools/regress-diff.cjs`（原版留在 `C:/Temp/ecclaw-verify/` 不动，新工具是**修正 + 增强**版）：**修红点归属 bug**（旧版把「同名但数不同」也判成「不必单跑」；新版按三档判定，②′ 非相关族但同名数不同 → **仍算新增红点，必须单跑复核**）；新增「待单跑复核清单」「PASS 减少但 FAIL 未增（回原始日志看 **SKIP** 行区分「条件断言跳过」与「真断言缺失」）」「同名同数的既有噪声」「本轮缺失套件」三段 + 「计数口径漏计」**自动校正**（回原始日志重数，兼容 `[*] PASS` 与 `PASS:` 两种行首约定 + 收尾行 `N PASS / M FAIL / K SKIP`） |
+| 范围 | 2 文件：`src/App.tsx`（**1 行**）+ `tools/regress-diff.cjs`（新增，纯 node 脚本不进 tsc）；**零契约、零新 IPC、零新依赖、零新样式值**，MCP 恒 **27** |
+
+**验证**：tsc(web+node) 0 错 + `electron-vite build` 通过 + 重启实例后 `.main[data-view]` 实测存在且等于当前视图（`host`）；加固后的 `phase76-e2e.cjs` **51 PASS / 0 FAIL**、`phase79-e2e.cjs` **24 PASS / 0 FAIL**（单跑）；L0 回归 `run143`（受影响族 9 套：phase98 / phase97 / phase96 / phase95 / phase81 / phase79 / phase78 / phase77 / phase76）原始 PASS=339 / FAIL=0；与 `run142` 逐套差分 → 新增红点 0 项。L1 未触发（本轮未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase104-probe-viewswitch.cjs`、`phase104-probe-timeline.cjs`、`phase104-repro.sh`、`phase104-prefix.sh`、`run142-phase76.log`、`run143-summary.txt`、`tools/regress-diff.cjs`。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
