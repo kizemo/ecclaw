@@ -3170,6 +3170,27 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **证据**：`C:/Temp/ecclaw-verify/phase98-selftest.cjs`、`phase98-e2e.cjs`、`phase98-e2e-run2.log`、`run138-summary.txt`。
 
+### 5.103 账号菜单「打开后台」扩展（生意参谋/阿里妈妈/达摩盘，第九十九阶段 · 对齐达笔 `MERCHANT_BACKEND_URLS`）
+
+**用户口径**：**选题为用户未显式勾选**（第九十八阶段收官 handoff §8 候选 ②「『打开后台』一键跳转」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ①「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「saveMarkdown 下游」经探针证伪 —— `ecclaw_document_preview` 已可直读文件库落盘的 .md，下游入口已存在）。
+
+**逆向铁证**（达笔 asar，`C:/Temp/ecclaw-verify/asar`）：账号弹层每行有可展开「打开后台」菜单（`merchant-profile-backends`），条目 = 千牛/生意参谋/阿里妈妈/达摩盘；`MERCHANT_BACKEND_URLS = { qianniu:"https://myseller.taobao.com/", sycm:"https://sycm.taobao.com/portal/home.htm", alimama:"https://one.alimama.com/index.html", dmp:"https://dmp.taobao.com/index_new.html" }`；点击发 `merchant-open {profileId, backend}`，用**该账号的 partition** 会话打开。
+
+**落地形态**：第九十六阶段账号行已有「千牛/淘宝」直达按钮（候选 ② 部分被既有实现覆盖），本轮补齐缺失的三个商家后台入口 —— 生意参谋/阿里妈妈/达摩盘。
+
+| 关键点 | 做法 |
+|---|---|
+| 入口 | 工作台「账号」菜单每行新增三按钮：参谋/妈妈/达摩盘（`wb-acct-sycm-`/`wb-acct-alimama-`/`wb-acct-dmp-{id}`）|
+| URL | 照抄达笔 `MERCHANT_BACKEND_URLS`（千牛沿用既有 `myseller.taobao.com/home.htm`，即达笔 identity 归一同义）|
+| 复用 | 既有 `openAccount → api.host.openAccountTab(profileId, url)`（第九十六阶段 IPC）→ **单文件改动** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖 |
+| 语义 | 用该账号登录态打开后台，**不改默认账号**，其它账号继续保活（承第九十六阶段多账号语义）|
+| 真站纪律 | 不跑 phase3s/3q；点按属只读打开真站 URL，e2e 只断言「标签页出现目标 URL」（承第八十三阶段真网络口径）随即关闭标签页 |
+| 铁律保持 | MCP 工具数恒 **27**；渲染侧零裸 hex 不变量未触碰（无新样式值）|
+
+**验证**：tsc(web) 0 错 + `electron-vite build` 通过；真机 GUI e2e `phase99-e2e.cjs`（独立 Electron 实例 CDP 9232 + 独立 userData 落 `C:/Temp`，不依赖登录态）**22 PASS / 0 FAIL**；L0 回归 `run139`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run138 差分新增红点 **0**（L1 触发条件未命中：`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase99-e2e.cjs`、`phase99-e2e.log`、`run139-l0-summary.txt`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
