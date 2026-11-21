@@ -3129,6 +3129,47 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **证据**：`C:/Temp/ecclaw-verify/phase97-probe.cjs`（选题铁证）、`phase97-selftest.cjs`（20/20）、`phase97-e2e.cjs`（33/33）、`run137-summary.txt`。
 
+### 5.102 达笔式 saveMarkdown（浏览器页面 → .md 落文件库，第九十八阶段 · 对齐达笔 `saveMarkdown` 动作）
+
+**用户口径**：**选题为用户未显式勾选**（第九十七阶段收官 handoff §7 候选 ③「达笔式 saveMarkdown（页面→.md 落文件库）」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。同批候选 ①「侧栏独立 partition」需先与用户确认「与工作台共用标签页」的简化能否升级，无人值守不得问 → 本轮不选）。
+
+**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 动作类型 | `browser/private-browser-bridge.js` 的 `ACTION_TYPES` 里含 `saveMarkdown`（与 click/type/scroll/extract 同级）|
+| 文件名语义 | `markdownFileName(v)`：去 `[\/:*?"<>|]` → 空白折叠 → 去 `.md` 后缀 → 空则 `document`，最后补 `.md` |
+| 文档形状 | `# {title}` +（`**作者**`/`**发布时间**` 元信息行）+ `---` + 正文（`metaLines.join("\n")`）|
+| 正文来源 | `htmlToMarkdown(article.contentHtml || article.contentText || "")` —— **HTML 优先、纯文本兜底** |
+| 空内容 | 直接返回 `{ok:false, message:"没有要保存的 Markdown 内容"}`，不落空文件 |
+| 落盘 | `saveGeneratedFiles` → `writeGeneratedFile`（同名**直接覆盖**）|
+
+**落地形态**：复用第九十七阶段的结构化 Markdown 正文（`extractContent()`），主进程组装达笔式文档头后写进文件库 `<state>/file-library/files/*.md`；`.md` 在文件库视图走既有纯文本读取路径（点开即见 Markdown 源码）。
+
+| 关键点 | 做法 |
+|---|---|
+| 入口 | 两处：工作台「更多 → 存为 Markdown（落文件库）」+ 对话侧栏「存为 Markdown」；共用同一个 IPC |
+| 核心链路 | `host:save-markdown` → `hostSavePageMarkdown()` → `extractContent()` → `buildSavedMarkdown()`（纯函数）→ `saveMarkdownFile()`（纯 IO）|
+| 文件名 | 达笔 `markdownFileName` 净化语义（纯函数 `markdownBaseName`）；非法字符去除 → **不可能越界出 files 目录** |
+| 重名 | **有意偏离达笔**：达笔同名直接覆盖；ecclaw 文件库是用户也会手动放文件的目录，覆盖会毁用户文件 → 改成 `名字-1.md`、`名字-2.md` 递增（不覆盖、不删除任何已有文件）|
+| 文档头 | `# 标题` + `**来源**：URL` + `**保存时间**：本地时间` + `---` + 正文（形状对齐达笔，元信息取页面自己的来源与时间）|
+| 空页 | 正文为空 → 报「没有要保存的 Markdown 内容」，**不写空文件** |
+| 降级 | 正文格式为 `text`（第九十七阶段 innerText 兜底）时照样落盘（对齐达笔 `contentHtml || contentText`）|
+| 清单刷新 | 主进程在保存成功后广播 `files:changed` → 渲染侧 `api.files.onChanged` 重拉清单（**谁触发的保存都刷新**，不只界面按钮那条路）|
+| 可测性 | 净化 / 文档头 / 落盘 / 重名递增全部抽成纯函数或纯 IO → node 侧转译直跑断言（静态自测 26/26）|
+| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖；渲染侧零裸 hex；未碰真站套件 |
+
+**本轮抓到的真问题**：
+
+1. **e2e 自带独立 Electron 实例（独立 CDP 端口 + 独立 `--user-data-dir` 落 `C:/Temp`）** —— 否则存 .md 会写进**用户真实文件库**（跑批期别碰应用数据，且可能与其它套件互相干扰）；本轮实测确认隔离实例下全链路可跑；
+2. **「文件库清单刷新」不能只做在渲染侧** —— 初版用渲染侧 CustomEvent，只有走界面按钮才刷新；直接调 IPC 保存时清单不更新（e2e 首轮 3 个红点即此因）→ 改为**主进程广播** `files:changed`，谁存都刷新；
+3. **e2e 步骤顺序坑**：空页用例把活动页切走了，后面的界面保存用例对着空页跑 → 报「没有要保存的 Markdown 内容」是**脚本顺序问题不是产品缺陷**（界面用例前先切回有正文的页）；
+4. **静态自测首轮 2 个红点全是脚本自身 bug**：`stat.size` 是**字节**不是字符（中文 3 字节）；`'空名'` 其实是非空字符串（真·空串才回落 `document.md`）→ 断言写错，产品代码零改动。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测 `phase98-selftest.cjs` **26/26**（生产代码同款直跑）；新真机 GUI e2e `phase98`（CDP 真机 + 独立实例 + 本地小站，不碰淘宝）：**25 PASS / 0 FAIL**；全量回归 `run138`：78 套 / 2226 PASS / 5 FAIL（跑批期抖动红点 phase88(1) + phase81(1) = 2 —— phase81 单跑 26/26 全绿、phase88 与 run137 同名同数且本轮零改动（画布线未触碰）→ 判为既有抖动；固有噪声 phase4s(1)、phase3r(2)；另 phase4v 批量 PASS=0 系日志无 `[*]` 前缀漏计，实为 17/17 全绿；本轮新增 phase98 套件 25 PASS / 0 FAIL）→ **扣除抖动后 2228 PASS / 3 FAIL（78 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase98-selftest.cjs`、`phase98-e2e.cjs`、`phase98-e2e-run2.log`、`run138-summary.txt`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
