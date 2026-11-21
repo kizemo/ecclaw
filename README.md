@@ -3089,127 +3089,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   不写 `useEffect` 改 state —— 少一处跨轮状态依赖（phase76 / phase77 各踩过一次）。
 - **收官脚本自身两处坑**：① `readme.replace(...) + readmeCRLF ? '' : ''` 的运算符优先级 —— 实际是
   `(… + readmeCRLF) ? '' : ''` **恒为 `''`**，会把整个 README 抹成空文件；② 「追加到文件末尾」会把
-  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`### 5.101 页面正文结构化 Markdown（浏览器 → Agents 保真正文，第九十七阶段 · 对齐达笔 htmlToMarkdown 能力）
-
-**用户口径**：**选题为用户未显式勾选**（第九十六阶段收官 handoff §9 候选 2「页面正文提取目前是 document.body.innerText，达笔走 markdown-runtime」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进）。
-
-**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
-
-| 达笔结构 | 逆向结论 |
-|---|---|
-| 转换引擎 | `electron/browser/automation/markdown-runtime.js`（326 KB）= **node-html-markdown 整包 bundle**，唯一导出 `htmlToMarkdown(html)` |
-| 真实用途 | 达笔**只在 saveMarkdown 路径用它**（`article.contentHtml → htmlToMarkdown → .md`）；**纠正了上一轮的推断** —— 它不是浏览器→Agents 的主链路 |
-| 浏览器→Agents 主链路 | `sidePanelStrategyManager.extract/observe`（平台包策略，`mode:"remote"`，产出 payload + viewModel）—— ecclaw 的平台包策略面（`ecclaw_run_extract` 等）本已对齐这条 |
-
-**选题探针**（`C:/Temp/ecclaw-verify/phase97-probe.cjs`，真机 CDP + 本地小站，改码前跑）：现行 `document.body.innerText` 对结构化页面实测——**表格塌成 tab 分隔行（表头/数据对应关系靠猜）、列表无 `-`/`1.` 标记、标题无 `#` 层级、`**加粗**`/`[链接](url)`/代码围栏/`>` 引用全部消失** → 结构信息损失是真实缺口。
-
-**落地形态**：两段式提取 —— 页面内脚本摊「可见节点树」JSON（`browser-page-tree.ts`），主进程纯函数渲染 Markdown（`browser-markdown.ts`）；渲染不出 → 降级 innerText 纯文本（`format` 字段区分，不返回假 markdown）。
-
-| 关键点 | 做法 |
-|---|---|
-| 可见性口径 | 与 `innerText` 一致：`display:none` / `visibility:hidden` / `aria-hidden` / `hidden` 不进正文；script / style / svg / iframe / 表单控件跳过 |
-| 表格 | GFM 管道表（表头行 + `---` 分隔行；无 thead 用首行当表头；单元格竖线转义）|
-| 列表 | `- ` / `1. `；嵌套列表按层级缩进两格 |
-| 标题 | `h1`–`h6` → `#`–`######`；`<hr>` → `---`；`<blockquote>` → 每行 `> ` |
-| 行内 | `strong/b`→`**`、`em/i`→`*`、`code`→`` ` ``、`<a href>`→`[文字](url)`（**相对链接不编造 URL，只留文字**）|
-| 代码块 | `pre` → 围栏（保留原始换行），语言取 `language-x`/`lang-x` class；内容含 ``` 时升四反引号 |
-| 截断 | 12000 字符预算内**切在行边界**（不切半行），`truncated` 标记 |
-| 降级 | 树渲染为空 → `document.body.innerText`（第九十六阶段口径保留），`format:'text'` |
-| 分工可测 | 渲染规则是**纯函数**（无 DOM 依赖）→ node 侧转译直跑断言（静态自测 20/20）；页面内脚本只输出 JSON 树 |
-| 界面 | 附加 chip 带格式徽标（Markdown / 纯文本），hint 标注「已附加当前页（Markdown）」；消息仍纯文本、协议不变 |
-| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖（不引 turndown/node-html-markdown，自研 ~260 行纯函数）；渲染侧零裸 hex（徽标走 `--accent-soft`/`--on-accent-soft`）；未碰真站套件 |
-
-**本轮抓到的真问题**：
-
-1. **「达笔页面转 markdown 用于喂 Agents」是上一轮的过度推断** —— 落盘细读 asar 才坐实：`htmlToMarkdown` 只进 saveMarkdown 路径，浏览器→Agents 走平台包策略；ecclaw 据此把范围收敛为「正文保真」而非仿造远程策略通道（本项目无云端后端，仿造=假功能）；
-2. **树渲染与可见性判定必须分两段** —— 渲染规则放页面里既改不动也断不了言；页面内只摊树 + 可见性，规则全在主进程纯函数（承 phase96「拼装抽纯函数」的可测性路线）；
-3. **「发送有明确结果」断言 30s 上限在真内核下假红**（phase96 第 7 坑复发）—— 内核回复时长不可控，放宽到 150s 后全绿。
-
-**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测（纯函数直跑）20/20；**新真机 GUI e2e `phase97` 33 PASS / 0 FAIL**（CDP 真机：结构化提取 13 断言 / 截断 6 / 空页降级 2 / 普通页 1 / 侧栏 UI 5 / payload 拼装与真发一轮 6；全程本地小站，不碰淘宝）；全量回归 `run137`：**77 套 / 2186 PASS / 13 FAIL**（跑批期抖动 10 项 —— phase88(1，窗口被遮挡 visibilityState=hidden，单跑 33/33)、phase3p(5)+phase3m(4)（跑批后期 mock 8897/8898 掉线，单跑均全绿 45/45、69/69）、phase51 断言没跑满 rc=1（单跑 32/32）；另 phase4v 批量 PASS=0 系其日志无 `[*]` 前缀漏计，实为 17/17 全绿 —— 单跑复核后全部判环境抖动非产品回归；固有噪声 phase4s(1)+phase3r(2)；本轮新增 phase97 套件 33 PASS / 0 FAIL）→ **扣除抖动后 2196 PASS / 3 FAIL（77 套）**
-
-**证据**：`C:/Temp/ecclaw-verify/phase97-probe.cjs`（选题铁证）、`phase97-selftest.cjs`（20/20）、`phase97-e2e.cjs`（33/33）、`run137-summary.txt`。
-
-### 5.102 达笔式 saveMarkdown（浏览器页面 → .md 落文件库，第九十八阶段 · 对齐达笔 `saveMarkdown` 动作）
-
-**用户口径**：**选题为用户未显式勾选**（第九十七阶段收官 handoff §7 候选 ③「达笔式 saveMarkdown（页面→.md 落文件库）」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。同批候选 ①「侧栏独立 partition」需先与用户确认「与工作台共用标签页」的简化能否升级，无人值守不得问 → 本轮不选）。
-
-**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
-
-| 达笔结构 | 逆向结论 |
-|---|---|
-| 动作类型 | `browser/private-browser-bridge.js` 的 `ACTION_TYPES` 里含 `saveMarkdown`（与 click/type/scroll/extract 同级）|
-| 文件名语义 | `markdownFileName(v)`：去 `[\/:*?"<>|]` → 空白折叠 → 去 `.md` 后缀 → 空则 `document`，最后补 `.md` |
-| 文档形状 | `# {title}` +（`**作者**`/`**发布时间**` 元信息行）+ `---` + 正文（`metaLines.join("\n")`）|
-| 正文来源 | `htmlToMarkdown(article.contentHtml || article.contentText || "")` —— **HTML 优先、纯文本兜底** |
-| 空内容 | 直接返回 `{ok:false, message:"没有要保存的 Markdown 内容"}`，不落空文件 |
-| 落盘 | `saveGeneratedFiles` → `writeGeneratedFile`（同名**直接覆盖**）|
-
-**落地形态**：复用第九十七阶段的结构化 Markdown 正文（`extractContent()`），主进程组装达笔式文档头后写进文件库 `<state>/file-library/files/*.md`；`.md` 在文件库视图走既有纯文本读取路径（点开即见 Markdown 源码）。
-
-| 关键点 | 做法 |
-|---|---|
-| 入口 | 两处：工作台「更多 → 存为 Markdown（落文件库）」+ 对话侧栏「存为 Markdown」；共用同一个 IPC |
-| 核心链路 | `host:save-markdown` → `hostSavePageMarkdown()` → `extractContent()` → `buildSavedMarkdown()`（纯函数）→ `saveMarkdownFile()`（纯 IO）|
-| 文件名 | 达笔 `markdownFileName` 净化语义（纯函数 `markdownBaseName`）；非法字符去除 → **不可能越界出 files 目录** |
-| 重名 | **有意偏离达笔**：达笔同名直接覆盖；ecclaw 文件库是用户也会手动放文件的目录，覆盖会毁用户文件 → 改成 `名字-1.md`、`名字-2.md` 递增（不覆盖、不删除任何已有文件）|
-| 文档头 | `# 标题` + `**来源**：URL` + `**保存时间**：本地时间` + `---` + 正文（形状对齐达笔，元信息取页面自己的来源与时间）|
-| 空页 | 正文为空 → 报「没有要保存的 Markdown 内容」，**不写空文件** |
-| 降级 | 正文格式为 `text`（第九十七阶段 innerText 兜底）时照样落盘（对齐达笔 `contentHtml || contentText`）|
-| 清单刷新 | 主进程在保存成功后广播 `files:changed` → 渲染侧 `api.files.onChanged` 重拉清单（**谁触发的保存都刷新**，不只界面按钮那条路）|
-| 可测性 | 净化 / 文档头 / 落盘 / 重名递增全部抽成纯函数或纯 IO → node 侧转译直跑断言（静态自测 26/26）|
-| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖；渲染侧零裸 hex；未碰真站套件 |
-
-**本轮抓到的真问题**：
-
-1. **e2e 自带独立 Electron 实例（独立 CDP 端口 + 独立 `--user-data-dir` 落 `C:/Temp`）** —— 否则存 .md 会写进**用户真实文件库**（跑批期别碰应用数据，且可能与其它套件互相干扰）；本轮实测确认隔离实例下全链路可跑；
-2. **「文件库清单刷新」不能只做在渲染侧** —— 初版用渲染侧 CustomEvent，只有走界面按钮才刷新；直接调 IPC 保存时清单不更新（e2e 首轮 3 个红点即此因）→ 改为**主进程广播** `files:changed`，谁存都刷新；
-3. **e2e 步骤顺序坑**：空页用例把活动页切走了，后面的界面保存用例对着空页跑 → 报「没有要保存的 Markdown 内容」是**脚本顺序问题不是产品缺陷**（界面用例前先切回有正文的页）；
-4. **静态自测首轮 2 个红点全是脚本自身 bug**：`stat.size` 是**字节**不是字符（中文 3 字节）；`'空名'` 其实是非空字符串（真·空串才回落 `document.md`）→ 断言写错，产品代码零改动。
-
-**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测 `phase98-selftest.cjs` **26/26**（生产代码同款直跑）；新真机 GUI e2e `phase98`（CDP 真机 + 独立实例 + 本地小站，不碰淘宝）：**25 PASS / 0 FAIL**；全量回归 `run138`：78 套 / 2226 PASS / 5 FAIL（跑批期抖动红点 phase88(1) + phase81(1) = 2 —— phase81 单跑 26/26 全绿、phase88 与 run137 同名同数且本轮零改动（画布线未触碰）→ 判为既有抖动；固有噪声 phase4s(1)、phase3r(2)；另 phase4v 批量 PASS=0 系日志无 `[*]` 前缀漏计，实为 17/17 全绿；本轮新增 phase98 套件 25 PASS / 0 FAIL）→ **扣除抖动后 2228 PASS / 3 FAIL（78 套）**
-
-**证据**：`C:/Temp/ecclaw-verify/phase98-selftest.cjs`、`phase98-e2e.cjs`、`phase98-e2e-run2.log`、`run138-summary.txt`。
-
-### 5.103 账号菜单「打开后台」扩展（生意参谋/阿里妈妈/达摩盘，第九十九阶段 · 对齐达笔 `MERCHANT_BACKEND_URLS`）
-
-**用户口径**：**选题为用户未显式勾选**（第九十八阶段收官 handoff §8 候选 ②「『打开后台』一键跳转」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ①「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「saveMarkdown 下游」经探针证伪 —— `ecclaw_document_preview` 已可直读文件库落盘的 .md，下游入口已存在）。
-
-**逆向铁证**（达笔 asar，`C:/Temp/ecclaw-verify/asar`）：账号弹层每行有可展开「打开后台」菜单（`merchant-profile-backends`），条目 = 千牛/生意参谋/阿里妈妈/达摩盘；`MERCHANT_BACKEND_URLS = { qianniu:"https://myseller.taobao.com/", sycm:"https://sycm.taobao.com/portal/home.htm", alimama:"https://one.alimama.com/index.html", dmp:"https://dmp.taobao.com/index_new.html" }`；点击发 `merchant-open {profileId, backend}`，用**该账号的 partition** 会话打开。
-
-**落地形态**：第九十六阶段账号行已有「千牛/淘宝」直达按钮（候选 ② 部分被既有实现覆盖），本轮补齐缺失的三个商家后台入口 —— 生意参谋/阿里妈妈/达摩盘。
-
-| 关键点 | 做法 |
-|---|---|
-| 入口 | 工作台「账号」菜单每行新增三按钮：参谋/妈妈/达摩盘（`wb-acct-sycm-`/`wb-acct-alimama-`/`wb-acct-dmp-{id}`）|
-| URL | 照抄达笔 `MERCHANT_BACKEND_URLS`（千牛沿用既有 `myseller.taobao.com/home.htm`，即达笔 identity 归一同义）|
-| 复用 | 既有 `openAccount → api.host.openAccountTab(profileId, url)`（第九十六阶段 IPC）→ **单文件改动** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖 |
-| 语义 | 用该账号登录态打开后台，**不改默认账号**，其它账号继续保活（承第九十六阶段多账号语义）|
-| 真站纪律 | 不跑 phase3s/3q；点按属只读打开真站 URL，e2e 只断言「标签页出现目标 URL」（承第八十三阶段真网络口径）随即关闭标签页 |
-| 铁律保持 | MCP 工具数恒 **27**；渲染侧零裸 hex 不变量未触碰（无新样式值）|
-
-**验证**：tsc(web) 0 错 + `electron-vite build` 通过；真机 GUI e2e `phase99-e2e.cjs`（独立 Electron 实例 CDP 9232 + 独立 userData 落 `C:/Temp`，不依赖登录态）**22 PASS / 0 FAIL**；L0 回归 `run139`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run138 差分新增红点 **0**（L1 触发条件未命中：`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
-
-**证据**：`C:/Temp/ecclaw-verify/phase99-e2e.cjs`、`phase99-e2e.log`、`run139-l0-summary.txt`。
-
-### 5.104 新标签页快捷入口九宫格（「+」不再白屏，第一百阶段 · 对齐达笔 newtab「首页」）
-
-**用户口径**：**选题为用户未显式勾选**（第九十九阶段收官 handoff §8 候选 ①「达笔新标签页快捷入口」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ②「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「README 章节整理」留作立项轮）。
-
-**探针先行**（八步法第 1 步又救一次）：候选 ① 表述「newtab 九宫格」**大部分已被第九十五阶段首页磁贴覆盖** —— 达笔 `BROWSER_NEWTAB_ENTRY_IDS` 15 项中，外部 10 站 + canvas/ai/files/skills 4 内部入口 ecclaw 全有；真缺口只剩两点：① ecclaw 点「+」新标签 = `about:blank` 白洞，而达笔**每个新标签都落在 newtab「首页」**（asar `dist/renderer/browser-newtab.html` 标题即「首页」）；② `tasks`（任务管理）—— ecclaw 无对应视图，**不做假功能**（纪律 2）→ 放弃。
-
-| 关键点 | 做法 |
-|---|---|
-| 判定 | `blankTabActive` = 活动标签 URL 为 `about:blank`（或尚未出 URL）→ 页面区照常画磁贴首页；`showHome = homeActive || blankTabActive` |
-| viewport | 首页/空白标签都不占主进程 viewport（`setViewport(null)`），真实页面提交后自动让位 |
-| 导航语义 | 空白标签里点外部磁贴 → **在本标签导航**（`goto` 既有分支），不新开标签（达笔 newtab 同款）；地址栏/标签条不露 `about:blank`（显「新标签页」）|
-| 顺手补洞 | 非 UI 途径关光标签（如 agent `closeTab`）→ `applyTabs` 收口回首页（原会停在「还没有打开的页面」死文案）|
-| 范围 | **单文件** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖，MCP 工具数恒 **27**；零裸 hex 不变量未触碰 |
-
-**验证**：tsc(web) 0 错 + `electron-vite build` 通过；新真机 GUI e2e `phase100-e2e.cjs`（独立 Electron 实例 CDP 9234 + 独立 userData 落 `C:/Temp`）**19 PASS / 0 FAIL**（真网络只断言「标签页 URL 命中 sycm」随即关闭，承第八十三阶段口径）；L0 回归 `run140`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run139 逐字一致、新增红点 **0**；phase99 套件复跑 22/0。L1 未触发（`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
-
-**证据**：`C:/Temp/ecclaw-verify/phase100-e2e.cjs`、`phase100-e2e.log`、`run140-l0-summary.txt`。
-
-## 6. 技能与文件库` 之前。
+  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
@@ -4118,6 +3998,144 @@ openclaw agent（内核自带 exec 工具）
 **验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；**新真机 GUI e2e `phase96` 60 PASS / 0 FAIL / 1 SKIP**（CDP 真机：账号清单 / 菜单 / 新建 / 多账号分区隔离与同时在线 / 切默认不踢人 / 提取正文 / 侧栏 viewport 对拍 / 附加内容进消息）；全量回归 `run136`：**76 套 / 2168 PASS / 5 FAIL**（跑批期抖动红点 phase88(1) + phase81(1) = 2 —— **2 项单跑均全绿**（phase88 33/33、phase81 26/26），判为环境抖动非本轮回归；其余红点 phase4s(1)、phase3r(2)；本轮新增 phase96 单跑 60 PASS / 0 FAIL / 1 SKIP）→ **扣除抖动后 2170 PASS / 3 FAIL（76 套）**
 
 **证据**：`C:/Temp/ecclaw-verify/phase96-e2e.cjs`（60 PASS / 0 FAIL / 1 SKIP，含本地小站做确定性导航，**全程不碰淘宝真站**）、`run136-summary.txt`。
+
+### 5.101 页面正文结构化 Markdown（浏览器 → Agents 保真正文，第九十七阶段 · 对齐达笔 htmlToMarkdown 能力）
+
+**用户口径**：**选题为用户未显式勾选**（第九十六阶段收官 handoff §9 候选 2「页面正文提取目前是 document.body.innerText，达笔走 markdown-runtime」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进）。
+
+**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 转换引擎 | `electron/browser/automation/markdown-runtime.js`（326 KB）= **node-html-markdown 整包 bundle**，唯一导出 `htmlToMarkdown(html)` |
+| 真实用途 | 达笔**只在 saveMarkdown 路径用它**（`article.contentHtml → htmlToMarkdown → .md`）；**纠正了上一轮的推断** —— 它不是浏览器→Agents 的主链路 |
+| 浏览器→Agents 主链路 | `sidePanelStrategyManager.extract/observe`（平台包策略，`mode:"remote"`，产出 payload + viewModel）—— ecclaw 的平台包策略面（`ecclaw_run_extract` 等）本已对齐这条 |
+
+**选题探针**（`C:/Temp/ecclaw-verify/phase97-probe.cjs`，真机 CDP + 本地小站，改码前跑）：现行 `document.body.innerText` 对结构化页面实测——**表格塌成 tab 分隔行（表头/数据对应关系靠猜）、列表无 `-`/`1.` 标记、标题无 `#` 层级、`**加粗**`/`[链接](url)`/代码围栏/`>` 引用全部消失** → 结构信息损失是真实缺口。
+
+**落地形态**：两段式提取 —— 页面内脚本摊「可见节点树」JSON（`browser-page-tree.ts`），主进程纯函数渲染 Markdown（`browser-markdown.ts`）；渲染不出 → 降级 innerText 纯文本（`format` 字段区分，不返回假 markdown）。
+
+| 关键点 | 做法 |
+|---|---|
+| 可见性口径 | 与 `innerText` 一致：`display:none` / `visibility:hidden` / `aria-hidden` / `hidden` 不进正文；script / style / svg / iframe / 表单控件跳过 |
+| 表格 | GFM 管道表（表头行 + `---` 分隔行；无 thead 用首行当表头；单元格竖线转义）|
+| 列表 | `- ` / `1. `；嵌套列表按层级缩进两格 |
+| 标题 | `h1`–`h6` → `#`–`######`；`<hr>` → `---`；`<blockquote>` → 每行 `> ` |
+| 行内 | `strong/b`→`**`、`em/i`→`*`、`code`→`` ` ``、`<a href>`→`[文字](url)`（**相对链接不编造 URL，只留文字**）|
+| 代码块 | `pre` → 围栏（保留原始换行），语言取 `language-x`/`lang-x` class；内容含 ``` 时升四反引号 |
+| 截断 | 12000 字符预算内**切在行边界**（不切半行），`truncated` 标记 |
+| 降级 | 树渲染为空 → `document.body.innerText`（第九十六阶段口径保留），`format:'text'` |
+| 分工可测 | 渲染规则是**纯函数**（无 DOM 依赖）→ node 侧转译直跑断言（静态自测 20/20）；页面内脚本只输出 JSON 树 |
+| 界面 | 附加 chip 带格式徽标（Markdown / 纯文本），hint 标注「已附加当前页（Markdown）」；消息仍纯文本、协议不变 |
+| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖（不引 turndown/node-html-markdown，自研 ~260 行纯函数）；渲染侧零裸 hex（徽标走 `--accent-soft`/`--on-accent-soft`）；未碰真站套件 |
+
+**本轮抓到的真问题**：
+
+1. **「达笔页面转 markdown 用于喂 Agents」是上一轮的过度推断** —— 落盘细读 asar 才坐实：`htmlToMarkdown` 只进 saveMarkdown 路径，浏览器→Agents 走平台包策略；ecclaw 据此把范围收敛为「正文保真」而非仿造远程策略通道（本项目无云端后端，仿造=假功能）；
+2. **树渲染与可见性判定必须分两段** —— 渲染规则放页面里既改不动也断不了言；页面内只摊树 + 可见性，规则全在主进程纯函数（承 phase96「拼装抽纯函数」的可测性路线）；
+3. **「发送有明确结果」断言 30s 上限在真内核下假红**（phase96 第 7 坑复发）—— 内核回复时长不可控，放宽到 150s 后全绿。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测（纯函数直跑）20/20；**新真机 GUI e2e `phase97` 33 PASS / 0 FAIL**（CDP 真机：结构化提取 13 断言 / 截断 6 / 空页降级 2 / 普通页 1 / 侧栏 UI 5 / payload 拼装与真发一轮 6；全程本地小站，不碰淘宝）；全量回归 `run137`：**77 套 / 2186 PASS / 13 FAIL**（跑批期抖动 10 项 —— phase88(1，窗口被遮挡 visibilityState=hidden，单跑 33/33)、phase3p(5)+phase3m(4)（跑批后期 mock 8897/8898 掉线，单跑均全绿 45/45、69/69）、phase51 断言没跑满 rc=1（单跑 32/32）；另 phase4v 批量 PASS=0 系其日志无 `[*]` 前缀漏计，实为 17/17 全绿 —— 单跑复核后全部判环境抖动非产品回归；固有噪声 phase4s(1)+phase3r(2)；本轮新增 phase97 套件 33 PASS / 0 FAIL）→ **扣除抖动后 2196 PASS / 3 FAIL（77 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase97-probe.cjs`（选题铁证）、`phase97-selftest.cjs`（20/20）、`phase97-e2e.cjs`（33/33）、`run137-summary.txt`。
+
+### 5.102 达笔式 saveMarkdown（浏览器页面 → .md 落文件库，第九十八阶段 · 对齐达笔 `saveMarkdown` 动作）
+
+**用户口径**：**选题为用户未显式勾选**（第九十七阶段收官 handoff §7 候选 ③「达笔式 saveMarkdown（页面→.md 落文件库）」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。同批候选 ①「侧栏独立 partition」需先与用户确认「与工作台共用标签页」的简化能否升级，无人值守不得问 → 本轮不选）。
+
+**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 动作类型 | `browser/private-browser-bridge.js` 的 `ACTION_TYPES` 里含 `saveMarkdown`（与 click/type/scroll/extract 同级）|
+| 文件名语义 | `markdownFileName(v)`：去 `[\/:*?"<>|]` → 空白折叠 → 去 `.md` 后缀 → 空则 `document`，最后补 `.md` |
+| 文档形状 | `# {title}` +（`**作者**`/`**发布时间**` 元信息行）+ `---` + 正文（`metaLines.join("\n")`）|
+| 正文来源 | `htmlToMarkdown(article.contentHtml || article.contentText || "")` —— **HTML 优先、纯文本兜底** |
+| 空内容 | 直接返回 `{ok:false, message:"没有要保存的 Markdown 内容"}`，不落空文件 |
+| 落盘 | `saveGeneratedFiles` → `writeGeneratedFile`（同名**直接覆盖**）|
+
+**落地形态**：复用第九十七阶段的结构化 Markdown 正文（`extractContent()`），主进程组装达笔式文档头后写进文件库 `<state>/file-library/files/*.md`；`.md` 在文件库视图走既有纯文本读取路径（点开即见 Markdown 源码）。
+
+| 关键点 | 做法 |
+|---|---|
+| 入口 | 两处：工作台「更多 → 存为 Markdown（落文件库）」+ 对话侧栏「存为 Markdown」；共用同一个 IPC |
+| 核心链路 | `host:save-markdown` → `hostSavePageMarkdown()` → `extractContent()` → `buildSavedMarkdown()`（纯函数）→ `saveMarkdownFile()`（纯 IO）|
+| 文件名 | 达笔 `markdownFileName` 净化语义（纯函数 `markdownBaseName`）；非法字符去除 → **不可能越界出 files 目录** |
+| 重名 | **有意偏离达笔**：达笔同名直接覆盖；ecclaw 文件库是用户也会手动放文件的目录，覆盖会毁用户文件 → 改成 `名字-1.md`、`名字-2.md` 递增（不覆盖、不删除任何已有文件）|
+| 文档头 | `# 标题` + `**来源**：URL` + `**保存时间**：本地时间` + `---` + 正文（形状对齐达笔，元信息取页面自己的来源与时间）|
+| 空页 | 正文为空 → 报「没有要保存的 Markdown 内容」，**不写空文件** |
+| 降级 | 正文格式为 `text`（第九十七阶段 innerText 兜底）时照样落盘（对齐达笔 `contentHtml || contentText`）|
+| 清单刷新 | 主进程在保存成功后广播 `files:changed` → 渲染侧 `api.files.onChanged` 重拉清单（**谁触发的保存都刷新**，不只界面按钮那条路）|
+| 可测性 | 净化 / 文档头 / 落盘 / 重名递增全部抽成纯函数或纯 IO → node 侧转译直跑断言（静态自测 26/26）|
+| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖；渲染侧零裸 hex；未碰真站套件 |
+
+**本轮抓到的真问题**：
+
+1. **e2e 自带独立 Electron 实例（独立 CDP 端口 + 独立 `--user-data-dir` 落 `C:/Temp`）** —— 否则存 .md 会写进**用户真实文件库**（跑批期别碰应用数据，且可能与其它套件互相干扰）；本轮实测确认隔离实例下全链路可跑；
+2. **「文件库清单刷新」不能只做在渲染侧** —— 初版用渲染侧 CustomEvent，只有走界面按钮才刷新；直接调 IPC 保存时清单不更新（e2e 首轮 3 个红点即此因）→ 改为**主进程广播** `files:changed`，谁存都刷新；
+3. **e2e 步骤顺序坑**：空页用例把活动页切走了，后面的界面保存用例对着空页跑 → 报「没有要保存的 Markdown 内容」是**脚本顺序问题不是产品缺陷**（界面用例前先切回有正文的页）；
+4. **静态自测首轮 2 个红点全是脚本自身 bug**：`stat.size` 是**字节**不是字符（中文 3 字节）；`'空名'` 其实是非空字符串（真·空串才回落 `document.md`）→ 断言写错，产品代码零改动。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测 `phase98-selftest.cjs` **26/26**（生产代码同款直跑）；新真机 GUI e2e `phase98`（CDP 真机 + 独立实例 + 本地小站，不碰淘宝）：**25 PASS / 0 FAIL**；全量回归 `run138`：78 套 / 2226 PASS / 5 FAIL（跑批期抖动红点 phase88(1) + phase81(1) = 2 —— phase81 单跑 26/26 全绿、phase88 与 run137 同名同数且本轮零改动（画布线未触碰）→ 判为既有抖动；固有噪声 phase4s(1)、phase3r(2)；另 phase4v 批量 PASS=0 系日志无 `[*]` 前缀漏计，实为 17/17 全绿；本轮新增 phase98 套件 25 PASS / 0 FAIL）→ **扣除抖动后 2228 PASS / 3 FAIL（78 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase98-selftest.cjs`、`phase98-e2e.cjs`、`phase98-e2e-run2.log`、`run138-summary.txt`。
+
+### 5.103 账号菜单「打开后台」扩展（生意参谋/阿里妈妈/达摩盘，第九十九阶段 · 对齐达笔 `MERCHANT_BACKEND_URLS`）
+
+**用户口径**：**选题为用户未显式勾选**（第九十八阶段收官 handoff §8 候选 ②「『打开后台』一键跳转」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ①「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「saveMarkdown 下游」经探针证伪 —— `ecclaw_document_preview` 已可直读文件库落盘的 .md，下游入口已存在）。
+
+**逆向铁证**（达笔 asar，`C:/Temp/ecclaw-verify/asar`）：账号弹层每行有可展开「打开后台」菜单（`merchant-profile-backends`），条目 = 千牛/生意参谋/阿里妈妈/达摩盘；`MERCHANT_BACKEND_URLS = { qianniu:"https://myseller.taobao.com/", sycm:"https://sycm.taobao.com/portal/home.htm", alimama:"https://one.alimama.com/index.html", dmp:"https://dmp.taobao.com/index_new.html" }`；点击发 `merchant-open {profileId, backend}`，用**该账号的 partition** 会话打开。
+
+**落地形态**：第九十六阶段账号行已有「千牛/淘宝」直达按钮（候选 ② 部分被既有实现覆盖），本轮补齐缺失的三个商家后台入口 —— 生意参谋/阿里妈妈/达摩盘。
+
+| 关键点 | 做法 |
+|---|---|
+| 入口 | 工作台「账号」菜单每行新增三按钮：参谋/妈妈/达摩盘（`wb-acct-sycm-`/`wb-acct-alimama-`/`wb-acct-dmp-{id}`）|
+| URL | 照抄达笔 `MERCHANT_BACKEND_URLS`（千牛沿用既有 `myseller.taobao.com/home.htm`，即达笔 identity 归一同义）|
+| 复用 | 既有 `openAccount → api.host.openAccountTab(profileId, url)`（第九十六阶段 IPC）→ **单文件改动** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖 |
+| 语义 | 用该账号登录态打开后台，**不改默认账号**，其它账号继续保活（承第九十六阶段多账号语义）|
+| 真站纪律 | 不跑 phase3s/3q；点按属只读打开真站 URL，e2e 只断言「标签页出现目标 URL」（承第八十三阶段真网络口径）随即关闭标签页 |
+| 铁律保持 | MCP 工具数恒 **27**；渲染侧零裸 hex 不变量未触碰（无新样式值）|
+
+**验证**：tsc(web) 0 错 + `electron-vite build` 通过；真机 GUI e2e `phase99-e2e.cjs`（独立 Electron 实例 CDP 9232 + 独立 userData 落 `C:/Temp`，不依赖登录态）**22 PASS / 0 FAIL**；L0 回归 `run139`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run138 差分新增红点 **0**（L1 触发条件未命中：`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase99-e2e.cjs`、`phase99-e2e.log`、`run139-l0-summary.txt`。
+
+### 5.104 新标签页快捷入口九宫格（「+」不再白屏，第一百阶段 · 对齐达笔 newtab「首页」）
+
+**用户口径**：**选题为用户未显式勾选**（第九十九阶段收官 handoff §8 候选 ①「达笔新标签页快捷入口」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ②「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「README 章节整理」留作立项轮）。
+
+**探针先行**（八步法第 1 步又救一次）：候选 ① 表述「newtab 九宫格」**大部分已被第九十五阶段首页磁贴覆盖** —— 达笔 `BROWSER_NEWTAB_ENTRY_IDS` 15 项中，外部 10 站 + canvas/ai/files/skills 4 内部入口 ecclaw 全有；真缺口只剩两点：① ecclaw 点「+」新标签 = `about:blank` 白洞，而达笔**每个新标签都落在 newtab「首页」**（asar `dist/renderer/browser-newtab.html` 标题即「首页」）；② `tasks`（任务管理）—— ecclaw 无对应视图，**不做假功能**（纪律 2）→ 放弃。
+
+| 关键点 | 做法 |
+|---|---|
+| 判定 | `blankTabActive` = 活动标签 URL 为 `about:blank`（或尚未出 URL）→ 页面区照常画磁贴首页；`showHome = homeActive || blankTabActive` |
+| viewport | 首页/空白标签都不占主进程 viewport（`setViewport(null)`），真实页面提交后自动让位 |
+| 导航语义 | 空白标签里点外部磁贴 → **在本标签导航**（`goto` 既有分支），不新开标签（达笔 newtab 同款）；地址栏/标签条不露 `about:blank`（显「新标签页」）|
+| 顺手补洞 | 非 UI 途径关光标签（如 agent `closeTab`）→ `applyTabs` 收口回首页（原会停在「还没有打开的页面」死文案）|
+| 范围 | **单文件** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖，MCP 工具数恒 **27**；零裸 hex 不变量未触碰 |
+
+**验证**：tsc(web) 0 错 + `electron-vite build` 通过；新真机 GUI e2e `phase100-e2e.cjs`（独立 Electron 实例 CDP 9234 + 独立 userData 落 `C:/Temp`）**19 PASS / 0 FAIL**（真网络只断言「标签页 URL 命中 sycm」随即关闭，承第八十三阶段口径）；L0 回归 `run140`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run139 逐字一致、新增红点 **0**；phase99 套件复跑 22/0。L1 未触发（`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase100-e2e.cjs`、`phase100-e2e.log`、`run140-l0-summary.txt`。
+
+### 5.105 README 章节顺序整理：§5.101–§5.104 归位 + 伪锚行修复（第一百零一阶段 · 立项轮，纯文档）
+
+**选题为用户未显式勾选**（第一百阶段收官 handoff §8 候选 ①「README 章节顺序整理」，两轮顺延本轮立项；定时任务无人值守按 AGENTS.md 铁律 10 自选；README / task.md 状态段 / handoff-final 三处标注）。
+
+**探针实测**（损坏比「顺序乱」更深）：
+
+| 位置 | 症状 |
+|---|---|
+| §5.82 尾行 | 被第九十七阶段收官脚本劈开——「正确位置是 §5.81 块之后、`」直接粘连 `### 5.101` 标题；该块「交接」行被顶到伪锚行之后 |
+| 伪锚行 | 整行 `## 6. 技能与文件库` 之前。` 系脱落的锚点残句；第九十八至一百阶段收官拿它当锚，§5.102–§5.104 三节全堆进 §5.83 之前 |
+| 顺序 | 5.75–5.82（尾行粘连 §5.101）→ 5.102/5.103/5.104（错位堆在 §5.83 前）→ 5.83–5.100 → ##6 |
+
+**整理**：`C:/Temp/ecclaw-verify/phase101-readme-reorder.cjs`（先备份 `phase101-README.bak.md`）——还原 §5.82 尾句与「交接」行；§5.101–§5.104 四节整块搬到 §5.100 之后；伪锚行删除。
+
+**验证**（硬断言三件，`phase101-verify.cjs` / `phase101-verify.log`）：104 个 `### 5.x` 标题严格升序（seqOk=true）；伪锚行 0 命中、真 `## 6. 技能与文件库` 全文唯一；**逐行多重集对拍** diff 恰为 4（劈线修复 2 + 伪锚删除 1 + §5.101 标题行还原 1），其余 4474 行逐字不动（4478 行总量不变，CRLF 保持）。零代码改动（`tsc` 复核 0 错）、零契约、MCP 恒 27。
+
+**教训（防复发）**：收官脚本锚点一律用**整行精确匹配**（如整行等值或 `^## 6. ` 行首），禁止子串匹配——本轮损坏根因即第九十七阶段脚本拿 `` `## 6. 技能与文件库` `` 子串当锚，劈开了 §5.82 正文里引用同一字符串的行。
 
 ## 6. 技能与文件库
 
