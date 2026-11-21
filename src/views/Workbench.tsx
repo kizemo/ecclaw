@@ -18,10 +18,18 @@ import {
  * - 标签条 + 工具条（后退/前进/停止/刷新/主页/地址栏/自定义及控制）+ 书签条 + 页面区；
  * - 首页是磁贴网格（外部站点 + 内部入口）+ 问候语 + 时钟（30s 刷新）。
  *
+ * 第一百阶段补充（达笔 newtab 对齐）：达笔每个新标签都落在 newtab「首页」
+ * （asar `dist/renderer/browser-newtab.html` 标题即「首页」；入口清单
+ * `BROWSER_NEWTAB_ENTRY_IDS` = taobao/qianniu/sycm/dmp/alibaba_1688/canvas/bi/
+ * research_report/xiaohongshu/douyin/jingdong + 内部 chat/files/schedule/skills）。
+ * ecclaw 的「+」新标签原为 about:blank 白洞 → 空白新标签同样画磁贴首页；
+ * `tasks`（任务管理）因 ecclaw 无对应视图不做（纪律 2）。
+ *
  * 三条纪律：
  * 1. **零裸 hex**：颜色一律走 `var(--wb-*)` token（hex 只写在 styles.css 的 :root 里）；
  * 2. **不做假功能**：地址栏只导航 URL（不做搜索引擎）、磁贴只指向真实可达的页面；
- * 3. **首页是伪标签**：不占主进程 viewport（它是渲染侧画的），真实标签才占。
+ * 3. **首页是伪标签**：不占主进程 viewport（它是渲染侧画的），真实标签才占；
+ *    空白新标签（about:blank）视同首页展示，不占 viewport。
  */
 
 /** 外部磁贴（达笔同款清单；去掉 dabids.cn —— ecclaw 自带画布，不重复做外链） */
@@ -142,10 +150,16 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   const activeTab = useMemo(() => tabs.find((t) => t.active) ?? null, [tabs])
   const activeTabId = activeTab ? activeTab.tabId : null
+  /** 第一百阶段：活动页是空白新标签（about:blank / 尚未出 URL）→ 页面区照常显示快捷入口 */
+  const blankTabActive =
+    !homeActive && activeTab !== null && (activeTab.url === 'about:blank' || activeTab.url === '')
+  const showHome = homeActive || blankTabActive
 
   /* ---------- 标签页订阅 ---------- */
   const applyTabs = useCallback((list: HostTabInfo[]): void => {
     setTabs(list)
+    // 标签全被关光（含 agent 侧关闭）→ 回首页（与 UI × 路径同一收口，第一百阶段补洞）
+    if (list.length === 0) setHomeActive(true)
     const act = list.find((t) => t.active)
     const id = act ? act.tabId : null
     if (id !== null && id !== lastActiveRef.current) {
@@ -153,7 +167,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       // 活动页变了（agent 开页 / 新开标签）→ 自动离开首页
       setHomeActive(false)
     }
-    if (act && !urlFocusRef.current) setUrlText(act.url)
+    // 空白新标签地址栏留空（about:blank 是内部实现细节，达笔 newtab 同样不露出）
+    if (act && !urlFocusRef.current) setUrlText(act.url === 'about:blank' ? '' : act.url)
   }, [])
 
   useEffect(() => {
@@ -192,7 +207,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   /* ---------- 可见内嵌浏览器：占位盒位置 → 主进程 ---------- */
   useEffect(() => {
-    if (homeActive || activeTabId === null) {
+    if (showHome || activeTabId === null) {
       void api.host.setViewport(null)
       return
     }
@@ -222,7 +237,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       ro.disconnect()
       void api.host.setViewport(null)
     }
-  }, [homeActive, activeTabId])
+  }, [showHome, activeTabId])
 
   /* ---------- 动作 ---------- */
 
@@ -420,10 +435,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             className={t.active ? 'wb-tab active' : 'wb-tab'}
             data-testid={`wb-tab-${t.tabId}`}
             data-active={t.active ? 'on' : 'off'}
-            title={t.url || t.title || '新标签页'}
+            title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
             onClick={() => switchTab(t.tabId)}
           >
-            <span className="wb-tab-title">{t.title || t.url || '新标签页'}</span>
+            <span className="wb-tab-title">
+              {t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
+            </span>
             <button
               type="button"
               className="wb-tab-x"
@@ -744,9 +761,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         ))}
       </div>
 
-      {/* 页面区 */}
+      {/* 页面区（第一百阶段：首页伪标签与空白新标签共用磁贴首页） */}
       <div className="wb-page" data-testid="wb-page">
-        {homeActive ? (
+        {showHome ? (
           <div className="wb-home" data-testid="wb-home">
             <header className="wb-home-head">
               <div className="wb-hello" data-testid="wb-hello">
