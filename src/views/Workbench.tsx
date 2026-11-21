@@ -583,6 +583,34 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                   >
                     淘宝
                   </button>
+                  {/* 第九十九阶段：达笔 MERCHANT_BACKEND_URLS 的商家后台入口（生意参谋/阿里妈妈/达摩盘），复用该账号 partition 打开 */}
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-sycm-${a.id}`}
+                    title="在该账号的登录态里打开生意参谋"
+                    onClick={() => void openAccount(a.id, 'https://sycm.taobao.com/portal/home.htm')}
+                  >
+                    参谋
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-alimama-${a.id}`}
+                    title="在该账号的登录态里打开阿里妈妈"
+                    onClick={() => void openAccount(a.id, 'https://one.alimama.com/index.html')}
+                  >
+                    妈妈
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid={`wb-acct-dmp-${a.id}`}
+                    title="在该账号的登录态里打开达摩盘"
+                    onClick={() => void openAccount(a.id, 'https://dmp.taobao.com/index_new.html')}
+                  >
+                    达摩盘
+                  </button>
                   <button
                     type="button"
                     className="wb-acct-act"
