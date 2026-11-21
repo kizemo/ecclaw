@@ -587,6 +587,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                   />
                   <div className="wb-acct-main">
                     <span className="wb-acct-name">{a.name}</span>
+                    {/* 第一百零三阶段：真实淘宝登录昵称（主进程从 partition cookie 派生，达笔 identity2 同款算法）。
+                        达笔商家账号卡同款位置（姓名下方的「登录账号」行），昵称与账号名相同时不重复显示。 */}
+                    {a.taobaoNick && a.taobaoNick.trim() !== a.name.trim() ? (
+                      <span className="wb-acct-meta" data-testid={`wb-acct-nick-${a.id}`}>
+                        登录账号：{a.taobaoNick.trim()}
+                      </span>
+                    ) : null}
                     <span className="wb-acct-meta">
                       {a.loginState === 'logged-in'
                         ? '已登录'

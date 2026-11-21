@@ -1,4 +1,4 @@
-import { session, type BrowserWindow } from 'electron'
+import { session, type BrowserWindow, type Cookie } from 'electron'
 import { BrowserHost } from './browser-host'
 import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
@@ -467,18 +467,91 @@ async function loginStateOf(partition: string): Promise<'logged-in' | 'logged-ou
   }
 }
 
-/** 账号清单（profile + 登录态判定） */
+/* ------------------------------------------------------------------
+ * 淘宝身份（第一百零三阶段：账号卡片显示真实登录昵称）
+ *
+ * 达笔逆向结论（`dist-electron/electron/main.js` 的 `identity2(cookies)`）：
+ * 达笔用**一组 cookie** 派生「这是哪个淘宝账号」——
+ *   · 域白名单：taobao.com / login.taobao.com / tmall.com / login.tmall.com；
+ *   · 账号 id：优先 `wk_unb`，否则 `unb`（只在 taobao.com 系域里找）；
+ *   · 昵称：优先 `lid`，否则 `dnk` → `tracknick` → `_nk_`，URL 解码后去重；
+ *   · 昵称候选**不唯一**（一个分区混了多个账号）→ 认不出，不猜。
+ * 达笔商家账号卡的「登录账号：{sellerNick}」用的是页面内注入的店铺身份，
+ * ecclaw 没有插件场景也没有云端账号表，只能用**同一套 cookie 派生**出昵称（纯本地、零网络）。
+ * ------------------------------------------------------------------ */
+
+/** 达笔 identity2 同款：淘宝系登录 cookie 域白名单 */
+const IDENTITY_COOKIE_DOMAINS = new Set(['taobao.com', 'login.taobao.com', 'tmall.com', 'login.tmall.com'])
+
+/** 达笔 identity2 同款：昵称候选 cookie 顺序（`lid` 优先，命中了就不用这组） */
+const NICK_COOKIE_NAMES = ['dnk', 'tracknick', '_nk_']
+
+/** 从淘宝系 cookie 派生的账号身份 */
+export interface TaobaoIdentity {
+  /** 账号 id（unb / wk_unb）；候选不唯一或没有 → null */
+  id: string | null
+  /** 登录昵称；候选不唯一或没有 → null（**不猜**） */
+  nick: string | null
+}
+
+/**
+ * 达笔 `identity2(cookies)` 同款算法：从淘宝系 cookie 派生账号身份。
+ * 纯函数（便于自测）；**只读 cookie，不发任何网络请求**。
+ */
+export function taobaoIdentityOf(cookies: Cookie[]): TaobaoIdentity {
+  const domainOf = (c: Cookie): string => (c.domain || '').replace(/^\./, '').toLowerCase()
+  const applicable = cookies.filter((c) => IDENTITY_COOKIE_DOMAINS.has(domainOf(c)))
+  const values = (name: string, list: Cookie[] = applicable): string[] => [
+    ...new Set(list.filter((c) => c.name === name).map((c) => (c.value || '').trim()).filter(Boolean))
+  ]
+  const taobao = applicable.filter((c) => domainOf(c).endsWith('taobao.com'))
+  const modern = values('wk_unb', taobao)
+  const ids = modern.length ? modern : values('unb', taobao)
+  const loginNames = values('lid')
+  const nicks = [
+    ...new Set(
+      (loginNames.length ? loginNames : NICK_COOKIE_NAMES.flatMap((n) => values(n)))
+        .map((v) => {
+          try {
+            return decodeURIComponent(v).trim()
+          } catch {
+            return v.trim()
+          }
+        })
+        .filter(Boolean)
+    )
+  ]
+  return { id: ids.length === 1 ? ids[0] : null, nick: nicks.length === 1 ? nicks[0] : null }
+}
+
+/**
+ * 读分区 cookie → 派生真实淘宝昵称（只读、零网络）。
+ * 读不到（分区还没建 / cookie 读失败）→ null（不假装「没登录」，只是认不出昵称）。
+ */
+async function taobaoNickOf(partition: string): Promise<string | null> {
+  try {
+    const ses = session.fromPartition(partition)
+    const cookies = await ses.cookies.get({})
+    return taobaoIdentityOf(cookies).nick
+  } catch {
+    return null
+  }
+}
+
+/** 账号清单（profile + 登录态判定 + 真实淘宝昵称） */
 export async function hostAccounts(): Promise<HostAccount[]> {
   const state = getProfileState()
   const out: HostAccount[] = []
   for (const p of state.profiles) {
+    const nick = await taobaoNickOf(p.partition)
     out.push({
       id: p.id,
       name: p.name,
       partition: p.partition,
       builtin: p.builtin,
       active: p.id === state.activeId,
-      loginState: await loginStateOf(p.partition)
+      loginState: await loginStateOf(p.partition),
+      ...(nick ? { taobaoNick: nick } : {})
     })
   }
   return out

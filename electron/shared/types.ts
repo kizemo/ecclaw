@@ -1130,6 +1130,11 @@ export interface HostAccount {
   active: boolean
   /** 登录态判定（读 partition 里的淘宝系登录 cookie —— 达笔同款信号 cookie） */
   loginState: 'logged-in' | 'logged-out' | 'unknown'
+  /**
+   * 真实淘宝登录昵称（第一百零三阶段：从 partition 的淘宝系 cookie 派生，达笔 `identity2` 同款算法）。
+   * 未登录 / 昵称候选不唯一（识别不出）时**缺省**（不塞空串，避免调用方误判）。
+   */
+  taobaoNick?: string
 }
 
 /** 从页面提取出来的正文（喂给 Agents 对话用） */
