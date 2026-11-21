@@ -3191,6 +3191,24 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **证据**：`C:/Temp/ecclaw-verify/phase99-e2e.cjs`、`phase99-e2e.log`、`run139-l0-summary.txt`。
 
+### 5.104 新标签页快捷入口九宫格（「+」不再白屏，第一百阶段 · 对齐达笔 newtab「首页」）
+
+**用户口径**：**选题为用户未显式勾选**（第九十九阶段收官 handoff §8 候选 ①「达笔新标签页快捷入口」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ②「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「README 章节整理」留作立项轮）。
+
+**探针先行**（八步法第 1 步又救一次）：候选 ① 表述「newtab 九宫格」**大部分已被第九十五阶段首页磁贴覆盖** —— 达笔 `BROWSER_NEWTAB_ENTRY_IDS` 15 项中，外部 10 站 + canvas/ai/files/skills 4 内部入口 ecclaw 全有；真缺口只剩两点：① ecclaw 点「+」新标签 = `about:blank` 白洞，而达笔**每个新标签都落在 newtab「首页」**（asar `dist/renderer/browser-newtab.html` 标题即「首页」）；② `tasks`（任务管理）—— ecclaw 无对应视图，**不做假功能**（纪律 2）→ 放弃。
+
+| 关键点 | 做法 |
+|---|---|
+| 判定 | `blankTabActive` = 活动标签 URL 为 `about:blank`（或尚未出 URL）→ 页面区照常画磁贴首页；`showHome = homeActive || blankTabActive` |
+| viewport | 首页/空白标签都不占主进程 viewport（`setViewport(null)`），真实页面提交后自动让位 |
+| 导航语义 | 空白标签里点外部磁贴 → **在本标签导航**（`goto` 既有分支），不新开标签（达笔 newtab 同款）；地址栏/标签条不露 `about:blank`（显「新标签页」）|
+| 顺手补洞 | 非 UI 途径关光标签（如 agent `closeTab`）→ `applyTabs` 收口回首页（原会停在「还没有打开的页面」死文案）|
+| 范围 | **单文件** `src/views/Workbench.tsx`，零契约、零主进程、零新依赖，MCP 工具数恒 **27**；零裸 hex 不变量未触碰 |
+
+**验证**：tsc(web) 0 错 + `electron-vite build` 通过；新真机 GUI e2e `phase100-e2e.cjs`（独立 Electron 实例 CDP 9234 + 独立 userData 落 `C:/Temp`）**19 PASS / 0 FAIL**（真网络只断言「标签页 URL 命中 sycm」随即关闭，承第八十三阶段口径）；L0 回归 `run140`（受影响族 phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run139 逐字一致、新增红点 **0**；phase99 套件复跑 22/0。L1 未触发（`shared/types.ts`/`preload`/`main/index.ts` 零改动）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase100-e2e.cjs`、`phase100-e2e.log`、`run140-l0-summary.txt`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
