@@ -586,8 +586,8 @@ export default function App(): JSX.Element {
         </div>
       </aside>
 
-      {/* 主工作区 */}
-      <main className="main">
+      {/* 主工作区（data-view 把当前视图暴露到 DOM：状态可观测、可断言，沿用 data-theme/data-density 机制） */}
+      <main className="main" data-view={view}>
         <div className="topbar" data-testid="topbar">
           <span>ecclaw</span>
           <span className="sep">›</span>
