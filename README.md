@@ -3089,7 +3089,47 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   不写 `useEffect` 改 state —— 少一处跨轮状态依赖（phase76 / phase77 各踩过一次）。
 - **收官脚本自身两处坑**：① `readme.replace(...) + readmeCRLF ? '' : ''` 的运算符优先级 —— 实际是
   `(… + readmeCRLF) ? '' : ''` **恒为 `''`**，会把整个 README 抹成空文件；② 「追加到文件末尾」会把
-  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`## 6. 技能与文件库` 之前。
+  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`### 5.101 页面正文结构化 Markdown（浏览器 → Agents 保真正文，第九十七阶段 · 对齐达笔 htmlToMarkdown 能力）
+
+**用户口径**：**选题为用户未显式勾选**（第九十六阶段收官 handoff §9 候选 2「页面正文提取目前是 document.body.innerText，达笔走 markdown-runtime」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进）。
+
+**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+
+| 达笔结构 | 逆向结论 |
+|---|---|
+| 转换引擎 | `electron/browser/automation/markdown-runtime.js`（326 KB）= **node-html-markdown 整包 bundle**，唯一导出 `htmlToMarkdown(html)` |
+| 真实用途 | 达笔**只在 saveMarkdown 路径用它**（`article.contentHtml → htmlToMarkdown → .md`）；**纠正了上一轮的推断** —— 它不是浏览器→Agents 的主链路 |
+| 浏览器→Agents 主链路 | `sidePanelStrategyManager.extract/observe`（平台包策略，`mode:"remote"`，产出 payload + viewModel）—— ecclaw 的平台包策略面（`ecclaw_run_extract` 等）本已对齐这条 |
+
+**选题探针**（`C:/Temp/ecclaw-verify/phase97-probe.cjs`，真机 CDP + 本地小站，改码前跑）：现行 `document.body.innerText` 对结构化页面实测——**表格塌成 tab 分隔行（表头/数据对应关系靠猜）、列表无 `-`/`1.` 标记、标题无 `#` 层级、`**加粗**`/`[链接](url)`/代码围栏/`>` 引用全部消失** → 结构信息损失是真实缺口。
+
+**落地形态**：两段式提取 —— 页面内脚本摊「可见节点树」JSON（`browser-page-tree.ts`），主进程纯函数渲染 Markdown（`browser-markdown.ts`）；渲染不出 → 降级 innerText 纯文本（`format` 字段区分，不返回假 markdown）。
+
+| 关键点 | 做法 |
+|---|---|
+| 可见性口径 | 与 `innerText` 一致：`display:none` / `visibility:hidden` / `aria-hidden` / `hidden` 不进正文；script / style / svg / iframe / 表单控件跳过 |
+| 表格 | GFM 管道表（表头行 + `---` 分隔行；无 thead 用首行当表头；单元格竖线转义）|
+| 列表 | `- ` / `1. `；嵌套列表按层级缩进两格 |
+| 标题 | `h1`–`h6` → `#`–`######`；`<hr>` → `---`；`<blockquote>` → 每行 `> ` |
+| 行内 | `strong/b`→`**`、`em/i`→`*`、`code`→`` ` ``、`<a href>`→`[文字](url)`（**相对链接不编造 URL，只留文字**）|
+| 代码块 | `pre` → 围栏（保留原始换行），语言取 `language-x`/`lang-x` class；内容含 ``` 时升四反引号 |
+| 截断 | 12000 字符预算内**切在行边界**（不切半行），`truncated` 标记 |
+| 降级 | 树渲染为空 → `document.body.innerText`（第九十六阶段口径保留），`format:'text'` |
+| 分工可测 | 渲染规则是**纯函数**（无 DOM 依赖）→ node 侧转译直跑断言（静态自测 20/20）；页面内脚本只输出 JSON 树 |
+| 界面 | 附加 chip 带格式徽标（Markdown / 纯文本），hint 标注「已附加当前页（Markdown）」；消息仍纯文本、协议不变 |
+| 铁律保持 | MCP 工具数恒 **27**（`host-server.mjs` 一字未改）；零新依赖（不引 turndown/node-html-markdown，自研 ~260 行纯函数）；渲染侧零裸 hex（徽标走 `--accent-soft`/`--on-accent-soft`）；未碰真站套件 |
+
+**本轮抓到的真问题**：
+
+1. **「达笔页面转 markdown 用于喂 Agents」是上一轮的过度推断** —— 落盘细读 asar 才坐实：`htmlToMarkdown` 只进 saveMarkdown 路径，浏览器→Agents 走平台包策略；ecclaw 据此把范围收敛为「正文保真」而非仿造远程策略通道（本项目无云端后端，仿造=假功能）；
+2. **树渲染与可见性判定必须分两段** —— 渲染规则放页面里既改不动也断不了言；页面内只摊树 + 可见性，规则全在主进程纯函数（承 phase96「拼装抽纯函数」的可测性路线）；
+3. **「发送有明确结果」断言 30s 上限在真内核下假红**（phase96 第 7 坑复发）—— 内核回复时长不可控，放宽到 150s 后全绿。
+
+**验证**：tsc(web) + tsc(node) 双端 0 错 + `electron-vite build` 通过；静态自测（纯函数直跑）20/20；**新真机 GUI e2e `phase97` 33 PASS / 0 FAIL**（CDP 真机：结构化提取 13 断言 / 截断 6 / 空页降级 2 / 普通页 1 / 侧栏 UI 5 / payload 拼装与真发一轮 6；全程本地小站，不碰淘宝）；全量回归 `run137`：**77 套 / 2186 PASS / 13 FAIL**（跑批期抖动 10 项 —— phase88(1，窗口被遮挡 visibilityState=hidden，单跑 33/33)、phase3p(5)+phase3m(4)（跑批后期 mock 8897/8898 掉线，单跑均全绿 45/45、69/69）、phase51 断言没跑满 rc=1（单跑 32/32）；另 phase4v 批量 PASS=0 系其日志无 `[*]` 前缀漏计，实为 17/17 全绿 —— 单跑复核后全部判环境抖动非产品回归；固有噪声 phase4s(1)+phase3r(2)；本轮新增 phase97 套件 33 PASS / 0 FAIL）→ **扣除抖动后 2196 PASS / 3 FAIL（77 套）**
+
+**证据**：`C:/Temp/ecclaw-verify/phase97-probe.cjs`（选题铁证）、`phase97-selftest.cjs`（20/20）、`phase97-e2e.cjs`（33/33）、`run137-summary.txt`。
+
+## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
