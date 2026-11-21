@@ -4137,6 +4137,24 @@ openclaw agent（内核自带 exec 工具）
 
 **教训（防复发）**：收官脚本锚点一律用**整行精确匹配**（如整行等值或 `^## 6. ` 行首），禁止子串匹配——本轮损坏根因即第九十七阶段脚本拿 `` `## 6. 技能与文件库` `` 子串当锚，劈开了 §5.82 正文里引用同一字符串的行。
 
+### 5.106 首页问候语显示登录账号名（对齐达笔 newtab `dname`，第一百零二阶段）
+
+**用户口径**：**选题为用户未显式勾选**（第一百零一阶段收官 handoff §7 候选 ①「达笔 newtab 细节轴：问候语用登录账号 dname」；无人值守跑批按 AGENTS.md 铁律 10 自选；README / task.md 状态段 / handoff-final 三处标注）。候选 ② 账号弹层文案需先探针、候选 ③「侧栏独立 partition」需用户显式确认 → 本轮不选。
+
+**探针先行**（达笔 asar 直读，未启动 dabi.exe）：`dist/renderer/assets/browser-newtab-*.js` 内 `T(e)` = `e.status === 'logged-in' && e.profile.dname?.trim() || '卖家朋友'`；渲染形状 `<h1 class="hello">[时段问候, '，', <span class="hello-name">{name}</span>]`。ecclaw 数据面已有 `host.accounts()`（`active` + `name` + `loginState`，第九十六阶段）→ **零契约**即可落地。
+
+| 关键点 | 做法 |
+|---|---|
+| 判定 | `greetName` = active 账号 && `loginState === 'logged-in'` && name 非空 → name.trim()，否则 `卖家朋友` |
+| 刷新 | 首页可见（`showHome`）时拉一次 `accounts()`（主进程只读 cookie、零网络）；登录/退出后从标签页回首页即更新 |
+| 结构 | 问候名独立 `<span class="wb-hello-name" data-testid="wb-hello-name">`（对齐达笔 `hello-name`） |
+| 旧断言 | `phase95-e2e.cjs`「问候语按时段」改为按 `accounts()` 实时计算期望名（产品前进，断言不回退） |
+| 范围 | **单文件** `src/views/Workbench.tsx`；零契约、零新 IPC、零新依赖、零新样式值，MCP 恒 **27** |
+
+**验证**：tsc(web) 0 错 + `electron-vite build` 通过；新真机 e2e `phase102-e2e.cjs`（独立实例 CDP 9234 + 独立 userData）**13 PASS / 0 FAIL** —— 未登录显「卖家朋友」→ 标签页 target 注入**合成 unb cookie**（零真站网络）→ `accounts()` 转 logged-in → 回首页显「默认店铺」→ 删 cookie 再回首页回落「卖家朋友」；L0 回归 `run141`（phase95/96/97/98/81）**193 PASS / 0 FAIL**，与 run140 同名同数、新增红点 **0**。L1 未触发（`shared/types.ts` / `preload` / `main/index.ts` 零改动）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase102-e2e.cjs`、`phase102-e2e.log`、`run141-l0-summary.txt`、`dabi-probe/`（asar 抽取物）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
