@@ -276,6 +276,12 @@ export default function App(): JSX.Element {
     return () => clearInterval(timer)
   }, [refreshGateway, refreshShell])
 
+  // 第九十八阶段：文件库变了（浏览器侧存了 .md）→ 重拉清单
+  useEffect(
+    () => api.files.onChanged(() => void api.files.list().then(setFiles)),
+    []
+  )
+
   // 启动读设置：主题 + 默认工作区 + 界面偏好（默认工作区只在用户还没手动切过视图时生效）
   useEffect(() => {
     void api.settings.get().then((settings) => {

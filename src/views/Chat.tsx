@@ -178,6 +178,16 @@ export default function Chat({
     }
   }, [])
 
+  /** 第九十八阶段：达笔式 saveMarkdown —— 当前页正文存成 .md 落文件库 */
+  const saveMd = useCallback(async (): Promise<void> => {
+    try {
+      const res = await api.host.saveMarkdown()
+      setSideHint(`已保存到文件库：${res.file.name}`)
+    } catch (err) {
+      setSideHint(`保存失败：${(err as Error).message}`)
+    }
+  }, [])
+
   return (
     <section className="view chat">
       <div className="view-head">
@@ -303,6 +313,15 @@ export default function Chat({
                 onClick={() => void extract()}
               >
                 附加到对话
+              </button>
+              <button
+                type="button"
+                className="chat-side-btn"
+                data-testid="chat-side-save-md"
+                title="把当前页正文存成 .md 落文件库"
+                onClick={() => void saveMd()}
+              >
+                存为 Markdown
               </button>
             </div>
             <div className="chat-side-page">

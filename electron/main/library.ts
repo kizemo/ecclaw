@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
+import { markdownBaseName } from './browser-markdown'
 import type { FileEntry, LibraryDirInfo, SkillInfo } from '../shared/types'
 
 /**
@@ -103,5 +104,34 @@ export function readFile(filePath: string): string | null {
     return fs.readFileSync(resolved, 'utf8')
   } catch {
     return null
+  }
+}
+
+/**
+ * 达笔式 saveMarkdown：把 Markdown 正文落进文件库（第九十八阶段）。
+ *
+ * 文件名按达笔 `markdownFileName` 的净化语义（见 `browser-markdown.ts`）。
+ *
+ * **与达笔的一处有意差异**：达笔 `writeGeneratedFile` 同名直接覆盖；
+ * ecclaw 的文件库是**用户也会手动放文件进去**的目录，覆盖会毁掉用户文件，
+ * 所以同名改成 `名字-1.md`、`名字-2.md` 递增（不覆盖、不删除任何已有文件）。
+ */
+export function saveMarkdownFile(fileName: string, content: string): FileEntry {
+  const dir = path.join(paths.fileLibraryDir(), 'files')
+  fs.mkdirSync(dir, { recursive: true })
+  const base = markdownBaseName(fileName)
+  let name = `${base}.md`
+  for (let i = 1; i < 1000; i++) {
+    if (!fs.existsSync(path.join(dir, name))) break
+    name = `${base}-${i}.md`
+  }
+  const target = path.join(dir, name)
+  fs.writeFileSync(target, content, 'utf8')
+  const stat = fs.statSync(target)
+  return {
+    name,
+    path: target,
+    size: stat.size,
+    modifiedAt: stat.mtime.toISOString()
   }
 }

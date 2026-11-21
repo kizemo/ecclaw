@@ -945,6 +945,8 @@ export interface EcclawApi {
     openAccountTab(profileId: string, url: string): Promise<HostTabInfo[]>
     /** 提取当前活动页正文（给 Agents 对话用） */
     extractContent(): Promise<HostContentExtract>
+    /** 第九十八阶段：把当前活动页正文存成 .md 落文件库（达笔式 saveMarkdown） */
+    saveMarkdown(): Promise<HostSavedMarkdown>
     /** 关掉一个标签页 */
     closeTab(tabId: number): Promise<HostTabInfo[]>
     /** 切换活动标签页 */
@@ -1045,6 +1047,8 @@ export interface EcclawApi {
     preview(path: string): Promise<DocumentPreview>
     renderPage(path: string, page?: number, scale?: number): Promise<DocumentPageImage>
     renderThumbs(path: string, pages?: number[], width?: number): Promise<DocumentPageThumbs>
+    /** 第九十八阶段：文件库内容变了（新增 .md 等）→ 通知渲染侧重拉清单 */
+    onChanged(cb: () => void): () => void
   }
   chat: {
     send(text: string, sessionId?: string): Promise<ChatMessage>
@@ -1138,4 +1142,16 @@ export interface HostContentExtract {
   truncated: boolean
   /** 正文格式：`markdown` = 结构化 Markdown；`text` = 降级的 innerText 纯文本 */
   format: 'markdown' | 'text'
+}
+
+/** 页面存为 Markdown 的结果（第九十八阶段：达笔式 saveMarkdown，落文件库） */
+export interface HostSavedMarkdown {
+  /** 落到文件库的文件条目 */
+  file: FileEntry
+  /** 正文格式：`markdown` = 结构化 Markdown；`text` = 降级的 innerText 纯文本 */
+  format: 'markdown' | 'text'
+  /** 页面标题（同时用作落盘文件名基名） */
+  title: string
+  /** 页面地址 */
+  url: string
 }

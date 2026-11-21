@@ -281,6 +281,20 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     void api.host.reload().then(applyTabs)
   }, [applyTabs])
 
+  /**
+   * 第九十八阶段：达笔式 saveMarkdown —— 当前页正文存成 .md 落文件库。
+   * 提示挂在地址栏下方（复用 urlHint 通道，不新造一套提示条）。
+   */
+  const savePageMarkdown = useCallback(async (): Promise<void> => {
+    setMenuOpen(false)
+    try {
+      const res = await api.host.saveMarkdown()
+      setUrlHint(`已保存到文件库：${res.file.name}`)
+    } catch (err) {
+      setUrlHint(`保存失败：${(err as Error).message}`)
+    }
+  }, [])
+
   /** 收藏当前页（写进 settings 顶层扁平键 —— 落盘有人读，不是假开关） */
   const bookmarkCurrent = useCallback((): void => {
     const url = activeTab?.url ?? urlText.trim()
@@ -652,6 +666,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             <div className="wb-menu" data-testid="wb-menu">
               <button type="button" data-testid="wb-menu-bookmark" onClick={bookmarkCurrent}>
                 收藏当前页
+              </button>
+              <button
+                type="button"
+                data-testid="wb-menu-save-md"
+                onClick={() => void savePageMarkdown()}
+              >
+                存为 Markdown（落文件库）
               </button>
               <button
                 type="button"

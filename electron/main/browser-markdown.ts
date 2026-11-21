@@ -313,3 +313,57 @@ export function buildExtractPayload(params: {
   const { text, truncated } = normalizeMarkdown(params.fallbackText ?? '', params.maxChars)
   return { url: params.url, title: params.title, text, truncated, format: 'text' }
 }
+
+/**
+ * 达笔式 saveMarkdown 的文件名净化（第九十八阶段，纯函数）。
+ *
+ * 逆向依据（达笔 asar `browser/private-browser-bridge.js`）：
+ * ```js
+ * function markdownFileName(value){
+ *   return `${(typeof value=="string"?value:"").trim()
+ *     .replace(/[\\/:*?"<>|]/g,"")   // 去非法文件名字符
+ *     .replace(/\s+/g," ")           // 空白折叠
+ *     .replace(/\.md$/i,"")          // 去重名后缀
+ *     .trim() || "document"}.md`
+ * }
+ * ```
+ * 返回**不含 `.md` 的基名**：拼后缀 + 重名去重交给落盘方（`library.ts`）。
+ */
+export function markdownBaseName(value: string): string {
+  const base = (typeof value === 'string' ? value : '')
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\.md$/i, '')
+    .trim()
+  return base || 'document'
+}
+
+/**
+ * 达笔式落盘文档 = 标题 + 元信息行 + 分隔线 + 正文（第九十八阶段，纯函数）。
+ *
+ * 达笔的原形状（`saveMarkdown` 动作）：
+ * ```js
+ * let metaLines=[`# ${article.title||"无标题"}`];
+ * article.author&&metaLines.push("",`**作者**：${article.author}`);
+ * article.publishTime&&metaLines.push(`**发布时间**：${article.publishTime}`);
+ * metaLines.push("","---","",bodyMd);
+ * ```
+ * ecclaw 的页面没有作者/发布时间，取的是页面自己的**来源**与**保存时间**，
+ * 形状保持一致（标题 → 元信息 → `---` → 正文）。
+ */
+export function buildSavedMarkdown(params: {
+  title: string
+  url: string
+  body: string
+  savedAt: string
+}): string {
+  const title = (params.title ?? '').trim() || '无标题'
+  const lines: string[] = [`# ${title}`]
+  const url = (params.url ?? '').trim()
+  if (url) lines.push('', `**来源**：${url}`)
+  const savedAt = (params.savedAt ?? '').trim()
+  if (savedAt) lines.push(`**保存时间**：${savedAt}`)
+  lines.push('', '---', '', params.body ?? '')
+  return lines.join('\n')
+}

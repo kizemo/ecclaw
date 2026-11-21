@@ -61,7 +61,7 @@ import {
   initHost
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
-import { hostAccounts, hostExtractContent, hostOpenAccountTab } from './host-service'
+import { hostAccounts, hostExtractContent, hostOpenAccountTab, hostSavePageMarkdown } from './host-service'
 import { syncPackageSkills } from './package-skills'
 import { hostBridgeStatus, startHostBridge } from './host-bridge'
 import { ensureMcpServer } from './mcp-bridge'
@@ -311,6 +311,13 @@ function registerIpc(): void {
     hostOpenAccountTab(String(profileId ?? ''), String(url ?? ''))
   )
   ipcMain.handle('host:content-extract', () => hostExtractContent())
+  // 第九十八阶段：达笔式 saveMarkdown（当前页 → .md 落文件库）
+  ipcMain.handle('host:save-markdown', async () => {
+    const res = await hostSavePageMarkdown()
+    // 文件库变了 → 通知渲染侧重拉清单（谁触发的保存都算，不只界面按钮那条路）
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('files:changed')
+    return res
+  })
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
   ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
   ipcMain.handle('host:navigate', (_e, url: string) => hostNavigate(url))

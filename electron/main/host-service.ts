@@ -1,6 +1,8 @@
 import { session, type BrowserWindow } from 'electron'
 import { BrowserHost } from './browser-host'
-import type { HostAccount, HostContentExtract } from '../shared/types'
+import { buildSavedMarkdown } from './browser-markdown'
+import { saveMarkdownFile } from './library'
+import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
 import { listPackages } from './platform-packages'
 import { runtimeFile } from './platform-runtime'
 import {
@@ -498,4 +500,33 @@ export async function hostOpenAccountTab(profileId: string, url: string): Promis
 /** 提取当前活动页正文（喂给 Agents 对话） */
 export async function hostExtractContent(): Promise<HostContentExtract> {
   return requireHost().extractContent()
+}
+
+/**
+ * 达笔式 saveMarkdown（第九十八阶段）：把当前活动页正文存成 `.md` 落文件库。
+ *
+ * 达笔的形状（`browser/private-browser-bridge.js` 的 `saveMarkdown` 动作）：
+ * `article.contentHtml → htmlToMarkdown → .md`，文件头是 `# 标题` + 元信息行 + `---` + 正文。
+ * ecclaw 的正文来自第九十七阶段的 `extractContent()`（结构化 Markdown；
+ * 渲染不出时降级 innerText 纯文本 —— 与达笔 `contentHtml || contentText` 的兜底一致）。
+ */
+export async function hostSavePageMarkdown(): Promise<HostSavedMarkdown> {
+  const content = await requireHost().extractContent()
+  if (!content.text.trim()) throw new Error('没有要保存的 Markdown 内容')
+  const title = (content.title ?? '').trim() || content.url || '未命名页面'
+  const markdown = buildSavedMarkdown({
+    title,
+    url: content.url,
+    body: content.text,
+    savedAt: localStamp()
+  })
+  const file = saveMarkdownFile(title, markdown)
+  return { file, format: content.format, title, url: content.url }
+}
+
+/** 本地时间戳（落盘文件头里的「保存时间」，可读优先于 ISO） */
+function localStamp(): string {
+  const d = new Date()
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }

@@ -27,6 +27,7 @@ import type {
   GuardRuleGroups,
   HostPageInfo,
   HostProfileState,
+  HostSavedMarkdown,
   HostStatus,
   HostTabInfo,
   HostViewportBounds,
@@ -119,6 +120,8 @@ const api: EcclawApi = {
     openAccountTab: (profileId: string, url: string) =>
       ipcRenderer.invoke('host:account-tab-open', profileId, url),
     extractContent: () => ipcRenderer.invoke('host:content-extract'),
+    // 第九十八阶段：达笔式 saveMarkdown（当前页 → .md 落文件库）
+    saveMarkdown: (): Promise<HostSavedMarkdown> => ipcRenderer.invoke('host:save-markdown'),
     closeTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-close', tabId),
     switchTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-switch', tabId),
     navigate: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:navigate', url),
@@ -229,7 +232,15 @@ const api: EcclawApi = {
     renderPage: (path: string, page?: number, scale?: number): Promise<DocumentPageImage> =>
       ipcRenderer.invoke('files:preview-image', path, page, scale),
     renderThumbs: (path: string, pages?: number[], width?: number): Promise<DocumentPageThumbs> =>
-      ipcRenderer.invoke('files:preview-thumbs', path, pages, width)
+      ipcRenderer.invoke('files:preview-thumbs', path, pages, width),
+    // 第九十八阶段：文件库变了（新增 .md）→ 渲染侧重拉清单
+    onChanged: (cb: () => void): (() => void) => {
+      const listener = (): void => cb()
+      ipcRenderer.on('files:changed', listener)
+      return () => {
+        ipcRenderer.removeListener('files:changed', listener)
+      }
+    }
   },
   chat: {
     send: (text: string, sessionId?: string): Promise<ChatMessage> =>
