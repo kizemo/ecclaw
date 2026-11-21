@@ -938,3 +938,8 @@ button.link:hover { text-decoration: underline; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .chat-attach-chip span { color: var(--muted); }
+/* 第九十七阶段：附件正文格式徽标（Markdown / 纯文本）—— 全走既有 token，渲染侧零裸 hex */
+.chat-attach-kind {
+  margin-left: 6px; padding: 1px 6px; border-radius: 4px;
+  background: var(--accent-soft); color: var(--on-accent-soft);
+}

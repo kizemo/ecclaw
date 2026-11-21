@@ -1132,8 +1132,10 @@ export interface HostAccount {
 export interface HostContentExtract {
   url: string
   title: string
-  /** 正文纯文本（不含脚本/样式渲染噪音） */
+  /** 正文（第九十七阶段：结构化 Markdown；渲染不出时降级为纯文本） */
   text: string
   /** 是否被截断（正文超长时截） */
   truncated: boolean
+  /** 正文格式：`markdown` = 结构化 Markdown；`text` = 降级的 innerText 纯文本 */
+  format: 'markdown' | 'text'
 }

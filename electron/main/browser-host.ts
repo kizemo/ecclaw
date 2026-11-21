@@ -1,6 +1,9 @@
 import { BrowserWindow, WebContentsView } from 'electron'
 import { requestWriteApproval, runWithWriteApproval, type WriteSource } from './write-guard'
 import { pushHostEvent } from './host-events'
+import { buildExtractPayload, type MdNode } from './browser-markdown'
+import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
+import type { HostContentExtract } from '../shared/types'
 
 /**
  * 内嵌浏览器宿主（ecclaw 最小宿主原型）。
@@ -586,39 +589,39 @@ export class BrowserHost {
   }
 
   /**
-   * 提取当前活动页的正文（第九十六阶段：把浏览器内容喂给 Agents 对话）。
+   * 提取当前活动页的正文（第九十六阶段：把浏览器内容喂给 Agents 对话；
+   * 第九十七阶段：正文升级为**结构化 Markdown**）。
    *
-   * 用 `document.body.innerText` 而不是 textContent：innerText 只取**渲染出来的**文字，
-   * 脚本 / 样式 / 隐藏元素的噪音天然不在里面，而且**不改页面 DOM**（不克隆、不删节点）。
-   * 活动页没有 → 抛错（调用方负责给提示，不静默返回空串）。
+   * 两段式：
+   *   ① 页面内脚本摊出「可见节点树」→ 主进程纯函数渲染成 Markdown
+   *      （表格 → GFM 管道表、列表 → `-`/`1.`、标题 → `#`、行内强调/链接 → `**`/`[]()`、代码 → 围栏）；
+   *   ② 渲染不出（页面结构异常 / 空页面）→ 降级到 `document.body.innerText` 纯文本。
+   *
+   * 可见性口径与 innerText 一致（隐藏元素 / 脚本 / 样式不进正文），全程**不改页面 DOM**
+   * （不克隆、不删节点）。活动页没有 → 抛错（调用方负责给提示，不静默返回空串）。
    */
-  async extractContent(maxChars = 12000): Promise<{
-    url: string
-    title: string
-    text: string
-    truncated: boolean
-  }> {
+  async extractContent(maxChars = 12000): Promise<HostContentExtract> {
     const tab = this.activeTab()
     if (!tab) throw new Error('当前没有打开的页面')
-    const source = `(() => {
-      const raw = (document.body && (document.body.innerText || '')) || ''
-      const text = raw.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim()
-      return { url: location.href, title: document.title || '', text }
-    })()`
-    let value: { url?: string; title?: string; text?: string } = {}
+    let tree: MdNode[] | null = null
     try {
-      value = (await tab.view.webContents.executeJavaScript(source, true)) as typeof value
+      tree = (await tab.view.webContents.executeJavaScript(PAGE_TREE_SCRIPT, true)) as MdNode[] | null
     } catch {
-      value = {}
+      tree = null
     }
-    const text = value.text ?? ''
-    const truncated = text.length > maxChars
-    return {
-      url: value.url ?? '',
-      title: value.title ?? '',
-      text: truncated ? text.slice(0, maxChars) : text,
-      truncated
+    let fallback: { url?: string; title?: string; text?: string } = {}
+    try {
+      fallback = (await tab.view.webContents.executeJavaScript(PAGE_TEXT_SCRIPT, true)) as typeof fallback
+    } catch {
+      fallback = {}
     }
+    return buildExtractPayload({
+      tree,
+      fallbackText: fallback.text ?? '',
+      url: fallback.url ?? '',
+      title: fallback.title ?? '',
+      maxChars
+    })
   }
 
   /**

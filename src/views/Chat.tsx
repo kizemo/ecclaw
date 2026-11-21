@@ -171,7 +171,8 @@ export default function Chat({
     try {
       const info = await api.host.extractContent()
       setAttach(info)
-      setSideHint(info.truncated ? '正文过长，已截断后附加' : '已附加当前页')
+      const kind = info.format === 'markdown' ? 'Markdown' : '纯文本'
+      setSideHint(info.truncated ? `正文过长，已截断后附加（${kind}）` : `已附加当前页（${kind}）`)
     } catch (err) {
       setSideHint(`提取失败：${(err as Error).message}`)
     }
@@ -223,6 +224,9 @@ export default function Chat({
               <span className="chat-attach-chip" data-testid="chat-attach-chip">
                 <span>已附加：</span>
                 {attach.title || attach.url}
+                <span className="chat-attach-kind">
+                  {attach.format === 'markdown' ? 'Markdown' : '纯文本'}
+                </span>
               </span>
               <button
                 type="button"
