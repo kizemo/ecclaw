@@ -4355,6 +4355,7 @@ openclaw agent（内核自带 exec 工具）
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **88 PASS / 0 FAIL**（原 81，+7：DOM 顺序 == host.tabs() 顺序 / 有可点的非活动标签（前提）/ 点标签后 host.tabs() 顺序不变 / 点标签后 DOM 顺序不变 / 点标签后活动页 = 被点的那个 / 活动标签位置不变 / 新开的标签追加到末尾）；另修正一处**位置锁死断言**（原「新标签页是活动页」写死 `list[0].active` → 改为按新增 tabId 判活动页，**不回退产品**）。
 **L0 回归 `run149`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **246 PASS / 0 FAIL**（phase95 88 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 26 / phase106 15）；phase96 少的 1 条是**跑批期抖动**（内核 60s 未回 → 条件断言 SKIP），**单跑复核 60 PASS / 1 SKIP 全绿**。
 **L1 全量回归 `run149`**（`electron/shared/types.ts` 被触碰 —— 仅注释，按 AGENTS.md 触发条件取严 → 跑全量 78 套）→ 详见 task.md 状态段。
+**红点归因（收尾结案）**：L1 相对 `run147` 多出的 2 个红点（phase4e 18/3、phase3w 24/3）**与本轮改动无关** —— ①把本轮 3 个文件 `git checkout 44b72fe --` 回退 + build + 重启 → phase4e **仍 18/21**（复现）→ 排除本轮改动；②真因 = **全局设置 `previewAutoRender` 被跑批污染成 `false`**（phase81 套件的「切回 on」还原步骤失败：`run149-phase81.log` 第 26 行 `FAIL 开关可切回 on 且已落盘 · false`）→ 文件库不再自动渲染 PDF 首页位图 → phase4e/phase3w 的**首屏位图**三条断言必红；③把 `previewAutoRender` 置回 `true` → phase4e **21/21**、phase3w **27/27** 全绿（**在 HEAD = 第一百一十阶段代码上验证**）→ 记账为**跑批环境污染**（phase81 套件自身 2 红 + 不还原全局设置），**非产品回归** → 已列入下一轮候选修 phase81 的还原步骤。
 MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
 
 ## 6. 技能与文件库
