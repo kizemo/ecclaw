@@ -32,6 +32,7 @@
 8. 禁 `git add -A` / `git add .`；只精确点名提交；Conventional Commits；收官提交序列 feat → docs → docs 回填 hash，不 amend。
 9. `handoff-*.md` / `prompt-*.md` 不提交；历史遗留的已跟踪 prompt 修改（如 `prompt-ecclaw-phase59-next.md`）继续不提交（prompt 已不落盘，见「文档分工」）。
 10. 无人值守跑批禁用 AskUserQuestion：选题自选，并在 README / task.md 状态段 / handoff-final 三处标注「用户未显式勾选」。
+11. 浏览器标签页会话持久化（第一百零五阶段）：用户数据目录下多出 `openclaw/.openclaw/host-session.json`，**只存 url + partition**（不落 cookie / 标题 / 页面内容）→ 应用启动会自动恢复上次的标签页，跑批期若某套件对标签页数量敏感，先看是不是这条新行为。
 
 ## 八步法（每阶段流程）
 探针先行 → 选题 → 改码 → 自测 → build → 回归（L0 受影响族；达触发条件再跑 L1 全量）→ 文档收官（README §5.x + task.md 交付表与状态段）→ 提交。

@@ -4199,6 +4199,32 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase104-probe-viewswitch.cjs`、`phase104-probe-timeline.cjs`、`phase104-repro.sh`、`phase104-prefix.sh`、`run142-phase76.log`、`run143-summary.txt`、`tools/regress-diff.cjs`。
 
+### 5.109 浏览器标签页会话持久化 + 启动自动恢复（对齐达笔 panel session restore，第一百零五阶段）
+
+**用户口径**：**选题为用户未显式勾选**（第一百零四阶段收官 handoff §3 候选 1「画布线缺口已枯竭」/ 候选 2「达笔账号弹层剩余轴」/ 候选 5 的交叉项 → 探针后收敛为「浏览器标签页会话持久化 + 启动自动恢复」；候选 2 的「账号 ID 行」经探针**证伪**（达笔只显示昵称）、候选 ④「侧栏独立 partition」需用户显式确认，本轮不选；无人值守跑批按 AGENTS.md 铁律 10 自选 → README / task.md 状态段 / handoff-final 三处标注）。
+
+**探针先行**（先证伪候选，再选题）：
+- 候选「达笔账号弹层剩余轴 · 账号 ID 行」→ **证伪**：达笔账号卡行内文案只有 `登录账号：${sellerNick}`（**昵称**，无账号 ID 行），title 里是 `平台：X` / `当前账号` / `超出当前账号名额` → 「账号 ID 行」是自造范围，不做。
+- 画布线 9 条缺口复查：① 连线 UI（第九十二阶段已做）② 图片裁剪（需 `@napi-rs/canvas` = **新依赖**，违反铁律 1）③ PNG 导出（`electron/main/canvas/export.ts` 已有）④ Agent 工具（第九十一阶段走内置技能路线）⑤ 独立宿主进程（体量过大）⑦ 撤销栈（已有）⑧ 拖放落盘 ⑨ 双击编辑（**第九十阶段已做**）→ **本轮无干净缺口**。
+- **选题坐实（铁证）**：达笔**浏览器标签页跨重启保留** —— `dabi-index.js` 里 localStorage `setItem(<key>, JSON.stringify({ ...s, restored: d }))` + 启动时读回并恢复（源码含告警串 `failed to restore panel session`），恢复内容 `{ tabs, groups, activeTabId, mode, alwaysOnTop, internalPageBases }`；ecclaw 侧 `electron/main/browser-host.ts` 的 `tabMap` / `activeTabId` **纯内存** → 进程退出标签页全丢 → **真实缺口**（对齐达笔），非自造范围。
+
+| 关键点 | 做法 |
+|---|---|
+| 落盘位置 | `<userData>/openclaw/.openclaw/host-session.json`（与 `host-profiles.json` 同级同风格） |
+| 只存两项 | 只落 **`url` + `partition`**（不落 cookie / 标题 / 页面内容 —— 登录态本来就在 partition 里） |
+| 协议白名单 | **只接受 `http/https`**（`file:` / `javascript:` / `data:` 一律丢弃 —— 恢复 = 应用启动时自动打开页面，放行本地协议风险不值当） |
+| 体积上限 | partition 白名单 `^persist:[A-Za-z0-9._-]{1,64}$`；标签页上限 12（与 `BrowserHost.MAX_TABS` 一致）；URL 长度上限 2048 |
+| 原子写 | `.tmp` + `rename`；**读坏文件 / 写失败都不抛**（坏文件只丢一次，下次落盘覆盖） |
+| 落盘时机 | `openTab` / `closeTab` / `switchTab` / `navigate` / `did-navigate` / `did-navigate-in-page` / 标签页 `destroyed`，**400ms 防抖** |
+| 恢复策略 | `restoreSession()`：**标签页同步建好**（不 await 页面加载 → 渲染侧首帧就能看到标签条），页面载入**不阻塞**，活动页按 `activeIndex` 恢复；恢复期间不落盘（避免把中间态写回） |
+| 触发点 | `electron/main/host-service.ts` 的 `initHost()` 内一行 `host.restoreSession()`（`initHost` 在 `createWindow()` 里调用 → 窗口已存在，恢复时机安全） |
+| 范围 | 3 文件：`electron/main/host-session.ts`（**新增**）+ `electron/main/browser-host.ts` + `electron/main/host-service.ts`；**零契约、零新 IPC、零新依赖**，MCP 恒 **27** |
+
+**用户可见行为**：应用启动会**自动恢复上次的浏览器标签页**（用户数据目录下多一个 `host-session.json`）；关掉所有标签页 = 会话自然为空 = 下次不恢复；恢复的是「地址 + 账号分区」，**页面内容与登录态不落盘**（登录态本来就在 partition 里）。
+
+**验证**：tsc(node+web) 0 错 + `electron-vite build` 通过；`phase105-e2e.cjs`（**跨重启真机 e2e，独立实例 CDP 9233 + 独立 `--user-data-dir` 落 C:/Temp，不碰用户真实数据**）**13 PASS / 0 FAIL**（首启不恢复 / 开 2 页落盘 / 记录活动页下标 / 只含 partition+url / URL 全 http(s) / 杀实例重启恢复 2 页 / URL 一致 / 活动页恢复 / **工作台标签条渲染出恢复的标签页 dom=2/2** / 坏 JSON → 应用照常启动且不恢复 / 含 `file://` → 被丢弃）；L0 回归 `run144`（受影响族 5 套：phase98 / phase97 / phase96 / phase95 / phase81）**PASS=193 / FAIL=0**，与 `run143` 逐套差分 → **新增红点 0 项**（phase96 PASS 60→59 系「发送有明确结果」条件断言转 SKIP，FAIL 未增 → 非回归）；L1 未触发（本轮未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase105-e2e.cjs`、`C:/Temp/ecclaw-verify/rerun-and-regress144.cjs`、`run144-summary.txt`、`C:/Temp/ecclaw-verify/dabi-index.js`、`C:/Temp/ecclaw-verify/dabi-popover.js`。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
