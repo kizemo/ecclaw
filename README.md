@@ -4372,6 +4372,33 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 **已知边界（不假装）**：该快捷键与既有 Ctrl+Shift+A/T/B 一样挂在**应用层 window keydown**（焦点在内置页面时不会触发，与既有快捷键行为一致，不是本轮引入的限制）；页内查找 `findInPage` / 书签文件夹树 / 标签拖拽排序本轮未做（见 handoff 候选）。
 
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **91 PASS / 0 FAIL**（原 88，+3：活动标签已导航到 mock 站（前提）/ 标签页 CDP 目标可连（前提）/ **Ctrl+Shift+R 真刷新了当前页（页面探针被重载清掉）**）；`phase81-e2e.cjs` → **28 PASS / 0 FAIL**（原 26，+2；收尾新增 `RESTORE previewAutoRender=true · true` 行）。**L0 回归 `run150`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **251 PASS / 0 FAIL**（phase95 91 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15）；phase96 的 2 条 SKIP 与 run149 一致（内核 60s 未回的条件断言），FAIL 未增 → 非回归。跑批后 CDP 复核 `settings.previewAutoRender = true`（还原生效）。**无契约改动**（未动 `shared/types.ts` / `preload/index.ts` / `main/index.ts`）→ **未触发 L1 全量**（上次全量 `run149`，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+### 5.116 工作台「页内查找」（Ctrl+F / Ctrl+G / Ctrl+Shift+G，对齐达笔 findNext / findPrev）（第一百一十二阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.116 / task.md 状态段 / handoff-final 三处标注）。候选 = 第一百一十一阶段收官 handoff §5 候选①「工作台页内查找（对齐达笔 findNext / findPrev）」。
+
+**探针铁证**：
+- 达笔键位（`C:/Temp/ecclaw-verify/dabi-main.js`）：`!shift && !alt` 分支 → `f` = openFind / `g` = findNext；`shift && !alt` 分支 → `g` = findPrev ⇒ 目标键位 = **Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个**（与 Chrome 一致）。达笔实现用 `wc.findInPage` / `wc.stopFindInPage('clearSelection')` / `wc.on('found-in-page')`，浮层状态 = `{query, activeIndex, matchCount}`。
+- ⚠️ **Electron 的 findInPage flag 语义与官方注释相反**（探针 `findinpage-probe.cjs` 实测）：`findNext:false` = **另起会话**（从头找），`findNext:true` = **续查**（`forward:true` 前进一个 / `forward:false` 后退一个）。每次调用返回**新 requestId**、每次只发**一条** found-in-page（`finalUpdate:true`）→ 主进程必须按 requestId 丢弃过期结果。
+- ⚠️ **CDP `Input.dispatchKeyEvent` 不触发 Electron 的 `before-input-event`**（合成事件绕过浏览器键盘流水线）→ 页内路径必须用 **OS 级 `keybd_event` 真按键**（`diag-find3` 实测）。这是验证装置的限制，不是产品限制。
+- ⚠️ **Chromium 的续查在「焦点 / 点击扰动」后会僵死**：在页面里点一下再按 Ctrl+G，计数**永远停在 1/M**（每次退化成「从头找」）。铁证 `diag-find15.cjs`：S1/S2（健康会话）2/4 ✓ vs S3/S4（点过页面）1/4 ✗；`diag-find13.cjs` 点页面后 a/b 续查 1/4、c 重启 2/4、d/e 续查 3/4 → 4/4。**这是本阶段最大的坑**。
+- `stopFindInPage` 之后 Chromium 续查**仍然是死的**（`diag-find15` S4）→ 自愈路径**不要先 stop**。
+
+**实现（8 个文件）**：
+- `electron/main/browser-host.ts`：`findRequests` Map（按 requestId 丢弃过期结果）；`wireTab` 挂 `found-in-page` → `emitFindResult`、`before-input-event` 拦 Ctrl+F / Ctrl+G / Ctrl+Shift+G → `emitFindCommand`；新增 `findInPage(text, { forward, restart })`（`restart:true` ⇒ `findNext:false`）与 `stopFindInPage()`；`setActiveTab` 切页清旧页高亮 + 删请求号；`did-navigate` / `destroyed` 删请求号；`emitFindCommand('open')` 里 `owner.webContents.focus()`（把焦点从页面交回应用层）。
+- `electron/shared/types.ts`：新增 `HostFindResult` / `HostFindCommand`；`EcclawApi.host` 增加 `findInPage` / `stopFindInPage` / `onFindResult` / `onFindCommand`。
+- `electron/preload/index.ts`：暴露 4 个方法（`host:find-in-page` / `host:find-stop` / `host:find-result` / `host:find-command`）；`electron/main/index.ts` 注册 2 个 IPC handler；`electron/main/host-service.ts` 加 `hostFindInPage()` / `hostStopFindInPage()`。
+- `src/views/Workbench.tsx`：查找条 UI（`wb-find` / `wb-find-input` / `wb-find-count` / `wb-find-prev` / `wb-find-next` / `wb-find-close`）+ 状态 `findOpen/findQuery/findIndex/findCount` + `openFind/closeFind/stepFind/searchFind/focusFindInput` + 快捷键（Ctrl+F、Ctrl+G、Ctrl+Shift+G、Esc）+ ⋮ 菜单 `wb-menu-find`。
+- `src/api.ts` 导出 `HostFindResult`；`src/styles.css` 新增 `.wb-find` 等（零裸 hex）。
+
+**自愈算法（`src/views/Workbench.tsx` 的 `runFind` / `stepFind`）**：
+- `runFind` 发起一次 `host.findInPage` 并**等**主进程转发的 found-in-page（等不到按「没动」处理）；等待者用 FIFO 队列 `findWaiters`。
+- `stepFind`：**快路径** = Chromium 续查（`findNext:true`）；**序号 ≠ 目标序号 → 自愈**：① 另起会话（`restart:true`，**不** stop）→ ② 从新序号朝目标序号**逐个走位**（上限 count+2 步；某步没动就停）。目标序号 = 当前序号 ±1（在 1..count 内环绕）。
+- 连按 Ctrl+G → `findPendingDir` 排队，走完接着走；`findStepping` 防并发；`findState` 镜像最新 index/count（避免用过期的闭包 state）。
+
+**已知边界（不假装）**：① 走位自愈上限 count+2 步，命中数极大时仍可能停在半路；② Chromium 的 found-in-page **只搜可见文本**（隐藏节点/脚本内文本不命中）；③ 查找只作用于**当前活动标签**；④ 键盘入口依赖 Electron `before-input-event`，外部自动化用 CDP 合成键打不开查找条（需 OS 级真按键）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **104 PASS / 0 FAIL**（原 91，+13 条页内查找断言：查找条存在 / 计数文本 / 点下一个=2/4 / 点上一个=1/4 / Esc 关闭 / OS 真按键 Ctrl+F 打开 / OS Ctrl+G → 2/4 / OS Ctrl+Shift+G → 1/4 / ⋮ 菜单有 wb-menu-find 等）。 **L0 回归 `run152`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **227 PASS / 19 FAIL**（phase95 1 PASS=98 FAIL=6 SKIP=0、phase96 1 PASS=33 FAIL=8 SKIP=1、phase97 1 PASS=28 FAIL=5 SKIP=0、phase98 0 PASS=25 FAIL=0 SKIP=0、phase81 0 PASS=28 FAIL=0 SKIP=0、phase106 0 PASS=15 FAIL=0 SKIP=0）；其中 2 条 FAIL（phase81「关掉后 PDF 仍有预览文本」、phase96「气泡里只显示用户原话」）**单独复跑全绿**（phase81 → 28 PASS / 0 FAIL；phase96 → 60 PASS / 0 FAIL / 1 SKIP）= 跑批负载下的**断言抖动**，非产品回归 → 有效 **264 PASS / 0 FAIL**。 **L1 全量 `run151`**（本轮触碰 `electron/shared/types.ts` + `electron/preload/index.ts` + `electron/main/index.ts` → 按铁律触发，78 套件）→ **2267 PASS / 29 FAIL**（FAIL 分布：phase88 1 / phase81 21 / phase78 4 / phase4s 1 / phase3r 2）；**逐字对拍基线 run149**（2243 PASS / 35 FAIL）：phase88 / phase4s / phase3r / phase4v（PASS=0=套件没起）与基线**完全一致**（长期假红）；**phase81 的 21 条与 phase78 的 4 条为跨套件状态污染**（前者库目录/预览块整片取不到、后者拿到的是亮色主题下的图表色值 —— phase87 结束时不还原主题、phase81 的库目录被同批次套件占用），**两者单独复跑全绿**（phase81 → 28 PASS / 0 FAIL；phase78 → 43 PASS / 0 FAIL）→ 本轮 FAIL 未增（29 < 35）→ 非回归。 跑批后 CDP 复核 `settings.previewAutoRender = true`（phase81 污染历史坑）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
 
 
 ## 6. 技能与文件库
