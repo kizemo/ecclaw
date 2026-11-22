@@ -71,6 +71,9 @@ const INTERNAL_TILES: Array<{
 /** 书签设置键（settings 浅合并 → 新键必须顶层扁平） */
 const BOOKMARK_KEY = 'browserBookmarks'
 
+/** 书签栏显示/隐藏开关（settings 顶层扁平键；缺省可见 —— 与达笔 `barVisible=!0` 一致） */
+const BOOKMARK_BAR_KEY = 'browserBookmarkBarVisible'
+
 interface Bookmark {
   title: string
   url: string
@@ -146,6 +149,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [urlText, setUrlText] = useState('')
   const [urlHint, setUrlHint] = useState('')
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(DEFAULT_BOOKMARKS)
+  /** 第一百零七阶段：书签栏显示/隐藏（对齐达笔 Ctrl+Shift+B「隐藏书签栏」） */
+  const [bmBarVisible, setBmBarVisible] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   /** 账号菜单（第九十六阶段：千牛多账号 / 淘宝买家账号同时在线） */
   const [accounts, setAccounts] = useState<HostAccount[]>([])
@@ -207,6 +212,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /* ---------- 书签（settings 顶层扁平键） ---------- */
   useEffect(() => {
     void api.settings.get().then((settings) => {
+      // 书签栏可见性：脏值（非 boolean）一律回落「可见」，与达笔默认 barVisible=!0 同口径
+      const barRaw = settings[BOOKMARK_BAR_KEY]
+      setBmBarVisible(typeof barRaw === 'boolean' ? barRaw : true)
       const raw = settings[BOOKMARK_KEY]
       if (!Array.isArray(raw)) return
       const list = raw
@@ -379,6 +387,28 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     void api.settings.set({ [BOOKMARK_KEY]: next })
   }, [activeTab, urlText, bookmarks])
 
+  /**
+   * 第一百零七阶段：删除书签（达笔 bookmark-ctx 菜单的删除动作）。
+   * 只从 settings 顶层扁平键 browserBookmarks 移除该条并写回，落盘有人读。
+   */
+  const removeBookmark = useCallback(
+    (url: string): void => {
+      const next = bookmarks.filter((b) => b.url !== url)
+      if (next.length === bookmarks.length) return
+      setBookmarks(next)
+      void api.settings.set({ [BOOKMARK_KEY]: next })
+    },
+    [bookmarks]
+  )
+
+  /** 第一百零七阶段：书签栏显示/隐藏（对齐达笔 Ctrl+Shift+B「隐藏书签栏」） */
+  const toggleBookmarkBar = useCallback((): void => {
+    const next = !bmBarVisible
+    setBmBarVisible(next)
+    void api.settings.set({ [BOOKMARK_BAR_KEY]: next })
+    setMenuOpen(false)
+  }, [bmBarVisible])
+
   /* ---------- 账号（第九十六阶段：多账号同时保活） ---------- */
 
   /** 拉账号清单（登录态判定在主进程只读 cookie，渲染侧不发任何网络请求） */
@@ -501,7 +531,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     setSearchQuery('')
   }, [])
 
-  // 快捷键：Ctrl+Shift+A 搜索标签页 / Ctrl+Shift+T 恢复最近关闭 / Esc 关闭面板
+  // 快捷键：Ctrl+Shift+A 搜索标签页 / Ctrl+Shift+T 恢复最近关闭 / Ctrl+Shift+B 书签栏开关 / Esc 关闭面板
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey && e.shiftKey && (e.key === 'a' || e.key === 'A')) {
@@ -514,6 +544,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         reopenClosed()
         return
       }
+      // 第一百零七阶段：书签栏显示/隐藏（达笔同族：shift&&!alt 分支里的 b）
+      if (e.ctrlKey && e.shiftKey && (e.key === 'b' || e.key === 'B')) {
+        e.preventDefault()
+        toggleBookmarkBar()
+        return
+      }
       if (e.key === 'Escape' && searchOpen) {
         e.preventDefault()
         closeSearch()
@@ -521,7 +557,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeSearch, openSearch, reopenClosed, searchOpen])
+  }, [closeSearch, openSearch, reopenClosed, searchOpen, toggleBookmarkBar])
 
   // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
   useEffect(() => {
@@ -909,6 +945,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
               <button
                 type="button"
+                data-testid="wb-menu-bmbar"
+                onClick={() => toggleBookmarkBar()}
+              >
+                {bmBarVisible ? '隐藏书签栏（Ctrl+Shift+B）' : '显示书签栏（Ctrl+Shift+B）'}
+              </button>
+              <button
+                type="button"
                 data-testid="wb-menu-reload"
                 onClick={() => {
                   setMenuOpen(false)
@@ -932,22 +975,34 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         </div>
       </div>
 
-      {/* 书签条 */}
-      <div className="wb-bms" data-testid="wb-bookmarks">
-        {bookmarks.map((b) => (
-          <button
-            key={b.url}
-            type="button"
-            className="wb-bm"
-            data-testid="wb-bm-item"
-            title={b.url}
-            onClick={() => goto(b.url)}
-          >
-            <span className="wb-bm-glyph">{b.title.slice(0, 1)}</span>
-            <span className="wb-bm-title">{b.title}</span>
-          </button>
-        ))}
-      </div>
+      {/* 书签条（第一百零七阶段：可整条隐藏；每条带删除按钮） */}
+      {bmBarVisible ? (
+        <div className="wb-bms" data-testid="wb-bookmarks">
+          {bookmarks.map((b) => (
+            <span className="wb-bm-wrap" key={b.url}>
+              <button
+                type="button"
+                className="wb-bm"
+                data-testid="wb-bm-item"
+                title={b.url}
+                onClick={() => goto(b.url)}
+              >
+                <span className="wb-bm-glyph">{b.title.slice(0, 1)}</span>
+                <span className="wb-bm-title">{b.title}</span>
+              </button>
+              <button
+                type="button"
+                className="wb-bm-del"
+                data-testid="wb-bm-del"
+                title={`删除书签：${b.title}`}
+                onClick={() => removeBookmark(b.url)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {/* 页面区（第一百阶段：首页伪标签与空白新标签共用磁贴首页） */}
       <div className="wb-page" data-testid="wb-page">

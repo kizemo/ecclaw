@@ -844,6 +844,16 @@ button.link:hover { text-decoration: underline; }
   background: var(--wb-active); color: var(--wb-text-strong);
   font-size: var(--fs-9);
 }
+/* 第一百零七阶段：书签条删除按钮（始终可见、低对比，hover 提亮） */
+.wb-bm-wrap { display: inline-flex; align-items: center; }
+.wb-bm-del {
+  display: grid; place-items: center;
+  width: 14px; height: 14px; margin-left: 1px;
+  border: 0; border-radius: 50%;
+  background: transparent; color: var(--wb-faint);
+  font-size: var(--fs-11); line-height: 1; cursor: pointer;
+}
+.wb-bm-del:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
 
 /* ---------- 页面区 ---------- */
 .wb-page { flex: 1; min-height: 0; position: relative; background: var(--wb-page-bg); }
