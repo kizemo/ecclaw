@@ -120,6 +120,40 @@ interface BookmarkFolder {
 }
 
 /**
+ * 第一百一十四阶段：书签栏拖拽（对齐达笔 bm-bar 拖拽排序 / 拖入文件夹 + bmfly 浮层）。
+ *
+ * 达笔渲染层原文（`asar/dist/renderer/assets/mermaid-*.js`，书签栏组件）：
+ *   容器 `#bookmarks-bar` → `.bm-bar-items`；项 `.bm-bar-item`
+ *   （文件夹带 `data-bm-chip` + `data-bm-folder="1"`，书签带 `data-bm-entry`）；
+ *   拖拽中：文件夹项加 `.drop-target`，缝隙插 `.bm-bar-insert-line`（left = lineX）；
+ *   落点：文件夹 → `move({id, parentId: folderId})`；缝隙 → `move({id, parentId, index})`。
+ *   拖拽浮层（bmfly）= 全屏 `data-bm-overlay`，悬停文件夹时叠出该文件夹内容的列。
+ */
+interface BmDrag {
+  kind: 'bookmark' | 'folder'
+  /** 书签拖拽 = url；文件夹拖拽 = 文件夹 id */
+  url?: string
+  folderId?: string
+}
+
+/** 拖拽落点：into = 放进文件夹；between = 同组内排序（x = 插入线位置，相对书签条左缘） */
+type BmDrop =
+  | { kind: 'into'; folderId: string }
+  | { kind: 'between'; group: 'folder' | 'bookmark'; index: number; x: number }
+
+/** target 是否是 ancestor 的子孙（拖文件夹时禁止移进自己的子孙，避免成环） */
+function isFolderDescendant(folders: BookmarkFolder[], target: string, ancestor: string): boolean {
+  let cur = folders.find((f) => f.id === target)
+  const seen = new Set<string>()
+  while (cur?.parentId && !seen.has(cur.parentId)) {
+    if (cur.parentId === ancestor) return true
+    seen.add(cur.parentId)
+    cur = folders.find((f) => f.id === cur?.parentId)
+  }
+  return false
+}
+
+/**
  * 第一百零六阶段：最近关闭的标签页条目（渲染侧关闭栈）
  * 达笔对应 `window.popover.action("open-closed")` 的关闭项结构（kind/url/title/closedAt），
  * ecclaw 只保留能还原的最小集：url + 标题 + 关闭时间。
@@ -223,6 +257,23 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 正在重命名的文件夹 id（null = 不在重命名） */
   const [bmRenameId, setBmRenameId] = useState<string | null>(null)
   const [bmRenameDraft, setBmRenameDraft] = useState('')
+  /* ---------- 第一百一十四阶段：书签栏拖拽 ---------- */
+  /** 正在拖拽的项（null = 没在拖） */
+  const [bmDrag, setBmDrag] = useState<BmDrag | null>(null)
+  /** 当前落点（插入线 / 目标文件夹高亮） */
+  const [bmDrop, setBmDrop] = useState<BmDrop | null>(null)
+  /** 拖拽浮层（达笔 bmfly）：悬停文件夹后弹出的内容列 */
+  const [bmFly, setBmFly] = useState<{ folderId: string; x: number; y: number } | null>(null)
+  /** 书签条容器（命中测试用） */
+  const bmBarRef = useRef<HTMLDivElement | null>(null)
+  /** 按下但还没超过阈值 —— 可能只是一次普通点击 */
+  const bmDragCandRef = useRef<{ drag: BmDrag; x: number; y: number } | null>(null)
+  /** 已经真的拖起来了 */
+  const bmDraggingRef = useRef(false)
+  /** 拖完要吞掉紧随其后的那一次 click */
+  const bmSuppressClickRef = useRef(false)
+  /** 浮层延迟定时器 */
+  const bmFlyTimerRef = useRef<number | null>(null)
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -762,6 +813,203 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     },
     [folders]
   )
+
+  /* ---------- 第一百一十四阶段：书签栏拖拽 ---------- */
+
+  /** 按下书签/文件夹 → 记拖拽候选（移动超过 4px 才算拖拽，否则仍是一次普通点击） */
+  const startBmDrag = useCallback((e: ReactMouseEvent, drag: BmDrag): void => {
+    if (e.button !== 0) return
+    bmDragCandRef.current = { drag, x: e.clientX, y: e.clientY }
+    bmDraggingRef.current = false
+  }, [])
+
+  /**
+   * 命中测试：算当前落点。
+   * - 拖拽浮层里的子文件夹 → 放进那一层
+   * - 文件夹项：两侧 28% 是排序缝隙，中间 = 放进这个文件夹（达笔 .drop-target 同款）
+   * - 书签项：按中点判定插到它前面还是后面
+   */
+  const computeBmDrop = useCallback((clientX: number, clientY: number, drag: BmDrag): BmDrop | null => {
+    const flyEls = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="wb-bm-fly-folder"]'))
+    for (const el of flyEls) {
+      const r = el.getBoundingClientRect()
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return { kind: 'into', folderId: el.dataset.folderId ?? '' }
+      }
+    }
+    // 浮层空白处 = 放进这个浮层对应的文件夹
+    const flyPanel = document.querySelector<HTMLElement>('[data-testid="wb-bm-fly"]')
+    if (flyPanel) {
+      const fr = flyPanel.getBoundingClientRect()
+      if (clientX >= fr.left && clientX <= fr.right && clientY >= fr.top && clientY <= fr.bottom) {
+        return { kind: 'into', folderId: flyPanel.dataset.folderId ?? '' }
+      }
+    }
+    const bar = bmBarRef.current
+    if (!bar) return null
+    const barRect = bar.getBoundingClientRect()
+    if (clientY < barRect.top || clientY > barRect.bottom) return null
+    // 文件夹项：书签拖上去 = 放进文件夹；文件夹拖上去 = 两侧 28% 是排序缝隙、中间 = 放进这一层
+    const folderEls = Array.from(bar.querySelectorAll<HTMLElement>('[data-testid="wb-bm-folder"]'))
+    for (let i = 0; i < folderEls.length; i++) {
+      const r = folderEls[i].getBoundingClientRect()
+      if (clientX < r.left || clientX > r.right) continue
+      if (clientY < r.top || clientY > r.bottom) continue
+      if (drag.kind === 'folder') {
+        const edge = r.width * 0.28
+        if (clientX <= r.left + edge) {
+          return { kind: 'between', group: 'folder', index: i, x: r.left - barRect.left }
+        }
+        if (clientX >= r.right - edge) {
+          return { kind: 'between', group: 'folder', index: i + 1, x: r.right - barRect.left }
+        }
+      }
+      return { kind: 'into', folderId: folderEls[i].dataset.folderId ?? '' }
+    }
+    // 同组排序（书签组 / 文件夹组各排各的 —— 与既有「文件夹在前、书签在后」渲染口径一致）
+    const group = drag.kind === 'folder' ? 'folder' : 'bookmark'
+    if (group === 'bookmark') {
+      const els = Array.from(bar.querySelectorAll<HTMLElement>('[data-testid="wb-bm-item"]'))
+      for (let i = 0; i < els.length; i++) {
+        const r = els[i].getBoundingClientRect()
+        if (clientX < r.left || clientX > r.right) continue
+        if (clientY < r.top || clientY > r.bottom) continue
+        const before = clientX < r.left + r.width / 2
+        return {
+          kind: 'between',
+          group,
+          index: before ? i : i + 1,
+          x: (before ? r.left : r.right) - barRect.left
+        }
+      }
+    }
+    return null
+  }, [])
+
+  /** 落下：执行移动（同组排序 / 放进文件夹） */
+  const applyBmDrop = useCallback(
+    (drag: BmDrag, drop: BmDrop): void => {
+      if (drop.kind === 'into') {
+        const target = drop.folderId
+        if (!target) return
+        if (drag.kind === 'bookmark') {
+          if (!drag.url) return
+          const cur = bookmarks.find((b) => b.url === drag.url)
+          if (!cur || cur.folderId === target) return
+          saveBookmarks(
+            bookmarks.map((b) =>
+              b.url === drag.url ? { title: b.title, url: b.url, folderId: target } : b
+            )
+          )
+          return
+        }
+        // 文件夹移进另一个文件夹（不能移进自己或自己的子孙）
+        if (!drag.folderId || drag.folderId === target) return
+        if (isFolderDescendant(folders, target, drag.folderId)) return
+        saveFolders(
+          folders.map((f) =>
+            f.id === drag.folderId ? { id: f.id, title: f.title, parentId: target } : f
+          )
+        )
+        return
+      }
+      // 同组重排（文件夹组 / 书签组各排各的 —— 与既有「文件夹在前、书签在后」渲染口径一致）
+      if (drop.group === 'folder') {
+        const roots = folders.filter((f) => !f.parentId)
+        const from = roots.findIndex((f) => f.id === drag.folderId)
+        if (from < 0) return
+        const rest = roots.slice()
+        const picked = rest.splice(from, 1)[0]
+        let to = drop.index
+        if (to > from) to -= 1
+        if (to === from) return
+        rest.splice(to, 0, picked)
+        const slots = folders.map((f, i) => (f.parentId ? -1 : i)).filter((i) => i >= 0)
+        const next = folders.slice()
+        slots.forEach((slot, k) => {
+          next[slot] = rest[k]
+        })
+        saveFolders(next)
+        return
+      }
+      const roots = bookmarks.filter((b) => !b.folderId)
+      const from = roots.findIndex((b) => b.url === drag.url)
+      if (from < 0) return
+      const rest = roots.slice()
+      const picked = rest.splice(from, 1)[0]
+      let to = drop.index
+      if (to > from) to -= 1
+      if (to === from) return
+      rest.splice(to, 0, picked)
+      const slots = bookmarks.map((b, i) => (b.folderId ? -1 : i)).filter((i) => i >= 0)
+      const next = bookmarks.slice()
+      slots.forEach((slot, k) => {
+        next[slot] = rest[k]
+      })
+      saveBookmarks(next)
+    },
+    [bookmarks, folders, saveBookmarks, saveFolders]
+  )
+
+  /** 拖拽会话：mousemove 超过阈值才起拖，mouseup 落点执行移动 */
+  useEffect(() => {
+    const clearFlyTimer = (): void => {
+      if (bmFlyTimerRef.current !== null) {
+        window.clearTimeout(bmFlyTimerRef.current)
+        bmFlyTimerRef.current = null
+      }
+    }
+    const onMove = (ev: MouseEvent): void => {
+      const cand = bmDragCandRef.current
+      if (!cand) return
+      if (!bmDraggingRef.current) {
+        if (Math.abs(ev.clientX - cand.x) < 4 && Math.abs(ev.clientY - cand.y) < 4) return
+        bmDraggingRef.current = true
+        setBmDrag(cand.drag)
+      }
+      ev.preventDefault()
+      const drop = computeBmDrop(ev.clientX, ev.clientY, cand.drag)
+      setBmDrop(drop)
+      clearFlyTimer()
+      if (drop && drop.kind === 'into') {
+        // 只有悬停在书签条上的文件夹才弹浮层；浮层里的子文件夹不动浮层本身
+        const bar = bmBarRef.current
+        const el = bar?.querySelector<HTMLElement>(
+          `[data-testid="wb-bm-folder"][data-folder-id="${drop.folderId}"]`
+        )
+        if (el) {
+          const rect = el.getBoundingClientRect()
+          bmFlyTimerRef.current = window.setTimeout(() => {
+            bmFlyTimerRef.current = null
+            setBmFly({ folderId: drop.folderId, x: rect.left, y: rect.bottom + 4 })
+          }, 260)
+        }
+      } else {
+        setBmFly(null)
+      }
+    }
+    const onUp = (ev: MouseEvent): void => {
+      const cand = bmDragCandRef.current
+      bmDragCandRef.current = null
+      clearFlyTimer()
+      const wasDragging = bmDraggingRef.current
+      bmDraggingRef.current = false
+      setBmDrag(null)
+      setBmDrop(null)
+      setBmFly(null)
+      if (!wasDragging || !cand) return
+      bmSuppressClickRef.current = true
+      const drop = computeBmDrop(ev.clientX, ev.clientY, cand.drag)
+      if (drop) applyBmDrop(cand.drag, drop)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      clearFlyTimer()
+    }
+  }, [computeBmDrop, applyBmDrop])
 
   /** 点面板/菜单外部 → 收起文件夹面板与右键菜单 */
   useEffect(() => {
@@ -1755,7 +2003,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
       {/* 书签条（第一百零七阶段：可整条隐藏；每条带删除按钮。第一百一十三阶段：文件夹树） */}
       {bmBarVisible ? (
-        <div className="wb-bms" data-testid="wb-bookmarks">
+        <div
+          className={`wb-bms${bmDrag ? ' is-dragging' : ''}`}
+          data-testid="wb-bookmarks"
+          ref={bmBarRef}
+        >
           {/* 根级文件夹（点开 → 下拉列出子文件夹与书签；右键 → 新建/重命名/删除） */}
           {rootFolders.map((f) => (
             <span className="wb-bm-wrap" key={f.id}>
@@ -1781,11 +2033,20 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               ) : (
                 <button
                   type="button"
-                  className="wb-bm wb-bm-folder"
+                  className={`wb-bm wb-bm-folder${
+                    bmDrop?.kind === 'into' && bmDrop.folderId === f.id ? ' wb-bm-drop-target' : ''
+                  }${bmDrag?.kind === 'folder' && bmDrag.folderId === f.id ? ' wb-bm-dragging' : ''}`}
                   data-testid="wb-bm-folder"
                   data-folder-id={f.id}
                   title={f.title}
-                  onClick={(e) => toggleFolderPanel(f.id, e.currentTarget)}
+                  onMouseDown={(e) => startBmDrag(e, { kind: 'folder', folderId: f.id })}
+                  onClick={(e) => {
+                    if (bmSuppressClickRef.current) {
+                      bmSuppressClickRef.current = false
+                      return
+                    }
+                    toggleFolderPanel(f.id, e.currentTarget)
+                  }}
                   onContextMenu={(e) => openBookmarkCtx(e, 'folder', f.id)}
                 >
                   <span className="wb-bm-glyph wb-bm-glyph-folder">夹</span>
@@ -1799,10 +2060,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             <span className="wb-bm-wrap" key={b.url}>
               <button
                 type="button"
-                className="wb-bm"
+                className={`wb-bm${
+                  bmDrag?.kind === 'bookmark' && bmDrag.url === b.url ? ' wb-bm-dragging' : ''
+                }`}
                 data-testid="wb-bm-item"
                 title={b.url}
+                onMouseDown={(e) => startBmDrag(e, { kind: 'bookmark', url: b.url })}
                 onClick={() => {
+                  if (bmSuppressClickRef.current) {
+                    bmSuppressClickRef.current = false
+                    return
+                  }
                   setBmOpenFolder(null)
                   goto(b.url)
                 }}
@@ -1832,6 +2100,50 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           >
             ＋
           </button>
+          {/* 排序插入线（达笔 .bm-bar-insert-line 同款） */}
+          {bmDrop && bmDrop.kind === 'between' ? (
+            <div
+              className="wb-bm-insert-line"
+              data-testid="wb-bm-insert-line"
+              style={{ left: `${bmDrop.x}px` }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* 第一百一十四阶段：拖拽浮层（达笔 bmfly：悬停文件夹后叠出该文件夹内容的列） */}
+      {bmFly ? (
+        <div
+          className="wb-bm-pop wb-bm-fly"
+          data-testid="wb-bm-fly"
+          data-folder-id={bmFly.folderId}
+          style={{ left: bmFly.x, top: bmFly.y }}
+        >
+          {folders.filter((f) => f.parentId === bmFly.folderId).length === 0 &&
+          bookmarks.filter((b) => b.folderId === bmFly.folderId).length === 0 ? (
+            <div className="wb-bm-fly-empty">（空文件夹）</div>
+          ) : null}
+          {folders
+            .filter((f) => f.parentId === bmFly.folderId)
+            .map((f) => (
+              <button
+                type="button"
+                key={f.id}
+                className="wb-bm-pop-folder"
+                data-testid="wb-bm-fly-folder"
+                data-folder-id={f.id}
+                onMouseDown={(e) => e.preventDefault()}
+              >
+                {f.title}
+              </button>
+            ))}
+          {bookmarks
+            .filter((b) => b.folderId === bmFly.folderId)
+            .map((b) => (
+              <div key={b.url} className="wb-bm-pop-item">
+                {b.title}
+              </div>
+            ))}
         </div>
       ) : null}
 
