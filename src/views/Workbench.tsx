@@ -74,6 +74,14 @@ const BOOKMARK_KEY = 'browserBookmarks'
 /** 书签栏显示/隐藏开关（settings 顶层扁平键；缺省可见 —— 与达笔 `barVisible=!0` 一致） */
 const BOOKMARK_BAR_KEY = 'browserBookmarkBarVisible'
 
+/**
+ * 第一百零九阶段：双击标签页关闭开关（settings 顶层扁平键；键名与达笔同名）。
+ *
+ * 达笔同款键 `browserDoubleClickClosesTab`，**缺省 false**（双击不关标签页）；
+ * 关闭手势在达笔浏览器菜单里可切换（`set-double-click-close-tab` 动作）。
+ */
+const DOUBLE_CLICK_CLOSE_KEY = 'browserDoubleClickClosesTab'
+
 interface Bookmark {
   title: string
   url: string
@@ -167,6 +175,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(DEFAULT_BOOKMARKS)
   /** 第一百零七阶段：书签栏显示/隐藏（对齐达笔 Ctrl+Shift+B「隐藏书签栏」） */
   const [bmBarVisible, setBmBarVisible] = useState(true)
+  const [dblCloseTab, setDblCloseTab] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   /** 账号菜单（第九十六阶段：千牛多账号 / 淘宝买家账号同时在线） */
   const [accounts, setAccounts] = useState<HostAccount[]>([])
@@ -195,6 +204,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const urlFocusRef = useRef(false)
   /** 上一次看到的活动标签页 id（变了 → 说明有新页打开 → 离开首页） */
   const lastActiveRef = useRef<number | null>(null)
+  /**
+   * 第一百零九阶段：双击手势记录（双击的第一击命中的标签 + 时间戳）。
+   *
+   * 为什么要记：标签条在切换标签后会**重排**（主进程把活动标签排在最前，
+   * 见 electron/main/browser-host.ts 的 active-first 排序），双击的第二击
+   * 会落到另一个标签元素上 → 直接用 dblclick 的 target 会关错标签。
+   * 记第一击命中谁，双击时就关谁。
+   */
+  const dblTabRef = useRef<{ id: number; t: number } | null>(null)
 
   const activeTab = useMemo(() => tabs.find((t) => t.active) ?? null, [tabs])
   const activeTabId = activeTab ? activeTab.tabId : null
@@ -238,6 +256,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       // 书签栏可见性：脏值（非 boolean）一律回落「可见」，与达笔默认 barVisible=!0 同口径
       const barRaw = settings[BOOKMARK_BAR_KEY]
       setBmBarVisible(typeof barRaw === 'boolean' ? barRaw : true)
+      // 双击关标签页：脏值一律回落 false（与达笔 browserDoubleClickClosesTab 缺省 false 同口径）
+      const dblRaw = settings[DOUBLE_CLICK_CLOSE_KEY]
+      setDblCloseTab(dblRaw === true)
       const raw = settings[BOOKMARK_KEY]
       if (!Array.isArray(raw)) return
       const list = raw
@@ -389,6 +410,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   const closeTab = useCallback(
     (tabId: number): void => {
+      // 第一百零九阶段：关闭即作废「双击手势记录」，避免陈旧记录误关别的标签
+      dblTabRef.current = null
       const gone = tabs.find((t) => t.tabId === tabId)
       void api.host.closeTab(tabId).then((list) => {
         applyTabs(list)
@@ -670,7 +693,36 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             data-testid={`wb-tab-${t.tabId}`}
             data-active={t.active ? 'on' : 'off'}
             title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
-            onClick={() => switchTab(t.tabId)}
+            onClick={(e) => {
+              // 双击的第一击（detail===1）记录命中标签；第二击（detail===2）不覆盖
+              if (e.detail === 1) dblTabRef.current = { id: t.tabId, t: Date.now() }
+              switchTab(t.tabId)
+            }}
+            onMouseDown={(e) => {
+              // 中键按下：阻止 Chromium 的中键自动滚动（否则光标变十字滚动标记）
+              if (e.button === 1) e.preventDefault()
+            }}
+            onAuxClick={(e) => {
+              // 第一百零九阶段：中键（button===1）关闭标签页 —— 达笔同款，无开关、无例外
+              if (e.button !== 1) return
+              e.preventDefault()
+              e.stopPropagation()
+              closeTab(t.tabId)
+            }}
+            onDoubleClick={(e) => {
+              // 第一百零九阶段：双击关闭标签页 —— 达笔同款但**缺省关闭**
+              // （browserDoubleClickClosesTab 默认 false，需用户在浏览器菜单里开启）
+              if (!dblCloseTab) return
+              // 双击落在关闭按钮上时交给按钮自己处理，不重复关一次
+              if ((e.target as HTMLElement).closest('.wb-tab-x')) return
+              // 关「双击的第一击命中的标签」而不是 dblclick 的落点标签
+              // （标签条切换后会重排，第二击会落到别的标签上）
+              const rec = dblTabRef.current
+              if (!rec || Date.now() - rec.t > 500) return
+              e.preventDefault()
+              e.stopPropagation()
+              closeTab(rec.id)
+            }}
           >
             <span className="wb-tab-title">
               {t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
@@ -1077,6 +1129,19 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 onClick={() => toggleBookmarkBar()}
               >
                 {bmBarVisible ? '隐藏书签栏（Ctrl+Shift+B）' : '显示书签栏（Ctrl+Shift+B）'}
+              </button>
+              <button
+                type="button"
+                data-testid="wb-menu-dblclose"
+                role="menuitemcheckbox"
+                aria-checked={dblCloseTab}
+                onClick={() => {
+                  const next = !dblCloseTab
+                  setDblCloseTab(next)
+                  void api.settings.set({ [DOUBLE_CLICK_CLOSE_KEY]: next })
+                }}
+              >
+                {dblCloseTab ? '✓ 双击标签页关闭' : '双击标签页关闭'}
               </button>
               <button
                 type="button"

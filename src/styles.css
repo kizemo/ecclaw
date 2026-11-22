@@ -785,6 +785,8 @@ button.link:hover { text-decoration: underline; }
   font-size: var(--fs-12); cursor: pointer;
 }
 .wb-menu button:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+/* 第一百零九阶段：菜单勾选项（双击标签页关闭）选中态 */
+.wb-menu button[aria-checked="true"] { color: var(--wb-text-strong); }
 
 /* ---------- 标签页搜索面板（第一百零六阶段：Ctrl+Shift+A） ---------- */
 
