@@ -4276,6 +4276,34 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase95-e2e.cjs`（新增断言段 ⑧-b）、`C:/Temp/ecclaw-verify/run146-full.cjs`、`run146-summary.txt`、`C:/Temp/ecclaw-verify/dabi-main.js`（达笔探针原文）。
 
+### 5.112 工作台地址栏联想（omnibox：历史 + 书签按分数合并，对齐达笔，第一百零八阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.112 / task.md 状态段 / handoff-final 三处标注）。候选来源 = 第一百零七阶段收官 handoff §7 候选①。
+
+**探针先行**（达笔 asar 直读 `C:/Temp/ecclaw-verify/dabi-main.js` + ecclaw 侧核对）：
+- 达笔**有**（访问历史 + 联想打分）：`HistoryStore` 记 `{url,title,visitCount,typedCount,lastVisited,hasUserVisit,hasAgentVisit}`，`record(url,{source,transition})` 时 forward_back/reload 不记；`suggest(query)` 打分：host/url/去scheme **前缀命中 2000 / 包含（url 或标题）500**，`hasUserVisit` +1000、`typedCount×50`、`min(visitCount,20)×10`、recency `max(0,500−天数×6)`、「**只有 agent 访问过**」−3000（agent 浏览不污染人的地址栏）；入池门槛 `typedCount>0 || visitCount≥4 || 72h 内`。
+- 达笔**有**（书签并入联想）：书签前缀命中 1500 / 包含 400；`hist` 的 url 先进 `seen` 集再收书签（同 URL 书签被去重）；合并 `dedupeVisibleOmniboxSuggestions([...hist,...bm], limit)` 按分排序截断。
+- ecclaw**没有**：此前**没有任何访问历史存储**（`page` 事件是护栏审计线、不是检索源），地址栏只有回车导航、无任何联想 → 真实缺口。
+
+| 关键点 | 做法 |
+|---|---|
+| 历史存储 | 新增 `electron/main/host-history.ts`（~210 行）：落盘 `<openclawStateDir>/host-history.json`（version 1，**只记 http/https 的 url+title+计数，无 cookie/页面内容**）；原子写（.tmp+rename）、1s 防抖、坏文件不抛；`recordVisit(url,{title,source,typed})` LRU 上限 300 条（Map 插入序 = MRU）；`setHostHistoryFile` 自测注入口 |
+| 导航挂点 | `browser-host.ts`：`HostTab` 加 `navSource:'user'\|'agent'\|'restore'` + `navTyped`；`did-navigate` 调 `recordVisit`（restore 不记、typed 消费后复位、失败不抛）；agent 链（`open()`）置 `navSource='agent'` → 联想按达笔口径 −3000 |
+| 打分/门槛 | `suggest(query,limit,now)` 逐项对齐达笔：前缀 2000 / 包含 500 / +1000 user / +typed×50 / +min(visit,20)×10 / recency / agent-only −3000；入池 `typed>0 ∥ visit≥4 ∥ 72h`；纯函数可注入 `now` 便于自测 |
+| 契约 | `shared/types.ts`+`preload`：`historySuggest(query,limit?)` 新 IPC（**只读本地、零网络**）；`navigate(url,typed?)` / `openTab(url,{typed})` 透传键入信号；`host-service.ts` 同名三函数（MCP 工具数**恒 27**，agent 面未增） |
+| 渲染侧 | `Workbench.tsx`：`OmniboxItem{url,title,kind,score}` + `OMNIBOX_LIMIT=8`；`requestSuggest`（历史走 IPC、书签渲染侧 1500/400 合并、seen 去重、按分截断）+ `omniSeqRef` 防过期响应；下拉 `wb-omni` 带「历史/书签」徽标；**ArrowDown/ArrowUp 循环选择、Enter 选中或键入导航、Esc 关闭、blur 关闭**；书签/磁贴 = 非 typed、Enter 键入 = typed、选条目不记 typed（达笔口径）；`styles.css` `.wb-omni` 一族**零裸 hex**（全走既有 token） |
+| 范围 | 7 文件（主进程 4 + 契约 1 + 渲染 2）；零新依赖；改了 shared/types.ts + preload + main/index.ts → **L1 全量触发** |
+
+**已知边界（有意为之，不假装）**：
+- ecclaw 的 `did-navigate` **不区分 back/forward/reload**（达笔按 `transition` 过滤 forward_back）→ 后退一次也会 +1 visitCount；影响仅是计数噪声（打分仍单调合理），留待后续按 `webNavigation` transitionType 细分。
+- 历史是**设备本地、无跨 profile 合并**；不做「清除历史」UI（事件导出线已有审计面）；不做 favicon。
+- 书签合并只在渲染侧做（书签数据源本来就在渲染侧 settings），主进程不复制一份书签索引。
+- 联想候选不含搜索建议/拼写纠正（达笔亦无）；下拉上限 8 条同达笔默认。
+
+**验证**：host-history 纯函数自测 `phase108-history-selftest.cjs` **10 PASS / 0 FAIL**（打分对拍 3570/2070/agent-only 负分、门槛、file:// 不记、limit、空查询）；tsc(web+node) 0 错 + `electron-vite build` 通过；`phase95-e2e.cjs`（**并入已有相关套件**，遵 AGENTS.md「不重复起套件」铁律）**70 PASS / 0 FAIL**（原 60 → **+10**：导航过的页已进历史 / 前缀输入下拉出现 ≥2 行 / 历史徽标排前 / ArrowDown 选中首行 / 再按移动选中 / Enter 导航到选中行 / Esc 关闭 / `historySuggest` IPC 契约通（分数 3580/3570 与自测对拍一致）/ 书签前缀出「书签」徽标行 / 书签还原）；**L1 全量回归 `run147`**（78 套）**summary 口径 PASS=2215 / FAIL=45**；与 `run146` 逐套差分 → **新增红点 2 项（phase80 3/23、phase81 8/18）→ 单跑复核 26/0 + 26/0 全绿 → 判定跑批期共享实例状态漂移、不回退产品 → 实质新增红点 0 项**；余 FAIL 为同名同数既有噪声（phase88 1 / phase4s 1 / phase3r 2）+ phase4v 摘要漏计校正（原始日志 17/0）；有效口径 **≈2273 PASS / 4 FAIL**（run146 有效 2263/4 + phase95 新增 10 条）；未跑真站 phase3s / phase3q（红线：不碰淘宝）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase108-history-selftest.cjs`、`C:/Temp/ecclaw-verify/phase95-e2e.cjs`（新增断言段 ⑧-c）、`C:/Temp/ecclaw-verify/run147-full.cjs`、`run147-summary.txt`、`C:/Temp/ecclaw-verify/dabi-main.js`（达笔探针原文）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），

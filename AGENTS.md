@@ -33,6 +33,7 @@
 9. `handoff-*.md` / `prompt-*.md` 不提交；历史遗留的已跟踪 prompt 修改（如 `prompt-ecclaw-phase59-next.md`）继续不提交（prompt 已不落盘，见「文档分工」）。
 10. 无人值守跑批禁用 AskUserQuestion：选题自选，并在 README / task.md 状态段 / handoff-final 三处标注「用户未显式勾选」。
 11. 浏览器标签页会话持久化（第一百零五阶段）：用户数据目录下多出 `openclaw/.openclaw/host-session.json`，**只存 url + partition**（不落 cookie / 标题 / 页面内容）→ 应用启动会自动恢复上次的标签页，跑批期若某套件对标签页数量敏感，先看是不是这条新行为。
+12. 浏览器访问历史（第一百零八阶段）：用户数据目录下多出 `openclaw/.openclaw/host-history.json`（**url + 标题 + 访问/键入计数，无 cookie / 页面内容**；LRU 上限 300 条）→ 启动后用户与 agent 的导航都会增量写它，套件若对工作台地址栏下拉（`wb-omni`）或 `historySuggest` 结果敏感，先看这条（跑批期历史会被写脏属预期，e2e 联想断言要排在回归之前跑）。
 
 ## 八步法（每阶段流程）
 探针先行 → 选题 → 改码 → 自测 → build → 回归（L0 受影响族；达触发条件再跑 L1 全量）→ 文档收官（README §5.x + task.md 交付表与状态段）→ 提交。
