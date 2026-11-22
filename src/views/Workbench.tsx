@@ -76,6 +76,20 @@ interface Bookmark {
   url: string
 }
 
+/**
+ * 第一百零六阶段：最近关闭的标签页条目（渲染侧关闭栈）
+ * 达笔对应 `window.popover.action("open-closed")` 的关闭项结构（kind/url/title/closedAt），
+ * ecclaw 只保留能还原的最小集：url + 标题 + 关闭时间。
+ */
+interface ClosedTab {
+  url: string
+  title: string
+  closedAt: number
+}
+
+/** 关闭栈上限（达笔也只保留有限条；防止长时间使用把内存吃满） */
+const CLOSED_TAB_LIMIT = 20
+
 /** 默认书签（达笔截图同款：淘宝 / 生意参谋 / 千牛） */
 const DEFAULT_BOOKMARKS: Bookmark[] = [
   { title: '淘宝网', url: 'https://www.taobao.com' },
@@ -141,6 +155,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 待二次确认移除的账号 id（null = 没有待确认项） */
   const [acctConfirm, setAcctConfirm] = useState<string | null>(null)
   const [now, setNow] = useState(() => new Date())
+  /** 第一百零六阶段：标签页搜索面板（对齐达笔 Ctrl+Shift+A「搜索标签页」） */
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  /** 第一百零六阶段：最近关闭的标签页（渲染侧关闭栈，最新在前） */
+  const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([])
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   /** 页面占位盒（主进程按它的位置摆 WebContentsView） */
   const hostBoxRef = useRef<HTMLDivElement | null>(null)
   /** 地址栏是否有焦点（有焦点就别用后台事件覆盖用户正在输入的内容） */
@@ -276,12 +296,38 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   const closeTab = useCallback(
     (tabId: number): void => {
+      const gone = tabs.find((t) => t.tabId === tabId)
       void api.host.closeTab(tabId).then((list) => {
         applyTabs(list)
         if (list.length === 0) setHomeActive(true)
+        // 第一百零六阶段：记入关闭栈（Ctrl+Shift+T / 搜索面板可恢复）
+        if (gone && gone.url) {
+          setClosedTabs((prev) =>
+            [
+              {
+                url: gone.url,
+                title: gone.title && gone.title !== 'about:blank' ? gone.title : gone.url,
+                closedAt: Date.now()
+              },
+              ...prev.filter((c) => c.url !== gone.url)
+            ].slice(0, CLOSED_TAB_LIMIT)
+          )
+        }
       })
     },
-    [applyTabs]
+    [applyTabs, tabs]
+  )
+
+  /** 第一百零六阶段：恢复最近关闭的标签页（不传则恢复最近一条） */
+  const reopenClosed = useCallback(
+    (target?: ClosedTab): void => {
+      const item = target ?? closedTabs[0]
+      if (!item) return
+      setClosedTabs((prev) => prev.filter((c) => c !== item))
+      setHomeActive(false)
+      void api.host.openTab(item.url).then(applyTabs)
+    },
+    [applyTabs, closedTabs]
   )
 
   const goBack = useCallback((): void => {
@@ -429,6 +475,59 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const canBack = !homeActive && !!activeTab?.canGoBack
   const canForward = !homeActive && !!activeTab?.canGoForward
 
+  /* ---------- 第一百零六阶段：标签页搜索 + 最近关闭恢复 ---------- */
+
+  /** 搜索面板里命中的标签页（标题或 URL 含关键词，不区分大小写） */
+  const matchedTabs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return tabs
+    return tabs.filter((t) => {
+      const title = (t.title ?? '').toLowerCase()
+      const url = (t.url ?? '').toLowerCase()
+      return title.includes(q) || url.includes(q)
+    })
+  }, [tabs, searchQuery])
+
+  /** 打开搜索面板（工具条菜单与快捷键共用一条收口） */
+  const openSearch = useCallback((): void => {
+    setMenuOpen(false)
+    setSearchOpen(true)
+    setSearchQuery('')
+  }, [])
+
+  /** 关闭搜索面板 */
+  const closeSearch = useCallback((): void => {
+    setSearchOpen(false)
+    setSearchQuery('')
+  }, [])
+
+  // 快捷键：Ctrl+Shift+A 搜索标签页 / Ctrl+Shift+T 恢复最近关闭 / Esc 关闭面板
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'a' || e.key === 'A')) {
+        e.preventDefault()
+        openSearch()
+        return
+      }
+      if (e.ctrlKey && e.shiftKey && (e.key === 't' || e.key === 'T')) {
+        e.preventDefault()
+        reopenClosed()
+        return
+      }
+      if (e.key === 'Escape' && searchOpen) {
+        e.preventDefault()
+        closeSearch()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [closeSearch, openSearch, reopenClosed, searchOpen])
+
+  // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
   return (
     <div className="wb" data-testid="wb">
       {/* 标签条 */}
@@ -479,6 +578,67 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           <IconPlus width={14} height={14} />
         </button>
       </div>
+
+      {/* 第一百零六阶段：标签页搜索面板（Ctrl+Shift=A）+ 最近关闭的标签页 */}
+      {searchOpen ? (
+        <div className="wb-search" data-testid="wb-search">
+          <input
+            ref={searchInputRef}
+            className="wb-search-input"
+            data-testid="wb-search-input"
+            placeholder="搜索标签页"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <div className="wb-search-sec">打开的标签页</div>
+          <div className="wb-search-list" data-testid="wb-search-list">
+            {matchedTabs.map((t) => (
+              <button
+                key={t.tabId}
+                type="button"
+                className="wb-search-row"
+                data-testid={`wb-search-tab-${t.tabId}`}
+                onClick={() => {
+                  switchTab(t.tabId)
+                  closeSearch()
+                }}
+              >
+                <span className="wb-search-title">
+                  {t.title && t.title !== 'about:blank' ? t.title : (t.url || '新标签页')}
+                </span>
+                <span className="wb-search-url">{t.url}</span>
+              </button>
+            ))}
+            {matchedTabs.length === 0 ? (
+              <div className="wb-search-empty" data-testid="wb-search-empty">
+                无匹配的标签页
+              </div>
+            ) : null}
+          </div>
+          {closedTabs.length > 0 ? (
+            <>
+              <div className="wb-search-sec">最近关闭的标签页</div>
+              <div className="wb-search-list" data-testid="wb-search-closed">
+                {closedTabs.map((c, i) => (
+                  <button
+                    key={`${c.url}-${c.closedAt}-${i}`}
+                    type="button"
+                    className="wb-search-row"
+                    data-testid="wb-search-reopen"
+                    onClick={() => {
+                      reopenClosed(c)
+                      closeSearch()
+                    }}
+                  >
+                    <span className="wb-search-title">{c.title}</span>
+                    <span className="wb-search-url">{c.url}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* 工具条 */}
       <div className="wb-bar" data-testid="wb-toolbar">
@@ -739,6 +899,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 onClick={() => void savePageMarkdown()}
               >
                 存为 Markdown（落文件库）
+              </button>
+              <button
+                type="button"
+                data-testid="wb-menu-search"
+                onClick={() => openSearch()}
+              >
+                搜索标签页（Ctrl+Shift+A）
               </button>
               <button
                 type="button"

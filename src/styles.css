@@ -700,6 +700,7 @@ button.link:hover { text-decoration: underline; }
 
 .wb {
   display: flex; flex-direction: column;
+  position: relative;
   height: 100%; min-height: 0; min-width: 0;
   background: var(--wb-page-bg);
   color: var(--wb-text);
@@ -784,6 +785,41 @@ button.link:hover { text-decoration: underline; }
   font-size: var(--fs-12); cursor: pointer;
 }
 .wb-menu button:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+
+/* ---------- 标签页搜索面板（第一百零六阶段：Ctrl+Shift+A） ---------- */
+.wb-search {
+  position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 30;
+  width: 380px; max-width: calc(100% - 32px); padding: 6px;
+  background: var(--wb-menu-bg); border: 1px solid var(--wb-line);
+  border-radius: 4px; box-shadow: 0 4px 14px var(--wb-line-soft);
+}
+.wb-search-input {
+  display: block; width: 100%; box-sizing: border-box;
+  padding: 5px 8px; border: 1px solid var(--wb-line); border-radius: 3px;
+  background: var(--wb-url-bg); color: var(--wb-text-strong);
+  font-size: var(--fs-12); outline: none;
+}
+.wb-search-sec {
+  padding: 6px 8px 3px; font-size: var(--fs-9);
+  color: var(--wb-faint); text-transform: none;
+}
+.wb-search-list { max-height: 220px; overflow-y: auto; }
+.wb-search-row {
+  display: flex; flex-direction: column; gap: 1px; align-items: flex-start;
+  width: 100%; text-align: left; padding: 5px 8px;
+  border: 0; border-radius: 3px; background: transparent;
+  color: var(--wb-text); cursor: pointer;
+}
+.wb-search-row:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-search-title {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-12); color: var(--wb-text-strong);
+}
+.wb-search-url {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-9); color: var(--wb-faint);
+}
+.wb-search-empty { padding: 8px; font-size: var(--fs-12); color: var(--wb-faint); }
 
 /* ---------- 书签条 ---------- */
 .wb-bms {
