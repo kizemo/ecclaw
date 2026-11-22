@@ -4331,6 +4331,32 @@ openclaw agent（内核自带 exec 工具）
 
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **81 PASS / 0 FAIL**（原 70，+11：中键关前提 / 中键关该标签 / 双击关前提 / 双击+开关关不关闭 / 菜单勾选项存在 / 勾选写进 settings / 勾选态已勾选 / 双击开关开前提 / 双击关掉「双击的那个」标签 / 只关一个 / 开关还原）；**L0 回归 `run148`**（受影响族 phase95/96/97/98 + phase81）→ **225 PASS / 0 FAIL**（phase95 81 / phase96 60 SKIP=1 / phase97 33 / phase98 25 / phase81 26；run145 基线 194 里 phase95 是 50，此后 phase107/108 各 +10，本轮 +11）。**无契约改动**（未动 `shared/types.ts` / `preload/index.ts` / `main/index.ts`）→ **未触发 L1 全量**（上次全量 `run147`，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）。
 
+### 5.114 工作台标签条「顺序稳定」（对齐达笔 tab order 稳定，第一百一十阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.114 / task.md 状态段 / handoff-final 三处标注）。候选来源 = 第一百零九阶段收官 handoff §5 候选①「标签条顺序稳定化」（该候选即本轮探针顺带发现，证据充分）。
+
+**探针铁证**（达笔 `C:\Temp\ecclaw-verify\dabi-main.js`）：
+- 达笔标签快照：**`snapshot(){return{tabs:this.order.flatMap(id=>{let m=this.tabs.get(id);return m?[{...m}]:[]}),groups:[...],activeTabId:this.activeId}}`** —— `tabs` 数组顺序 = 宿主维护的**显式 `this.order` 数组**（打开/插入序），`activeTabId` 是**另一个独立字段** → **切换活动标签不会改变 tabs 数组顺序**；`liveSnapshot()` 同理以 `this.order` 为准。
+- 达笔新标签插入走 `determineInsertionIndex(this.order, id, {openerId, foreground})` + `this.order.splice(...)`（无 opener 时追加到末尾），**同样没有「新标签提到最前」这回事**。
+- ecclaw 侧 `electron/main/browser-host.ts` `tabs()` 原为 `out.sort((a, b) => (a.active === b.active ? a.tabId - b.tabId : a.active ? -1 : 1))` → **活动标签排最前** → 点一次标签它就跳到最前（标签条重排）。
+- **真机探针（改码前，`phase110-probe.cjs`）**：`[before] host.tabs 顺序: 20*,17,18,19`（`20` 为活动标签）→ 点 `19` → `[after] 19*,17,18,20` → **顺序真的变了**，活动标签被提到最前；DOM 标签条顺序与 `host.tabs()` 顺序始终一致 → 渲染侧忠实反映主进程顺序，改主进程即可修好 UI。
+
+**实现（1 个功能文件 + 2 处注释同步）**：
+- `electron/main/browser-host.ts`（`tabs()`）：排序改为 **只按 tabId（= 打开顺序）** `out.sort((a, b) => a.tabId - b.tabId)`，去掉 active 提升；函数注释写明达笔口径（顺序与活动页是两个独立字段）。
+- `electron/shared/types.ts` + `electron/main/host-service.ts`：**仅注释同步**（「活动页在前」→「按打开顺序稳定排列；活动页由 active 字段标记」）—— **无契约形状变更**。
+- **渲染侧零改动**：标签条按 `host.tabs()` 数组序渲染 → 顺序自动稳定；`src/views/Chat.tsx` 侧栏页签（`sideTabs`）同样受益（它本来就用 `find(t => t.active)` 判活动页，不依赖位置）。
+
+**已知边界（不假装）**：
+- ecclaw **没有达笔的「插入位」策略**（达笔支持按 opener 插到指定位置、拖拽移动、置顶 pinned、标签组 groups）→ ecclaw 新标签一律**追加到末尾**（tabId 递增）；本轮只做「顺序稳定」，**不做拖拽排序/置顶**。
+- 第一百零九阶段的双击手势记录 `dblTabRef` **保留**（顺序稳定后第二击必然落在同一标签上，记录已无害，作防御性保留）。
+- 活动页语义不变（仍由 `active` 字段判定），只是**不再用位置表达活动页**。
+- 会话恢复（第一百零五阶段 `host-session.json`）按落盘顺序还原，恢复后的标签条顺序 = 上次关闭时的顺序（不再出现「恢复后活动标签跳到最前」）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **88 PASS / 0 FAIL**（原 81，+7：DOM 顺序 == host.tabs() 顺序 / 有可点的非活动标签（前提）/ 点标签后 host.tabs() 顺序不变 / 点标签后 DOM 顺序不变 / 点标签后活动页 = 被点的那个 / 活动标签位置不变 / 新开的标签追加到末尾）；另修正一处**位置锁死断言**（原「新标签页是活动页」写死 `list[0].active` → 改为按新增 tabId 判活动页，**不回退产品**）。
+**L0 回归 `run149`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **246 PASS / 0 FAIL**（phase95 88 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 26 / phase106 15）；phase96 少的 1 条是**跑批期抖动**（内核 60s 未回 → 条件断言 SKIP），**单跑复核 60 PASS / 1 SKIP 全绿**。
+**L1 全量回归 `run149`**（`electron/shared/types.ts` 被触碰 —— 仅注释，按 AGENTS.md 触发条件取严 → 跑全量 78 套）→ 详见 task.md 状态段。
+MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
