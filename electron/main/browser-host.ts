@@ -5,7 +5,7 @@ import { buildExtractPayload, type MdNode } from './browser-markdown'
 import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import { recordVisit } from './host-history'
-import type { HostContentExtract } from '../shared/types'
+import type { HostContentExtract, HostFindCommand, HostFindResult } from '../shared/types'
 
 /**
  * 内嵌浏览器宿主（ecclaw 最小宿主原型）。
@@ -187,6 +187,11 @@ export class BrowserHost {
    */
   private agentTabId: number | null = null
   private tabSeq = 0
+  /**
+   * 页内查找的请求号（第一百一十二阶段）：tabId → 当前那次 findInPage 的 requestId。
+   * 快速输入时前一次请求的结果可能后到 → 只转发「当前请求号」的结果（过期结果丢弃）。
+   */
+  private findRequests = new Map<number, number>()
   /** 标签页数量上限：超出后关掉最老的**非活动**页（防止 agent 反复开页把内存吃光） */
   private static readonly MAX_TABS = 12
   /** 当前可视区域（null = 隐藏，只作为「可求值的页面容器」存在） */
@@ -307,6 +312,8 @@ export class BrowserHost {
     wc.on('page-title-updated', emit)
     wc.on('did-navigate', (_event, navUrl: string) => {
       emit()
+      // 第一百一十二阶段：换页 → 旧的查找会话作废（高亮随页面卸载）
+      this.findRequests.delete(tab.id)
       // 地址变了 → 会话要跟着变（第一百零五阶段）
       this.schedulePersist()
       // 第一百零八阶段：记访问历史（供地址栏 omnibox 联想）。
@@ -330,8 +337,29 @@ export class BrowserHost {
     })
     wc.on('did-start-loading', emit)
     wc.on('did-stop-loading', emit)
+    // 第一百一十二阶段：页内查找 —— 命中结果转给渲染侧（查找条上的「第 N/M 个」）
+    wc.on('found-in-page', (_event, result) => {
+      this.emitFindResult(tab.id, result)
+    })
+    // 第一百一十二阶段：页面聚焦时也能用 Ctrl+F / Ctrl+G（达笔把快捷键挂在页面 webContents 上，
+    // ecclaw 应用层 window keydown 只在应用自身有焦点时才触发 → 页面里按不到）
+    wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return
+      if (!input.control || input.alt || input.meta) return
+      const key = String(input.key ?? '').toLowerCase()
+      if (key === 'f') {
+        event.preventDefault()
+        this.emitFindCommand('open')
+        return
+      }
+      if (key === 'g') {
+        event.preventDefault()
+        this.emitFindCommand(input.shift ? 'prev' : 'next')
+      }
+    })
     wc.on('destroyed', () => {
       this.tabMap.delete(tab.id)
+      this.findRequests.delete(tab.id)
       if (this.agentTabId === tab.id) this.agentTabId = null
       if (this.activeTabId === tab.id) {
         this.activeTabId = null
@@ -358,6 +386,18 @@ export class BrowserHost {
   /** 切换活动标签页 */
   private setActiveTab(tabId: number): void {
     if (!this.tabMap.has(tabId)) return
+    // 第一百一十二阶段：切页 → 旧页的查找高亮清掉（达笔 syncFindForActiveTab 同款）
+    if (this.activeTabId !== null && this.activeTabId !== tabId) {
+      const prev = this.tabMap.get(this.activeTabId)
+      if (prev && !prev.view.webContents.isDestroyed()) {
+        try {
+          prev.view.webContents.stopFindInPage('clearSelection')
+        } catch {
+          /* 页面没了 */
+        }
+      }
+      this.findRequests.delete(this.activeTabId)
+    }
     this.activeTabId = tabId
     this.applyViewport()
     this.emitTabs()
@@ -719,6 +759,91 @@ export class BrowserHost {
     if (tab) tab.view.webContents.stop()
     this.emitTabs()
     return this.tabs()
+  }
+
+  /* ------------------------------------------------------------------
+   * 页内查找（第一百一十二阶段 · 对齐达笔 findNext / findPrev）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 在活动页里查找文本。
+   *
+   * flag 语义（探针实证：`C:/Temp/ecclaw-verify/findinpage-probe.cjs`，
+   * 独立 Electron 实例 + 4 处 `zebra` 的页面）：
+   *   - `findNext:false` = **另起一次会话**（从页面开头找，命中第 1 个）；
+   *   - `findNext:true`  = **续查**（前进 / 后退到下一个命中）。
+   * ⚠️ Electron 官方注释把 findNext 写成「begin a new session」，与实际相反 —— 以探针为准。
+   */
+  findInPage(text: string, opts?: { forward?: boolean; restart?: boolean }): boolean {
+    const tab = this.activeTab()
+    if (!tab) return false
+    const wc = tab.view.webContents
+    if (wc.isDestroyed()) return false
+    const query = String(text ?? '')
+    if (!query) {
+      // 空查询 = 清掉高亮（达笔 updateFindQuery 空串同款）
+      this.stopFindInPage()
+      return false
+    }
+    const forward = opts?.forward !== false
+    const findNext = opts?.restart === true ? false : true
+    try {
+      const requestId = wc.findInPage(query, { findNext, forward })
+      this.findRequests.set(tab.id, requestId)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 停止查找并清除页面里的高亮 */
+  stopFindInPage(): boolean {
+    const tab = this.activeTab()
+    if (!tab) return false
+    const wc = tab.view.webContents
+    if (wc.isDestroyed()) return false
+    try {
+      wc.stopFindInPage('clearSelection')
+      this.findRequests.delete(tab.id)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 命中结果 → 渲染侧（查找条上的「第 N/M 个」） */
+  private emitFindResult(
+    tabId: number,
+    result: { requestId: number; activeMatchOrdinal: number; matches: number }
+  ): void {
+    // 只认当前请求号的结果：快速输入时上一次请求的结果可能后到（过期）
+    if (this.findRequests.get(tabId) !== result.requestId) return
+    const payload: HostFindResult = {
+      tabId,
+      requestId: result.requestId,
+      activeIndex: result.activeMatchOrdinal,
+      matchCount: result.matches
+    }
+    try {
+      if (this.owner.isDestroyed()) return
+      this.owner.webContents.send('host:find-result', payload)
+    } catch {
+      /* 窗口没了就不推了 */
+    }
+  }
+
+  /** 页面内按了 Ctrl+F / Ctrl+G → 渲染侧（达笔把快捷键挂在页面 webContents 上） */
+  private emitFindCommand(command: HostFindCommand): void {
+    try {
+      if (this.owner.isDestroyed()) return
+      // 打开查找条时把键盘焦点从页面交回应用层（Chrome 同款：查找框要能直接打字）。
+      // ⚠️ 不交回焦点的话页面会继续吃按键 —— 实测（diag-find8）：页面一收到按键，
+      //    Chromium 的查找会话就被重置，续查（Ctrl+G）会退化成「从头找」（命中第 1 个）。
+      if (command === 'open') this.owner.webContents.focus()
+      this.owner.webContents.send('host:find-command', command)
+    } catch {
+      /* 窗口没了就不推了 */
+    }
   }
 
   /**

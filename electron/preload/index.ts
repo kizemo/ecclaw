@@ -22,6 +22,8 @@ import type {
   HostEventLogInfo,
   HostEventSummary,
   HostEventTrendBucket,
+  HostFindCommand,
+  HostFindResult,
   HostEventExportOptions,
   HostEventExportResult,
   GuardRuleGroups,
@@ -131,6 +133,24 @@ const api: EcclawApi = {
     // 第一百零八阶段：地址栏联想 · 查历史
     historySuggest: (query: string, limit?: number): Promise<HostHistorySuggestion[]> =>
       ipcRenderer.invoke('host:history-suggest', query, limit),
+    // 第一百一十二阶段：页内查找（对齐达笔 findNext / findPrev）
+    findInPage: (text: string, opts?: { forward?: boolean; restart?: boolean }): Promise<boolean> =>
+      ipcRenderer.invoke('host:find-in-page', text, opts),
+    stopFindInPage: (): Promise<boolean> => ipcRenderer.invoke('host:find-stop'),
+    onFindResult: (cb: (result: HostFindResult) => void): (() => void) => {
+      const listener = (_e: unknown, result: HostFindResult): void => cb(result)
+      ipcRenderer.on('host:find-result', listener)
+      return () => {
+        ipcRenderer.removeListener('host:find-result', listener)
+      }
+    },
+    onFindCommand: (cb: (command: HostFindCommand) => void): (() => void) => {
+      const listener = (_e: unknown, command: HostFindCommand): void => cb(command)
+      ipcRenderer.on('host:find-command', listener)
+      return () => {
+        ipcRenderer.removeListener('host:find-command', listener)
+      }
+    },
     goBack: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-back'),
     goForward: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-forward'),
     reload: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:reload'),

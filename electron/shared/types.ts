@@ -330,6 +330,28 @@ export interface HostHistorySuggestion {
   score: number
 }
 
+/**
+ * 第一百一十二阶段：页内查找结果（主进程 `found-in-page` 事件转发给渲染侧）。
+ * 口径对齐 Chromium/达笔：`activeIndex` 从 1 起，`matchCount` 是页面内命中总数。
+ */
+export interface HostFindResult {
+  /** 标签页 id（结果属于哪个标签页） */
+  tabId: number
+  /** 本次查找请求 id（与 `findInPage` 的返回值一致） */
+  requestId: number
+  /** 当前命中的序号（1 起；0 = 还没命中） */
+  activeIndex: number
+  /** 页面内命中总数 */
+  matchCount: number
+}
+
+/**
+ * 第一百一十二阶段：页内查找命令。
+ * `open` = 打开查找条；`next` = 下一个；`prev` = 上一个。
+ * 页面内按 Ctrl+F / Ctrl+G 时由主进程 `before-input-event` 转发给渲染侧。
+ */
+export type HostFindCommand = 'open' | 'next' | 'prev'
+
 /** 宿主只读动作：页面 DOM 概览 */
 export interface DomSnapshot {
   url: string
@@ -963,6 +985,19 @@ export interface EcclawApi {
     navigate(url: string, typed?: boolean): Promise<HostTabInfo[]>
     /** 第一百零八阶段：地址栏联想 · 查历史（书签候选由渲染侧合并） */
     historySuggest(query: string, limit?: number): Promise<HostHistorySuggestion[]>
+    /* ----- 页内查找（第一百一十二阶段 · 对齐达笔 findNext/findPrev）----- */
+    /**
+     * 在活动页里查找文本。
+     * `restart=true` = 另起一次会话（从头找）；否则续查（前进/后退一个命中）。
+     * `forward=false` = 往回找。
+     */
+    findInPage(text: string, opts?: { forward?: boolean; restart?: boolean }): Promise<boolean>
+    /** 停止查找并清除页面里的高亮 */
+    stopFindInPage(): Promise<boolean>
+    /** 订阅查找结果（主进程 `found-in-page` 转发） */
+    onFindResult(cb: (result: HostFindResult) => void): () => void
+    /** 订阅查找命令（页面内按 Ctrl+F / Ctrl+G 时主进程转发） */
+    onFindCommand(cb: (command: HostFindCommand) => void): () => void
     /** 后退 */
     goBack(): Promise<HostTabInfo[]>
     /** 前进 */

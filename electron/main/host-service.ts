@@ -255,6 +255,23 @@ export function hostStop(): HostTabInfo[] {
 }
 
 /* ------------------------------------------------------------------
+ * 页内查找（第一百一十二阶段 · 对齐达笔 findNext / findPrev）
+ * ------------------------------------------------------------------ */
+
+/** 在活动页里查找文本（restart=true 另起会话；forward=false 往回找） */
+export function hostFindInPage(
+  text: string,
+  opts?: { forward?: boolean; restart?: boolean }
+): boolean {
+  return requireHost().findInPage(text, opts)
+}
+
+/** 停止查找并清除高亮 */
+export function hostStopFindInPage(): boolean {
+  return requireHost().stopFindInPage()
+}
+
+/* ------------------------------------------------------------------
  * 持续观察（poll 订阅式持续刷新）
  *
  * dabi 的 poll 观察器是持续刷新的（侧栏随页面联动），这里把它补上：

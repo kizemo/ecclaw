@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { api, type HostAccount, type HostTabInfo } from '../api'
+import { api, type HostAccount, type HostFindResult, type HostTabInfo } from '../api'
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -198,6 +198,27 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [omniIdx, setOmniIdx] = useState(-1)
   /** 联想请求序号（快速输入时丢弃过期响应） */
   const omniSeqRef = useRef(0)
+  /**
+   * 第一百一十二阶段：页内查找条（对齐达笔 findNext / findPrev）。
+   * 键位同达笔：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个。
+   */
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  /** 当前命中的序号（1 起；0 = 还没命中） */
+  const [findIndex, setFindIndex] = useState(0)
+  /** 页面内命中总数 */
+  const [findCount, setFindCount] = useState(0)
+  const findInputRef = useRef<HTMLInputElement | null>(null)
+  /** 等待中的「下一次查找结果」回调（Chromium 每次查找只回一条 found-in-page） */
+  const findWaiters = useRef<Array<(r: HostFindResult) => void>>([])
+  /** 当前命中序号 / 总数的镜像（走位时要用最新值，不能用闭包里过期的 state） */
+  const findState = useRef({ index: 0, count: 0 })
+  /** 正在走位中（连按 Ctrl+G 时排队，不要并发跑两条查找） */
+  const findStepping = useRef(false)
+  /** 走位期间又按了 → 记下方向，走完接着走 */
+  const findPendingDir = useRef<boolean | null>(null)
+  /** 上一次看到的活动标签页 id（变了 = 切页 → 查找条收掉，达笔 syncFindForActiveTab 同款） */
+  const lastFindTabRef = useRef<number | null>(null)
   /** 页面占位盒（主进程按它的位置摆 WebContentsView） */
   const hostBoxRef = useRef<HTMLDivElement | null>(null)
   /** 地址栏是否有焦点（有焦点就别用后台事件覆盖用户正在输入的内容） */
@@ -517,6 +538,129 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     setMenuOpen(false)
   }, [bmBarVisible])
 
+  /* ---------- 第一百一十二阶段：页内查找 ---------- */
+
+  /**
+   * 把焦点交给查找输入框。
+   * 页面内按 Ctrl+F 时焦点原先在页面上 → 主进程会 `webContents.focus()` 把焦点交回应用层，
+   * 但那是异步的 → 这里补一次重试 + 监听 window 的 focus 事件，保证「打开就能打字」。
+   */
+  const focusFindInput = useCallback((): void => {
+    const el = findInputRef.current
+    if (el && document.activeElement !== el) el.focus()
+  }, [])
+
+  /** 打开查找条（Ctrl+F / 页面内 Ctrl+F / 工具条菜单共用一条收口） */
+  const openFind = useCallback((): void => {
+    setMenuOpen(false)
+    setFindOpen(true)
+    // 已经在打开状态时再按 Ctrl+F → 焦点回到输入框（Chrome 同款）
+    window.setTimeout(focusFindInput, 0)
+  }, [focusFindInput])
+
+  /** 关闭查找条并清掉页面里的高亮 */
+  const closeFind = useCallback((): void => {
+    setFindOpen(false)
+    setFindQuery('')
+    setFindIndex(0)
+    setFindCount(0)
+    findState.current = { index: 0, count: 0 }
+    void api.host.stopFindInPage()
+  }, [])
+
+  /**
+   * 发起一次查找并等 Chromium 回报结果（超时按「没动」处理 → 交给自愈逻辑）。
+   * Chromium 每次查找只回一条 found-in-page，所以按 FIFO 取等待者。
+   */
+  const runFind = useCallback(
+    async (
+      opts: { forward: boolean; restart: boolean },
+      timeoutMs = 1500
+    ): Promise<HostFindResult | null> => {
+      const q = findQuery.trim()
+      if (!q) return null
+      let onResult: (r: HostFindResult) => void = () => {}
+      const waiter = new Promise<HostFindResult | null>((resolve) => {
+        const timer = window.setTimeout(() => {
+          const i = findWaiters.current.indexOf(onResult)
+          if (i >= 0) findWaiters.current.splice(i, 1)
+          resolve(null)
+        }, timeoutMs)
+        onResult = (r: HostFindResult): void => {
+          window.clearTimeout(timer)
+          resolve(r)
+        }
+        findWaiters.current.push(onResult)
+      })
+      const ok = await api.host.findInPage(q, opts)
+      if (!ok) return null
+      return await waiter
+    },
+    [findQuery]
+  )
+
+  /**
+   * 下一个 / 上一个命中（forward=false = 往回找）。
+   *
+   * ⚠️ Chromium 的「续查」（findNext=true）在**焦点/点击扰动后会僵死**：
+   * 探针实证（`C:/Temp/ecclaw-verify/diag-find15.cjs`）——在页面里点一下再按 Ctrl+G，
+   * 计数会一直停在 1/M（每次都退化成「从头找」）。
+   * → 快路径先试续查；**序号对不上就自愈**：
+   *    ① 另起一次会话（restart=true；**不** stopFindInPage —— 实测 stop 之后续查仍是死的）；
+   *    ② 从新序号朝目标序号逐个走位。
+   */
+  const stepFind = useCallback(
+    (forward: boolean): void => {
+      const q = findQuery.trim()
+      if (!q) return
+      if (findStepping.current) {
+        findPendingDir.current = forward
+        return
+      }
+      findStepping.current = true
+      void (async () => {
+        try {
+          let dir = forward
+          for (;;) {
+            const count = findState.current.count
+            const cur = findState.current.index
+            if (!count || !cur) break
+            const expected = ((cur - 1 + (dir ? 1 : -1)) % count + count) % count + 1
+            // 快路径：Chromium 续查（会话健康时一次到位）
+            let r = await runFind({ forward: dir, restart: false })
+            if (!r || r.activeIndex !== expected) {
+              // 自愈：另起会话 → 从新序号朝目标序号走位
+              r = await runFind({ forward: true, restart: true })
+              if (!r) break
+              let guard = 0
+              while (r.activeIndex !== expected && guard++ < count + 2) {
+                const n = await runFind({ forward: r.activeIndex < expected, restart: false })
+                if (!n || n.activeIndex === r.activeIndex) break
+                r = n
+              }
+            }
+            const next = findPendingDir.current
+            findPendingDir.current = null
+            if (next === null) break
+            dir = next
+          }
+        } finally {
+          findStepping.current = false
+        }
+      })()
+    },
+    [findQuery, runFind]
+  )
+
+  /** 换关键词 → 另起一次会话（从头找）；主进程按 requestId 丢弃过期结果 */
+  const searchFind = useCallback((raw: string): void => {
+    const q = raw.trim()
+    setFindIndex(0)
+    setFindCount(0)
+    findState.current = { index: 0, count: 0 }
+    void api.host.findInPage(q, { forward: true, restart: true })
+  }, [])
+
   /* ---------- 账号（第九十六阶段：多账号同时保活） ---------- */
 
   /** 拉账号清单（登录态判定在主进程只读 cookie，渲染侧不发任何网络请求） */
@@ -639,6 +783,61 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     setSearchQuery('')
   }, [])
 
+  /* ---------- 第一百一十二阶段：页内查找（主进程转发 + 状态同步） ---------- */
+
+  /** 命中结果 → 查找条上的「第 N/M 个」（只认活动页的结果） */
+  useEffect(() => {
+    const off = api.host.onFindResult((r) => {
+      if (activeTabId !== null && r.tabId !== activeTabId) return
+      setFindIndex(r.activeIndex)
+      setFindCount(r.matchCount)
+      findState.current = { index: r.activeIndex, count: r.matchCount }
+      // 唤醒等待中的走位逻辑（Chromium 每次查找只回一条结果）
+      const w = findWaiters.current.shift()
+      if (w) w(r)
+    })
+    return off
+  }, [activeTabId])
+
+  /** 页面内按 Ctrl+F / Ctrl+G（主进程 before-input-event 转发）→ 打开 / 上一个 / 下一个 */
+  useEffect(() => {
+    const off = api.host.onFindCommand((cmd) => {
+      if (cmd === 'open') {
+        setFindOpen(true)
+        window.setTimeout(focusFindInput, 0)
+        return
+      }
+      if (cmd === 'next') {
+        stepFind(true)
+        return
+      }
+      stepFind(false)
+    })
+    return off
+  }, [focusFindInput, stepFind])
+
+  /** 查找条开着 → 焦点给输入框（页面内 Ctrl+F 打开时主进程才刚把焦点交回来，要补一次） */
+  useEffect(() => {
+    if (!findOpen) return
+    focusFindInput()
+    const t = window.setTimeout(focusFindInput, 120)
+    window.addEventListener('focus', focusFindInput)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('focus', focusFindInput)
+    }
+  }, [findOpen, focusFindInput])
+
+  /** 切页 → 查找条收掉（旧页的高亮由主进程在切页时清掉） */
+  useEffect(() => {
+    if (lastFindTabRef.current === activeTabId) return
+    lastFindTabRef.current = activeTabId
+    setFindOpen(false)
+    setFindQuery('')
+    setFindIndex(0)
+    setFindCount(0)
+  }, [activeTabId])
+
   // 快捷键：Ctrl+Shift+A 搜索标签页 / Ctrl+Shift+T 恢复最近关闭 / Ctrl+Shift+B 书签栏开关 / Esc 关闭面板
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -664,14 +863,31 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         reload()
         return
       }
+      // 第一百一十二阶段：页内查找（达笔同款键位：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个）
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault()
+        openFind()
+        return
+      }
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault()
+        if (e.shiftKey) stepFind(false)
+        else stepFind(true)
+        return
+      }
       if (e.key === 'Escape' && searchOpen) {
         e.preventDefault()
         closeSearch()
+        return
+      }
+      if (e.key === 'Escape' && findOpen) {
+        e.preventDefault()
+        closeFind()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeSearch, openSearch, reopenClosed, reload, searchOpen, toggleBookmarkBar])
+  }, [closeFind, closeSearch, findOpen, openFind, openSearch, reopenClosed, reload, searchOpen, stepFind, toggleBookmarkBar])
 
   // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
   useEffect(() => {
@@ -1131,6 +1347,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
               <button
                 type="button"
+                data-testid="wb-menu-find"
+                onClick={() => openFind()}
+              >
+                在页面中查找（Ctrl+F）
+              </button>
+              <button
+                type="button"
                 data-testid="wb-menu-bmbar"
                 onClick={() => toggleBookmarkBar()}
               >
@@ -1173,6 +1396,65 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           ) : null}
         </div>
       </div>
+
+      {/* 第一百一十二阶段：页内查找条（Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个） */}
+      {findOpen ? (
+        <div className="wb-find" data-testid="wb-find">
+          <input
+            ref={findInputRef}
+            className="wb-find-input"
+            data-testid="wb-find-input"
+            placeholder="在页面中查找"
+            spellCheck={false}
+            value={findQuery}
+            onChange={(e) => {
+              setFindQuery(e.target.value)
+              searchFind(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                stepFind(!e.shiftKey)
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                closeFind()
+              }
+            }}
+          />
+          <span className="wb-find-count" data-testid="wb-find-count">
+            {findQuery.trim() ? `${findIndex}/${findCount}` : ''}
+          </span>
+          <button
+            type="button"
+            className="wb-find-btn"
+            data-testid="wb-find-prev"
+            title="上一个匹配（Ctrl+Shift+G）"
+            onClick={() => stepFind(false)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="wb-find-btn"
+            data-testid="wb-find-next"
+            title="下一个匹配（Ctrl+G）"
+            onClick={() => stepFind(true)}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="wb-find-btn"
+            data-testid="wb-find-close"
+            title="关闭（Esc）"
+            onClick={closeFind}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       {/* 书签条（第一百零七阶段：可整条隐藏；每条带删除按钮） */}
       {bmBarVisible ? (

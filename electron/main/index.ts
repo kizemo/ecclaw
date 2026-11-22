@@ -59,6 +59,8 @@ import {
   hostGoForward,
   hostReload,
   hostStop,
+  hostFindInPage,
+  hostStopFindInPage,
   initHost
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
@@ -332,6 +334,13 @@ function registerIpc(): void {
   ipcMain.handle('host:go-forward', () => hostGoForward())
   ipcMain.handle('host:reload', () => hostReload())
   ipcMain.handle('host:stop', () => hostStop())
+  // 页内查找（第一百一十二阶段）：只作用在活动页，零网络
+  ipcMain.handle(
+    'host:find-in-page',
+    (_e, text: string, opts?: { forward?: boolean; restart?: boolean }) =>
+      hostFindInPage(String(text ?? ''), opts)
+  )
+  ipcMain.handle('host:find-stop', () => hostStopFindInPage())
   ipcMain.handle('host:bridge-status', () => {
     const ep = hostBridgeStatus()
     return ep ? { ready: true, port: ep.port, pid: ep.pid, startedAt: ep.startedAt } : { ready: false }
