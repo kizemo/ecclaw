@@ -196,7 +196,7 @@ export function hostStatus(): HostStatus {
  * 标签页（第九十五阶段：工作台）
  * ------------------------------------------------------------------ */
 
-/** 全部标签页（活动页在前） */
+/** 全部标签页（按打开顺序稳定排列；活动页由 active 字段标记，第一百一十阶段） */
 export function hostTabs(): HostTabInfo[] {
   return requireHost().tabs()
 }

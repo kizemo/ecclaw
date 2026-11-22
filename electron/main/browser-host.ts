@@ -507,7 +507,15 @@ export class BrowserHost {
    * 标签页（第九十五阶段：工作台）
    * ------------------------------------------------------------------ */
 
-  /** 全部标签页快照（活动页在前） */
+  /**
+   * 全部标签页快照。
+   *
+   * 第一百一十阶段：排序**只按 tabId（= 打开顺序）**，不再把活动页提到最前 ——
+   * 达笔 `snapshot()` 是 `tabs: this.order.flatMap(...)` + `activeTabId: this.activeId`
+   * （顺序与活动页是两个独立字段，切标签**不改** tabs 顺序）。
+   * 早先 ecclaw 用 active-first 排序 → 点一次标签它就跳到最前（标签条重排，
+   * 双击/长按等「两次点击落在同一元素」的交互会打到别的标签上）。
+   */
   tabs(): HostTabInfo[] {
     const out: HostTabInfo[] = []
     for (const tab of this.tabMap.values()) {
@@ -525,7 +533,8 @@ export class BrowserHost {
         partition: tab.partition
       })
     }
-    out.sort((a, b) => (a.active === b.active ? a.tabId - b.tabId : a.active ? -1 : 1))
+    // 顺序 = 打开顺序（tabId 递增），稳定不随活动页变化（第一百一十阶段）
+    out.sort((a, b) => a.tabId - b.tabId)
     return out
   }
 

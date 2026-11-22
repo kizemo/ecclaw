@@ -942,7 +942,7 @@ export interface EcclawApi {
     /** 宿主当前状态（页面信息 + 摆放位置） */
     status(): Promise<HostStatus>
     /* ----- 标签页（第九十五阶段：工作台）----- */
-    /** 全部标签页（活动页在前） */
+    /** 全部标签页（按打开顺序稳定排列；活动页由 active 字段标记，第一百一十阶段） */
     tabs(): Promise<HostTabInfo[]>
     /** 新开一个标签页并激活（typed=地址栏键入提交，第一百零八阶段历史强信号） */
     openTab(url: string, opts?: { typed?: boolean }): Promise<HostTabInfo[]>
