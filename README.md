@@ -4445,6 +4445,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 **踩坑（写下免下次再踩）**：① 初版命中测试只找「与被拖项同组」的元素 → **书签永远碰不到文件夹**（拖不进文件夹、浮层不弹）→ 改成**文件夹项优先判定**才全绿；② 断言里用 DOM `textContent` 比对书签标题（含字形「千」）→ 假红 → 改用 `title` 属性（url）比对。
 
+### 5.119 工作台「书签栏溢出折叠 chevron」（隐藏的书签，对齐达笔 bm-bar-chevron）（第一百一十五阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示「按 handoff §7 候选继续选题」，未逐项勾选）→ 取候选①「书签栏溢出 chevron」。探针口径承 §5.118（达笔 `.bm-bar-chevron` title「隐藏的书签」+ `.bm-bar-measure` 测量容器），本轮未重跑探针。
+
+**实现（2 文件 · 纯渲染侧 · 零契约改动）**：
+- `src/views/Workbench.tsx`：新增 `bmHidden`（被折叠条目 key 集 `f:<folderId>` / `b:<url>`）+ `bmMore`（菜单锚点）+ `measureBmOverflow()` —— 量前把折叠项临时展开（**同一帧内完成、不闪**），按 `bar.clientWidth - padding - 新建按钮 - 项间距` 从尾部切分；放不下时尾部条目 `display:none` 折叠，栏尾出现 `»` chevron（`data-testid="wb-bm-chevron"`，title「隐藏的书签（N）」）；点开 `wb-bm-more` 菜单列出被折叠的文件夹与书签（文件夹 → 开面板、书签 → 导航），再点一次收起，点外部关闭（并入既有 outside-mousedown effect）。根级条目 wrapper 加 `data-bm-key` 供量宽与折叠定位；窗口 resize 与每次渲染后重量。
+- `src/styles.css`：`.wb-bm-chev`（达笔同款窄按钮，**全 token、零裸 hex**）+ `.wb-bm-more` 最小宽度。
+
+**已知边界（不假装）**：① 折叠菜单只列**根级**条目（`other` 根仍未做）；② 菜单为平铺列表（不做达笔 measure 容器的多行布局）；③ 被折叠项不可拖拽（与达笔一致）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **142 PASS / 0 FAIL**（原 135，**+7**：出现 chevron / 可见+折叠=全部根级条目 / title 文案 / 点开菜单 / 菜单条数=折叠数 / 再点收起 / 还原后 chevron 消失）。**L0 回归 `run155`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ 首批 **302 PASS / 1 FAIL**（phase95 141/1：`页面内按 Ctrl+Shift+G` 计数未后退 —— **phase112 已知「焦点/点击扰动后 Chromium 续查僵死」族**；phase96 60/0/SKIP=1 属已知「内核 60s 没回」超时抖动）→ **重启 Electron 后单跑 phase95 = 142 PASS / 0 FAIL 全绿** → 跑批期抖动，**非回归**。**未跑 L1 全量**：未触碰 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 2 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+**踩坑**：① 折叠态用 React `style.display` 会被「重量时临时展开」覆盖 → 量完必须**同步**按结果把内联 display 写回（状态没变时 React 不会重渲染）；② 判断「可见条数」用 `offsetParent !== null`（`querySelectorAll` 会把 `display:none` 的折叠项也数进去）。
+
 
 ## 6. 技能与文件库
 
