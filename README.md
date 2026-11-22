@@ -4249,6 +4249,33 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase106-e2e.cjs`、`C:/Temp/ecclaw-verify/rerun-and-regress145.cjs`、`run145-summary.txt`、`C:/Temp/ecclaw-verify/dabi-popover.js`（达笔探针原文）。
 
+### 5.111 工作台「书签栏显示/隐藏」+「书签删除」（对齐达笔 Ctrl+Shift+B / 书签管理，第一百零七阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.111 / task.md 状态段 / handoff-final 三处标注）。候选来源 = 第一百零六阶段收官 handoff §7「书签管理收口」。
+
+**探针先行**（达笔 asar 直读 + ecclaw 侧 grep 核对）：
+- 达笔**有**（书签栏开关）：`dabi-main.js` 快捷键分支 `if(key2==="b"&&bookmarks)return()=>bookmarks.toggleBarVisible();` —— 与 `Ctrl+Shift+A`（搜索标签页）、`Ctrl+Shift+T`（恢复最近关闭）同处一个 `shift&&!alt` 分支 → **Ctrl+Shift+B**；`setBarVisibleResult(visible)` 值相同返回 `bookmarkNoop("unchanged")`、否则 `this.changed(false)` + `bookmarkChanged()`；首次快照 `this.barVisible=!0`（**默认可见**）；`barVisible` 随快照持久化（`state()` / `clonePersistedBookmarks` 均含该字段）。
+- 达笔**有**（删除书签）：`dabi-main.js` 书签树 `remove(id){return this.removeResult(id).changed}`；`dabi-popover.js` 有 `bookmark-ctx` 右键菜单（删除 / 打开所有书签(N)）与 `bm-menu-item`「导入书签…」。
+- ecclaw**没有**：grep `bmBar` / `BookmarkBar` / `browserBookmarkBarVisible` / `wb-bm-del` / `删除书签` 在 `src` 与 `electron` 下**全部 0 命中**；`src/views/Workbench.tsx` 的 `bookmarkCurrent()` 只能**新增**（同 URL 去重），**不能删除**、**书签栏不能隐藏**、书签**不参与** phase106 搜索面板检索 → 真实缺口。
+
+| 关键点 | 做法 |
+|---|---|
+| 书签栏开关 | 新增 settings **顶层扁平键** `browserBookmarkBarVisible`（boolean，缺省 `true` —— 与达笔 `barVisible=!0` 一致；脏值非 boolean 一律回落「可见」）；`bmBarVisible` state 控制 `.wb-bms` 是否渲染 |
+| 快捷键 | **Ctrl+Shift+B** 切换书签栏（达笔**同族同键**）；window 级 `keydown` 监听，与 Ctrl+Shift+A / Ctrl+Shift+T 并列 |
+| 可发现入口 | 工具条「⋮」菜单新增「隐藏书签栏（Ctrl+Shift+B）」/「显示书签栏（Ctrl+Shift+B）」（`data-testid="wb-menu-bmbar"`，文案随状态切换） |
+| 删除书签 | 每个书签项右侧常驻「×」按钮（`data-testid="wb-bm-del"`，低对比色、hover 提亮）；点击后从 `browserBookmarks` 移除该条并写回 settings（落盘有人读） |
+| 范围 | 2 文件：`src/views/Workbench.tsx` + `src/styles.css`；**零契约、零新 IPC、零主进程改动、零新依赖**，MCP 工具数恒 **27**，渲染侧**零裸 hex**（全走 `--wb-*` / `--fs-*` token） |
+
+**已知边界（有意为之，不假装）**：
+- 达笔的删除入口是**右键菜单**（`bookmark-ctx`），ecclaw 本轮用**常驻「×」按钮**代替 —— 工作台书签条没有右键菜单基建，为一条便利功能另建一套上下文菜单不划算；删除**无二次确认**（书签可重新收藏，误删成本低）。
+- ecclaw 书签仍是**扁平列表**（无文件夹树），远小于达笔的 `bar` / `other` 双根 + 文件夹结构；本轮**不做**文件夹、不做「导入书签…」HTML 导入。
+- 书签栏可见性只落 settings（**渲染侧局部偏好**），与 phase86 的 `ui-prefs`（字体/字号/密度 → `<html data-*>` 全局机制）分属两套：书签栏是工作台局部状态，不需要全局 token 机制。
+- 书签仍**不参与** phase106 的标签页搜索面板 —— 探针复核：**达笔的标签页搜索面板（`browser:tab-search`）本身也不搜书签**；达笔把书签并进的是**地址栏联想**（omnibox：`suggestBookmarks` → `dedupeVisibleOmniboxSuggestions([...hist, ...bm], limit)`）。ecclaw 地址栏目前只有回车导航、无联想，要补需动契约层 → 留给后续阶段。
+
+**验证**：tsc(web+node) 0 错 + `electron-vite build` 通过；`phase95-e2e.cjs`（**并入已有相关套件**，遵 AGENTS.md「不重复起套件」铁律）**60 PASS / 0 FAIL**（原 50 → **+10**：书签栏默认可见 / 取到首条书签 URL / 删除后剩 2 条 / 删除写进 settings / 还原后回到 3 条 / `Ctrl+Shift+B` 隐藏 / 隐藏写进 settings / 工具条菜单出现「显示书签栏」入口 / 点入口恢复显示 / 可见性已还原到落盘值）；**L1 全量回归 `run146`**（78 套）**summary 口径 PASS=2244 / FAIL=6**；判读：校正 `phase4v` 摘要漏计（原始日志实为 17/0）→ PASS=2261 / FAIL=6；`phase81` 上轮 26/0 → 本轮 24/2 属**新增红点**（相关族必须单跑）→ **单跑复核 phase81 = 26 PASS / 0 FAIL 全绿** → 判定**跑批期抖动**、不回退产品 → **实质新增红点 0 项**；余 4 个 FAIL 全是「同名同数」既有噪声（phase88 1 / phase4s 1 / phase3r 2），上轮 run142 FAIL=10 → 本轮自愈 6 项；未跑真站 phase3s / phase3q（红线：不碰淘宝）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase95-e2e.cjs`（新增断言段 ⑧-b）、`C:/Temp/ecclaw-verify/run146-full.cjs`、`run146-summary.txt`、`C:/Temp/ecclaw-verify/dabi-main.js`（达笔探针原文）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
