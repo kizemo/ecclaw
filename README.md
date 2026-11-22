@@ -4304,6 +4304,33 @@ openclaw agent（内核自带 exec 工具）
 
 **证据**：`C:/Temp/ecclaw-verify/phase108-history-selftest.cjs`、`C:/Temp/ecclaw-verify/phase95-e2e.cjs`（新增断言段 ⑧-c）、`C:/Temp/ecclaw-verify/run147-full.cjs`、`run147-summary.txt`、`C:/Temp/ecclaw-verify/dabi-main.js`（达笔探针原文）。
 
+### 5.113 工作台标签页「中键关闭」+「双击关闭（可开关）」（对齐达笔 tab middle-click / double-click，第一百零九阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.113 / task.md 状态段 / handoff-final 三处标注）。候选来源 = 第一百零八阶段收官 handoff §5 候选①「双击 / 中键关闭标签页」。
+
+**探针铁证**（达笔 asar 渲染层 chunk `asar/dist/renderer/assets/mermaid-GHXKKRXX-BVo0TXde.js`）：
+- 中键关闭（**无条件**）：`onAuxClick: Ue => { Ue.button===1 && (Ue.preventDefault(), e().closeTab(k.id, Dt.decision(Ue,"middle-click"))) }`。
+- 双击关闭（**缺省关**）：`onDoubleClick: Ue => { lne({enabled:n, pinned:k.pinned===!0, dragSuppressed:performance.now()<nt.current}) && (Ue.stopPropagation(), e().closeTab(k.id, Dt.decision(Ue,"double-click"))) }`，门控函数 `function lne(e){ return e.enabled && !e.pinned && !e.dragSuppressed }`。
+- 开关：达笔偏好键 `browserDoubleClickClosesTab`，`DEFAULT_PREFERENCES` 里为 **`!1`（缺省 false）**；浏览器菜单动作 `set-double-click-close-tab` 可切换。
+- `TAB_DIAGNOSTIC_SOURCES` 里虽有 `middle-click`/`double-click` 两个枚举值，但**枚举本身不算证据**，真正的实现以上述 handler 为准。
+- ecclaw 侧 `src/` + `electron/` 检索 `onAuxClick` / `doubleClick` / `auxclick` **0 命中**，标签条只有「点标题切页」+「点 × 关闭」→ 真实缺口。
+
+**实现（2 文件，纯渲染侧）**：
+- `src/views/Workbench.tsx`
+  - 新增 settings 顶层扁平键 **`browserDoubleClickClosesTab`**（缺省 false，与达笔同名同缺省；`settings:set` 是通用浅合并 → 无需改主进程/契约）。
+  - 标签条 `<div class="wb-tab">` 三个手势：`onAuxClick`（`button===1` → `preventDefault` + `stopPropagation` + 关标签，无开关无例外）／`onMouseDown`（`button===1` → `preventDefault`，挡 Chromium 中键自动滚动）／`onDoubleClick`（受开关控制）。
+  - **双击手势记录 `dblTabRef`**（`{id, t}`）：标签条在切换标签后会**重排**（主进程把活动标签排最前，见 `electron/main/browser-host.ts` 的 `out.sort((a,b) => a.active===b.active ? a.tabId-b.tabId : a.active ? -1 : 1)`），双击的第二击会落到**另一个**标签元素上 → 直接用 `dblclick` 的 target 会关错标签。故在 `click` 且 `detail===1`（双击的第一击）时记录命中标签，双击时关**记录里的那个**；`closeTab` 统一清空记录（避免陈旧记录误关别的标签）。
+  - 工具条「⋮」菜单新增勾选项 `wb-menu-dblclose`（`role="menuitemcheckbox"` + `aria-checked`，勾选态文案带「✓」）。
+- `src/styles.css`：`.wb-menu button[aria-checked="true"] { color: var(--wb-text-strong); }`（一行，走既有 token、零裸 hex）。
+
+**已知边界（不假装）**：
+- ecclaw 标签条**仍会重排**（点某个标签 → 它跳到最前），与达笔「标签顺序稳定」不一致 → 本轮只绕开它（双击记手势），未改排序行为，留作后续候选。
+- 达笔双击有 `pinned`（置顶标签不双击关）与 `dragSuppressed`（拖拽后 500ms 内不双击关）两道豁免；ecclaw 无置顶标签、无标签拖拽 → 无对应豁免，未造空开关。
+- 达笔把该开关放在独立浏览器浮层菜单；ecclaw 放在工作台工具条「⋮」菜单内。
+- 中键关闭无二次确认（与达笔一致；达笔双击关闭也无二次确认）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **81 PASS / 0 FAIL**（原 70，+11：中键关前提 / 中键关该标签 / 双击关前提 / 双击+开关关不关闭 / 菜单勾选项存在 / 勾选写进 settings / 勾选态已勾选 / 双击开关开前提 / 双击关掉「双击的那个」标签 / 只关一个 / 开关还原）；**L0 回归 `run148`**（受影响族 phase95/96/97/98 + phase81）→ **225 PASS / 0 FAIL**（phase95 81 / phase96 60 SKIP=1 / phase97 33 / phase98 25 / phase81 26；run145 基线 194 里 phase95 是 50，此后 phase107/108 各 +10，本轮 +11）。**无契约改动**（未动 `shared/types.ts` / `preload/index.ts` / `main/index.ts`）→ **未触发 L1 全量**（上次全量 `run147`，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
