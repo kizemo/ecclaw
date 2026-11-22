@@ -3,6 +3,7 @@ import { requestWriteApproval, runWithWriteApproval, type WriteSource } from './
 import { pushHostEvent } from './host-events'
 import { buildExtractPayload, type MdNode } from './browser-markdown'
 import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
+import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import type { HostContentExtract } from '../shared/types'
 
 /**
@@ -208,6 +209,16 @@ export class BrowserHost {
    * 默认值就是第十阶段那个 `persist:ecclaw-host`（含已有的登录态，一个字符都不改）。
    */
   private partition: string = HOST_PARTITION
+  /**
+   * 会话落盘的防抖定时器（第一百零五阶段 · 标签页会话持久化）。
+   *
+   * 标签页变化（开 / 关 / 切 / 导航）都会触发落盘 —— 但开一次页会连着触发
+   * 「did-start-loading / did-navigate / 标题更新」好几次，直接写盘太频繁，
+   * 所以合并成一次延迟落盘。
+   */
+  private persistTimer: NodeJS.Timeout | null = null
+  /** 正在恢复会话（恢复期间不再触发落盘，避免把「恢复中」的状态写回去） */
+  private restoring = false
 
   constructor(private readonly owner: BrowserWindow, partition: string = HOST_PARTITION) {
     this.partition = partition
@@ -285,8 +296,15 @@ export class BrowserHost {
       this.emitTabs()
     }
     wc.on('page-title-updated', emit)
-    wc.on('did-navigate', emit)
-    wc.on('did-navigate-in-page', emit)
+    wc.on('did-navigate', () => {
+      emit()
+      // 地址变了 → 会话要跟着变（第一百零五阶段）
+      this.schedulePersist()
+    })
+    wc.on('did-navigate-in-page', () => {
+      emit()
+      this.schedulePersist()
+    })
     wc.on('did-start-loading', emit)
     wc.on('did-stop-loading', emit)
     wc.on('destroyed', () => {
@@ -299,6 +317,8 @@ export class BrowserHost {
         if (last !== undefined) this.setActiveTab(last)
       }
       this.emitTabs()
+      // 页被销毁（崩溃 / 被关）→ 会话也要跟着变
+      this.schedulePersist()
     })
   }
 
@@ -486,12 +506,82 @@ export class BrowserHost {
     return out
   }
 
+  /* ------------------------------------------------------------------
+   * 标签页会话持久化（第一百零五阶段 · 对齐达笔 panel session restore）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 合并式落盘（标签页变化后调用）。
+   *
+   * 开一次页会连着触发「did-start-loading / did-navigate / 标题更新」好几次，
+   * 每次都写盘太频繁 —— 所以合并成一次延迟落盘。
+   */
+  private schedulePersist(): void {
+    if (this.restoring) return
+    if (this.persistTimer) clearTimeout(this.persistTimer)
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      this.persistNow()
+    }, 400)
+  }
+
+  /** 立刻落盘当前标签页会话（只记 URL + 登录态分区，不记 cookie / 标题） */
+  private persistNow(): void {
+    if (this.restoring) return
+    const tabs: HostSessionTab[] = []
+    let activeIndex = -1
+    for (const tab of this.tabMap.values()) {
+      const wc = tab.view.webContents
+      if (wc.isDestroyed()) continue
+      const url = wc.getURL()
+      // 只记 http/https：about:blank 之类没必要恢复，本地协议更不该被自动打开
+      if (!/^https?:\/\//i.test(url)) continue
+      if (tab.id === this.activeTabId) activeIndex = tabs.length
+      tabs.push({ url, partition: tab.partition })
+    }
+    saveHostSession({ version: 1, savedAt: '', tabs, activeIndex })
+  }
+
+  /**
+   * 恢复上次会话的标签页（应用启动时调用）。
+   *
+   * 达笔行为对齐（探针：`failed to restore panel session` + localStorage 落盘）：
+   * 重启后把上次的标签页原样开回来，活动页也回到上次那个。
+   *
+   * 实现要点：
+   *   - **标签页同步建好**（不 await 页面加载）→ 渲染侧首帧就能看到标签条；
+   *   - 页面载入**不阻塞**：URL 加载失败（断网 / 域名不通）也只是打不开，标签页照样在；
+   *   - 恢复期间不落盘（否则会把「正在恢复」的中间态写回磁盘）。
+   */
+  restoreSession(): void {
+    if (this.restoring) return
+    const session = loadHostSession()
+    if (session.tabs.length === 0) return
+    this.restoring = true
+    try {
+      const created: HostTab[] = []
+      for (const t of session.tabs) {
+        const tab = this.createTab(t.partition)
+        created.push(tab)
+        // 载入不阻塞：标签页先出来，页面随后自己加载
+        void this.safeLoad(tab, t.url)
+      }
+      const activeAt =
+        session.activeIndex >= 0 && session.activeIndex < created.length ? session.activeIndex : created.length - 1
+      if (activeAt >= 0) this.setActiveTab(created[activeAt].id)
+      this.emitTabs()
+    } finally {
+      this.restoring = false
+    }
+  }
+
   /** 新开一个标签页并激活（工作台的「新标签」/ 磁贴点击走这里） */
   async openTab(url: string, options?: { partition?: string }): Promise<HostTabInfo> {
     const tab = this.createTab(options?.partition)
     this.setActiveTab(tab.id)
     await this.safeLoad(tab, url)
     this.emitTabs()
+    this.schedulePersist()
     return this.tabs().find((t) => t.tabId === tab.id) ?? {
       tabId: tab.id,
       url: '',
@@ -531,6 +621,7 @@ export class BrowserHost {
     }
     this.applyViewport()
     this.emitTabs()
+    this.schedulePersist()
     return this.tabs()
   }
 
@@ -538,6 +629,7 @@ export class BrowserHost {
   switchTab(tabId: number): HostTabInfo[] {
     if (!this.tabMap.has(tabId)) return this.tabs()
     this.setActiveTab(tabId)
+    this.schedulePersist()
     return this.tabs()
   }
 
@@ -546,6 +638,7 @@ export class BrowserHost {
     const tab = this.activeTab() ?? this.ensureTab()
     await this.safeLoad(tab, url)
     this.emitTabs()
+    this.schedulePersist()
     return this.tabs()
   }
 

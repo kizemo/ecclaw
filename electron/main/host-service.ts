@@ -65,6 +65,8 @@ let host: BrowserHost | null = null
 export function initHost(win: BrowserWindow): void {
   // 第十五阶段：按当前激活的店铺 profile 建 partition（默认仍是 `persist:ecclaw-host`）
   host = new BrowserHost(win, getActiveProfile().partition)
+  // 第一百零五阶段：恢复上次的标签页会话（对齐达笔 panel session restore）
+  host.restoreSession()
 }
 
 function requireHost(): BrowserHost {
