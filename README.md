@@ -4225,6 +4225,30 @@ openclaw agent（内核自带 exec 工具）
 **验证**：tsc(node+web) 0 错 + `electron-vite build` 通过；`phase105-e2e.cjs`（**跨重启真机 e2e，独立实例 CDP 9233 + 独立 `--user-data-dir` 落 C:/Temp，不碰用户真实数据**）**13 PASS / 0 FAIL**（首启不恢复 / 开 2 页落盘 / 记录活动页下标 / 只含 partition+url / URL 全 http(s) / 杀实例重启恢复 2 页 / URL 一致 / 活动页恢复 / **工作台标签条渲染出恢复的标签页 dom=2/2** / 坏 JSON → 应用照常启动且不恢复 / 含 `file://` → 被丢弃）；L0 回归 `run144`（受影响族 5 套：phase98 / phase97 / phase96 / phase95 / phase81）**PASS=193 / FAIL=0**，与 `run143` 逐套差分 → **新增红点 0 项**（phase96 PASS 60→59 系「发送有明确结果」条件断言转 SKIP，FAIL 未增 → 非回归）；L1 未触发（本轮未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）。
 
 **证据**：`C:/Temp/ecclaw-verify/phase105-e2e.cjs`、`C:/Temp/ecclaw-verify/rerun-and-regress144.cjs`、`run144-summary.txt`、`C:/Temp/ecclaw-verify/dabi-index.js`、`C:/Temp/ecclaw-verify/dabi-popover.js`。
+### 5.110 工作台「标签页搜索面板」+「最近关闭的标签页恢复」（对齐达笔 Ctrl+Shift+A / open-closed，第一百零六阶段）
+
+**用户口径**：**选题为用户未显式勾选**（第一百零五阶段收官 handoff §5 候选 1「达笔账号卡『平台：X』行」经探针判为**自造范围风险**（达笔的 platform 来自页面注入身份，ecclaw 只有 cookie，域映射有歧义 → 可能显示错平台 = 假信息）→ 不选；改从「工作台浏览器线纯渲染侧缺口」中自选本条；无人值守跑批按 AGENTS.md 铁律 10 自选 → README / task.md 状态段 / handoff-final 三处标注）。
+
+**探针先行**（达笔 asar 直读 + ecclaw 侧 grep 核对）：
+- 达笔**有**：`dabi-popover.js` 里 `className:"ts-search"` + `placeholder:"搜索标签页"` + 快捷键提示 `"Ctrl Shift A"` + 分组标题 `fr{title:"打开的标签页"}` + 空态 `"无匹配的标签页"`；`dabi-main.js` 有 `openTabSearchPanel()` 与 `browser:tab-search` action。
+- 达笔**有**：最近关闭 —— `dabi-popover.js` 的 `window.popover.action("open-closed",{id})` + 标题 `"最近关闭的标签页"` + 空态 `"暂无最近关闭的标签页"` + 行类名 `ts-row-closed`；`dabi-main.js` 有 `reopenClosedTab()` / `BROWSER_CMD_REOPEN_CLOSED_TAB` + 关闭项结构 `{kind,url,title,closedAt}`。
+- ecclaw**没有**：grep `tab-search` / `tabSearch` / `搜索标签页` / `open-closed` / `reopenClosed` / `最近关闭` 在 `src` 与 `electron` 下**全部 0 命中**；`src/views/Workbench.tsx` 标签条只有「单击切页 + × 关闭」，无检索、无恢复。
+
+| 关键点 | 做法 |
+|---|---|
+| 搜索面板 | 浮层（`.wb-search`），输入框 `placeholder="搜索标签页"`，按**标题或 URL 包含**过滤（不区分大小写），空态「无匹配的标签页」，点条目 = 切到该标签页 |
+| 打开即输入 | 面板打开后焦点自动交给搜索框（`searchInputRef.focus()`），对齐达笔「打开即输入」 |
+| 快捷键 | `Ctrl+Shift+A` 打开/重开搜索面板 · `Ctrl+Shift+T` 恢复最近关闭的标签页 · `Esc` 关闭面板（`window` 级 `keydown` 监听，只处理带 `ctrl+shift` 的组合键，**不劫持输入控件焦点下的普通按键**） |
+| 可发现入口 | 工具条「⋮ 自定义及控制」菜单新增「搜索标签页（Ctrl+Shift+A）」（`data-testid="wb-menu-search"`）—— 达笔只有快捷键，ecclaw 额外给一个可见入口（不新增图标，复用既有 `IconMore`） |
+| 最近关闭 | 渲染侧关闭栈 `ClosedTab[]`（`url` + `title` + `closedAt`，上限 20，同 URL 去重）；**关闭时入栈**（`closeTab`），面板内「最近关闭的标签页」分区可点条目恢复，`Ctrl+Shift+T` 恢复最近一条 |
+| 范围 | 2 文件：`src/views/Workbench.tsx` + `src/styles.css`；**零契约、零新 IPC、零主进程改动、零新依赖**，MCP 恒 **27**，渲染侧**零裸 hex**（全走 `--wb-*` / `--fs-*` token） |
+
+**已知边界（有意为之，不假装）**：关闭栈是**渲染侧**的，只记录「从工作台 UI 点 × 关掉的标签页」；主进程侧关闭（如 `MAX_TABS` 超限关最老页、agent 侧关闭）不进栈 —— 达笔的关闭栈在主进程、覆盖全路径，本轮刻意不跨进程（避免为一条便利功能改契约层）。恢复只还原 **URL**（新开标签页），不还原原标签位置与分组 —— 与达笔一致地「重开一个标签页」而非「复活原对象」。
+
+**验证**：tsc(web+node) 0 错 + `electron-vite build` 通过；`phase106-e2e.cjs`（**真机 GUI e2e，独立实例 CDP 9233 + 独立 `--user-data-dir` 落 C:/Temp，不碰用户真实数据**，页面走本地 mock 8898）**15 PASS / 0 FAIL**（初始无面板 / 开 2 页 / **真按键 Ctrl+Shift+A 打开面板** / 搜索框自动聚焦 / 按 URL 过滤只剩 1 条 / 无匹配出空态且列表为空 / 关掉一页后「最近关闭」出现 1 条 / 点条目恢复到 2 页且 URL 一致 / `Ctrl+Shift+T` 恢复最近关闭 / `Esc` 关面板 / 工具条菜单有入口且能打开面板）；L0 回归 `run145`（受影响族 5 套：phase98 / phase97 / phase96 / phase95 / phase81）**PASS=194 / FAIL=0**，与 `run144` 逐套差分 → **新增红点 0 项**；L1 未触发（本轮未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）。
+
+**证据**：`C:/Temp/ecclaw-verify/phase106-e2e.cjs`、`C:/Temp/ecclaw-verify/rerun-and-regress145.cjs`、`run145-summary.txt`、`C:/Temp/ecclaw-verify/dabi-popover.js`（达笔探针原文）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
