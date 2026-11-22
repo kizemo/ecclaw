@@ -274,6 +274,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const bmSuppressClickRef = useRef(false)
   /** 浮层延迟定时器 */
   const bmFlyTimerRef = useRef<number | null>(null)
+  /* ---------- 第一百一十五阶段：书签栏溢出折叠（达笔 bm-bar-chevron「隐藏的书签」） ---------- */
+  /** 被折叠进 chevron 菜单的根级条目 key（f:<folderId> / b:<url>） */
+  const [bmHidden, setBmHidden] = useState<string[]>([])
+  /** chevron 折叠菜单锚点（null = 关闭） */
+  const [bmMore, setBmMore] = useState<{ left: number; top: number } | null>(null)
+  const bmHiddenRef = useRef<string[]>([])
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -418,6 +424,63 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const rootFolders = useMemo(() => folders.filter((f) => !f.parentId), [folders])
   /** 书签栏根级书签（folderId 缺省） */
   const rootBookmarks = useMemo(() => bookmarks.filter((b) => !b.folderId), [bookmarks])
+
+  /* ---------- 第一百一十五阶段：书签栏溢出折叠 ---------- */
+  /** 量可用宽度时要扣掉的固定占位（左右 padding / 新建文件夹按钮 / 项间距） */
+  const BM_BAR_PAD = 8
+  const BM_NEW_W = 24
+  const BM_CHEVRON_W = 24
+  const BM_GAP = 4
+
+  /**
+   * 量一遍根级条目，算出哪些要从尾部折叠进 chevron。
+   * 量之前先把被折叠项临时展开（同一帧内完成，不会闪），量完立刻按结果恢复。
+   */
+  const measureBmOverflow = useCallback((): void => {
+    const bar = bmBarRef.current
+    if (!bar) return
+    const wraps = Array.from(bar.querySelectorAll<HTMLElement>('.wb-bm-wrap'))
+    for (const w of wraps) w.style.display = ''
+    const avail = bar.clientWidth - BM_BAR_PAD * 2 - BM_NEW_W - BM_GAP
+    const widths = wraps.map((w) => w.getBoundingClientRect().width + BM_GAP)
+    const total = widths.reduce((a, b) => a + b, 0)
+    let next: string[] = []
+    if (total > avail) {
+      let used = 0
+      let cut = wraps.length
+      for (let i = 0; i < wraps.length; i += 1) {
+        if (used + widths[i] > avail - BM_CHEVRON_W - BM_GAP) {
+          cut = i
+          break
+        }
+        used += widths[i]
+      }
+      next = wraps
+        .slice(cut)
+        .map((w) => w.dataset.bmKey || '')
+        .filter(Boolean)
+    }
+    const prev = bmHiddenRef.current
+    if (next.length !== prev.length || next.some((k, i) => k !== prev[i])) {
+      bmHiddenRef.current = next
+      setBmHidden(next)
+      if (next.length === 0) setBmMore(null)
+    }
+    // 状态没变时 React 不会重渲染 → 这里手动把内联 display 恢复到折叠结果上
+    for (const w of wraps) {
+      w.style.display = next.includes(w.dataset.bmKey || '') ? 'none' : ''
+    }
+  }, [])
+
+  // 每次渲染后重量（条目 / 标题 / 重命名宽度都会变）；窗口缩放也重量
+  useEffect(() => {
+    measureBmOverflow()
+  })
+  useEffect(() => {
+    const onResize = (): void => measureBmOverflow()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [measureBmOverflow])
 
   /* ---------- 时钟（30s 刷新，达笔同频） ---------- */
   useEffect(() => {
@@ -1013,17 +1076,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   /** 点面板/菜单外部 → 收起文件夹面板与右键菜单 */
   useEffect(() => {
-    if (!bmOpenFolder && !bmCtx && !bmMove) return
+    if (!bmOpenFolder && !bmCtx && !bmMove && !bmMore) return
     const onDown = (e: MouseEvent): void => {
       const t = e.target as HTMLElement | null
       if (t && t.closest('.wb-bms, .wb-bm-pop, .wb-bm-ctx')) return
       setBmOpenFolder(null)
       setBmCtx(null)
       setBmMove(null)
+      setBmMore(null)
     }
     document.addEventListener('mousedown', onDown, true)
     return () => document.removeEventListener('mousedown', onDown, true)
-  }, [bmOpenFolder, bmCtx, bmMove])
+  }, [bmOpenFolder, bmCtx, bmMove, bmMore])
 
   /* ---------- 第一百一十二阶段：页内查找 ---------- */
 
@@ -2010,7 +2074,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         >
           {/* 根级文件夹（点开 → 下拉列出子文件夹与书签；右键 → 新建/重命名/删除） */}
           {rootFolders.map((f) => (
-            <span className="wb-bm-wrap" key={f.id}>
+            <span className="wb-bm-wrap" key={f.id} data-bm-key={`f:${f.id}`}>
               {bmRenameId === f.id ? (
                 <input
                   className="wb-bm-rename"
@@ -2057,7 +2121,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           ))}
           {/* 根级书签 */}
           {rootBookmarks.map((b) => (
-            <span className="wb-bm-wrap" key={b.url}>
+            <span className="wb-bm-wrap" key={b.url} data-bm-key={`b:${b.url}`}>
               <button
                 type="button"
                 className={`wb-bm${
@@ -2090,6 +2154,23 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
             </span>
           ))}
+          {/* 溢出折叠（第一百一十五阶段：达笔 .bm-bar-chevron「隐藏的书签」同款） */}
+          {bmHidden.length > 0 ? (
+            <button
+              type="button"
+              className="wb-bm-chev"
+              data-testid="wb-bm-chevron"
+              title={`隐藏的书签（${bmHidden.length}）`}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setBmMore((cur) => (cur ? null : { left: r.left, top: r.bottom + 4 }))
+                setBmOpenFolder(null)
+                setBmCtx(null)
+              }}
+            >
+              »
+            </button>
+          ) : null}
           {/* 新建文件夹（达笔 popover「新建文件夹」同款入口） */}
           <button
             type="button"
@@ -2108,6 +2189,53 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               style={{ left: `${bmDrop.x}px` }}
             />
           ) : null}
+        </div>
+      ) : null}
+
+      {/* 第一百一十五阶段：溢出折叠菜单（达笔 .bm-bar-chevron 的「隐藏的书签」列） */}
+      {bmMore && bmHidden.length > 0 ? (
+        <div
+          className="wb-bm-pop wb-bm-more"
+          data-testid="wb-bm-more"
+          style={{ left: bmMore.left, top: bmMore.top }}
+        >
+          <div className="wb-bm-pop-title">隐藏的书签</div>
+          {rootFolders
+            .filter((f) => bmHidden.includes(`f:${f.id}`))
+            .map((f) => (
+              <button
+                type="button"
+                key={f.id}
+                className="wb-bm-pop-folder"
+                data-testid="wb-bm-more-folder"
+                data-folder-id={f.id}
+                title={f.title}
+                onClick={(e) => {
+                  setBmMore(null)
+                  toggleFolderPanel(f.id, e.currentTarget)
+                }}
+              >
+                {f.title}
+              </button>
+            ))}
+          {rootBookmarks
+            .filter((b) => bmHidden.includes(`b:${b.url}`))
+            .map((b) => (
+              <button
+                type="button"
+                key={b.url}
+                className="wb-bm-pop-item"
+                data-testid="wb-bm-more-item"
+                title={b.url}
+                onClick={() => {
+                  setBmMore(null)
+                  setBmOpenFolder(null)
+                  goto(b.url)
+                }}
+              >
+                {b.title}
+              </button>
+            ))}
         </div>
       ) : null}
 

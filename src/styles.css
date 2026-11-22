@@ -920,6 +920,16 @@ button.link:hover { text-decoration: underline; }
   font-size: var(--fs-12); line-height: 1; cursor: pointer;
 }
 .wb-bm-new:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+/* 第一百一十五阶段：溢出折叠 chevron（达笔 .bm-bar-chevron「隐藏的书签」同款） */
+.wb-bm-chev {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--wb-muted);
+  font-size: var(--fs-11); line-height: 1; cursor: pointer;
+}
+.wb-bm-chev:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-bm-more { min-width: 200px; }
 .wb-bm-rename {
   width: 96px; height: 18px; padding: 0 4px;
   border: 1px solid var(--wb-line); border-radius: 3px;
