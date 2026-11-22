@@ -4422,6 +4422,29 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **123 PASS / 0 FAIL**（原 104，+19 条书签文件夹树断言：新建文件夹进重命名 / 落盘 `browserBookmarkFolders` / 节点带 id / 重命名落盘 / 栏上出现文件夹项 / 右键菜单打开且三个动作齐 / 右键改名落盘 / 书签右键菜单打开 /「移到文件夹…」面板打开 / 移入后根级少 1 条 / `folderId` 落盘 / 文件夹面板打开 / 面板里出现该书签 / 删除后文件夹项消失 / 文件夹表已清空 / 删除后书签回根级 / 还原后 3 条书签 0 文件夹）。 **L0 回归 `run153`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **283 PASS / 0 FAIL**（phase95 123 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；phase96 多出的 1 条 SKIP = 「内核 60s 内没回」超时抖动，**单跑复验 phase96 = 60 PASS / 0 FAIL / 1 SKIP 全绿** → 非回归）。 **未跑 L1 全量**：本轮**未触碰** `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
 
+### 5.118 工作台「书签栏拖拽」（拖拽排序 / 拖入文件夹 / 拖拽浮层 bmfly，对齐达笔书签栏）（第一百一十四阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.118 / task.md 状态段 / handoff-final 三处标注）。候选 = 第一百一十三阶段收官 handoff §7 四项 → 探针后收敛到**书签栏拖拽**（达笔 `bm-bar` 拖拽 + `bmfly` 浮层）—— 上一阶段「达笔书签栏『条』渲染位置未定位」的阻塞项，本轮**由探针解开**。
+
+**探针铁证**：
+- ⚠️ **上一轮的「未定位」是探针面窄，不是达笔没有**：达笔书签栏渲染在**渲染层 chunk** `asar/dist/renderer/assets/mermaid-*.js`（1200790 字节）里；上一轮只在 `dabi-main.js` / `dabi-popover.js` / `dabi-index.js` 三个**主进程侧** js 里 grep `bm-bar` → 0 命中，于是误判。本轮把渲染 chunk 解出来即定位到。
+- **结构**：容器 `<div id="bookmarks-bar">` → `.bm-bar-items`；项 `.bm-bar-item`；**文件夹项**带 `data-bm-chip` + `data-bm-folder="1"` + `data-bm-entry`（图标 + `.bm-bar-title`），**书签项**带 `data-bm-entry`（favicon + `.bm-bar-title`）。
+- **拖拽**：HTML5 拖放（`draggable` + `onDragStart/onDragEnd/onDragOver/onDragLeave/onDrop`）；文件夹拖到文件夹上 → `move({id,parentId:folderId})`；拖到**缝隙** → `move({id,parentId,index})`。
+- **落点视觉**：文件夹项加 `.drop-target`（落点高亮）；缝隙插 `.bm-bar-insert-line`（`style.left = lineX`，2px `var(--accent)` 竖条）。
+- **拖拽浮层（bmfly）**：全屏透明 `<div data-bm-overlay>`（fixed inset 0）+ `.bm-card.bm-menu` 浮层列 —— 悬停文件夹时叠出**该文件夹的内容**。
+- **溢出与其它**：`.bm-bar-chevron`（`data-bm-chip={gd}`，title「隐藏的书签」）+ `.bm-bar-measure` 测量容器；工具条根 `#toolbar` 带 `bm-bar-on`（栏可见态）；书签栏**右键菜单**在 popover `bookmark-menu`（隐藏/显示书签栏 Ctrl Shift B / **导入书签…** `import-bookmarks-html` / root 树）。
+- **本轮不做**（越范围，留候选）：中键打开书签（达笔 `onAuxClick` `z.button===1`）、溢出 chevron、导入书签 HTML、书签栏右键菜单、`other` 根。
+
+**实现（2 个文件 · 纯渲染侧 · 零契约改动）**：
+- `src/views/Workbench.tsx`：新增类型 `BmDrag`（kind/url/folderId）、`BmDrop`（`into` = 放进文件夹 / `between` = 同组排序 + 插入线 x）与 `isFolderDescendant()`（**防文件夹移进自己的子孙成环**）；书签条容器加 ref + `is-dragging`；文件夹项 / 书签项加 `onMouseDown` 记**拖拽候选**（**4px 阈值**才起拖，否则仍是一次普通点击）；window 级 `mousemove/mouseup` 拖拽会话 effect → 命中测试 → 落点状态（插入线 / 目标文件夹高亮）→ 落下时执行移动（**文件夹组、书签组各排各的**，与既有「文件夹在前、书签在后」渲染口径一致）；**文件夹项优先判定**（书签拖上去 = 放进文件夹；文件夹拖上去 = 两侧 28% 是排序缝隙、中间 = 放进这一层）；**拖拽浮层** `wb-bm-fly`（悬停文件夹 260ms 后叠出该文件夹内容：子文件夹 = 可投放、子书签 = 仅展示、空则「（空文件夹）」）；拖完**抑制紧随其后的那一次 click**（否则会误触发打开 / 开面板）。
+- `src/styles.css`：新增 token `--wb-accent`（深浅两处，`#2f6bff` = 达笔 `--accent` 同款蓝）+ `.wb-bms.is-dragging` / `.wb-bm-dragging` / `.wb-bm-drop-target` / `.wb-bm-insert-line` / `.wb-bm-fly` 一族（**全走 token、零裸 hex**）。
+
+**已知边界（不假装）**：① **只支持根级条目之间**的拖拽（文件夹面板内的条目不能拖出 / 拖入）；② **排序分组进行**（文件夹组内、书签组内），不做达笔那种文件夹与书签混排的单序列；③ **拖拽浮层只做一层**（不链式列）；④ 达笔的溢出 chevron「隐藏的书签」、中键打开书签、`other` 根、导入书签 HTML、书签栏右键菜单 —— 本轮未做。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **135 PASS / 0 FAIL**（原 123，+12 条书签栏拖拽断言：目标文件夹已建 / 拿到书签坐标 / 拖拽中显示排序插入线 / 拖到前面 → 根级书签顺序翻转 / 拿到文件夹坐标 / 拖到文件夹上 → 根级少 1 条 / 拖进文件夹后落盘 folderId / 被拖的那条确实进了文件夹 / 悬停文件夹 → 弹拖拽浮层 / 浮层对应该文件夹 / 浮层落下 → 第二条也进了文件夹 / 用例后书签已还原）。 **L0 回归 `run154`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ ****295 PASS / 0 FAIL**（phase95 135 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；phase96 多出的 SKIP = 「内核 60s 内没回」超时抖动，**单跑复验 phase96 = 60 PASS / 0 FAIL / 1 SKIP 全绿** → 非回归）**。 **未跑 L1 全量**：本轮**未触碰** `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 2 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+**踩坑（写下免下次再踩）**：① 初版命中测试只找「与被拖项同组」的元素 → **书签永远碰不到文件夹**（拖不进文件夹、浮层不弹）→ 改成**文件夹项优先判定**才全绿；② 断言里用 DOM `textContent` 比对书签标题（含字形「千」）→ 假红 → 改用 `title` 属性（url）比对。
+
 
 ## 6. 技能与文件库
 
