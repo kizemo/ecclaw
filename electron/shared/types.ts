@@ -322,6 +322,14 @@ export interface HostTabInfo {
   partition: string
 }
 
+/** 地址栏联想的历史候选（第一百零八阶段 · 对齐达笔 omnibox；书签候选在渲染侧合并） */
+export interface HostHistorySuggestion {
+  url: string
+  title: string
+  /** 达笔同款打分：prefix 2000 / 包含 500，user+1000、typed×50、visit×10、recency，agent-only −3000 */
+  score: number
+}
+
 /** 宿主只读动作：页面 DOM 概览 */
 export interface DomSnapshot {
   url: string
@@ -936,8 +944,8 @@ export interface EcclawApi {
     /* ----- 标签页（第九十五阶段：工作台）----- */
     /** 全部标签页（活动页在前） */
     tabs(): Promise<HostTabInfo[]>
-    /** 新开一个标签页并激活 */
-    openTab(url: string): Promise<HostTabInfo[]>
+    /** 新开一个标签页并激活（typed=地址栏键入提交，第一百零八阶段历史强信号） */
+    openTab(url: string, opts?: { typed?: boolean }): Promise<HostTabInfo[]>
     /* ----- 账号（第九十六阶段：多账号同时保活）----- */
     /** 账号清单（含登录态判定） */
     accounts(): Promise<HostAccount[]>
@@ -951,8 +959,10 @@ export interface EcclawApi {
     closeTab(tabId: number): Promise<HostTabInfo[]>
     /** 切换活动标签页 */
     switchTab(tabId: number): Promise<HostTabInfo[]>
-    /** 在活动页里导航 */
-    navigate(url: string): Promise<HostTabInfo[]>
+    /** 在活动页里导航（typed=用户在地址栏键入提交，计入历史强信号） */
+    navigate(url: string, typed?: boolean): Promise<HostTabInfo[]>
+    /** 第一百零八阶段：地址栏联想 · 查历史（书签候选由渲染侧合并） */
+    historySuggest(query: string, limit?: number): Promise<HostHistorySuggestion[]>
     /** 后退 */
     goBack(): Promise<HostTabInfo[]>
     /** 前进 */

@@ -93,6 +93,22 @@ interface ClosedTab {
 /** 关闭栈上限（达笔也只保留有限条；防止长时间使用把内存吃满） */
 const CLOSED_TAB_LIMIT = 20
 
+/**
+ * 第一百零八阶段：地址栏联想项（达笔 omnibox：历史 + 书签按分数合并）。
+ * 历史候选来自主进程 host-history（分数：prefix 2000 / 包含 500、user+1000、
+ * typed×50、visit×10、recency、agent-only −3000）；书签候选渲染侧合并
+ * （达笔 BookmarkSuggestionIndex：prefix 1500 / 包含 400）。
+ */
+interface OmniboxItem {
+  url: string
+  title: string
+  kind: 'history' | 'bookmark'
+  score: number
+}
+
+/** 联想下拉最多几条（达笔 ipc suggest 默认 limit 8） */
+const OMNIBOX_LIMIT = 8
+
 /** 默认书签（达笔截图同款：淘宝 / 生意参谋 / 千牛） */
 const DEFAULT_BOOKMARKS: Bookmark[] = [
   { title: '淘宝网', url: 'https://www.taobao.com' },
@@ -166,6 +182,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 第一百零六阶段：最近关闭的标签页（渲染侧关闭栈，最新在前） */
   const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([])
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  /** 第一百零八阶段：地址栏联想（对齐达笔 omnibox：历史+书签按分数排序） */
+  const [omni, setOmni] = useState<OmniboxItem[]>([])
+  const [omniOpen, setOmniOpen] = useState(false)
+  /** 键盘上下键选中的下标（-1 = 没选中，Enter 直接导航输入框内容） */
+  const [omniIdx, setOmniIdx] = useState(-1)
+  /** 联想请求序号（快速输入时丢弃过期响应） */
+  const omniSeqRef = useRef(0)
   /** 页面占位盒（主进程按它的位置摆 WebContentsView） */
   const hostBoxRef = useRef<HTMLDivElement | null>(null)
   /** 地址栏是否有焦点（有焦点就别用后台事件覆盖用户正在输入的内容） */
@@ -269,23 +292,85 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   /* ---------- 动作 ---------- */
 
-  /** 打开一个 URL：没有活动页就新开标签页，否则在活动页里导航 */
+  /** 打开一个 URL：没有活动页就新开标签页，否则在活动页里导航（typed=地址栏键入提交） */
   const goto = useCallback(
-    (raw: string): void => {
+    (raw: string, typed = false): void => {
       const url = normalizeUrl(raw)
       if (!url) {
         setUrlHint('请输入网址（含 . 或 http://）')
         return
       }
       setUrlHint('')
+      setOmniOpen(false)
       setHomeActive(false)
       if (activeTabId === null) {
-        void api.host.openTab(url).then(applyTabs)
+        void api.host.openTab(url, { typed }).then(applyTabs)
       } else {
-        void api.host.navigate(url).then(applyTabs)
+        void api.host.navigate(url, typed).then(applyTabs)
       }
     },
     [activeTabId, applyTabs]
+  )
+
+  /** 第一百零八阶段：查联想（历史走主进程，书签在渲染侧按达笔分数合并） */
+  const requestSuggest = useCallback(
+    (raw: string): void => {
+      const q = raw.trim().toLowerCase()
+      if (!q) {
+        setOmni([])
+        setOmniOpen(false)
+        return
+      }
+      const seq = ++omniSeqRef.current
+      void api.host
+        .historySuggest(q, OMNIBOX_LIMIT)
+        .then((hist) => {
+          if (seq !== omniSeqRef.current) return
+          const seen = new Set(hist.map((h) => h.url))
+          // 达笔 BookmarkSuggestionIndex 口径：host/url/去scheme 前缀命中 1500，包含命中 400
+          const bm: OmniboxItem[] = []
+          for (const b of bookmarks) {
+            if (seen.has(b.url)) continue
+            const u = b.url.toLowerCase()
+            const t = (b.title ?? '').toLowerCase()
+            let hostv = ''
+            try {
+              hostv = new URL(b.url).hostname.toLowerCase()
+            } catch {
+              /* 非法 URL 不参联想 */
+            }
+            const strip = u.replace(/^https?:\/\//, '')
+            const prefix = hostv.startsWith(q) || u.startsWith(q) || strip.startsWith(q)
+            const sub = u.includes(q) || t.includes(q)
+            if (!prefix && !sub) continue
+            bm.push({ url: b.url, title: b.title || b.url, kind: 'bookmark', score: prefix ? 1500 : 400 })
+          }
+          const merged: OmniboxItem[] = hist
+            .map((h): OmniboxItem => ({ url: h.url, title: h.title, kind: 'history', score: h.score }))
+            .concat(bm)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, OMNIBOX_LIMIT)
+          setOmni(merged)
+          setOmniIdx(-1)
+          setOmniOpen(merged.length > 0)
+        })
+        .catch(() => {
+          if (seq !== omniSeqRef.current) return
+          setOmni([])
+          setOmniOpen(false)
+        })
+    },
+    [bookmarks]
+  )
+
+  /** 选中一条联想：填回输入框并导航（选条目不算「键入提交」，达笔同款口径） */
+  const selectOmni = useCallback(
+    (item: OmniboxItem): void => {
+      setUrlText(item.url)
+      setOmniOpen(false)
+      goto(item.url, false)
+    },
+    [goto]
   )
 
   /** 新开标签页（Chrome 式：空白新标签） */
@@ -727,15 +812,58 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             }}
             onBlur={() => {
               urlFocusRef.current = false
+              setOmniOpen(false)
             }}
             onChange={(e) => {
               setUrlText(e.target.value)
               setUrlHint('')
+              requestSuggest(e.target.value)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') goto(e.currentTarget.value)
+              if (e.key === 'ArrowDown' && omni.length > 0) {
+                e.preventDefault()
+                setOmniIdx((i) => (i + 1) % omni.length)
+                return
+              }
+              if (e.key === 'ArrowUp' && omni.length > 0) {
+                e.preventDefault()
+                setOmniIdx((i) => (i - 1 + omni.length) % omni.length)
+                return
+              }
+              if (e.key === 'Escape') {
+                setOmniOpen(false)
+                return
+              }
+              if (e.key === 'Enter') {
+                const pick = omniOpen && omniIdx >= 0 ? omni[omniIdx] : undefined
+                if (pick) {
+                  selectOmni(pick)
+                  return
+                }
+                goto(e.currentTarget.value, true)
+              }
             }}
           />
+          {omniOpen && omni.length > 0 ? (
+            <div className="wb-omni" data-testid="wb-omni">
+              {omni.map((s, i) => (
+                <div
+                  key={`${s.kind}:${s.url}`}
+                  className={`wb-omni-row${i === omniIdx ? ' is-sel' : ''}`}
+                  data-testid={`wb-omni-${i}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setOmniIdx(i)}
+                  onClick={() => selectOmni(s)}
+                >
+                  <span className="wb-omni-kind" data-testid={`wb-omni-kind-${i}`}>
+                    {s.kind === 'bookmark' ? '书签' : '历史'}
+                  </span>
+                  <span className="wb-omni-title">{s.title || s.url}</span>
+                  <span className="wb-omni-url">{s.url}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {urlHint ? (
             <span className="wb-url-hint" data-testid="wb-url-hint">
               {urlHint}

@@ -51,6 +51,7 @@ import {
   hostRemoveProfile,
   hostTabs,
   hostOpenTab,
+  hostHistorySuggest,
   hostCloseTab,
   hostSwitchTab,
   hostNavigate,
@@ -304,7 +305,13 @@ function registerIpc(): void {
   ipcMain.handle('host:status', () => hostStatus())
   // 标签页（第九十五阶段：工作台）
   ipcMain.handle('host:tabs', () => hostTabs())
-  ipcMain.handle('host:tab-open', (_e, url: string) => hostOpenTab(url))
+  ipcMain.handle('host:tab-open', (_e, url: string, opts?: { typed?: boolean }) =>
+    hostOpenTab(url, opts)
+  )
+  // 地址栏联想（第一百零八阶段）：只查本地历史存储，零网络
+  ipcMain.handle('host:history-suggest', (_e, query: string, limit?: number) =>
+    hostHistorySuggest(query, limit)
+  )
   // 账号（第九十六阶段：多账号同时保活 + 页面内容喂 Agents）
   ipcMain.handle('host:accounts', () => hostAccounts())
   ipcMain.handle('host:account-tab-open', (_e, profileId: string, url: string) =>
@@ -320,7 +327,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
   ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
-  ipcMain.handle('host:navigate', (_e, url: string) => hostNavigate(url))
+  ipcMain.handle('host:navigate', (_e, url: string, typed?: boolean) => hostNavigate(url, typed))
   ipcMain.handle('host:go-back', () => hostGoBack())
   ipcMain.handle('host:go-forward', () => hostGoForward())
   ipcMain.handle('host:reload', () => hostReload())

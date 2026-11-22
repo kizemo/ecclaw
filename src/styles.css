@@ -787,6 +787,30 @@ button.link:hover { text-decoration: underline; }
 .wb-menu button:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
 
 /* ---------- 标签页搜索面板（第一百零六阶段：Ctrl+Shift+A） ---------- */
+
+/* 第一百零八阶段：地址栏联想下拉（对齐达笔 omnibox：历史+书签按分数合并） */
+.wb-omni {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 40;
+  padding: 4px; background: var(--wb-menu-bg); border: 1px solid var(--wb-line);
+  border-radius: 4px; box-shadow: 0 4px 14px var(--wb-line-soft);
+}
+.wb-omni-row {
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+  border-radius: 3px; cursor: pointer; color: var(--wb-text);
+}
+.wb-omni-row:hover, .wb-omni-row.is-sel { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-omni-kind {
+  flex: none; font-size: var(--fs-9); color: var(--wb-faint);
+  border: 1px solid var(--wb-line); border-radius: 3px; padding: 0 4px;
+}
+.wb-omni-title {
+  flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-12);
+}
+.wb-omni-url {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-10); color: var(--wb-faint);
+}
 .wb-search {
   position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 30;
   width: 380px; max-width: calc(100% - 32px); padding: 6px;

@@ -27,6 +27,7 @@ import type {
   GuardRuleGroups,
   HostPageInfo,
   HostProfileState,
+  HostHistorySuggestion,
   HostSavedMarkdown,
   HostStatus,
   HostTabInfo,
@@ -114,7 +115,8 @@ const api: EcclawApi = {
     status: (): Promise<HostStatus> => ipcRenderer.invoke('host:status'),
     // 标签页（第九十五阶段：工作台）
     tabs: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tabs'),
-    openTab: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-open', url),
+    openTab: (url: string, opts?: { typed?: boolean }): Promise<HostTabInfo[]> =>
+      ipcRenderer.invoke('host:tab-open', url, opts),
     /* ----- 账号（第九十六阶段：多账号同时保活）----- */
     accounts: () => ipcRenderer.invoke('host:accounts'),
     openAccountTab: (profileId: string, url: string) =>
@@ -124,7 +126,11 @@ const api: EcclawApi = {
     saveMarkdown: (): Promise<HostSavedMarkdown> => ipcRenderer.invoke('host:save-markdown'),
     closeTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-close', tabId),
     switchTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-switch', tabId),
-    navigate: (url: string): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:navigate', url),
+    navigate: (url: string, typed?: boolean): Promise<HostTabInfo[]> =>
+      ipcRenderer.invoke('host:navigate', url, typed),
+    // 第一百零八阶段：地址栏联想 · 查历史
+    historySuggest: (query: string, limit?: number): Promise<HostHistorySuggestion[]> =>
+      ipcRenderer.invoke('host:history-suggest', query, limit),
     goBack: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-back'),
     goForward: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:go-forward'),
     reload: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:reload'),

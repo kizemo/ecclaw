@@ -4,6 +4,7 @@ import { pushHostEvent } from './host-events'
 import { buildExtractPayload, type MdNode } from './browser-markdown'
 import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
+import { recordVisit } from './host-history'
 import type { HostContentExtract } from '../shared/types'
 
 /**
@@ -57,6 +58,14 @@ interface HostTab {
   view: WebContentsView
   /** 该页绑定的登录态分区（第九十六阶段：一个标签页 = 一个账号的登录态） */
   partition: string
+  /**
+   * 最近一次导航的发起方（第一百零八阶段：访问历史打分要区分 user/agent ——
+   * 达笔对「只有 agent 访问过」的历史候选打 −3000，agent 浏览不该污染人的联想）。
+   * `restore` = 启动恢复会话时建的页（第一百零五阶段），恢复不算「新访问」。
+   */
+  navSource: 'user' | 'agent' | 'restore'
+  /** 下一次导航是否是用户在地址栏键入并提交（达笔 transition==="typed"） */
+  navTyped: boolean
 }
 
 export interface HostEvalOptions {
@@ -273,7 +282,7 @@ export class BrowserHost {
       }
     })
     this.owner.contentView.addChildView(view)
-    const tab: HostTab = { id, view, partition: tabPartition }
+    const tab: HostTab = { id, view, partition: tabPartition, navSource: 'user', navTyped: false }
     this.tabMap.set(id, tab)
     this.wireTab(tab)
     // 网络捕获是开着的 → 新页也要挂上（否则 observe 在新页上抓不到请求）
@@ -296,10 +305,24 @@ export class BrowserHost {
       this.emitTabs()
     }
     wc.on('page-title-updated', emit)
-    wc.on('did-navigate', () => {
+    wc.on('did-navigate', (_event, navUrl: string) => {
       emit()
       // 地址变了 → 会话要跟着变（第一百零五阶段）
       this.schedulePersist()
+      // 第一百零八阶段：记访问历史（供地址栏 omnibox 联想）。
+      // 恢复会话建的页不算新访问；about:blank 等由 recordVisit 的 http/https 白名单挡掉。
+      if (tab.navSource !== 'restore') {
+        try {
+          recordVisit(navUrl, {
+            title: wc.getTitle(),
+            source: tab.navSource,
+            typed: tab.navTyped
+          })
+        } catch {
+          /* 历史落点失败不该影响页面 */
+        }
+      }
+      tab.navTyped = false
     })
     wc.on('did-navigate-in-page', () => {
       emit()
@@ -562,6 +585,7 @@ export class BrowserHost {
       const created: HostTab[] = []
       for (const t of session.tabs) {
         const tab = this.createTab(t.partition)
+        tab.navSource = 'restore'
         created.push(tab)
         // 载入不阻塞：标签页先出来，页面随后自己加载
         void this.safeLoad(tab, t.url)
@@ -576,8 +600,13 @@ export class BrowserHost {
   }
 
   /** 新开一个标签页并激活（工作台的「新标签」/ 磁贴点击走这里） */
-  async openTab(url: string, options?: { partition?: string }): Promise<HostTabInfo> {
+  async openTab(
+    url: string,
+    options?: { partition?: string; typed?: boolean }
+  ): Promise<HostTabInfo> {
     const tab = this.createTab(options?.partition)
+    tab.navSource = 'user'
+    tab.navTyped = options?.typed === true
     this.setActiveTab(tab.id)
     await this.safeLoad(tab, url)
     this.emitTabs()
@@ -634,8 +663,10 @@ export class BrowserHost {
   }
 
   /** 在活动页里导航（工作台地址栏 / 书签 / 磁贴的内链） */
-  async navigate(url: string): Promise<HostTabInfo[]> {
+  async navigate(url: string, opts?: { typed?: boolean }): Promise<HostTabInfo[]> {
     const tab = this.activeTab() ?? this.ensureTab()
+    tab.navSource = 'user'
+    tab.navTyped = opts?.typed === true
     await this.safeLoad(tab, url)
     this.emitTabs()
     this.schedulePersist()
@@ -920,6 +951,7 @@ export class BrowserHost {
    */
   async open(url: string): Promise<HostPageInfo> {
     const tab = this.createTab()
+    tab.navSource = 'agent' // 第一百零八阶段：agent 链路开的页，历史记为 agent 来源
     this.agentTabId = tab.id
     this.setActiveTab(tab.id)
     await this.safeLoad(tab, url)

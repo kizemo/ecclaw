@@ -1,5 +1,6 @@
 import { session, type BrowserWindow, type Cookie } from 'electron'
 import { BrowserHost } from './browser-host'
+import { suggest as historySuggestFn } from './host-history'
 import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
 import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
@@ -200,11 +201,14 @@ export function hostTabs(): HostTabInfo[] {
   return requireHost().tabs()
 }
 
-/** 新开标签页并激活 */
-export async function hostOpenTab(url: string): Promise<HostTabInfo[]> {
+/** 新开标签页并激活（typed=地址栏键入提交，第一百零八阶段历史强信号） */
+export async function hostOpenTab(
+  url: string,
+  opts?: { typed?: boolean }
+): Promise<HostTabInfo[]> {
   const target = url.trim()
   if (!target) throw new Error('URL 不能为空')
-  await requireHost().openTab(target)
+  await requireHost().openTab(target, opts)
   return requireHost().tabs()
 }
 
@@ -219,10 +223,15 @@ export function hostSwitchTab(tabId: number): HostTabInfo[] {
 }
 
 /** 在活动页里导航 */
-export async function hostNavigate(url: string): Promise<HostTabInfo[]> {
+export async function hostNavigate(url: string, typed?: boolean): Promise<HostTabInfo[]> {
   const target = url.trim()
   if (!target) throw new Error('URL 不能为空')
-  return requireHost().navigate(target)
+  return requireHost().navigate(target, { typed: typed === true })
+}
+
+/** 地址栏联想：查访问历史（第一百零八阶段 · 对齐达笔 omnibox；书签在渲染侧合并） */
+export function hostHistorySuggest(query: string, limit?: number): ReturnType<typeof historySuggestFn> {
+  return historySuggestFn(typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : 8)
 }
 
 /** 后退 */
