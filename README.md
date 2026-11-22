@@ -4357,6 +4357,22 @@ openclaw agent（内核自带 exec 工具）
 **L1 全量回归 `run149`**（`electron/shared/types.ts` 被触碰 —— 仅注释，按 AGENTS.md 触发条件取严 → 跑全量 78 套）→ 详见 task.md 状态段。
 **红点归因（收尾结案）**：L1 相对 `run147` 多出的 2 个红点（phase4e 18/3、phase3w 24/3）**与本轮改动无关** —— ①把本轮 3 个文件 `git checkout 44b72fe --` 回退 + build + 重启 → phase4e **仍 18/21**（复现）→ 排除本轮改动；②真因 = **全局设置 `previewAutoRender` 被跑批污染成 `false`**（phase81 套件的「切回 on」还原步骤失败：`run149-phase81.log` 第 26 行 `FAIL 开关可切回 on 且已落盘 · false`）→ 文件库不再自动渲染 PDF 首页位图 → phase4e/phase3w 的**首屏位图**三条断言必红；③把 `previewAutoRender` 置回 `true` → phase4e **21/21**、phase3w **27/27** 全绿（**在 HEAD = 第一百一十阶段代码上验证**）→ 记账为**跑批环境污染**（phase81 套件自身 2 红 + 不还原全局设置），**非产品回归** → 已列入下一轮候选修 phase81 的还原步骤。
 MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+### 5.115 工作台「Ctrl+Shift+R 刷新当前页」+ phase81 套件还原加固（第一百一十一阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.115 / task.md 状态段 / handoff-final 三处标注）。候选 = 第一百一十阶段收官 handoff §6 候选①「修 phase81 套件的还原步骤」+ 达笔快捷键同族表未做项「Ctrl+Shift+R 刷新当前页」。
+
+**探针铁证**：
+- 达笔 `C:/Temp/ecclaw-verify/dabi-main.js` 的 `shift && !alt` 分支里 `r` = **刷新当前页**（与 Ctrl+Shift+A/T/B 同族）；ecclaw 已有刷新按钮（`wb-reload`）与「⋮」菜单项（`wb-menu-reload`），但 `src/views/Workbench.tsx` 的快捷键 `onKey` 只有 A/T/B 三个分支 → **真实缺口**。
+- 污染根因复核（承 phase110 归因）：`phase81-e2e.cjs` 把全局 `previewAutoRender` 切 off 后，第 248–256 行用**固定 800ms** 等设置页渲染；跑批期该步未就绪 → `pickSection` / `setSelect` 静默返回 false（且 `pickSection` 的返回值当时未被断言）→ 全局设置留在 false；外层**无 try/finally**，任何中途失败都不会还原 → phase4e / phase3w 首屏位图断言必红（phase110 已用判定实验排除产品回归）。
+
+**实现**：
+- `src/views/Workbench.tsx`：快捷键 `onKey` 新增 `Ctrl+Shift+R → reload()`（复用既有 `reload` 回调，deps 补 `reload`）；**纯渲染侧**，零主进程 / 零契约。
+- `C:/Temp/ecclaw-verify/phase81-e2e.cjs`（**验证装置，不入仓**）：① 主流程整段包 `try { ... } finally { ... }`；② finally 内**直接走 IPC** `window.ecclaw.settings.set({ previewAutoRender: true })` 并读回校验（不依赖设置页 UI 是否就绪）；③ 新增 `ensurePreviewSelect` 轮询（40×250ms）替换固定 800ms，并补「设置页文件库分类就绪（轮询）」「开关可切回 on（UI 操作生效）」两条断言。
+
+**已知边界（不假装）**：该快捷键与既有 Ctrl+Shift+A/T/B 一样挂在**应用层 window keydown**（焦点在内置页面时不会触发，与既有快捷键行为一致，不是本轮引入的限制）；页内查找 `findInPage` / 书签文件夹树 / 标签拖拽排序本轮未做（见 handoff 候选）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **91 PASS / 0 FAIL**（原 88，+3：活动标签已导航到 mock 站（前提）/ 标签页 CDP 目标可连（前提）/ **Ctrl+Shift+R 真刷新了当前页（页面探针被重载清掉）**）；`phase81-e2e.cjs` → **28 PASS / 0 FAIL**（原 26，+2；收尾新增 `RESTORE previewAutoRender=true · true` 行）。**L0 回归 `run150`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **251 PASS / 0 FAIL**（phase95 91 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15）；phase96 的 2 条 SKIP 与 run149 一致（内核 60s 未回的条件断言），FAIL 未增 → 非回归。跑批后 CDP 复核 `settings.previewAutoRender = true`（还原生效）。**无契约改动**（未动 `shared/types.ts` / `preload/index.ts` / `main/index.ts`）→ **未触发 L1 全量**（上次全量 `run149`，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
 
 ## 6. 技能与文件库
 
