@@ -658,6 +658,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         toggleBookmarkBar()
         return
       }
+      // 第一百一十一阶段：刷新当前页（达笔同族：shift&&!alt 分支里的 r）
+      if (e.ctrlKey && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
+        e.preventDefault()
+        reload()
+        return
+      }
       if (e.key === 'Escape' && searchOpen) {
         e.preventDefault()
         closeSearch()
@@ -665,7 +671,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeSearch, openSearch, reopenClosed, searchOpen, toggleBookmarkBar])
+  }, [closeSearch, openSearch, reopenClosed, reload, searchOpen, toggleBookmarkBar])
 
   // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
   useEffect(() => {
