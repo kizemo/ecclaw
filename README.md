@@ -4401,6 +4401,28 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 
 
+### 5.117 工作台「书签文件夹树」（书签栏建文件夹 / 书签归入 / 右键菜单，对齐达笔书签树）（第一百一十三阶段）
+
+**用户口径**：**选题为用户未显式勾选**（无人值守跑批按 AGENTS.md 铁律 10 自选 → README §5.117 / task.md 状态段 / handoff-final 三处标注）。候选 = 第一百一十二阶段收官 handoff §6 四项：① 书签文件夹树 ② 标签页拖拽排序 ③ 页内查找增强 ④ 达笔台账其它未做项 → **探针后收敛到①**（②被证伪、③剩余可对齐点小、④为散项）。
+
+**探针铁证**：
+- 达笔书签 = **树**：持久化 `browser-bookmarks.json` = `{version:1, bar, other, barVisible, recentFolderIds[], nextId, seedVersion}`；节点 `{id,title,url?,children?,dateAdded}`，**文件夹判定 = `isFolder(n) → n.url == null`**（有 url 是书签，没有 url 是文件夹）；双根 `bar`（书签栏）/ `other`（其他书签），根**不可删**（`root-immutable`）、**不可 move**（`invalid-move`）。
+- 达笔 store：`add/update/remove/move(id,parentId,index)/createFolder(parentId,title,index)/isBarVisible/setBarVisible/importHtml`；`createFolder` 缺省标题**「新建文件夹」**；`recentFolderIds` 上限 5；持久化防抖 500ms；IPC 9 个 `BOOKMARKS_*` 常量。
+- 达笔 popover：`folderTree` 文件夹选择器 + 「新建文件夹」按钮 + `bookmark-ctx` 右键菜单（重命名…/修改…/删除/打开所有书签(N)）+「导入书签…」（HTML 导入，逐级建文件夹、同名复用、url 去重）。
+- ⚠️ **达笔书签栏「条」的渲染位置未定位**（`bm-bar` 在三个 js 里 0 命中）→ 本轮**不追求像素级复刻**，按 ecclaw 既有 `.wb-bms` / `.wb-bm` 体系扩展。
+- ⚠️ **候选②「标签页拖拽排序」已证伪**：达笔**根本没有**这个功能 —— `dabi-main.js` 的 dragstart / dragover / draggable / reorder / sortable 全 0 命中，`moveBefore` 的 7 处命中全属**标签分组**内部重排；`dabi-browser-tab.js` 的 `dragging` 是批注工具栏拖动；`dabi-popover.js` 的 draggable 是书签浮层 `bmfly`；`dabi-index.js` 的是文件列表 / 快捷入口。达笔标签序 = `this.order` 数组（phase110 已对齐）→ 本轮不做。
+- **候选③「页内查找增强」剩余可对齐点小**（0 匹配标红 + `0/0`、输入框内 Ctrl+F 选中、选区/上次查询预填、Enter 先刷 pending）→ 留作下一轮小阶段。
+
+**实现（2 个文件 · 纯渲染侧 · 零契约改动）**：
+- **数据模型**：保留 `browserBookmarks` 的**扁平数组形状**（兼容 omnibox 联想与既有断言），每条增加**可选** `folderId`；新增 settings **顶层扁平键 `browserBookmarkFolders`** = `Array<{id,title,parentId?}>`（`parentId` 缺省 = 书签栏根）→ 与达笔的单一树「同构但拆两表」，`browserBookmarkBarVisible` 沿用（不新增同义键）。
+- `src/views/Workbench.tsx`：书签条渲染**根级文件夹**（`wb-bm-folder`）+ **根级书签**（`wb-bm-item`，形状不变）+ 尾部「＋ 新建文件夹」（`wb-bm-new-folder`）；点文件夹 → **文件夹面板**（`wb-bm-pop`，递归渲染子文件夹 + 该文件夹下的书签，子文件夹可展开/收起）；**右键菜单**（`wb-bm-ctx`：文件夹 = 新建子文件夹 / 重命名… / 删除文件夹；书签 = 移到文件夹… / 移到书签栏 / 删除书签）+「移到文件夹…」选择面板（`wb-bm-move`）；新建后**直接进重命名**（`wb-bm-rename` 输入框：Enter 提交 / Esc 取消 / 失焦提交，空标题回落「新建文件夹」）。
+- `src/styles.css`：新增 `.wb-bm-pop` / `.wb-bm-ctx` / `.wb-bm-rename` / `.wb-bm-new` 一族（**全走既有 `--wb-*` / `--fs-*` token、零裸 hex**）。
+
+**已知边界（不假装）**：① **只做「书签栏」单根**，达笔的 `other`（其他书签）根未做；② **删除文件夹时其中的书签上提到书签栏根**（达笔整棵删 → ecclaw 不静默丢用户书签，**有意偏离并在此声明**）；③ **无拖拽排序 / 拖拽归夹**（达笔的 `bmfly` 拖拽浮层未做）；④ 「收藏当前页」仍直接进根级（**本轮不做文件夹选择器**）；⑤ 根级渲染顺序 = 文件夹在前、书签在后（两表各自保持数组序）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；断言**并入已有相关套件** `phase95-e2e.cjs` → **123 PASS / 0 FAIL**（原 104，+19 条书签文件夹树断言：新建文件夹进重命名 / 落盘 `browserBookmarkFolders` / 节点带 id / 重命名落盘 / 栏上出现文件夹项 / 右键菜单打开且三个动作齐 / 右键改名落盘 / 书签右键菜单打开 /「移到文件夹…」面板打开 / 移入后根级少 1 条 / `folderId` 落盘 / 文件夹面板打开 / 面板里出现该书签 / 删除后文件夹项消失 / 文件夹表已清空 / 删除后书签回根级 / 还原后 3 条书签 0 文件夹）。 **L0 回归 `run153`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **283 PASS / 0 FAIL**（phase95 123 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；phase96 多出的 1 条 SKIP = 「内核 60s 内没回」超时抖动，**单跑复验 phase96 = 60 PASS / 0 FAIL / 1 SKIP 全绿** → 非回归）。 **未跑 L1 全量**：本轮**未触碰** `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 1 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝）、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
