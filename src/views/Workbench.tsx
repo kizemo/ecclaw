@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type MouseEvent as ReactMouseEvent
+} from 'react'
 import { api, type HostAccount, type HostFindResult, type HostTabInfo } from '../api'
 import {
   IconArrowLeft,
@@ -75,6 +83,18 @@ const BOOKMARK_KEY = 'browserBookmarks'
 const BOOKMARK_BAR_KEY = 'browserBookmarkBarVisible'
 
 /**
+ * 第一百一十三阶段：书签文件夹表（settings 顶层扁平键）。
+ *
+ * 达笔把书签存成一棵树（`browser-bookmarks.json`：bar / other 双根 + 节点 children）；
+ * ecclaw 保留 `browserBookmarks` 的扁平数组形状（兼容 omnibox 联想与既有断言），
+ * 用「书签条目上的 folderId + 单独一张文件夹表」拼出同一棵树。
+ */
+const BOOKMARK_FOLDER_KEY = 'browserBookmarkFolders'
+
+/** 达笔同款默认文件夹名（`createFolder` 的缺省标题） */
+const DEFAULT_FOLDER_TITLE = '新建文件夹'
+
+/**
  * 第一百零九阶段：双击标签页关闭开关（settings 顶层扁平键；键名与达笔同名）。
  *
  * 达笔同款键 `browserDoubleClickClosesTab`，**缺省 false**（双击不关标签页）；
@@ -85,6 +105,18 @@ const DOUBLE_CLICK_CLOSE_KEY = 'browserDoubleClickClosesTab'
 interface Bookmark {
   title: string
   url: string
+  /** 第一百一十三阶段：所属文件夹 id（缺省 = 书签栏根） */
+  folderId?: string
+}
+
+/**
+ * 第一百一十三阶段：书签文件夹节点。
+ * `parentId` 缺省 = 书签栏根；`id` 由渲染侧生成并随节点落盘。
+ */
+interface BookmarkFolder {
+  id: string
+  title: string
+  parentId?: string
 }
 
 /**
@@ -175,6 +207,24 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(DEFAULT_BOOKMARKS)
   /** 第一百零七阶段：书签栏显示/隐藏（对齐达笔 Ctrl+Shift+B「隐藏书签栏」） */
   const [bmBarVisible, setBmBarVisible] = useState(true)
+  /* ---------- 第一百一十三阶段：书签文件夹树 ---------- */
+  /** 文件夹表（书签栏根 + 子文件夹） */
+  const [folders, setFolders] = useState<BookmarkFolder[]>([])
+  /** 打开中的文件夹面板 id（null = 面板关闭） */
+  const [bmOpenFolder, setBmOpenFolder] = useState<string | null>(null)
+  /** 文件夹面板锚点（fixed 定位，跟随被点的文件夹按钮） */
+  const [bmPopPos, setBmPopPos] = useState<{ left: number; top: number } | null>(null)
+  /** 面板内被收起的子文件夹 id（默认全展开） */
+  const [bmCollapsed, setBmCollapsed] = useState<string[]>([])
+  /** 书签/文件夹右键菜单（达笔 bookmark-ctx 同款动作） */
+  const [bmCtx, setBmCtx] = useState<{ x: number; y: number; kind: 'folder' | 'bookmark'; id: string } | null>(null)
+  /** 「移到文件夹…」选择面板（锚点 + 目标书签 url） */
+  const [bmMove, setBmMove] = useState<{ x: number; y: number; url: string } | null>(null)
+  /** 正在重命名的文件夹 id（null = 不在重命名） */
+  const [bmRenameId, setBmRenameId] = useState<string | null>(null)
+  const [bmRenameDraft, setBmRenameDraft] = useState('')
+  /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
+  const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   /** 账号菜单（第九十六阶段：千牛多账号 / 淘宝买家账号同时在线） */
@@ -281,16 +331,42 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       const dblRaw = settings[DOUBLE_CLICK_CLOSE_KEY]
       setDblCloseTab(dblRaw === true)
       const raw = settings[BOOKMARK_KEY]
-      if (!Array.isArray(raw)) return
-      const list = raw
-        .filter((b): b is { title: string; url: string } => {
-          const o = b as { title?: unknown; url?: unknown }
-          return typeof o?.title === 'string' && typeof o?.url === 'string'
-        })
-        .map((b) => ({ title: b.title, url: b.url }))
-      if (list.length > 0) setBookmarks(list)
+      if (Array.isArray(raw)) {
+        const list = raw
+          .filter((b): b is { title: string; url: string; folderId?: string } => {
+            const o = b as { title?: unknown; url?: unknown }
+            return typeof o?.title === 'string' && typeof o?.url === 'string'
+          })
+          .map((b) =>
+            typeof b.folderId === 'string'
+              ? { title: b.title, url: b.url, folderId: b.folderId }
+              : { title: b.title, url: b.url }
+          )
+        if (list.length > 0) setBookmarks(list)
+      }
+      // 第一百一十三阶段：文件夹树（脏值条目直接丢弃）
+      const fRaw = settings[BOOKMARK_FOLDER_KEY]
+      if (Array.isArray(fRaw)) {
+        const fl = fRaw
+          .filter((f): f is { id: string; title: string; parentId?: string } => {
+            const o = f as { id?: unknown; title?: unknown }
+            return typeof o?.id === 'string' && typeof o?.title === 'string'
+          })
+          .map((f) =>
+            typeof f.parentId === 'string'
+              ? { id: f.id, title: f.title, parentId: f.parentId }
+              : { id: f.id, title: f.title }
+          )
+        setFolders(fl)
+      }
     })
   }, [])
+
+  /* ---------- 第一百一十三阶段：书签文件夹树派生数据 ---------- */
+  /** 书签栏根级文件夹（parentId 缺省） */
+  const rootFolders = useMemo(() => folders.filter((f) => !f.parentId), [folders])
+  /** 书签栏根级书签（folderId 缺省） */
+  const rootBookmarks = useMemo(() => bookmarks.filter((b) => !b.folderId), [bookmarks])
 
   /* ---------- 时钟（30s 刷新，达笔同频） ---------- */
   useEffect(() => {
@@ -537,6 +613,169 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     void api.settings.set({ [BOOKMARK_BAR_KEY]: next })
     setMenuOpen(false)
   }, [bmBarVisible])
+
+  /* ---------- 第一百一十三阶段：书签文件夹树 ---------- */
+
+  /** 写回书签表（settings 顶层扁平键） */
+  const saveBookmarks = useCallback((next: Bookmark[]): void => {
+    setBookmarks(next)
+    void api.settings.set({ [BOOKMARK_KEY]: next })
+  }, [])
+
+  /** 写回文件夹表（settings 顶层扁平键） */
+  const saveFolders = useCallback((next: BookmarkFolder[]): void => {
+    setFolders(next)
+    void api.settings.set({ [BOOKMARK_FOLDER_KEY]: next })
+  }, [])
+
+  /** 新建文件夹（parentId 缺省 = 书签栏根）；建完直接进重命名（达笔默认标题「新建文件夹」） */
+  const createFolder = useCallback(
+    (parentId?: string): void => {
+      bmSeqRef.current += 1
+      const id = `f${Date.now().toString(36)}-${bmSeqRef.current}`
+      const folder: BookmarkFolder = parentId
+        ? { id, title: DEFAULT_FOLDER_TITLE, parentId }
+        : { id, title: DEFAULT_FOLDER_TITLE }
+      saveFolders([...folders, folder])
+      setBmCtx(null)
+      setBmRenameId(id)
+      setBmRenameDraft(DEFAULT_FOLDER_TITLE)
+    },
+    [folders, saveFolders]
+  )
+
+  /** 提交重命名（空标题回落默认名 —— 文件夹不允许无名） */
+  const commitFolderRename = useCallback((): void => {
+    if (!bmRenameId) return
+    const id = bmRenameId
+    const title = bmRenameDraft.trim() || DEFAULT_FOLDER_TITLE
+    setBmRenameId(null)
+    setBmRenameDraft('')
+    const next = folders.map((f) => (f.id === id ? { ...f, title } : f))
+    if (next.some((f, i) => f.title !== folders[i].title)) saveFolders(next)
+  }, [bmRenameId, bmRenameDraft, folders, saveFolders])
+
+  /** 进入重命名（右键菜单「重命名…」） */
+  const startFolderRename = useCallback(
+    (id: string): void => {
+      const f = folders.find((x) => x.id === id)
+      setBmCtx(null)
+      setBmRenameId(id)
+      setBmRenameDraft(f?.title ?? DEFAULT_FOLDER_TITLE)
+    },
+    [folders]
+  )
+
+  /**
+   * 删除文件夹：连带删掉全部子孙文件夹；
+   * 其中的书签**上提到书签栏根**（不静默丢用户书签 —— 与达笔整棵删不同，有意偏离并写进文档）。
+   */
+  const deleteFolder = useCallback(
+    (id: string): void => {
+      const ids = new Set<string>([id])
+      let grew = true
+      while (grew) {
+        grew = false
+        for (const f of folders) {
+          if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) {
+            ids.add(f.id)
+            grew = true
+          }
+        }
+      }
+      saveFolders(folders.filter((f) => !ids.has(f.id)))
+      saveBookmarks(
+        bookmarks.map((b) => {
+          if (!b.folderId || !ids.has(b.folderId)) return b
+          return { title: b.title, url: b.url }
+        })
+      )
+      setBmCtx(null)
+      setBmMove(null)
+      setBmOpenFolder((cur) => (cur && ids.has(cur) ? null : cur))
+      setBmCollapsed((cur) => cur.filter((x) => !ids.has(x)))
+    },
+    [folders, bookmarks, saveFolders, saveBookmarks]
+  )
+
+  /** 把书签移到某文件夹（folderId 缺省 = 移到书签栏根） */
+  const moveBookmarkTo = useCallback(
+    (url: string, folderId?: string): void => {
+      saveBookmarks(
+        bookmarks.map((b) => {
+          if (b.url !== url) return b
+          return folderId ? { title: b.title, url: b.url, folderId } : { title: b.title, url: b.url }
+        })
+      )
+      setBmCtx(null)
+      setBmMove(null)
+      setBmOpenFolder(null)
+    },
+    [bookmarks, saveBookmarks]
+  )
+
+  /** 打开/关闭文件夹面板（点文件夹按钮） */
+  const toggleFolderPanel = useCallback((id: string, el: HTMLElement): void => {
+    const rect = el.getBoundingClientRect()
+    setBmPopPos({ left: rect.left, top: rect.bottom + 4 })
+    setBmOpenFolder((cur) => (cur === id ? null : id))
+    setBmCtx(null)
+    setBmMove(null)
+  }, [])
+
+  /** 展开 / 收起子文件夹（默认全展开） */
+  const toggleFolderExpanded = useCallback((id: string): void => {
+    setBmCollapsed((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+  }, [])
+
+  /** 书签/文件夹右键菜单（达笔 bookmark-ctx 同款动作位） */
+  const openBookmarkCtx = useCallback(
+    (e: ReactMouseEvent, kind: 'folder' | 'bookmark', id: string): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      setBmCtx({ x: e.clientX, y: e.clientY, kind, id })
+      setBmMove(null)
+    },
+    []
+  )
+
+  /** 「移到文件夹…」面板 */
+  const openMovePanel = useCallback((e: ReactMouseEvent, url: string): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    setBmMove({ x: e.clientX, y: e.clientY, url })
+    setBmCtx(null)
+  }, [])
+
+  /** 文件夹深度（面板缩进用） */
+  const folderDepth = useCallback(
+    (id: string): number => {
+      let depth = 0
+      let cur = folders.find((f) => f.id === id)
+      const seen = new Set<string>()
+      while (cur?.parentId && !seen.has(cur.parentId)) {
+        seen.add(cur.parentId)
+        depth += 1
+        cur = folders.find((f) => f.id === cur?.parentId)
+      }
+      return depth
+    },
+    [folders]
+  )
+
+  /** 点面板/菜单外部 → 收起文件夹面板与右键菜单 */
+  useEffect(() => {
+    if (!bmOpenFolder && !bmCtx && !bmMove) return
+    const onDown = (e: MouseEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (t && t.closest('.wb-bms, .wb-bm-pop, .wb-bm-ctx')) return
+      setBmOpenFolder(null)
+      setBmCtx(null)
+      setBmMove(null)
+    }
+    document.addEventListener('mousedown', onDown, true)
+    return () => document.removeEventListener('mousedown', onDown, true)
+  }, [bmOpenFolder, bmCtx, bmMove])
 
   /* ---------- 第一百一十二阶段：页内查找 ---------- */
 
@@ -893,6 +1132,64 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
+
+  /**
+   * 第一百一十三阶段：文件夹面板里的树（递归渲染子文件夹 + 该文件夹下的书签）。
+   * 达笔 popover 的 folderTree 同款：文件夹可展开收起，书签是叶子。
+   */
+  const renderFolderTree = (folderId: string, depth: number): JSX.Element => {
+    const kids = folders.filter((f) => f.parentId === folderId)
+    const marks = bookmarks.filter((b) => b.folderId === folderId)
+    return (
+      <>
+        {kids.map((f) => {
+          const expanded = !bmCollapsed.includes(f.id)
+          return (
+            <div key={f.id} className="wb-bm-pop-row" style={{ paddingLeft: 6 + depth * 14 }}>
+              <button
+                type="button"
+                className="wb-bm-pop-caret"
+                data-testid="wb-bm-pop-caret"
+                title={expanded ? '收起' : '展开'}
+                onClick={() => toggleFolderExpanded(f.id)}
+              >
+                {expanded ? '▾' : '▸'}
+              </button>
+              <button
+                type="button"
+                className="wb-bm-pop-folder"
+                data-testid="wb-bm-pop-folder"
+                data-folder-id={f.id}
+                title={f.title}
+                onClick={() => toggleFolderExpanded(f.id)}
+                onContextMenu={(e) => openBookmarkCtx(e, 'folder', f.id)}
+              >
+                {f.title}
+              </button>
+              {expanded ? renderFolderTree(f.id, depth + 1) : null}
+            </div>
+          )
+        })}
+        {marks.map((b) => (
+          <div key={b.url} className="wb-bm-pop-row" style={{ paddingLeft: 6 + depth * 14 }}>
+            <button
+              type="button"
+              className="wb-bm-pop-item"
+              data-testid="wb-bm-pop-item"
+              title={b.url}
+              onClick={() => {
+                setBmOpenFolder(null)
+                goto(b.url)
+              }}
+              onContextMenu={(e) => openBookmarkCtx(e, 'bookmark', b.url)}
+            >
+              {b.title}
+            </button>
+          </div>
+        ))}
+      </>
+    )
+  }
 
   return (
     <div className="wb" data-testid="wb">
@@ -1456,17 +1753,60 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         </div>
       ) : null}
 
-      {/* 书签条（第一百零七阶段：可整条隐藏；每条带删除按钮） */}
+      {/* 书签条（第一百零七阶段：可整条隐藏；每条带删除按钮。第一百一十三阶段：文件夹树） */}
       {bmBarVisible ? (
         <div className="wb-bms" data-testid="wb-bookmarks">
-          {bookmarks.map((b) => (
+          {/* 根级文件夹（点开 → 下拉列出子文件夹与书签；右键 → 新建/重命名/删除） */}
+          {rootFolders.map((f) => (
+            <span className="wb-bm-wrap" key={f.id}>
+              {bmRenameId === f.id ? (
+                <input
+                  className="wb-bm-rename"
+                  data-testid="wb-bm-rename"
+                  value={bmRenameDraft}
+                  autoFocus
+                  onChange={(e) => setBmRenameDraft(e.target.value)}
+                  onBlur={commitFolderRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      commitFolderRename()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setBmRenameId(null)
+                      setBmRenameDraft('')
+                    }
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="wb-bm wb-bm-folder"
+                  data-testid="wb-bm-folder"
+                  data-folder-id={f.id}
+                  title={f.title}
+                  onClick={(e) => toggleFolderPanel(f.id, e.currentTarget)}
+                  onContextMenu={(e) => openBookmarkCtx(e, 'folder', f.id)}
+                >
+                  <span className="wb-bm-glyph wb-bm-glyph-folder">夹</span>
+                  <span className="wb-bm-title">{f.title}</span>
+                </button>
+              )}
+            </span>
+          ))}
+          {/* 根级书签 */}
+          {rootBookmarks.map((b) => (
             <span className="wb-bm-wrap" key={b.url}>
               <button
                 type="button"
                 className="wb-bm"
                 data-testid="wb-bm-item"
                 title={b.url}
-                onClick={() => goto(b.url)}
+                onClick={() => {
+                  setBmOpenFolder(null)
+                  goto(b.url)
+                }}
+                onContextMenu={(e) => openBookmarkCtx(e, 'bookmark', b.url)}
               >
                 <span className="wb-bm-glyph">{b.title.slice(0, 1)}</span>
                 <span className="wb-bm-title">{b.title}</span>
@@ -1481,6 +1821,135 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 ×
               </button>
             </span>
+          ))}
+          {/* 新建文件夹（达笔 popover「新建文件夹」同款入口） */}
+          <button
+            type="button"
+            className="wb-bm-new"
+            data-testid="wb-bm-new-folder"
+            title="新建文件夹"
+            onClick={() => createFolder()}
+          >
+            ＋
+          </button>
+        </div>
+      ) : null}
+
+      {/* 第一百一十三阶段：文件夹面板（点文件夹按钮展开） */}
+      {bmOpenFolder && bmPopPos ? (
+        <div
+          className="wb-bm-pop"
+          data-testid="wb-bm-pop"
+          style={{ left: bmPopPos.left, top: bmPopPos.top }}
+        >
+          {renderFolderTree(bmOpenFolder, 0)}
+          <button
+            type="button"
+            className="wb-bm-pop-new"
+            data-testid="wb-bm-pop-new"
+            onClick={() => createFolder(bmOpenFolder)}
+          >
+            ＋ 新建子文件夹
+          </button>
+        </div>
+      ) : null}
+
+      {/* 第一百一十三阶段：书签/文件夹右键菜单（达笔 bookmark-ctx 同款动作位） */}
+      {bmCtx ? (
+        <div
+          className="wb-bm-ctx"
+          data-testid="wb-bm-ctx"
+          style={{ left: bmCtx.x, top: bmCtx.y }}
+        >
+          {bmCtx.kind === 'folder' ? (
+            <>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-new"
+                onClick={() => createFolder(bmCtx.id)}
+              >
+                新建子文件夹
+              </button>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-rename"
+                onClick={() => startFolderRename(bmCtx.id)}
+              >
+                重命名…
+              </button>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-del"
+                onClick={() => deleteFolder(bmCtx.id)}
+              >
+                删除文件夹
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-move"
+                onClick={(e) => openMovePanel(e, bmCtx.id)}
+              >
+                移到文件夹…
+              </button>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-bar"
+                onClick={() => moveBookmarkTo(bmCtx.id)}
+              >
+                移到书签栏
+              </button>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-del"
+                onClick={() => {
+                  removeBookmark(bmCtx.id)
+                  setBmCtx(null)
+                }}
+              >
+                删除书签
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {/* 第一百一十三阶段：「移到文件夹…」选择面板 */}
+      {bmMove ? (
+        <div
+          className="wb-bm-pop wb-bm-move"
+          data-testid="wb-bm-move"
+          style={{ left: bmMove.x, top: bmMove.y }}
+        >
+          <div className="wb-bm-pop-title">移到文件夹…</div>
+          <button
+            type="button"
+            className="wb-bm-pop-item"
+            data-testid="wb-bm-move-bar"
+            onClick={() => moveBookmarkTo(bmMove.url)}
+          >
+            书签栏（根）
+          </button>
+          {folders.map((f) => (
+            <button
+              type="button"
+              key={f.id}
+              className="wb-bm-pop-item"
+              data-testid="wb-bm-move-item"
+              data-folder-id={f.id}
+              style={{ paddingLeft: 8 + folderDepth(f.id) * 14 }}
+              onClick={() => moveBookmarkTo(bmMove.url, f.id)}
+            >
+              {f.title}
+            </button>
           ))}
         </div>
       ) : null}
