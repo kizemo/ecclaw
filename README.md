@@ -4534,6 +4534,35 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 **踩坑**：① **时间范围语义搞反会删错数据** —— 达笔 `removeRange(since, until)` 是 `keep(v => v.visitedAt < since || v.visitedAt > until)`，即**删最近、留更早**；初版按「删更早」实现 → 已按铁证改正（自测补了边界断言）；② `normalizeClearDataRequest()` 在 IPC 边界**不套 UI 默认**（空请求 = 全 false = 不删任何东西）—— 套默认会让空请求变成「清缓存 + 清历史」的破坏性默认；③ e2e 里 radio 元素自身 `textContent` 为空 → 「当前网站」文案要读 `closest('label')`；④ e2e 真清只清「缓存」—— Cookie 会踢登录态、浏览记录是用户真实数据 → 两者只验 UI + IPC 契约（空请求 no-op）。
 
+
+## 5.123 工作台「删除浏览数据」偏好持久化（记住上次的勾选 / 时间范围 / Cookie 范围，对齐达笔 browser-clear-data-prefs.json）（第一百一十九阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase118-final-2026-11-23.md` §4 候选池继续选题，**未逐项勾选**）→ 探针后取候选①「偏好持久化」。候选②「已保存的密码项」按「有后端才给真控件」判据**排除**（ecclaw 无密码管理器）；候选③「达笔 `other` 根右键/新建语义」**仅存储层语义、无 UI 可仿 → 优先级最低**。README §5.123 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针 `phase119-probe{,2}.cjs`，扫 `dabi-main.js` + 达笔 asar 362 个 js）：
+- **落盘位置**：`paths.openclawStateDir()/browser-clear-data-prefs.json`（与 `browser-history.json` 同级）。
+- **缺省**：`DEFAULT_CLEAR_DATA_PREFS = {cache:true, cookies:false, history:true, timeRange:"last-hour", cookieScope:"all"}`；`VALID_RANGES = [last-15min, last-hour, last-24h, last-7d, last-4w, all]`、`VALID_COOKIE_SCOPES = [all, current-site]`。
+- **读**：文件缺失 / JSON 坏了 / 字段不合法 → 回落缺省（`isValidPrefs` **全字段校验**，缺一项即整份作废）。
+- **写**：`.tmp` + `rename` 原子替换；写失败不抛。
+- **只在用户点「删除数据」时落盘**（`clearBrowsingData` 开头就 `clearDataPrefs.set({...})`）→ **取消弹窗不写**。
+- **落盘字段只有 cache / cookies / history / timeRange / cookieScope** —— **不含 `passwords`，不含 `cookieSite`**（站点每次现取）。
+- **打开弹窗时下发**：`openClearDataDialog()` → `prefs = clearDataPrefs?.get() ?? DEFAULT` 作为弹层 props。
+
+**实现（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：
+- `electron/shared/clear-data.ts`：新增 `ClearDataPrefs` / `DEFAULT_CLEAR_DATA_PREFS` / `isValidClearDataPrefs()` / `normalizeClearDataPrefs()` / `prefsFromClearDataRequest()` / `prefsToClearDataRequest()`（**纯函数、无 DOM / 无 electron 依赖** → node 秒级自测）。
+- `electron/main/host-clear-data-prefs.ts`（**新增**）：落 `<openclawStateDir>/host-clear-data-prefs.json`（与 `host-history.json` 同风格），原子写；读坏回落缺省。
+- `electron/main/host-service.ts`：`hostClearData()` **执行前**落偏好（达笔同款顺序）；新增 `hostClearDataPrefs()`。
+- 契约面：`electron/shared/types.ts`（host 加 `clearDataPrefs()`）/ `electron/preload/index.ts`（桥）/ `electron/main/index.ts`（`ipcMain.handle('host:clear-data-prefs')`）。
+- 渲染侧 `src/views/Workbench.tsx`：打开弹窗时读偏好并预填；**用户手动改过就不覆盖**（`clearTouchedRef`）。
+
+**口径（有意简化 / 与达笔的差异，写在文档里）**：① 缺省时间范围用**界面默认「时间不限」**（达笔主进程默认 `last-hour`，但达笔界面首次渲染仍是 `all` → ecclaw 统一成界面口径）；② 达笔 `VALID_RANGES` 有 6 档，ecclaw 界面只有 3 档 → 偏好里的 15 分钟 / 1 小时 / 24 小时**归一回「时间不限」**（否则下拉框没有对应选项）；③ **没有当前站点时把 Cookie 范围收回「所有网站」** —— 否则会带着「当前网站」去清一个拿不到的站点，撞 phase118 的 fail-closed（宁可报错也不误清所有网站）；④ 仍**不做「已保存的密码」项**（无密码管理器 → 无后端不给控件）；⑤ 偏好文件**只存勾选状态与范围，不存任何浏览内容**。
+
+**已知边界（不假装）**：① 记住的是**上次清理时用的那组**，不是「上次看到的那组」（取消不写）；② 首次打开（无文件）= 缺省勾选；③ 文件被写坏 = 回落缺省、弹窗照常可用（不抛）；④ 偏好跟着「这台机器的这个应用」走，不跨设备同步。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase119-selftest.cjs` → **21 PASS / 0 FAIL**（校验 / 归一 / 请求↔偏好互转 / 无站点时收回范围）；断言**并入已有相关套件** `phase95-e2e.cjs` → **217 PASS / 1 FAIL**（原 209，**+9**：落盘五字段 / 不落 passwords·cookieSite / 重开预填勾选 / 重开预填时间范围 / 取消不写 / 坏文件回落缺省 / 复原后回缺省等）；唯一红点是 phase112 **find 族**的已知焦点抖动（`Ctrl+G 计数前进`，同一断言在 run158 全绿）→ 非本轮回归。**L1 全量回归 `run159`** → 78 套 2382 PASS / 28 FAIL（红点套件：phase88, phase81, phase80, phase4s, phase3r）。**回归判读**（`tools/regress-diff.cjs`）：summary 口径 `phase80` 26/0 → 3/23 属**新增红点** → **单跑复核 phase80 = 26 PASS / 0 FAIL 全绿**（首条断言「进入设置页」就红 → 窗口/时序抖动，非回归）；`phase4v` 摘要记 PASS=0 FAIL=0 为**摘要前缀漏计**（原始日志实为 17/17 通过）→ 校正后 **78 套 2422 PASS / 5 FAIL**（红点套件 phase88 / phase81 / phase4s / phase3r，**与 run158 红点套件完全同族**：phase81 唯一红 = 「PDF 自动渲染首页位图」既有焦点抖动）→ **实质新增回归 0 项**；`phase81` 批内 6/22 → 27/1 自愈 21 项；run159 批内 `phase95` = **218 PASS / 0 FAIL**（单跑 e2e 时 phase112 find 族的那 1 红已自愈）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、**新增用户数据文件** `host-clear-data-prefs.json` → 已加 AGENTS.md 铁律 13。
+
+**踩坑**：① 「**只在执行时落盘**」是达笔口径 —— 若改成「打开弹窗就存」，用户点「取消」也会改掉下次的初始状态；② 偏好文件坏了必须**回落缺省且不抛**，否则一个坏 JSON 就让弹窗打不开；③ 没有当前站点时别沿用「当前网站」范围；④ e2e 断言「默认勾选」之前**必须把偏好文件复位成缺省**（否则上一轮跑批的残留会让断言变红）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
