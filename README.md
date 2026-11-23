@@ -4460,6 +4460,25 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 **踩坑**：① 折叠态用 React `style.display` 会被「重量时临时展开」覆盖 → 量完必须**同步**按结果把内联 display 写回（状态没变时 React 不会重渲染）；② 判断「可见条数」用 `offsetParent !== null`（`querySelectorAll` 会把 `display:none` 的折叠项也数进去）。
 
 
+### 5.120 工作台「书签导入 HTML」（导入书签…（HTML），对齐达笔 import-bookmarks-html）（第一百一十六阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase115-final-2026-11-22.md` §6 候选继续选题，未逐项勾选）→ 取候选①「书签导入 HTML」（同批候选里的书签栏右键菜单已由 phase113 做完，本轮只做导入）。达笔结构口径承 §5.118/§5.119（达笔书签栏渲染在**渲染层 chunk** `mermaid-*.js`）。
+
+**达笔原文事实**（`asar/dist/renderer/assets/mermaid-*.js` + `browser-popover-*.js`）：书签菜单里「导入书签…」→ action `import-bookmarks-html` → `bookmarks.importHtml()` → 结果 `{status: completed|failed|cancelled, imported, skipped, failed}`；**cancelled（用户取消）静默**不弹提示；文案 `导入完成：成功 N 个，跳过 N 个，失败 N 个`（0 项不进文案），无可导入内容时 `没有发现可导入的新书签`；主进程用 utilityProcess 解析 HTML、分批 spool（≤100 条/批）后并进书签树；重复 URL → skipped，无效 → failed。
+
+**实现（3 文件 · 纯渲染侧 · 零契约改动）**：
+- `src/lib/bookmark-html.ts`（**新增**）：纯函数 `parseBookmarkHtml` / `mergeImportedBookmarks` / `formatImportMessage` / `isBookmarkBarRootTitle`；手写标签扫描（`dl`/`dt`/`h3`/`a`）**无 DOM 依赖** → 可在 node 里直接 require 做秒级自测；含 HTML 实体解码（`&amp;` / `&#39;` 等）。
+- `src/views/Workbench.tsx`：隐藏 `<input type="file" data-testid="wb-bm-import-file">`；书签栏空白处右键菜单 `wb-bm-bar-ctx`（内含「导入书签…（HTML）」`wb-bm-bar-import`）+ ⋮ 菜单入口 `wb-menu-import-bm`；导入结果提示 `wb-bm-import-hint`（`.wb-toast` 右下角，8s 自动消失）；用户取消（未选文件）**静默**；outside-mousedown effect 增 `bmBarMenu` 收口。
+- `src/styles.css`：`.wb-toast` / `.wb-file-hidden`（全 token，**零裸 hex**）。
+
+**口径（有意简化，写在文档里）**：① **解析在渲染侧**做（纯字符串解析）→ 不动主进程 / preload / 契约 → 不触发 L1；② 只认 `http(s)://` → `file://` / `javascript:` / `place:` / 非法 URL 计 **failed**；③ **URL 去重键 = 站点根尾斜杠等价**（`https://a.com/` ≡ `https://a.com`），其余路径原样比较（Chrome 导出带尾斜杠、用户手存不带，不归一会导出一堆「几乎重复」）；④ **「Bookmarks bar / 书签栏」映射为 ecclaw 书签栏根**（不另建同名文件夹），其余顶层文件夹（如「其他书签」）按普通文件夹建在根下；⑤ 同父级同名文件夹**复用**，不重复建；⑥ 重复 URL（存量或本次导入内）→ skipped。
+
+**已知边界（不假装）**：① 不做达笔的 utilityProcess 分批 spool（≤100 条/批）—— 一次解析、一次落盘；② 解析器只认 Netscape 导出的 4 种标签，不解析其它自定义格式；③ 单根（无达笔 `other` 根），「其他书签」降级成普通文件夹；④ 无导入前预览 / 确认。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase116-selftest.cjs` → **17 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → **157 PASS / 0 FAIL**（原 142，**+15**：提示文案 / settings 落盘 / 文件夹层级 / 无效链接不入库 / 幂等 / 还原等）。**L0 回归 `run156`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **317 PASS / 0 FAIL**（phase95 157 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；对比 run155 的 302/1，phase95 的 find 族红点本轮全绿；phase96 多出的 SKIP = 已知「内核 60s 没回」超时抖动，**SKIP ≠ 回归**）。**未跑 L1 全量**：未触碰 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 3 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+**踩坑**：① **Chrome 导出 HTML 的 `<DL>` 嵌套在 `<DT>` 里面**（`dt > h3` + `dt > dl`），不是兄弟节点 —— 手写解析器若按兄弟节点实现会整个解析不出层级（探针 `phase116-probe.cjs` 用 Chromium DOMParser 口径取证）；② 空文件夹（`<H3>` 后没有 `<DL>`）要在 `</dt>` 处单独落盘，否则该文件夹路径丢失；③ 首跑自测红 2 条是**期望值写错**（Chrome 导出 URL 带尾斜杠 → 重复数是 5 不是 4）→ 改断言而非改产品；④ e2e 首跑红 2 条是**本轮新断言写错**：⋮ 菜单入口在上一段用例里已打开（再点 = 关掉）→ 改成「菜单已开就不点」；根文件夹标题的渲染文本含字形（`夹工具`）→ 改读 `title` 属性。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
