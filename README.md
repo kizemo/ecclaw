@@ -4479,6 +4479,30 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 **踩坑**：① **Chrome 导出 HTML 的 `<DL>` 嵌套在 `<DT>` 里面**（`dt > h3` + `dt > dl`），不是兄弟节点 —— 手写解析器若按兄弟节点实现会整个解析不出层级（探针 `phase116-probe.cjs` 用 Chromium DOMParser 口径取证）；② 空文件夹（`<H3>` 后没有 `<DL>`）要在 `</dt>` 处单独落盘，否则该文件夹路径丢失；③ 首跑自测红 2 条是**期望值写错**（Chrome 导出 URL 带尾斜杠 → 重复数是 5 不是 4）→ 改断言而非改产品；④ e2e 首跑红 2 条是**本轮新断言写错**：⋮ 菜单入口在上一段用例里已打开（再点 = 关掉）→ 改成「菜单已开就不点」；根文件夹标题的渲染文本含字形（`夹工具`）→ 改读 `title` 属性。
 
+
+## 5.121 工作台「书签操作补齐」（在新标签页中打开 / 修改… / 打开所有书签(N) / 中键打开，对齐达笔 bookmark-ctx 动作全集）（第一百一十七阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase116-final-2026-11-23.md` §5 候选继续选题，未逐项勾选）→ 取候选①「中键打开书签」+ 候选⑥「书签栏右键菜单补齐」合并为一个主题（同一探针取证、同一处落点）。达笔书签栏渲染在**渲染层 chunk** `mermaid-*.js`（承 §5.118/§5.119/§5.120 口径）。
+
+**达笔原文事实**（`asar/dist/renderer/assets/mermaid-*.js` + `browser-popover-*.js`，探针 `phase117-probe{,2,3,4}.cjs` 扫 asar 362 个 js）：
+- **bookmark-ctx（书签栏项右键，`Wi` 组件）**：书签 → 「在新标签页中打开」(`open-new-tab`) / 分隔线 / 「修改…」(`edit`, isFolder:false) / 「删除」(`remove`)；文件夹 → 「打开所有书签(N)」(`open-all`，**count===0 时 disabled**) / 分隔线 / 「重命名…」(`edit`, isFolder:true) / 「删除」。
+- **bookmark-edit 弹窗**（mode `edit-modal`）字段 = **名称 / 网址 / 文件夹**（文件夹用 picker 选择器；`folder-new` / `folder-rename` 模式只有名称）。
+- **中键**：书签栏项 `onAuxClick: z=>{z.button===1 && T(j.url)}`，而 `T(j)=t().openBookmark(j)` → **中键与左键同路径**；主进程 `openBookmark(url)` → `store.addTab({url, source:"bookmark", foreground:true})` = **新开标签页并聚焦**。
+- **候选⑦「书签导出 HTML」证伪**：全量 362 个 js 中 `export-bookmarks` / `exportHtml` / `export-bookmarks-html` **零命中** → 达笔**只有导入、没有导出**，本轮不做。
+- **候选「复制链接」对书签证伪**：`copy-link` 命中全在会话分享链接（`system.copyText`），书签 ctx 菜单**无**复制链接项。
+
+**实现（3 文件 · 纯渲染侧 · 零契约改动）**：
+- `src/lib/bookmark-ops.ts`（**新增**）：纯函数 `collectFolderIds` / `collectFolderBookmarkUrls` / `countFolderBookmarks` / `isHttpBookmarkUrl` / `applyBookmarkEdit`；**无 DOM 依赖** → node 里可直接 require 做秒级自测。
+- `src/views/Workbench.tsx`：书签项 ctx 加「在新标签页中打开」`wb-bm-ctx-open-tab` + 「修改…」`wb-bm-ctx-edit`；文件夹 ctx 加「打开所有书签(N)」`wb-bm-ctx-open-all`（N=0 禁用）；「修改…」弹窗 `wb-bm-edit`（名称 `wb-bm-edit-title` / 网址 `wb-bm-edit-url` / 校验提示 `wb-bm-edit-hint` / 取消 `wb-bm-edit-cancel` / 保存 `wb-bm-edit-save`）；书签栏项 `onAuxClick` 中键打开。
+- `src/styles.css`：`.wb-bm-ctx-sep` + `.wb-bm-ctx-item:disabled` + `.wb-bm-edit*` 弹窗族；新增 token `--wb-on-accent`（暗/亮两套）→ **零裸 hex**。
+
+**口径（有意简化，写在文档里）**：①「在新标签页中打开」= `host.openTab(url)`；②「打开所有书签(N)」= 文件夹内**含子文件夹递归**的书签逐个开新标签，N=0 时禁用；③「修改…」只改**名称 + 网址**（**文件夹字段不并入弹窗** —— ecclaw 已有独立的「移到文件夹…」面板，重复做选择器属顺手续作）；网址只认 `http(s)://`，非 http(s) 报「网址需以 http:// 或 https:// 开头」；空名称回落原名、空网址回落原网址；④ **中键（button===1）= 在新标签页中打开**（达笔中键与左键同路径、其左键本身即新标签 → 可观察行为一致）。
+
+**已知边界（不假装）**：① 书签栏**左键仍是当前页导航**（达笔左键本身即新标签 —— 属既有差异，**本轮不回退产品、不改既有语义**，只在中键与 ctx 动作上对齐）；②「修改…」不提供文件夹选择器；③「打开所有书签」逐个串行开标签（不做批量化）；④ 无复制链接 / 无导出（达笔亦无此动作）；⑤ `other`（其他书签）双根仍未做。零新依赖，MCP 恒 27。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase117-selftest.cjs` → **22 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → **184 PASS / 0 FAIL**（原 157，**+27**：ctx 菜单项 / 新开标签 / 中键 / 弹窗带值 / 非法网址拦截 / 写盘 / 「打开所有书签(N)」禁用与计数 / 还原等）。**L0 回归 `run157`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **344 PASS / 0 FAIL**（phase95 184 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；对比 run156 的 317/0，**+27 全部来自 phase117 新增断言、零新增红点**；phase96 的 2 个 SKIP = 已知「内核 60s 没回」超时抖动，**SKIP ≠ 回归**）。**未跑 L1 全量**：未触碰 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 3 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+**踩坑**：① **页内查找（phase112 find 族）靠 OS 级真按键**（`keybd_event`），窗口没真正在前台时整族假红 —— 本轮独立首跑 phase95 曾出现 5 条 find 红点，而**同一份构建**在 `run157` 里整族全绿 → 判为**环境焦点抖动、非回归**（判红前先核对同一构建的第二次跑批）；② 探针扫 asar 必须扫**渲染层 chunk**（`mermaid-*.js` 才是书签栏真身），`export-bookmarks` **零命中**才能证伪「导出书签」候选；③ React 受控输入在 e2e 里改值必须走 **native setter + `input` 事件**；④ 真实标签体选择器用 `/^wb-tab-[0-9]+$/`（`[data-testid^="wb-tab-"]` 会命中 `wb-tab-home`/`wb-tab-add`/`wb-tab-close-<id>`）。
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
