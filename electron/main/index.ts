@@ -53,6 +53,7 @@ import {
   hostOpenTab,
   hostHistorySuggest,
   hostClearData,
+  hostClearDataPrefs,
   hostCloseTab,
   hostSwitchTab,
   hostNavigate,
@@ -317,6 +318,8 @@ function registerIpc(): void {
   )
   // 删除浏览数据（第一百一十八阶段 · 对齐达笔 clear-data 弹窗）
   ipcMain.handle('host:clear-data', (_e, req: unknown) => hostClearData(req))
+  // 删除浏览数据 · 偏好（第一百一十九阶段 · 对齐达笔 browser-clear-data-prefs.json）
+  ipcMain.handle('host:clear-data-prefs', () => hostClearDataPrefs())
   // 账号（第九十六阶段：多账号同时保活 + 页面内容喂 Agents）
   ipcMain.handle('host:accounts', () => hostAccounts())
   ipcMain.handle('host:account-tab-open', (_e, profileId: string, url: string) =>

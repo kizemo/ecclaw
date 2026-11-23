@@ -36,7 +36,13 @@ import {
 import { clearSessionGuardRules, guardRuleGroups, removeGuardRules } from './write-guard'
 import type { WriteSource } from './write-guard'
 import { clearBrowsingData } from './host-clear-data'
-import type { ClearDataResult } from '../shared/clear-data'
+import { loadHostClearDataPrefs, saveHostClearDataPrefs } from './host-clear-data-prefs'
+import {
+  normalizeClearDataRequest,
+  prefsFromClearDataRequest,
+  type ClearDataPrefs,
+  type ClearDataResult
+} from '../shared/clear-data'
 import type {
   DomSnapshot,
   GuardRuleGroups,
@@ -245,6 +251,9 @@ export function hostHistorySuggest(query: string, limit?: number): ReturnType<ty
  * 执行一次「删除浏览数据」。
  * partition 集合 = 所有宿主 profile 的 partition + 各标签页独立 partition（第九十六阶段多账号）。
  * 只清浏览器线的数据，不碰宿主应用自身的默认 session。
+ *
+ * 偏好持久化（第一百一十九阶段 · 对齐达笔）：**在执行前**把这次的勾选状态落盘
+ * （达笔 `clearBrowsingData` 开头就是 `clearDataPrefs.set({...})`）→ 下次打开弹窗预填上次的选择。
  */
 export async function hostClearData(req: unknown): Promise<ClearDataResult> {
   const h = requireHost()
@@ -252,7 +261,14 @@ export async function hostClearData(req: unknown): Promise<ClearDataResult> {
   for (const p of listHostProfiles()) partitions.add(p.partition)
   for (const t of h.tabs()) partitions.add(t.partition)
   const activeUrl = h.status().info.url ?? null
-  return clearBrowsingData({ partitions: [...partitions], activeUrl }, req)
+  const normalized = normalizeClearDataRequest(req)
+  saveHostClearDataPrefs(prefsFromClearDataRequest(normalized))
+  return clearBrowsingData({ partitions: [...partitions], activeUrl }, normalized)
+}
+
+/** 读「删除浏览数据」的偏好（第一百一十九阶段 · 渲染侧打开弹窗时预填） */
+export function hostClearDataPrefs(): ClearDataPrefs {
+  return loadHostClearDataPrefs()
 }
 
 /** 后退 */

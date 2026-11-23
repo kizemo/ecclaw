@@ -33,6 +33,7 @@ import {
   CLEAR_TIME_RANGES,
   defaultClearDataRequest,
   isClearDataEmpty,
+  prefsToClearDataRequest,
   type ClearDataRequest,
   type ClearDataTimeRange
 } from '../../electron/shared/clear-data'
@@ -320,6 +321,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [clearBusy, setClearBusy] = useState(false)
   /** 失败提示（空串 = 无提示） */
   const [clearError, setClearError] = useState('')
+  /** 用户是否已手动改过勾选（第一百一十九阶段：偏好回来后不要覆盖用户操作） */
+  const clearTouchedRef = useRef(false)
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -1036,8 +1039,19 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const openClearData = useCallback((): void => {
     setClearError('')
     setClearBusy(false)
+    clearTouchedRef.current = false
     setClearReq({ ...defaultClearDataRequest(), cookieSite: clearSite })
     setClearOpen(true)
+    // 第一百一十九阶段：预填「上次清理用的偏好」（达笔 openClearDataDialog 传 prefs 同款）
+    void api.host
+      .clearDataPrefs()
+      .then((prefs) => {
+        if (clearTouchedRef.current) return
+        setClearReq(prefsToClearDataRequest(prefs, clearSite))
+      })
+      .catch(() => {
+        /* 读不到偏好 → 保持缺省 */
+      })
   }, [clearSite])
 
   /** 提交「删除浏览数据」：全不勾选 → 按钮禁用；失败 → 提示「删除失败，请重试。」 */
@@ -1061,11 +1075,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   /** 改勾选状态 */
   const patchClearReq = useCallback((patch: Partial<ClearDataRequest>): void => {
+    clearTouchedRef.current = true
     setClearReq((prev) => ({ ...prev, ...patch }))
   }, [])
 
   /** 改时间范围 */
   const setClearRange = useCallback((key: string): void => {
+    clearTouchedRef.current = true
     setClearReq((prev) => ({ ...prev, timeRange: key as ClearDataTimeRange }))
   }, [])
 

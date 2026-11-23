@@ -117,6 +117,132 @@ export function normalizeClearDataRequest(raw: unknown): ClearDataRequest {
   }
 }
 
+/* ------------------------------------------------------------------
+ * 偏好持久化（第一百一十九阶段 · 对齐达笔 browser-clear-data-prefs.json）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 「删除浏览数据」的偏好（上次清理用的勾选状态 + 时间范围 + Cookie 范围）。
+ *
+ * 达笔铁证（`C:/Temp/ecclaw-verify/phase119-probe{,2}.cjs`）：
+ *   - 落盘位置 `paths.openclawStateDir()/browser-clear-data-prefs.json`（与 browser-history.json 同级）；
+ *   - `DEFAULT_CLEAR_DATA_PREFS = {cache:true, cookies:false, history:true, timeRange:"last-hour", cookieScope:"all"}`；
+ *   - `VALID_RANGES = ["last-15min","last-hour","last-24h","last-7d","last-4w","all"]`、
+ *     `VALID_COOKIE_SCOPES = ["all","current-site"]`；
+ *   - 读：文件不存在 / JSON 坏了 / 字段不合法 → 一律回落默认（`isValidPrefs` 全字段校验）；
+ *   - 写：`.tmp` + `rename` 原子替换，写失败不抛；
+ *   - **只在用户点「删除数据」时落盘**（达笔 `clearBrowsingData` 开头 `clearDataPrefs.set({...})`），
+ *     取消弹窗不写；
+ *   - 落盘字段只有 cache / cookies / history / timeRange / cookieScope
+ *     —— **不含 `passwords`，也不含 `cookieSite`**（站点每次现取）。
+ */
+export interface ClearDataPrefs {
+  cache: boolean
+  cookies: boolean
+  history: boolean
+  timeRange: ClearDataTimeRange
+  cookieScope: ClearDataCookieScope
+}
+
+/**
+ * 缺省偏好。
+ *
+ * 与达笔唯一差异：达笔主进程默认时间范围是 `last-hour`（界面首次渲染仍是「时间不限」），
+ * ecclaw 统一用界面默认「时间不限」→ 首次打开弹窗就是界面那三档的缺省值。
+ */
+export const DEFAULT_CLEAR_DATA_PREFS: Readonly<ClearDataPrefs> = {
+  cache: true,
+  cookies: false,
+  history: true,
+  timeRange: 'all',
+  cookieScope: 'all'
+}
+
+/** 偏好里合法的时间范围（达笔同款六档；ecclaw 界面只提供三档，其余归一回「时间不限」） */
+export const CLEAR_PREFS_VALID_RANGES: ReadonlyArray<ClearDataTimeRange> = [
+  'all',
+  'last-15min',
+  'last-hour',
+  'last-24h',
+  'last-7d',
+  'last-4w'
+]
+
+/** 偏好里合法的 Cookie 范围 */
+export const CLEAR_PREFS_VALID_COOKIE_SCOPES: ReadonlyArray<ClearDataCookieScope> = [
+  'all',
+  'current-site'
+]
+
+/** 全字段校验（达笔 `isValidPrefs` 同款：缺一项 / 类型不对 → 整份作废） */
+export function isValidClearDataPrefs(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false
+  const p = raw as Record<string, unknown>
+  return (
+    typeof p.cache === 'boolean' &&
+    typeof p.cookies === 'boolean' &&
+    typeof p.history === 'boolean' &&
+    typeof p.timeRange === 'string' &&
+    CLEAR_PREFS_VALID_RANGES.includes(p.timeRange as ClearDataTimeRange) &&
+    (p.cookieScope == null ||
+      (typeof p.cookieScope === 'string' &&
+        CLEAR_PREFS_VALID_COOKIE_SCOPES.includes(p.cookieScope as ClearDataCookieScope)))
+  )
+}
+
+/**
+ * 偏好归一：非法 → 缺省；合法 → 逐字段白名单。
+ * 时间范围若落在界面不提供的档（15 分钟 / 1 小时 / 24 小时）→ 归一回「时间不限」。
+ */
+export function normalizeClearDataPrefs(raw: unknown): ClearDataPrefs {
+  if (!isValidClearDataPrefs(raw)) return { ...DEFAULT_CLEAR_DATA_PREFS }
+  const p = raw as Record<string, unknown>
+  const range = p.timeRange as ClearDataTimeRange
+  const uiRange = CLEAR_TIME_RANGES.some((t) => t.key === range) ? range : 'all'
+  const scope = p.cookieScope as ClearDataCookieScope | null | undefined
+  return {
+    cache: p.cache === true,
+    cookies: p.cookies === true,
+    history: p.history === true,
+    timeRange: uiRange,
+    cookieScope: scope === 'current-site' ? 'current-site' : 'all'
+  }
+}
+
+/** 请求 → 偏好（丢 passwords / cookieSite，对齐达笔 `clearDataPrefs.set` 的落盘字段） */
+export function prefsFromClearDataRequest(req: ClearDataRequest): ClearDataPrefs {
+  return {
+    cache: req.cache === true,
+    cookies: req.cookies === true,
+    history: req.history === true,
+    timeRange: req.timeRange,
+    cookieScope: req.cookieScope === 'current-site' ? 'current-site' : 'all'
+  }
+}
+
+/**
+ * 偏好 → 弹窗初始状态。
+ * 没有当前站点时把 Cookie 范围收回「所有网站」——否则会带着「当前网站」去清一个拿不到的站点
+ * （phase118 的 fail-closed 铁律：宁可报错也不误清所有网站）。
+ */
+export function prefsToClearDataRequest(
+  prefs: ClearDataPrefs,
+  cookieSite: string | null
+): ClearDataRequest {
+  const site = typeof cookieSite === 'string' ? cookieSite.trim().toLowerCase() : ''
+  const hasSite = site.length > 0
+  const normalized = normalizeClearDataPrefs(prefs)
+  return {
+    cache: normalized.cache,
+    cookies: normalized.cookies,
+    history: normalized.history,
+    passwords: false,
+    cookieScope: hasSite && normalized.cookieScope === 'current-site' ? 'current-site' : 'all',
+    cookieSite: hasSite ? site : null,
+    timeRange: normalized.timeRange
+  }
+}
+
 /**
  * 浏览记录按时间范围过滤：since=null 表示全清；否则只删「落在该时间范围内的条目」。
  *
