@@ -4503,6 +4503,37 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase117-selftest.cjs` → **22 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → **184 PASS / 0 FAIL**（原 157，**+27**：ctx 菜单项 / 新开标签 / 中键 / 弹窗带值 / 非法网址拦截 / 写盘 / 「打开所有书签(N)」禁用与计数 / 还原等）。**L0 回归 `run157`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **344 PASS / 0 FAIL**（phase95 184 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；对比 run156 的 317/0，**+27 全部来自 phase117 新增断言、零新增红点**；phase96 的 2 个 SKIP = 已知「内核 60s 没回」超时抖动，**SKIP ≠ 回归**）。**未跑 L1 全量**：未触碰 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（纯渲染侧 → 按 AGENTS.md 触发条件不必跑；上次全量 `run151` = 78 套 2267 PASS / 29 FAIL，累计 3 阶段 < 5 阶段线）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、无新用户数据文件 → 未新增 AGENTS.md 铁律。
 
 **踩坑**：① **页内查找（phase112 find 族）靠 OS 级真按键**（`keybd_event`），窗口没真正在前台时整族假红 —— 本轮独立首跑 phase95 曾出现 5 条 find 红点，而**同一份构建**在 `run157` 里整族全绿 → 判为**环境焦点抖动、非回归**（判红前先核对同一构建的第二次跑批）；② 探针扫 asar 必须扫**渲染层 chunk**（`mermaid-*.js` 才是书签栏真身），`export-bookmarks` **零命中**才能证伪「导出书签」候选；③ React 受控输入在 e2e 里改值必须走 **native setter + `input` 事件**；④ 真实标签体选择器用 `/^wb-tab-[0-9]+$/`（`[data-testid^="wb-tab-"]` 会命中 `wb-tab-home`/`wb-tab-add`/`wb-tab-close-<id>`）。
+
+## 5.122 工作台「删除浏览数据」对话框（缓存 / Cookie / 浏览记录 + 时间范围 + 当前网站范围，对齐达笔 clear-data 弹窗）（第一百一十八阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase117-final-2026-11-23.md` §4 候选池继续选题，**未逐项勾选**）→ 探针后取候选 B「清理数据对话框」；候选 A / C 本轮**已证伪**（见下）。README §5.122 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针 `phase118-probe{,2,3}.cjs` 扫达笔 asar 362 个 js；渲染层 chunk `browser-popover-De8vLMx_.js` + `dist-electron/electron/main.js`）：
+- **弹层**：`popover.show({kind:"clear-data", props, theme, anchorX:0, anchorY:0, host, requester, onAction})`；标题「删除浏览数据」；说明「将删除所选的浏览器数据。时间范围仅精确作用于浏览记录;Cookie 可选择清理范围。」
+- **时间范围下拉**（三档）：`all`(时间不限) / `last-7d`(过去 7 天) / `last-4w`(过去 4 周)；渲染层默认 `all`，主进程默认 `last-hour`。
+- **勾选项**（四个）：缓存的图片和文件 / Cookie 及其他网站数据 / 浏览记录 / 已保存的密码；**有当前站点时** Cookie 项下给 radio：所有网站(`all`) / 当前网站(`current-site`)，当前站点提示「仅清除 `<host>`」。
+- **提交**：`window.popover.action("clear", {cache,cookies,history,timeRange,passwords,cookieScope,cookieSite})`；全不勾选 → 「删除数据」按钮 disabled；忙态 `aria-label="正在删除浏览数据"`；失败文案「删除失败，请重试。」
+- **主进程**：`BROWSER_CMD_OPEN_CLEAR_DATA="browser:cmd:open-clear-data"` → `openClearDataDialog()`；执行 = cache → `ses.clearCache()`；cookies → `ses.clearStorageData()`（达笔另清 vault）；history → `historySink.clearBrowsingData(since)`；passwords → `passwordStore.clearAll()`；`CLEAR_RANGE_MS` 15m=9e5 / 1h=36e5 / 24h=864e5 / 7d=6048e5 / 4w=24192e5；成功后 `reloadActive(true)`；偏好落 `browser-clear-data-prefs.json`。
+- **浏览记录的时间语义（铁证，本轮最容易搞反的一处）**：`clearBrowsingData(since, until)` → `since==null ? clear() : removeRange(since, until)`；而 `removeRange(since, until=Infinity)` 的实现是 `keep(v => v.visitedAt < since || v.visitedAt > until)` → **删最近、留更早**（与 Chrome「过去 7 天」同款）。
+
+**候选证伪（本轮别再探）**：① 候选 A「达笔 `other`（其他书签）双根」—— 中文「其他书签」全量 **0 命中** → 达笔只是**存储层**双根（`roots={bar,other}` / `BOOKMARK_OTHER_ID`），**渲染层无任何入口** → 仿它等于自造 UI；② 候选 C「书签栏溢出多行 measure 布局 / 折叠项悬停浮出」—— `measure` 命中 15/32 落在 `mermaid.core-*.js`（图表库，与书签栏无关），「隐藏的书签」仅 2 命中且无布局逻辑；③ `Ctrl+Shift+Delete` 在达笔主进程**无 accelerator 字符串**（只有 IPC 常量 + 菜单项）→ 键位取自达笔快捷键同族表。
+
+**实现（跨层：渲染 → preload → 主进程；**契约面被触碰** → 触发 L1 全量）**：
+- `electron/shared/clear-data.ts`（**新增**）：纯函数真源（**无 DOM / 无 electron 依赖** → node 秒级自测）—— 类型 `ClearDataRequest` / `ClearDataResult`；`CLEAR_TIME_RANGES`（三档）/ `CLEAR_RANGE_MS`；`rangeToMs()` / `defaultClearDataRequest()`（缓存开·Cookie 关·记录开·范围不限）/ `isClearDataEmpty()` / `normalizeClearDataRequest()`（IPC 边界白名单）/ `filterHistoryBySince()`。
+- `electron/main/host-clear-data.ts`（**新增**）：执行器 `clearBrowsingData({partitions,activeUrl}, raw)`，**fail-closed**（任一段失败即抛 `BROWSER_DATA_CLEAR_INCOMPLETE`）；cache → 每个 partition `clearCache()`；cookies → `all` 走 `clearStorageData()`、`current-site` 走 `clearStorageData({origin,storages})` + 逐 cookie 删该 host；history → `clearHostHistory(Date.now()-rangeToMs(range))`。
+- `electron/main/host-history.ts`：新增 `clearHostHistory(since|null)`（**立即落盘**：掐掉防抖定时器再写，用户动作当场生效）。
+- 契约面：`electron/shared/types.ts`（host 加 `clearData`）/ `electron/preload/index.ts`（`clearData` 桥）/ `electron/main/index.ts`（`ipcMain.handle('host:clear-data')`）。
+- 渲染侧 `src/views/Workbench.tsx`：工具条菜单「删除浏览数据…（Ctrl+Shift+Delete）」`wb-menu-clear-data` + 弹窗 `wb-clear-data`（`wb-clear-range` / `wb-clear-cache` / `wb-clear-cookies` / `wb-clear-history` / `wb-clear-scope-all` / `wb-clear-scope-site` / `wb-clear-error` / `wb-clear-cancel` / `wb-clear-ok`）+ 快捷键 **Ctrl+Shift+Delete**。
+- `src/styles.css`：新增 token `--wb-danger`（暗 `#f48771` / 亮 `#c72e0f`）+ `.wb-clear*` 样式族 → **零裸 hex**。
+
+**口径（有意简化，写在文档里）**：① **不做「已保存的密码」项** —— ecclaw **无密码管理器** → 无后端不给控件（判据见 memory `ecclaw_settings_real_data_rules`），契约里保留 `passwords` 字段只为对齐达笔、恒 false；② **不做偏好持久化** —— 达笔落 `browser-clear-data-prefs.json`，ecclaw 若只落盘不读 = 假开关 → 本轮不做（每次打开用默认勾选）；③ Cookie「当前网站」范围 = `clearStorageData({origin})` + 逐 cookie 删该 host（达笔另清 vault，ecclaw 无 vault 概念）；④ 快捷键只做 `Ctrl+Shift+Delete`（达笔同族表另有 `Backspace`，但裸 Backspace 会和输入框冲突 → 不做）；⑤ 只清**浏览器线 partition**，不碰宿主应用自身渲染进程的默认 session（红线）；⑥ 失败文案「删除失败，请重试。」。
+
+**已知边界（不假装）**：① **清 Cookie 会踢掉所有站点登录态**（含淘宝）—— 达笔同款语义，e2e **绝不真触发**；② 清浏览记录按时间范围**删最近、留更早**；③ 「当前网站」范围依赖活动页是 http(s) 页（`about:blank` → 不给范围选项）；④ e2e 只真清「缓存」一类（缓存可再生），**Cookie / 浏览记录只验 UI 与契约，不在真数据上执行**。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase118-selftest.cjs` → **29 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → **209 PASS / 0 FAIL**（原 184，**+25**：菜单入口 / 弹窗标题 / 时间范围三档 / 默认勾选 / 全不勾选禁用 / Cookie 范围 radio / 取消 / 快捷键 / IPC 契约通 / 真清缓存等）。**L0 回归 `run158`**（受影响族 phase95/96/97/98 + phase81 + phase106）→ **369 PASS / 0 FAIL**（phase95 209 / phase96 59 SKIP=2 / phase97 33 / phase98 25 / phase81 28 / phase106 15；对比 run157 的 344/0 → **+25 全部来自 phase118 新增断言、零新增红点**）。**L1 全量回归 `run158`** → 78 套 2375 PASS / 26 FAIL（红点套件：phase88, phase81, phase4s, phase3r）（对比上一轮 `run151` = 78 套 2267 PASS / 29 FAIL）；**回归判读**（`tools/regress-diff.cjs`）：红点套件 phase88 / phase81 / phase4s / phase3r **全部是 run151 同族既有噪声**（同名同数），phase78 的 4 红本轮自愈（39/4 → 43/0）；phase81 本轮批内 6/22，**单跑（run158 L0）= 28 PASS / 0 FAIL** → 判环境抖动、非回归 → **零新增回归**。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q、无新用户数据文件 → 未新增 AGENTS.md 铁律。
+
+**踩坑**：① **时间范围语义搞反会删错数据** —— 达笔 `removeRange(since, until)` 是 `keep(v => v.visitedAt < since || v.visitedAt > until)`，即**删最近、留更早**；初版按「删更早」实现 → 已按铁证改正（自测补了边界断言）；② `normalizeClearDataRequest()` 在 IPC 边界**不套 UI 默认**（空请求 = 全 false = 不删任何东西）—— 套默认会让空请求变成「清缓存 + 清历史」的破坏性默认；③ e2e 里 radio 元素自身 `textContent` 为空 → 「当前网站」文案要读 `closest('label')`；④ e2e 真清只清「缓存」—— Cookie 会踢登录态、浏览记录是用户真实数据 → 两者只验 UI + IPC 契约（空请求 no-op）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
