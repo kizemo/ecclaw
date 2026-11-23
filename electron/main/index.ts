@@ -52,6 +52,7 @@ import {
   hostTabs,
   hostOpenTab,
   hostHistorySuggest,
+  hostClearData,
   hostCloseTab,
   hostSwitchTab,
   hostNavigate,
@@ -314,6 +315,8 @@ function registerIpc(): void {
   ipcMain.handle('host:history-suggest', (_e, query: string, limit?: number) =>
     hostHistorySuggest(query, limit)
   )
+  // 删除浏览数据（第一百一十八阶段 · 对齐达笔 clear-data 弹窗）
+  ipcMain.handle('host:clear-data', (_e, req: unknown) => hostClearData(req))
   // 账号（第九十六阶段：多账号同时保活 + 页面内容喂 Agents）
   ipcMain.handle('host:accounts', () => hostAccounts())
   ipcMain.handle('host:account-tab-open', (_e, profileId: string, url: string) =>

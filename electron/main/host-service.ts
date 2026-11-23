@@ -29,11 +29,14 @@ import {
   createHostProfile,
   getActiveProfile,
   getProfileState,
+  listHostProfiles,
   removeHostProfile,
   setActiveProfile
 } from './host-profiles'
 import { clearSessionGuardRules, guardRuleGroups, removeGuardRules } from './write-guard'
 import type { WriteSource } from './write-guard'
+import { clearBrowsingData } from './host-clear-data'
+import type { ClearDataResult } from '../shared/clear-data'
 import type {
   DomSnapshot,
   GuardRuleGroups,
@@ -232,6 +235,24 @@ export async function hostNavigate(url: string, typed?: boolean): Promise<HostTa
 /** 地址栏联想：查访问历史（第一百零八阶段 · 对齐达笔 omnibox；书签在渲染侧合并） */
 export function hostHistorySuggest(query: string, limit?: number): ReturnType<typeof historySuggestFn> {
   return historySuggestFn(typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : 8)
+}
+
+/* ------------------------------------------------------------------
+ * 删除浏览数据（第一百一十八阶段 · 对齐达笔 clear-data 弹窗）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 执行一次「删除浏览数据」。
+ * partition 集合 = 所有宿主 profile 的 partition + 各标签页独立 partition（第九十六阶段多账号）。
+ * 只清浏览器线的数据，不碰宿主应用自身的默认 session。
+ */
+export async function hostClearData(req: unknown): Promise<ClearDataResult> {
+  const h = requireHost()
+  const partitions = new Set<string>()
+  for (const p of listHostProfiles()) partitions.add(p.partition)
+  for (const t of h.tabs()) partitions.add(t.partition)
+  const activeUrl = h.status().info.url ?? null
+  return clearBrowsingData({ partitions: [...partitions], activeUrl }, req)
 }
 
 /** 后退 */

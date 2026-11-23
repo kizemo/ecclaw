@@ -1,5 +1,7 @@
 /** ecclaw 主进程 <-> 渲染进程的共享契约（对应 preload 暴露的 window.ecclaw） */
 
+import type { ClearDataRequest, ClearDataResult } from './clear-data'
+
 export type ProviderKind = 'openai-compatible' | 'anthropic-compatible'
 
 /** 用户自定义大模型接入配置 */
@@ -985,6 +987,12 @@ export interface EcclawApi {
     navigate(url: string, typed?: boolean): Promise<HostTabInfo[]>
     /** 第一百零八阶段：地址栏联想 · 查历史（书签候选由渲染侧合并） */
     historySuggest(query: string, limit?: number): Promise<HostHistorySuggestion[]>
+    /**
+     * 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data）。
+     * 勾选项：缓存的图片和文件 / Cookie 及其他网站数据 / 浏览记录；
+     * 浏览记录按 timeRange 过滤，Cookie 可限「当前网站」。
+     */
+    clearData(req: ClearDataRequest): Promise<ClearDataResult>
     /* ----- 页内查找（第一百一十二阶段 · 对齐达笔 findNext/findPrev）----- */
     /**
      * 在活动页里查找文本。

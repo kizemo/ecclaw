@@ -29,6 +29,13 @@ import {
   countFolderBookmarks,
   isHttpBookmarkUrl
 } from '../lib/bookmark-ops'
+import {
+  CLEAR_TIME_RANGES,
+  defaultClearDataRequest,
+  isClearDataEmpty,
+  type ClearDataRequest,
+  type ClearDataTimeRange
+} from '../../electron/shared/clear-data'
 
 /**
  * 工作台（第九十五阶段）—— 达笔「桌面」同款：内置浏览器 + 多标签 + 首页磁贴。
@@ -304,6 +311,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [bmEdit, setBmEdit] = useState<{ url: string; title: string; urlDraft: string } | null>(null)
   /** 「修改…」弹窗的校验提示（空串 = 无提示） */
   const [bmEditHint, setBmEditHint] = useState('')
+  /* ---------- 第一百一十八阶段：删除浏览数据（达笔 clear-data 弹窗） ---------- */
+  /** 弹窗是否打开 */
+  const [clearOpen, setClearOpen] = useState(false)
+  /** 勾选状态（缓存 / Cookie / 浏览记录 + 时间范围 + Cookie 范围） */
+  const [clearReq, setClearReq] = useState<ClearDataRequest>(defaultClearDataRequest)
+  /** 执行中（禁用按钮 + 转圈文案） */
+  const [clearBusy, setClearBusy] = useState(false)
+  /** 失败提示（空串 = 无提示） */
+  const [clearError, setClearError] = useState('')
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -1003,6 +1019,56 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     if (next !== bookmarks) saveBookmarks(next)
   }, [bmEdit, bookmarks, saveBookmarks])
 
+  /* ---------- 第一百一十八阶段：删除浏览数据（达笔 clear-data 弹窗） ---------- */
+
+  /** 当前活动页的 host（达笔「当前网站」范围用；拿不到就 null） */
+  const clearSite = useMemo((): string | null => {
+    const url = activeTab?.url ?? ''
+    if (!/^https?:\/\//i.test(url)) return null
+    try {
+      return new URL(url).hostname.toLowerCase()
+    } catch {
+      return null
+    }
+  }, [activeTab])
+
+  /** 打开「删除浏览数据」弹窗（达笔 kind=clear-data） */
+  const openClearData = useCallback((): void => {
+    setClearError('')
+    setClearBusy(false)
+    setClearReq({ ...defaultClearDataRequest(), cookieSite: clearSite })
+    setClearOpen(true)
+  }, [clearSite])
+
+  /** 提交「删除浏览数据」：全不勾选 → 按钮禁用；失败 → 提示「删除失败，请重试。」 */
+  const commitClearData = useCallback((): void => {
+    if (clearBusy || isClearDataEmpty(clearReq)) return
+    setClearBusy(true)
+    setClearError('')
+    void api.host
+      .clearData(clearReq)
+      .then(() => {
+        setClearBusy(false)
+        setClearOpen(false)
+        // 达笔清完缓存后硬重载活动页（ecclaw 同款：刷新当前页）
+        reload()
+      })
+      .catch(() => {
+        setClearBusy(false)
+        setClearError('删除失败，请重试。')
+      })
+  }, [clearBusy, clearReq, reload])
+
+  /** 改勾选状态 */
+  const patchClearReq = useCallback((patch: Partial<ClearDataRequest>): void => {
+    setClearReq((prev) => ({ ...prev, ...patch }))
+  }, [])
+
+  /** 改时间范围 */
+  const setClearRange = useCallback((key: string): void => {
+    setClearReq((prev) => ({ ...prev, timeRange: key as ClearDataTimeRange }))
+  }, [])
+
   /** 「移到文件夹…」面板 */
   const openMovePanel = useCallback((e: ReactMouseEvent, url: string): void => {
     e.preventDefault()
@@ -1565,6 +1631,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         reload()
         return
       }
+      // 第一百一十八阶段：删除浏览数据（达笔同族：Ctrl+Shift+Delete）
+      if (e.ctrlKey && e.shiftKey && (e.key === 'Delete' || e.key === 'delete')) {
+        e.preventDefault()
+        openClearData()
+        return
+      }
       // 第一百一十二阶段：页内查找（达笔同款键位：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个）
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault()
@@ -1589,7 +1661,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeFind, closeSearch, findOpen, openFind, openSearch, reopenClosed, reload, searchOpen, stepFind, toggleBookmarkBar])
+  }, [closeFind, closeSearch, findOpen, openClearData, openFind, openSearch, reopenClosed, reload, searchOpen, stepFind, toggleBookmarkBar])
 
   // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
   useEffect(() => {
@@ -2149,6 +2221,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               >
                 刷新
               </button>
+              {/* 第一百一十八阶段：删除浏览数据（达笔 clear-data） */}
+              <button
+                type="button"
+                data-testid="wb-menu-clear-data"
+                onClick={() => {
+                  setMenuOpen(false)
+                  openClearData()
+                }}
+              >
+                删除浏览数据…（Ctrl+Shift+Delete）
+              </button>
               <button
                 type="button"
                 data-testid="wb-menu-home"
@@ -2647,6 +2730,138 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 onClick={() => commitBookmarkEdit()}
               >
                 保存
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 第一百一十八阶段：「删除浏览数据」弹窗（达笔 clear-data） */}
+      {clearOpen ? (
+        <div
+          className="wb-clear"
+          data-testid="wb-clear-data"
+          aria-busy={clearBusy}
+          data-clear-busy={clearBusy ? 'true' : 'false'}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !clearBusy) setClearOpen(false)
+          }}
+        >
+          <div className="wb-clear-card">
+            <div className="wb-clear-head">删除浏览数据</div>
+            <div className="wb-clear-desc">
+              将删除所选的浏览器数据。时间范围仅精确作用于浏览记录；Cookie 可选择清理范围。
+            </div>
+            <label className="wb-clear-row">
+              <span className="wb-clear-label">时间范围</span>
+              <select
+                className="wb-clear-select"
+                data-testid="wb-clear-range"
+                value={clearReq.timeRange}
+                disabled={clearBusy}
+                onChange={(e) => setClearRange(e.target.value)}
+              >
+                {CLEAR_TIME_RANGES.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="wb-clear-check">
+              <input
+                type="checkbox"
+                data-testid="wb-clear-cache"
+                checked={clearReq.cache}
+                disabled={clearBusy}
+                onChange={(e) => patchClearReq({ cache: e.target.checked })}
+              />
+              <span className="wb-clear-check-body">
+                <span className="wb-clear-check-label">缓存的图片和文件</span>
+                <span className="wb-clear-hint">释放磁盘空间；页面会重新加载。</span>
+              </span>
+            </label>
+            <div className="wb-clear-check">
+              <label className="wb-clear-check-line">
+                <input
+                  type="checkbox"
+                  data-testid="wb-clear-cookies"
+                  checked={clearReq.cookies}
+                  disabled={clearBusy}
+                  onChange={(e) => patchClearReq({ cookies: e.target.checked })}
+                />
+                <span className="wb-clear-check-body">
+                  <span className="wb-clear-check-label">Cookie 及其他网站数据</span>
+                  <span className="wb-clear-hint">
+                    {clearSite ? '可删除所有网站，也可只删除当前网站。' : '将退出所有已登录的网站。'}
+                  </span>
+                </span>
+              </label>
+              {clearReq.cookies && clearSite ? (
+                <div className="wb-clear-scope">
+                  <label className="wb-clear-scope-item">
+                    <input
+                      type="radio"
+                      name="wb-clear-scope"
+                      data-testid="wb-clear-scope-all"
+                      checked={clearReq.cookieScope === 'all'}
+                      disabled={clearBusy}
+                      onChange={() => patchClearReq({ cookieScope: 'all' })}
+                    />
+                    所有网站
+                  </label>
+                  <label className="wb-clear-scope-item">
+                    <input
+                      type="radio"
+                      name="wb-clear-scope"
+                      data-testid="wb-clear-scope-site"
+                      checked={clearReq.cookieScope === 'current-site'}
+                      disabled={clearBusy}
+                      onChange={() => patchClearReq({ cookieScope: 'current-site' })}
+                    />
+                    仅清除 <span className="wb-clear-site">{clearSite}</span>
+                  </label>
+                </div>
+              ) : null}
+            </div>
+            <label className="wb-clear-check">
+              <input
+                type="checkbox"
+                data-testid="wb-clear-history"
+                checked={clearReq.history}
+                disabled={clearBusy}
+                onChange={(e) => patchClearReq({ history: e.target.checked })}
+              />
+              <span className="wb-clear-check-body">
+                <span className="wb-clear-check-label">浏览记录</span>
+                <span className="wb-clear-hint">
+                  清除地址栏补全和历史记录中的记录（按上面的时间范围）。
+                </span>
+              </span>
+            </label>
+            {clearError ? (
+              <div className="wb-clear-error" data-testid="wb-clear-error" role="alert">
+                {clearError}
+              </div>
+            ) : null}
+            <div className="wb-clear-actions">
+              <button
+                type="button"
+                className="wb-clear-btn"
+                data-testid="wb-clear-cancel"
+                disabled={clearBusy}
+                onClick={() => setClearOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-clear-btn wb-clear-btn-primary"
+                data-testid="wb-clear-ok"
+                disabled={clearBusy || isClearDataEmpty(clearReq)}
+                onClick={() => commitClearData()}
+              >
+                {clearBusy ? '正在删除…' : '删除数据'}
               </button>
             </div>
           </div>

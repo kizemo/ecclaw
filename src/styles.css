@@ -87,6 +87,8 @@
   --wb-accent: #2f6bff;
   /* 强调色之上的文字色（accent 按钮前景，避免裸 hex） */
   --wb-on-accent: #ffffff;
+  /* 第一百一十八阶段：危险提示色（删除浏览数据失败文案） */
+  --wb-danger: #f48771;
   /* 磁贴品牌色（外部站点） */
   --wb-tile-taobao: #ff5000;
   --wb-tile-qianniu: #ff7a00;
@@ -193,6 +195,8 @@
   --wb-menu-bg: #ffffff;
   --wb-accent: #2f6bff;
   --wb-on-accent: #ffffff;
+  /* 第一百一十八阶段：危险提示色（亮色） */
+  --wb-danger: #c72e0f;
   --img-border: #cecece;
   /* ===== 第八十八阶段：画布视图 token（亮色）===== */
   --canvas-bg: #ffffff;
@@ -1031,6 +1035,50 @@ button.link:hover { text-decoration: underline; }
 .wb-bm-edit-btn:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
 .wb-bm-edit-btn-primary { border-color: var(--wb-accent); background: var(--wb-accent); color: var(--wb-on-accent); }
 .wb-bm-edit-btn-primary:hover { background: var(--wb-accent); color: var(--wb-on-accent); }
+
+/* ---------- 删除浏览数据（第一百一十八阶段，对齐达笔 clear-data 弹窗） ---------- */
+.wb-clear {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center;
+  background: var(--wb-hover);
+}
+.wb-clear-card {
+  display: flex; flex-direction: column; gap: 8px;
+  width: 420px; max-width: calc(100vw - 32px); padding: 14px 16px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: var(--wb-menu-bg);
+  box-shadow: 0 12px 32px var(--wb-hover);
+}
+.wb-clear-head { color: var(--wb-text-strong); font-size: var(--fs-12); font-weight: 600; }
+.wb-clear-desc { color: var(--wb-muted); font-size: var(--fs-11); line-height: 1.5; }
+.wb-clear-row { display: flex; align-items: center; gap: 8px; }
+.wb-clear-label { flex: 0 0 56px; color: var(--wb-muted); font-size: var(--fs-11); }
+.wb-clear-select {
+  flex: 1 1 auto; min-width: 0; height: 22px; padding: 0 4px;
+  border: 1px solid var(--wb-line); border-radius: 3px;
+  background: var(--wb-url-bg); color: var(--wb-text-strong);
+  font-size: var(--fs-11);
+}
+.wb-clear-check { display: flex; align-items: flex-start; gap: 8px; }
+.wb-clear-check-line { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; }
+.wb-clear-check-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-clear-check-label { color: var(--wb-text-strong); font-size: var(--fs-11); }
+.wb-clear-hint { color: var(--wb-muted); font-size: var(--fs-11); }
+.wb-clear-scope { margin-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.wb-clear-scope-item { display: flex; align-items: center; gap: 6px; color: var(--wb-text); font-size: var(--fs-11); }
+.wb-clear-site { color: var(--wb-text-strong); }
+.wb-clear-error { color: var(--wb-danger); font-size: var(--fs-11); }
+.wb-clear-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.wb-clear-btn {
+  padding: 3px 12px;
+  border: 1px solid var(--wb-line); border-radius: 4px;
+  background: transparent; color: var(--wb-text);
+  font-size: var(--fs-11); cursor: pointer;
+}
+.wb-clear-btn:hover:not(:disabled) { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-clear-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.wb-clear-btn-primary { border-color: var(--wb-accent); background: var(--wb-accent); color: var(--wb-on-accent); }
+.wb-clear-btn-primary:hover:not(:disabled) { background: var(--wb-accent); color: var(--wb-on-accent); }
 
 /* ---------- 书签导入（第一百一十六阶段）：结果提示 + 隐藏文件框 ---------- */
 .wb-toast {

@@ -51,6 +51,7 @@ import type {
   ApprovalScope,
   AllowRule
 } from '../shared/types'
+import type { ClearDataRequest, ClearDataResult } from '../shared/clear-data'
 
 /**
  * 渲染进程只拿到这层白名单 API，不暴露 node/electron 能力。
@@ -133,6 +134,9 @@ const api: EcclawApi = {
     // 第一百零八阶段：地址栏联想 · 查历史
     historySuggest: (query: string, limit?: number): Promise<HostHistorySuggestion[]> =>
       ipcRenderer.invoke('host:history-suggest', query, limit),
+    // 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data 弹窗）
+    clearData: (req: ClearDataRequest): Promise<ClearDataResult> =>
+      ipcRenderer.invoke('host:clear-data', req),
     // 第一百一十二阶段：页内查找（对齐达笔 findNext / findPrev）
     findInPage: (text: string, opts?: { forward?: boolean; restart?: boolean }): Promise<boolean> =>
       ipcRenderer.invoke('host:find-in-page', text, opts),

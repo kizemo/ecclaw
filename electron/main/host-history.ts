@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
+import { filterHistoryBySince } from '../shared/clear-data'
 
 /**
  * 浏览器访问历史存储（第一百零八阶段 · 对齐达笔 omnibox 联想）。
@@ -217,4 +218,26 @@ export function suggest(query: string, limit = 8, now = Date.now()): HistorySugg
 /** 单测/复位用：清内存表（不落盘、不删文件） */
 export function resetHostHistoryForTest(): void {
   store = null
+}
+
+/**
+ * 清浏览记录（第一百一十八阶段「删除浏览数据」用）。
+ * since=null → 全清；否则只删「上次访问早于 since」的条目（时间范围口径）。
+ * 立即落盘（不等防抖）—— 用户的删除动作要当场生效。
+ * 返回清掉的条数。
+ */
+export function clearHostHistory(since: number | null = null): number {
+  const table = loadStore()
+  const entries = [...table.values()]
+  const { kept, removed } = filterHistoryBySince(entries, since)
+  if (removed === 0) return 0
+  table.clear()
+  for (const e of kept) table.set(e.url, e)
+  // 立即落盘：先掐掉挂起的防抖定时器，再直接写
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  persistNow()
+  return removed
 }
