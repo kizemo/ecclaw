@@ -23,6 +23,12 @@ import {
   mergeImportedBookmarks,
   parseBookmarkHtml
 } from '../lib/bookmark-html'
+import {
+  applyBookmarkEdit,
+  collectFolderBookmarkUrls,
+  countFolderBookmarks,
+  isHttpBookmarkUrl
+} from '../lib/bookmark-ops'
 
 /**
  * 工作台（第九十五阶段）—— 达笔「桌面」同款：内置浏览器 + 多标签 + 首页磁贴。
@@ -293,6 +299,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [bmBarMenu, setBmBarMenu] = useState<{ x: number; y: number } | null>(null)
   /** 隐藏的文件选择框（点「导入书签…」后由它弹系统文件对话框） */
   const bmFileRef = useRef<HTMLInputElement | null>(null)
+  /* ---------- 第一百一十七阶段：书签操作补齐（达笔 bookmark-ctx 动作全集） ---------- */
+  /** 「修改…」弹窗状态（null = 未打开；url = 被改书签的原地址） */
+  const [bmEdit, setBmEdit] = useState<{ url: string; title: string; urlDraft: string } | null>(null)
+  /** 「修改…」弹窗的校验提示（空串 = 无提示） */
+  const [bmEditHint, setBmEditHint] = useState('')
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -917,6 +928,80 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     const timer = window.setTimeout(() => setBmImportHint(''), 8000)
     return () => window.clearTimeout(timer)
   }, [bmImportHint])
+
+  /* ---------- 第一百一十七阶段：书签操作补齐（达笔 bookmark-ctx 动作全集） ---------- */
+
+  /**
+   * 「在新标签页中打开」（达笔 action `open-new-tab`）。
+   * 达笔主进程 `openBookmark(url)` → `store.addTab({source:"bookmark"})` = 新开标签并聚焦。
+   */
+  const openBookmarkInNewTab = useCallback(
+    (url: string): void => {
+      setBmCtx(null)
+      setBmOpenFolder(null)
+      void api.host.openTab(url).then(applyTabs)
+    },
+    [applyTabs]
+  )
+
+  /**
+   * 中键（button === 1）打开书签 —— 达笔书签栏项 `onAuxClick: z => z.button===1 && T(j.url)`。
+   * 达笔的 T 与左键同路径（都调 openBookmark = 新标签页打开），故 ecclaw 中键 = 新标签页打开。
+   */
+  const openBookmarkOnAuxClick = useCallback(
+    (e: ReactMouseEvent, url: string): void => {
+      if (e.button !== 1) return
+      e.preventDefault()
+      openBookmarkInNewTab(url)
+    },
+    [openBookmarkInNewTab]
+  )
+
+  /** 「打开所有书签(N)」（达笔 action `open-all`）：文件夹内（含子文件夹）书签逐个开新标签 */
+  const openAllFolderBookmarks = useCallback(
+    (folderId: string): void => {
+      const urls = collectFolderBookmarkUrls(folders, bookmarks, folderId)
+      setBmCtx(null)
+      setBmOpenFolder(null)
+      if (urls.length === 0) return
+      void (async (): Promise<void> => {
+        let list: HostTabInfo[] | null = null
+        for (const u of urls) {
+          list = await api.host.openTab(u)
+        }
+        if (list) applyTabs(list)
+      })()
+    },
+    [folders, bookmarks, applyTabs]
+  )
+
+  /** 进入「修改…」（达笔 action `edit` + mode `edit-modal`：名称 / 网址） */
+  const startBookmarkEdit = useCallback(
+    (url: string): void => {
+      const b = bookmarks.find((x) => x.url === url)
+      setBmCtx(null)
+      setBmEditHint('')
+      setBmEdit({ url, title: b?.title ?? '', urlDraft: b?.url ?? url })
+    },
+    [bookmarks]
+  )
+
+  /** 提交「修改…」：网址只认 http/https；空标题回落原标题；空网址回落原网址 */
+  const commitBookmarkEdit = useCallback((): void => {
+    if (!bmEdit) return
+    const draft = bmEdit.urlDraft.trim()
+    if (draft && !isHttpBookmarkUrl(draft)) {
+      setBmEditHint('网址需以 http:// 或 https:// 开头')
+      return
+    }
+    const next = applyBookmarkEdit(bookmarks, bmEdit.url, {
+      title: bmEdit.title,
+      url: bmEdit.urlDraft
+    })
+    setBmEdit(null)
+    setBmEditHint('')
+    if (next !== bookmarks) saveBookmarks(next)
+  }, [bmEdit, bookmarks, saveBookmarks])
 
   /** 「移到文件夹…」面板 */
   const openMovePanel = useCallback((e: ReactMouseEvent, url: string): void => {
@@ -2213,6 +2298,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                   goto(b.url)
                 }}
                 onContextMenu={(e) => openBookmarkCtx(e, 'bookmark', b.url)}
+                onAuxClick={(e) => openBookmarkOnAuxClick(e, b.url)}
               >
                 <span className="wb-bm-glyph">{b.title.slice(0, 1)}</span>
                 <span className="wb-bm-title">{b.title}</span>
@@ -2411,6 +2497,16 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               <button
                 type="button"
                 className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-open-all"
+                disabled={countFolderBookmarks(folders, bookmarks, bmCtx.id) === 0}
+                onClick={() => openAllFolderBookmarks(bmCtx.id)}
+              >
+                打开所有书签({countFolderBookmarks(folders, bookmarks, bmCtx.id)})
+              </button>
+              <div className="wb-bm-ctx-sep" />
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
                 data-testid="wb-bm-ctx-new"
                 onClick={() => createFolder(bmCtx.id)}
               >
@@ -2435,6 +2531,23 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-open-tab"
+                onClick={() => openBookmarkInNewTab(bmCtx.id)}
+              >
+                在新标签页中打开
+              </button>
+              <button
+                type="button"
+                className="wb-bm-ctx-item"
+                data-testid="wb-bm-ctx-edit"
+                onClick={() => startBookmarkEdit(bmCtx.id)}
+              >
+                修改…
+              </button>
+              <div className="wb-bm-ctx-sep" />
               <button
                 type="button"
                 className="wb-bm-ctx-item"
@@ -2464,6 +2577,79 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
             </>
           )}
+        </div>
+      ) : null}
+
+      {/* 第一百一十七阶段：「修改…」弹窗（达笔 bookmark-edit / edit-modal：名称 + 网址） */}
+      {bmEdit ? (
+        <div
+          className="wb-bm-edit"
+          data-testid="wb-bm-edit"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setBmEdit(null)
+              setBmEditHint('')
+            }
+          }}
+        >
+          <div className="wb-bm-edit-card">
+            <div className="wb-bm-edit-head">修改书签</div>
+            <label className="wb-bm-edit-row">
+              <span className="wb-bm-edit-label">名称</span>
+              <input
+                className="wb-bm-edit-input"
+                data-testid="wb-bm-edit-title"
+                value={bmEdit.title}
+                autoFocus
+                onChange={(e) => setBmEdit({ ...bmEdit, title: e.target.value })}
+              />
+            </label>
+            <label className="wb-bm-edit-row">
+              <span className="wb-bm-edit-label">网址</span>
+              <input
+                className="wb-bm-edit-input"
+                data-testid="wb-bm-edit-url"
+                value={bmEdit.urlDraft}
+                onChange={(e) => setBmEdit({ ...bmEdit, urlDraft: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    commitBookmarkEdit()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setBmEdit(null)
+                    setBmEditHint('')
+                  }
+                }}
+              />
+            </label>
+            {bmEditHint ? (
+              <div className="wb-bm-edit-hint" data-testid="wb-bm-edit-hint">
+                {bmEditHint}
+              </div>
+            ) : null}
+            <div className="wb-bm-edit-actions">
+              <button
+                type="button"
+                className="wb-bm-edit-btn"
+                data-testid="wb-bm-edit-cancel"
+                onClick={() => {
+                  setBmEdit(null)
+                  setBmEditHint('')
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-bm-edit-btn wb-bm-edit-btn-primary"
+                data-testid="wb-bm-edit-save"
+                onClick={() => commitBookmarkEdit()}
+              >
+                保存
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

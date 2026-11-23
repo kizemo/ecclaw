@@ -85,6 +85,8 @@
   --wb-menu-bg: #252526;
   /* 第一百一十四阶段：书签栏拖拽插入线 / 落点高亮（达笔 --accent 同款蓝） */
   --wb-accent: #2f6bff;
+  /* 强调色之上的文字色（accent 按钮前景，避免裸 hex） */
+  --wb-on-accent: #ffffff;
   /* 磁贴品牌色（外部站点） */
   --wb-tile-taobao: #ff5000;
   --wb-tile-qianniu: #ff7a00;
@@ -190,6 +192,7 @@
   --wb-url-bg: #ffffff;
   --wb-menu-bg: #ffffff;
   --wb-accent: #2f6bff;
+  --wb-on-accent: #ffffff;
   --img-border: #cecece;
   /* ===== 第八十八阶段：画布视图 token（亮色）===== */
   --canvas-bg: #ffffff;
@@ -989,6 +992,45 @@ button.link:hover { text-decoration: underline; }
   font-size: var(--fs-11); text-align: left; cursor: pointer;
 }
 .wb-bm-ctx-item:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-bm-ctx-item:disabled { color: var(--wb-faint); cursor: default; }
+.wb-bm-ctx-item:disabled:hover { background: transparent; color: var(--wb-faint); }
+.wb-bm-ctx-sep { height: 1px; margin: 4px 2px; background: var(--wb-line); }
+
+/* ---------- 书签「修改…」弹窗（第一百一十七阶段，达笔 bookmark-edit / edit-modal） ---------- */
+.wb-bm-edit {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center;
+  background: var(--wb-hover);
+}
+.wb-bm-edit-card {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 320px; padding: 14px 16px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: var(--wb-menu-bg);
+  box-shadow: 0 12px 32px var(--wb-hover);
+}
+.wb-bm-edit-head { color: var(--wb-text-strong); font-size: var(--fs-12); font-weight: 600; }
+.wb-bm-edit-row { display: flex; align-items: center; gap: 8px; }
+.wb-bm-edit-label {
+  flex: 0 0 40px; color: var(--wb-muted); font-size: var(--fs-11);
+}
+.wb-bm-edit-input {
+  flex: 1 1 auto; min-width: 0; height: 22px; padding: 0 6px;
+  border: 1px solid var(--wb-line); border-radius: 3px;
+  background: var(--wb-url-bg); color: var(--wb-text-strong);
+  font-size: var(--fs-11);
+}
+.wb-bm-edit-hint { color: var(--wb-muted); font-size: var(--fs-11); }
+.wb-bm-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.wb-bm-edit-btn {
+  padding: 3px 12px;
+  border: 1px solid var(--wb-line); border-radius: 4px;
+  background: transparent; color: var(--wb-text);
+  font-size: var(--fs-11); cursor: pointer;
+}
+.wb-bm-edit-btn:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-bm-edit-btn-primary { border-color: var(--wb-accent); background: var(--wb-accent); color: var(--wb-on-accent); }
+.wb-bm-edit-btn-primary:hover { background: var(--wb-accent); color: var(--wb-on-accent); }
 
 /* ---------- 书签导入（第一百一十六阶段）：结果提示 + 隐藏文件框 ---------- */
 .wb-toast {
