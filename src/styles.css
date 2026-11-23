@@ -990,6 +990,17 @@ button.link:hover { text-decoration: underline; }
 }
 .wb-bm-ctx-item:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
 
+/* ---------- 书签导入（第一百一十六阶段）：结果提示 + 隐藏文件框 ---------- */
+.wb-toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 60;
+  max-width: 320px; padding: 8px 12px;
+  border: 1px solid var(--wb-line); border-radius: 6px;
+  background: var(--wb-menu-bg); color: var(--wb-text-strong);
+  box-shadow: 0 8px 24px var(--wb-hover);
+  font-size: var(--fs-11);
+}
+.wb-file-hidden { display: none; }
+
 /* ---------- 书签栏拖拽（第一百一十四阶段，对齐达笔 bm-bar 拖拽 + bmfly 浮层） ---------- */
 .wb-bms { position: relative; }
 .wb-bms.is-dragging { user-select: none; cursor: grabbing; }

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent as ReactChangeEvent,
   type JSX,
   type MouseEvent as ReactMouseEvent
 } from 'react'
@@ -17,6 +18,11 @@ import {
   IconPlus,
   IconReload
 } from './icons'
+import {
+  formatImportMessage,
+  mergeImportedBookmarks,
+  parseBookmarkHtml
+} from '../lib/bookmark-html'
 
 /**
  * 工作台（第九十五阶段）—— 达笔「桌面」同款：内置浏览器 + 多标签 + 首页磁贴。
@@ -280,6 +286,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** chevron 折叠菜单锚点（null = 关闭） */
   const [bmMore, setBmMore] = useState<{ left: number; top: number } | null>(null)
   const bmHiddenRef = useRef<string[]>([])
+  /* ---------- 第一百一十六阶段：书签导入 HTML（达笔「导入书签…」） ---------- */
+  /** 导入结果提示（空串 = 不显示） */
+  const [bmImportHint, setBmImportHint] = useState('')
+  /** 书签栏空白处右键菜单锚点（null = 关闭） */
+  const [bmBarMenu, setBmBarMenu] = useState<{ x: number; y: number } | null>(null)
+  /** 隐藏的文件选择框（点「导入书签…」后由它弹系统文件对话框） */
+  const bmFileRef = useRef<HTMLInputElement | null>(null)
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -853,6 +866,58 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     []
   )
 
+  /* ---------- 第一百一十六阶段：书签导入 HTML（达笔「导入书签…」） ---------- */
+
+  /** 书签栏空白处右键菜单（菜单里带「导入书签…」—— 达笔书签菜单同款位置） */
+  const openBarCtx = useCallback((e: ReactMouseEvent): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    setBmBarMenu({ x: e.clientX, y: e.clientY })
+    setBmCtx(null)
+  }, [])
+
+  /** 弹系统文件对话框选书签 HTML（达笔 import-bookmarks-html 入口） */
+  const startBmImport = useCallback((): void => {
+    setBmBarMenu(null)
+    setBmCtx(null)
+    setMenuOpen(false)
+    bmFileRef.current?.click()
+  }, [])
+
+  /** 读文件 → 解析 → 并进书签表 → 提示结果（用户取消 = 静默，对齐达笔 cancelled） */
+  const handleBmImportFile = useCallback(
+    async (e: ReactChangeEvent<HTMLInputElement>): Promise<void> => {
+      const file = e.target.files?.[0]
+      e.target.value = '' // 允许连续选同一个文件再导一次
+      if (!file) return
+      let text: string
+      try {
+        text = await file.text()
+      } catch {
+        setBmImportHint('导入失败：文件无法读取')
+        return
+      }
+      const parsed = parseBookmarkHtml(text)
+      const merged = mergeImportedBookmarks(bookmarks, folders, parsed, () => {
+        bmSeqRef.current += 1
+        return `f${Date.now().toString(36)}-${bmSeqRef.current}`
+      })
+      if (merged.imported > 0 || merged.folders.length > folders.length) {
+        saveBookmarks(merged.bookmarks)
+        saveFolders(merged.folders)
+      }
+      setBmImportHint(formatImportMessage(merged))
+    },
+    [bookmarks, folders, saveBookmarks, saveFolders]
+  )
+
+  /** 导入提示 8 秒后自动消失 */
+  useEffect(() => {
+    if (!bmImportHint) return
+    const timer = window.setTimeout(() => setBmImportHint(''), 8000)
+    return () => window.clearTimeout(timer)
+  }, [bmImportHint])
+
   /** 「移到文件夹…」面板 */
   const openMovePanel = useCallback((e: ReactMouseEvent, url: string): void => {
     e.preventDefault()
@@ -1076,7 +1141,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   /** 点面板/菜单外部 → 收起文件夹面板与右键菜单 */
   useEffect(() => {
-    if (!bmOpenFolder && !bmCtx && !bmMove && !bmMore) return
+    if (!bmOpenFolder && !bmCtx && !bmMove && !bmMore && !bmBarMenu) return
     const onDown = (e: MouseEvent): void => {
       const t = e.target as HTMLElement | null
       if (t && t.closest('.wb-bms, .wb-bm-pop, .wb-bm-ctx')) return
@@ -1084,10 +1149,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       setBmCtx(null)
       setBmMove(null)
       setBmMore(null)
+      setBmBarMenu(null)
     }
     document.addEventListener('mousedown', onDown, true)
     return () => document.removeEventListener('mousedown', onDown, true)
-  }, [bmOpenFolder, bmCtx, bmMove, bmMore])
+  }, [bmOpenFolder, bmCtx, bmMove, bmMore, bmBarMenu])
 
   /* ---------- 第一百一十二阶段：页内查找 ---------- */
 
@@ -1970,6 +2036,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
               <button
                 type="button"
+                data-testid="wb-menu-import-bm"
+                onClick={() => startBmImport()}
+              >
+                导入书签…（HTML）
+              </button>
+              <button
+                type="button"
                 data-testid="wb-menu-dblclose"
                 role="menuitemcheckbox"
                 aria-checked={dblCloseTab}
@@ -2071,6 +2144,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           className={`wb-bms${bmDrag ? ' is-dragging' : ''}`}
           data-testid="wb-bookmarks"
           ref={bmBarRef}
+          onContextMenu={openBarCtx}
         >
           {/* 根级文件夹（点开 → 下拉列出子文件夹与书签；右键 → 新建/重命名/删除） */}
           {rootFolders.map((f) => (
@@ -2189,6 +2263,37 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               style={{ left: `${bmDrop.x}px` }}
             />
           ) : null}
+        </div>
+      ) : null}
+
+      {/* 第一百一十六阶段：隐藏文件框（导入书签 HTML）+ 结果提示 + 书签栏右键菜单 */}
+      <input
+        type="file"
+        accept=".html,.htm,text/html"
+        className="wb-file-hidden"
+        data-testid="wb-bm-import-file"
+        ref={bmFileRef}
+        onChange={(e) => void handleBmImportFile(e)}
+      />
+      {bmImportHint ? (
+        <div className="wb-toast" data-testid="wb-bm-import-hint">
+          {bmImportHint}
+        </div>
+      ) : null}
+      {bmBarMenu ? (
+        <div
+          className="wb-bm-ctx"
+          data-testid="wb-bm-bar-ctx"
+          style={{ left: bmBarMenu.x, top: bmBarMenu.y }}
+        >
+          <button
+            type="button"
+            className="wb-bm-ctx-item"
+            data-testid="wb-bm-bar-import"
+            onClick={() => startBmImport()}
+          >
+            导入书签…（HTML）
+          </button>
         </div>
       ) : null}
 
