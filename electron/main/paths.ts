@@ -61,6 +61,9 @@ export const paths = {
    */
   canvasAgentConfigFile: () => path.join(paths.openclawStateDir(), 'canvas-agent.json'),
 
+  /** 系统下载目录（第一百二十二阶段：工作台下载内容页的落盘根，可被 ECCLAW_DOWNLOADS_DIR 覆盖） */
+  downloadsDir: () => app.getPath('downloads'),
+
   /** 日志 */
   logsDir: () => app.getPath('logs')
 }

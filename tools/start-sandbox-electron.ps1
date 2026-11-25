@@ -18,6 +18,10 @@
 $ErrorActionPreference = 'Stop'
 $port = if ($args.Count -ge 1) { $args[0] } else { '9223' }
 $deskName = if ($args.Count -ge 2) { $args[1] } else { 'ecclaw-test' }
+# 第一百二十二阶段：可选下载目录覆盖（第三参 > 现有环境变量）。CreateProcess 传 env=NULL
+# → 子进程继承本会话环境，所以设在这里就能透传到 Electron 主进程（downloadRoot 读 ECCLAW_DOWNLOADS_DIR）。
+$dlDir = if ($args.Count -ge 3) { $args[2] } else { $env:ECCLAW_DOWNLOADS_DIR }
+if ($dlDir) { $env:ECCLAW_DOWNLOADS_DIR = $dlDir }
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'node_modules\electron\dist\electron.exe'
 if (-not (Test-Path $exe)) { throw "找不到 electron.exe：$exe（先 npm install）" }

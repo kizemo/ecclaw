@@ -357,6 +357,45 @@ export interface HostHistoryListItem {
 }
 
 /**
+ * 第一百二十二阶段：下载状态（对齐达笔 browser-downloads，态集裁剪）。
+ * 达笔有 10 态（含 queued/paused/canResume 一族）；Electron DownloadItem 实际只有
+ * progressing/interrupted + done 三终态 → ecclaw 只做四类，暂停/继续/重试砍掉（README §5.126）。
+ */
+export type HostDownloadState = 'progressing' | 'completed' | 'cancelled' | 'interrupted'
+
+/**
+ * 下载记录的一行（对齐达笔 browser-downloads 行字段的 ecclaw 子集）。
+ * 只记文件名 + 地址 + 大小 + 状态 + savePath，**不记文件内容**。
+ */
+export interface HostDownloadItem {
+  /** 存储分配的记录 id（重启从盘上 max(id)+1 续号） */
+  id: number
+  /** 实际落盘文件名（同名去重后） */
+  filename: string
+  /** 下载地址 */
+  url: string
+  /** 触发下载的页面地址 */
+  sourcePageUrl: string
+  /** 页面域名（「来自 X」用） */
+  sourcePageDomain: string
+  /** 落盘完整路径 */
+  savePath: string
+  state: HostDownloadState
+  /** 0 = 未知 */
+  totalBytes: number
+  receivedBytes: number
+  startedAt: number
+  /** 终态时间戳；progressing 时为 null */
+  endedAt: number | null
+}
+
+/** 主进程 → 渲染侧的下载事件（面板按 id upsert 合并） */
+export interface HostDownloadEvent {
+  kind: 'upsert'
+  item: HostDownloadItem
+}
+
+/**
  * 第一百一十二阶段：页内查找结果（主进程 `found-in-page` 事件转发给渲染侧）。
  * 口径对齐 Chromium/达笔：`activeIndex` 从 1 起，`matchCount` 是页面内命中总数。
  */
@@ -1027,6 +1066,22 @@ export interface EcclawApi {
      * 返回实际删掉的条数。
      */
     historyRemove(urls: string[]): Promise<number>
+    /**
+     * 第一百二十二阶段：下载记录列表（对齐达笔 browser-downloads 页）。
+     * 按 startedAt 倒序；query 非空时按 文件名 / 地址 / 来源域名 包含过滤。
+     */
+    downloadsList(query?: string): Promise<HostDownloadItem[]>
+    /**
+     * 第一百二十二阶段：删除下载记录（**不删文件**，达笔「从下载内容中移除」同款语义）。
+     * 返回实际删掉的条数。
+     */
+    downloadsRemove(ids: number[]): Promise<number>
+    /** 第一百二十二阶段：用系统默认程序打开已下载文件；未知 id → false */
+    downloadsOpen(id: number): Promise<boolean>
+    /** 第一百二十二阶段：在文件夹中显示（shell.showItemInFolder）；未知 id → false */
+    downloadsReveal(id: number): Promise<boolean>
+    /** 第一百二十二阶段：订阅下载事件（will-download / updated 节流 / done 推送） */
+    onDownloadUpdate(cb: (ev: HostDownloadEvent) => void): () => void
     /**
      * 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data）。
      * 勾选项：缓存的图片和文件 / Cookie 及其他网站数据 / 浏览记录；

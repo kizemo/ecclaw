@@ -21,6 +21,7 @@ import {
   IconReload
 } from './icons'
 import HistoryPanel from './HistoryPanel'
+import DownloadsPanel from './DownloadsPanel'
 import {
   formatImportMessage,
   mergeImportedBookmarks,
@@ -331,6 +332,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /* ---------- 第一百二十一阶段：历史记录面板（达笔 browser-history 页） ---------- */
   /** 面板是否打开 */
   const [historyOpen, setHistoryOpen] = useState(false)
+  /* ---------- 第一百二十二阶段：下载内容面板（达笔 browser-downloads 页） ---------- */
+  /** 面板是否打开 */
+  const [downloadsOpen, setDownloadsOpen] = useState(false)
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -1204,6 +1208,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     })
   }, [])
 
+  /* ---------- 第一百二十二阶段：下载内容面板 ---------- */
+
+  /** 打开下载内容面板（Chrome 族标准键位：Ctrl+J） */
+  const openDownloads = useCallback((): void => {
+    setDownloadsOpen(true)
+  }, [])
+
+  /** 关闭下载内容面板 */
+  const closeDownloads = useCallback((): void => {
+    setDownloadsOpen(false)
+  }, [])
+
   /** 改时间范围 */
   const setClearRange = useCallback((key: string): void => {
     clearTouchedRef.current = true
@@ -1782,6 +1798,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'h' || e.key === 'H')) {
         e.preventDefault()
         openHistory()
+        return
+      }
+      // 第一百二十二阶段：下载内容页（Chrome 族标准键位：Ctrl+J）
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'j' || e.key === 'J')) {
+        e.preventDefault()
+        openDownloads()
         return
       }
       // 第一百一十二阶段：页内查找（达笔同款键位：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个）
@@ -2405,6 +2427,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 }}
               >
                 历史记录…（Ctrl+H）
+              </button>
+              {/* 第一百二十二阶段：下载内容（达笔 browser-downloads 页 · Ctrl+J） */}
+              <button
+                type="button"
+                data-testid="wb-menu-downloads"
+                onClick={() => {
+                  setMenuOpen(false)
+                  openDownloads()
+                }}
+              >
+                下载内容…（Ctrl+J）
               </button>
               {/* 第一百一十八阶段：删除浏览数据（达笔 clear-data） */}
               <button
@@ -3031,6 +3064,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           }}
         />
       ) : null}
+
+      {/* 第一百二十二阶段：下载内容面板（达笔 browser-downloads 页） */}
+      {downloadsOpen ? <DownloadsPanel onClose={closeDownloads} /> : null}
 
       {/* 第一百一十八阶段：「删除浏览数据」弹窗（达笔 clear-data） */}
       {clearOpen ? (

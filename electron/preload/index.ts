@@ -31,6 +31,8 @@ import type {
   HostProfileState,
   HostHistorySuggestion,
   HostHistoryListItem,
+  HostDownloadItem,
+  HostDownloadEvent,
   HostSavedMarkdown,
   HostStatus,
   HostTabInfo,
@@ -146,6 +148,22 @@ const api: EcclawApi = {
       ipcRenderer.invoke('host:history-list', query),
     historyRemove: (urls: string[]): Promise<number> =>
       ipcRenderer.invoke('host:history-remove', urls),
+    // 第一百二十二阶段：下载内容页（对齐达笔 browser-downloads）
+    downloadsList: (query?: string): Promise<HostDownloadItem[]> =>
+      ipcRenderer.invoke('host:downloads-list', query),
+    downloadsRemove: (ids: number[]): Promise<number> =>
+      ipcRenderer.invoke('host:downloads-remove', ids),
+    downloadsOpen: (id: number): Promise<boolean> =>
+      ipcRenderer.invoke('host:downloads-open', id),
+    downloadsReveal: (id: number): Promise<boolean> =>
+      ipcRenderer.invoke('host:downloads-reveal', id),
+    onDownloadUpdate: (cb: (ev: HostDownloadEvent) => void): (() => void) => {
+      const listener = (_e: unknown, ev: HostDownloadEvent): void => cb(ev)
+      ipcRenderer.on('host:download-event', listener)
+      return () => {
+        ipcRenderer.removeListener('host:download-event', listener)
+      }
+    },
     // 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data 弹窗）
     clearData: (req: ClearDataRequest): Promise<ClearDataResult> =>
       ipcRenderer.invoke('host:clear-data', req),

@@ -54,6 +54,10 @@ import {
   hostHistorySuggest,
   hostHistoryList,
   hostHistoryRemove,
+  hostDownloadsList,
+  hostDownloadsRemove,
+  hostDownloadsOpen,
+  hostDownloadsReveal,
   hostClearData,
   hostClearDataPrefs,
   hostCloseTab,
@@ -324,6 +328,11 @@ function registerIpc(): void {
   // 历史记录页（第一百二十一阶段 · 对齐达笔 browser-history）
   ipcMain.handle('host:history-list', (_e, query?: string) => hostHistoryList(query))
   ipcMain.handle('host:history-remove', (_e, urls?: string[]) => hostHistoryRemove(urls))
+  // 下载内容页（第一百二十二阶段 · 对齐达笔 browser-downloads；事件通道 host:download-event 由 browser-host 直接 send）
+  ipcMain.handle('host:downloads-list', (_e, query?: string) => hostDownloadsList(query))
+  ipcMain.handle('host:downloads-remove', (_e, ids?: number[]) => hostDownloadsRemove(ids))
+  ipcMain.handle('host:downloads-open', (_e, id?: number) => hostDownloadsOpen(id))
+  ipcMain.handle('host:downloads-reveal', (_e, id?: number) => hostDownloadsReveal(id))
   // 删除浏览数据（第一百一十八阶段 · 对齐达笔 clear-data 弹窗）
   ipcMain.handle('host:clear-data', (_e, req: unknown) => hostClearData(req))
   // 删除浏览数据 · 偏好（第一百一十九阶段 · 对齐达笔 browser-clear-data-prefs.json）

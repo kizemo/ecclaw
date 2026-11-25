@@ -1,11 +1,21 @@
-import { BrowserWindow, WebContentsView } from 'electron'
+import { BrowserWindow, WebContentsView, session } from 'electron'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import { requestWriteApproval, runWithWriteApproval, type WriteSource } from './write-guard'
 import { pushHostEvent } from './host-events'
 import { buildExtractPayload, type MdNode } from './browser-markdown'
 import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import { recordVisit } from './host-history'
-import type { HostContentExtract, HostFindCommand, HostFindResult } from '../shared/types'
+import {
+  beginDownload,
+  downloadRoot,
+  finishDownload,
+  snapshotDownload,
+  uniquePath,
+  updateDownloadProgress
+} from './host-downloads'
+import type { HostContentExtract, HostDownloadEvent, HostFindCommand, HostFindResult } from '../shared/types'
 
 /**
  * 内嵌浏览器宿主（ecclaw 最小宿主原型）。
@@ -313,6 +323,8 @@ export class BrowserHost {
     }
     this.tabMap.set(id, tab)
     this.wireTab(tab)
+    // 第一百二十二阶段：下载捕获（按 partition 去重挂 watch，幂等）
+    this.watchDownloads(tabPartition)
     // 网络捕获是开着的 → 新页也要挂上（否则 observe 在新页上抓不到请求）
     if (this.netCaptureEnabled) {
       try {
@@ -404,6 +416,91 @@ export class BrowserHost {
       // 页被销毁（崩溃 / 被关）→ 会话也要跟着变
       this.schedulePersist()
     })
+  }
+
+  /**
+   * 触发下载的页面地址（wc 可能已销毁 → 空串兜底，别让它炸 will-download）。
+   */
+  private pageUrlOf(wc: Electron.WebContents): string {
+    try {
+      return wc.isDestroyed() ? '' : wc.getURL()
+    } catch {
+      return ''
+    }
+  }
+
+  /**
+   * 已挂 will-download 的 partition 集合（第一百二十二阶段）。
+   * 多标签共用同一 partition → 只挂一次监听，防重复记录。
+   */
+  private downloadsWatched = new Set<string>()
+
+  /**
+   * 下载捕获（第一百二十二阶段 · 对齐达笔 dabi-main `ses.on("will-download")`）。
+   * 本轮不弹保存框：第一时间 setSavePath 直接落下载目录（不调用会弹系统保存框，Electron 默认行为）。
+   */
+  private watchDownloads(partition: string): void {
+    if (this.downloadsWatched.has(partition)) return
+    this.downloadsWatched.add(partition)
+    try {
+      const ses = session.fromPartition(partition)
+      ses.on('will-download', (_event, item, wc) => {
+        try {
+          const dir = downloadRoot()
+          fs.mkdirSync(dir, { recursive: true })
+          const savePath = uniquePath(dir, item.getFilename() || 'download')
+          item.setSavePath(savePath)
+          const pageUrl = this.pageUrlOf(wc)
+          let domain = ''
+          try {
+            domain = pageUrl ? new URL(pageUrl).hostname.toLowerCase() : ''
+          } catch {
+            /* 解析不出域名 → 空串，行上不显示「来自」 */
+          }
+          const rec = beginDownload({
+            filename: path.basename(savePath),
+            url: item.getURL() || '',
+            pageUrl,
+            domain,
+            savePath
+          })
+          this.emitDownload({ kind: 'upsert', item: rec })
+          let lastPush = 0
+          item.on('updated', (_e, state) => {
+            updateDownloadProgress(rec.id, item.getReceivedBytes(), item.getTotalBytes())
+            const now = Date.now()
+            // updated 高频 → 800ms 节流推 IPC；interrupted 立即可见
+            if (state === 'interrupted' || now - lastPush >= 800) {
+              lastPush = now
+              const snap = snapshotDownload(rec.id)
+              if (snap) this.emitDownload({ kind: 'upsert', item: snap })
+            }
+          })
+          item.on('done', (_e, state) => {
+            // done 三终态映射（d.ts 各版本联合不全 → 字符串化兜底，未知态归 interrupted）
+            const s = String(state ?? '')
+            const final: 'completed' | 'cancelled' | 'interrupted' =
+              s === 'completed' ? 'completed' : s === 'cancelled' ? 'cancelled' : 'interrupted'
+            const snap = finishDownload(rec.id, final)
+            if (snap) this.emitDownload({ kind: 'upsert', item: snap })
+          })
+        } catch {
+          /* 下载挂点失败不该影响页面 */
+        }
+      })
+    } catch {
+      /* partition 异常 → 不挂（页面照常） */
+    }
+  }
+
+  /** 推下载事件给渲染侧（emitTabs 同款风格） */
+  private emitDownload(ev: HostDownloadEvent): void {
+    try {
+      if (this.owner.isDestroyed()) return
+      this.owner.webContents.send('host:download-event', ev)
+    } catch {
+      /* 窗口没了就不推了 */
+    }
   }
 
   /** 推标签页快照给渲染侧（主进程 → 渲染进程） */

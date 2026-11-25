@@ -1,6 +1,11 @@
-import { session, type BrowserWindow, type Cookie } from 'electron'
+import { session, shell, type BrowserWindow, type Cookie } from 'electron'
 import { BrowserHost } from './browser-host'
 import { suggest as historySuggestFn, listHostHistory as historyListFn, removeHostHistory } from './host-history'
+import {
+  getHostDownloadSavePath,
+  listHostDownloads,
+  removeHostDownloads
+} from './host-downloads'
 import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
 import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
@@ -276,6 +281,44 @@ export function hostHistoryList(query?: string): ReturnType<typeof historyListFn
  */
 export function hostHistoryRemove(urls?: string[]): number {
   return removeHostHistory(Array.isArray(urls) ? urls : [])
+}
+
+/* ------------------------------------------------------------------
+ * 下载内容页（第一百二十二阶段 · 对齐达笔 browser-downloads）
+ * ------------------------------------------------------------------ */
+
+/** 下载记录列表：只读本地存储，零网络 */
+export function hostDownloadsList(query?: string) {
+  return listHostDownloads(typeof query === 'string' ? query : '')
+}
+
+/** 删除下载记录（不删文件），返回实际删掉的条数 */
+export function hostDownloadsRemove(ids?: number[]): number {
+  return removeHostDownloads(Array.isArray(ids) ? ids : [])
+}
+
+/** 用系统默认程序打开已下载文件（shell.openPath 空串 = 成功）；未知 id → false */
+export async function hostDownloadsOpen(id?: number): Promise<boolean> {
+  const savePath = typeof id === 'number' ? getHostDownloadSavePath(id) : null
+  if (!savePath) return false
+  try {
+    const err = await shell.openPath(savePath)
+    return err === ''
+  } catch {
+    return false
+  }
+}
+
+/** 在文件夹中显示（shell.showItemInFolder）；未知 id → false */
+export function hostDownloadsReveal(id?: number): boolean {
+  const savePath = typeof id === 'number' ? getHostDownloadSavePath(id) : null
+  if (!savePath) return false
+  try {
+    shell.showItemInFolder(savePath)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /* ------------------------------------------------------------------
