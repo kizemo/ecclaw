@@ -337,6 +337,26 @@ export interface HostHistorySuggestion {
 }
 
 /**
+ * 第一百二十一阶段：历史记录列表条目（对齐达笔 browser-history 页）。
+ *
+ * 口径差异（已在 README §5.125 写明）：达笔按**每次访问**存一条 visit，
+ * ecclaw 的 host-history 是**按 URL 聚合**（同一地址只有一条，visitCount 累加）→
+ * 面板每 URL 一行，时间 = 最近一次访问时间。
+ */
+export interface HostHistoryListItem {
+  url: string
+  title: string
+  /** 该地址累计访问次数 */
+  visitCount: number
+  /** 最近一次访问时间戳（ms） */
+  lastVisited: number
+  /** 是否被用户访问过 */
+  hasUserVisit: boolean
+  /** 是否被 AI 助手访问过（面板上打「AI」标记） */
+  hasAgentVisit: boolean
+}
+
+/**
  * 第一百一十二阶段：页内查找结果（主进程 `found-in-page` 事件转发给渲染侧）。
  * 口径对齐 Chromium/达笔：`activeIndex` 从 1 起，`matchCount` 是页面内命中总数。
  */
@@ -997,6 +1017,16 @@ export interface EcclawApi {
     navigate(url: string, typed?: boolean): Promise<HostTabInfo[]>
     /** 第一百零八阶段：地址栏联想 · 查历史（书签候选由渲染侧合并） */
     historySuggest(query: string, limit?: number): Promise<HostHistorySuggestion[]>
+    /**
+     * 第一百二十一阶段：历史记录列表（对齐达笔 history:query）。
+     * 按最近访问时间倒序；query 非空时按地址 / 标题包含过滤。
+     */
+    historyList(query?: string): Promise<HostHistoryListItem[]>
+    /**
+     * 第一百二十一阶段：删除指定地址的历史条目（对齐达笔 history:remove 的 URL 级删除）。
+     * 返回实际删掉的条数。
+     */
+    historyRemove(urls: string[]): Promise<number>
     /**
      * 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data）。
      * 勾选项：缓存的图片和文件 / Cookie 及其他网站数据 / 浏览记录；

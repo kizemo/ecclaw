@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
 import { filterHistoryBySince } from '../shared/clear-data'
+import type { HostHistoryListItem } from '../shared/types'
 
 /**
  * 浏览器访问历史存储（第一百零八阶段 · 对齐达笔 omnibox 联想）。
@@ -218,6 +219,70 @@ export function suggest(query: string, limit = 8, now = Date.now()): HistorySugg
 /** 单测/复位用：清内存表（不落盘、不删文件） */
 export function resetHostHistoryForTest(): void {
   store = null
+}
+
+/**
+ * 列出历史记录条目（第一百二十一阶段 · 历史记录页）。
+ *
+ * 达笔铁证（`browser-history-*.js` + 主进程 `history:query`）：
+ *   `store.query({text, domain, before, beforeId, limit=100, includeAgent})`
+ *   → `{visits, nextBefore, nextBeforeId}`，面板按访问时间倒序、搜索走 `text`。
+ *
+ * ecclaw 口径差异：本地存储是**按 URL 聚合**（达笔按每次访问一条 visit）→
+ * 这里每 URL 一条，`lastVisited` = 最近一次访问时间；搜索按地址 / 标题包含过滤。
+ */
+export function listHostHistory(query = ''): HostHistoryListItem[] {
+  const q = (query ?? '').trim().toLowerCase()
+  const table = loadStore()
+  const out: HostHistoryListItem[] = []
+  for (const entry of table.values()) {
+    if (q) {
+      const hit =
+        entry.url.toLowerCase().includes(q) || entry.title.toLowerCase().includes(q)
+      if (!hit) continue
+    }
+    out.push({
+      url: entry.url,
+      title: entry.title,
+      visitCount: entry.visitCount,
+      lastVisited: entry.lastVisited,
+      hasUserVisit: entry.hasUserVisit,
+      hasAgentVisit: entry.hasAgentVisit
+    })
+  }
+  // 最近访问的排前面；同一毫秒内用地址兜底，保证顺序稳定
+  out.sort((a, b) => (b.lastVisited - a.lastVisited) || a.url.localeCompare(b.url))
+  return out
+}
+
+/**
+ * 删除指定地址的历史条目（第一百二十一阶段 · 历史记录页的「删除」）。
+ *
+ * 达笔有两条删除通道：`history:remove`（按 URL 整条删）与 `history:remove-visits`
+ * （按某一次访问删）。ecclaw 的存储是按 URL 聚合的，没有「单次访问」粒度 →
+ * 只提供 URL 级删除（对齐 `history:remove`）。
+ *
+ * 立即落盘（不等防抖）：用户的删除动作要当场生效。
+ * 返回实际删掉的条数。
+ */
+export function removeHostHistory(urls: string[]): number {
+  const list = (Array.isArray(urls) ? urls : []).filter(
+    (u): u is string => typeof u === 'string' && u.trim().length > 0
+  )
+  if (list.length === 0) return 0
+  const table = loadStore()
+  let removed = 0
+  for (const raw of list) {
+    if (table.delete(raw.trim())) removed += 1
+  }
+  if (removed === 0) return 0
+  // 立即落盘：先掐掉挂起的防抖定时器，再直接写
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  persistNow()
+  return removed
 }
 
 /**

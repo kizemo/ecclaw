@@ -1,6 +1,6 @@
 import { session, type BrowserWindow, type Cookie } from 'electron'
 import { BrowserHost } from './browser-host'
-import { suggest as historySuggestFn } from './host-history'
+import { suggest as historySuggestFn, listHostHistory as historyListFn, removeHostHistory } from './host-history'
 import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
 import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
@@ -260,6 +260,22 @@ export async function hostNavigate(url: string, typed?: boolean): Promise<HostTa
 /** 地址栏联想：查访问历史（第一百零八阶段 · 对齐达笔 omnibox；书签在渲染侧合并） */
 export function hostHistorySuggest(query: string, limit?: number): ReturnType<typeof historySuggestFn> {
   return historySuggestFn(typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : 8)
+}
+
+/**
+ * 历史记录列表（第一百二十一阶段 · 对齐达笔 history:query / 历史记录页）。
+ * 只读本地存储，零网络。
+ */
+export function hostHistoryList(query?: string): ReturnType<typeof historyListFn> {
+  return historyListFn(typeof query === 'string' ? query : '')
+}
+
+/**
+ * 删除指定地址的历史条目（第一百二十一阶段 · 对齐达笔 history:remove 的 URL 级删除）。
+ * 返回实际删掉的条数。
+ */
+export function hostHistoryRemove(urls?: string[]): number {
+  return removeHostHistory(Array.isArray(urls) ? urls : [])
 }
 
 /* ------------------------------------------------------------------

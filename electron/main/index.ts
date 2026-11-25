@@ -52,6 +52,8 @@ import {
   hostTabs,
   hostOpenTab,
   hostHistorySuggest,
+  hostHistoryList,
+  hostHistoryRemove,
   hostClearData,
   hostClearDataPrefs,
   hostCloseTab,
@@ -319,6 +321,9 @@ function registerIpc(): void {
   ipcMain.handle('host:history-suggest', (_e, query: string, limit?: number) =>
     hostHistorySuggest(query, limit)
   )
+  // 历史记录页（第一百二十一阶段 · 对齐达笔 browser-history）
+  ipcMain.handle('host:history-list', (_e, query?: string) => hostHistoryList(query))
+  ipcMain.handle('host:history-remove', (_e, urls?: string[]) => hostHistoryRemove(urls))
   // 删除浏览数据（第一百一十八阶段 · 对齐达笔 clear-data 弹窗）
   ipcMain.handle('host:clear-data', (_e, req: unknown) => hostClearData(req))
   // 删除浏览数据 · 偏好（第一百一十九阶段 · 对齐达笔 browser-clear-data-prefs.json）

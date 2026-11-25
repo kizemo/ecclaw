@@ -30,6 +30,7 @@ import type {
   HostPageInfo,
   HostProfileState,
   HostHistorySuggestion,
+  HostHistoryListItem,
   HostSavedMarkdown,
   HostStatus,
   HostTabInfo,
@@ -140,6 +141,11 @@ const api: EcclawApi = {
     // 第一百零八阶段：地址栏联想 · 查历史
     historySuggest: (query: string, limit?: number): Promise<HostHistorySuggestion[]> =>
       ipcRenderer.invoke('host:history-suggest', query, limit),
+    // 第一百二十一阶段：历史记录页（对齐达笔 browser-history）
+    historyList: (query?: string): Promise<HostHistoryListItem[]> =>
+      ipcRenderer.invoke('host:history-list', query),
+    historyRemove: (urls: string[]): Promise<number> =>
+      ipcRenderer.invoke('host:history-remove', urls),
     // 第一百一十八阶段：删除浏览数据（对齐达笔 clear-data 弹窗）
     clearData: (req: ClearDataRequest): Promise<ClearDataResult> =>
       ipcRenderer.invoke('host:clear-data', req),

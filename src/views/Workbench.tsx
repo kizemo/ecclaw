@@ -20,6 +20,7 @@ import {
   IconPlus,
   IconReload
 } from './icons'
+import HistoryPanel from './HistoryPanel'
 import {
   formatImportMessage,
   mergeImportedBookmarks,
@@ -327,6 +328,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [clearError, setClearError] = useState('')
   /** 用户是否已手动改过勾选（第一百一十九阶段：偏好回来后不要覆盖用户操作） */
   const clearTouchedRef = useRef(false)
+  /* ---------- 第一百二十一阶段：历史记录面板（达笔 browser-history 页） ---------- */
+  /** 面板是否打开 */
+  const [historyOpen, setHistoryOpen] = useState(false)
   /** 文件夹 id 自增序号（渲染侧生成，落盘后由节点自身持有） */
   const bmSeqRef = useRef(0)
   const [dblCloseTab, setDblCloseTab] = useState(false)
@@ -1180,6 +1184,26 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     setClearReq((prev) => ({ ...prev, ...patch }))
   }, [])
 
+  /* ---------- 第一百二十一阶段：历史记录面板 ---------- */
+
+  /** 打开历史记录面板（达笔 Ctrl+H） */
+  const openHistory = useCallback((): void => {
+    setHistoryOpen(true)
+  }, [])
+
+  /** 关闭历史记录面板 */
+  const closeHistory = useCallback((): void => {
+    setHistoryOpen(false)
+  }, [])
+
+  /** 点历史里的标题 → 在当前标签页打开该地址（达笔 window.__navigate） */
+  const openHistoryUrl = useCallback((url: string): void => {
+    setHistoryOpen(false)
+    void api.host.navigate(url).catch(() => {
+      /* 导航失败不打断面板（面板已关） */
+    })
+  }, [])
+
   /** 改时间范围 */
   const setClearRange = useCallback((key: string): void => {
     clearTouchedRef.current = true
@@ -1754,6 +1778,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         openClearData()
         return
       }
+      // 第一百二十一阶段：历史记录页（达笔同款键位：Ctrl+H）
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'h' || e.key === 'H')) {
+        e.preventDefault()
+        openHistory()
+        return
+      }
       // 第一百一十二阶段：页内查找（达笔同款键位：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个）
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault()
@@ -1778,7 +1808,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeFind, closeSearch, findOpen, openClearData, openFind, openSearch, reopenClosed, reload, searchOpen, stepFind, toggleBookmarkBar])
+  }, [closeFind, closeSearch, findOpen, openClearData, openFind, openHistory, openSearch, reopenClosed, reload, searchOpen, stepFind, toggleBookmarkBar])
 
   // 面板打开后把焦点交给搜索框（达笔同款：打开即输入）
   useEffect(() => {
@@ -2364,6 +2394,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 }}
               >
                 刷新
+              </button>
+              {/* 第一百二十一阶段：历史记录（达笔 browser-history 页 · Ctrl+H） */}
+              <button
+                type="button"
+                data-testid="wb-menu-history"
+                onClick={() => {
+                  setMenuOpen(false)
+                  openHistory()
+                }}
+              >
+                历史记录…（Ctrl+H）
               </button>
               {/* 第一百一十八阶段：删除浏览数据（达笔 clear-data） */}
               <button
@@ -2977,6 +3018,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {/* 第一百二十一阶段：历史记录面板（达笔 browser-history 页） */}
+      {historyOpen ? (
+        <HistoryPanel
+          onClose={closeHistory}
+          onOpenUrl={openHistoryUrl}
+          onOpenClearData={() => {
+            setHistoryOpen(false)
+            openClearData()
+          }}
+        />
       ) : null}
 
       {/* 第一百一十八阶段：「删除浏览数据」弹窗（达笔 clear-data） */}
