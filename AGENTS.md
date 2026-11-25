@@ -45,6 +45,8 @@
     - **摘要**：回归 summary 行要带 `SKIP=z`（`name: PASS=x FAIL=y SKIP=z`），否则 SKIP 会被误读成「断言缺失」。
     - 例外：需要真机前台交互的**一次性人工验证**（非自动化套件）才允许前台化，且**先跟用户打招呼**。
 
+16. **画布视口缩放下的坐标口径（第一百二十三阶段）**：React Flow 视口带 `scale()` → `getBoundingClientRect()` 给的是**屏幕 px**，而元素 `style.left/top/width/height` 要的是**CSS px**，两者差一个 **zoom**。凡在画布上量位置（拖拽选区、遮罩、对齐、命中判定）必须**先求 zoom 再换算**（容器无边框无内边距时 `zoom = rect.width / el.clientWidth`），否则画布放大后元素整体偏移（实测 zoom=2.5 时裁剪框变成 x=0.2247 / w=0.7753，而拖拽本应是 x=0.03 / w=0.42）。相关：CDP `Input.dispatchMouseEvent` 的坐标与 `getBoundingClientRect()` **同空间**（实测 1:1），两者可互算。
+
 ### 收尾自检清单（每轮最后一件事）
 - [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
 - [ ] 会话内已给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么）—— 见铁律 14

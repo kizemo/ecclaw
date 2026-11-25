@@ -3183,6 +3183,41 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 **踩坑**：① `DownloadItem.isDestroyed()` **不在 Electron d.ts**（TS2339）→ done 三终态映射改字符串化兜底 `String(state)`（completed/cancelled 直映，未知归 interrupted）；② `humanSize` 取整口径必须钉死（整数值不带小数 / <10 留 1 位 / ≥10 floor），否则大小断言会飘；③ `groupDownloadsByDay` 是「相邻同 key 归组」→ **入参必须已倒序**，测试乱序行要先排序；④ **顶层导航直下 attachment 时页面不提交**（导航被取消），`wc.getURL()` 仍是上一页 → 「来自 <域名>」要靠**页内链接点击**才拿得到发起页 → e2e 加了 `/dlpage` 发起页而不是直接导航到 `/dl`；⑤ 下载目录里的**历史残留文件**会让同名去重递增成 `(2)/(3)` → e2e 用带时间戳的基名，断言才能钉死「`(1)` 递增」；⑥ Windows 下 `savePath` 是反斜杠 → 断言要比对**归一化后**的路径；⑦ `item.setSavePath()` **不调用就弹系统保存框**（Electron 默认行为）→ `will-download` 里必须第一时间设置。
 
 
+## 5.127 画布图片裁剪 + 派生新图（裁剪框 / 遮罩拖拽 / 「已裁剪」标记 / 光栅化派生 PNG / 导出尊重裁剪）（第一百二十三阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示承接 `handoff-ecclaw-phase122-final-2026-11-25.md` 候选继续选题，**未逐项勾选**）→ 取画布线**阶段二缺口②「图片裁剪」**（画布线是用户最高优先功能）。README §5.127 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针扫达笔 asar `dist/renderer/assets/`）：
+- 存在 **`cropImage.worker-CbB_XDSE.js`** —— 达笔的**区域切片 worker**（Web Worker 里做矩形裁剪 → 回传 `ImageBitmap`），铁证「达笔的图片裁剪是按源图矩形切一块、不是 CSS 遮罩假裁」。
+- 裁剪结果落成**新图片文件**（新 mediaCode），而非只改显示参数 → 「派生新图」是独立一步，不等于「应用裁剪」。
+
+**实现（跨层：渲染 → preload → 主进程；契约面 `shared/types.ts` + `preload/index.ts` 被触碰 → 触发 L1 全量）**：
+- **契约面** `electron/shared/types.ts`：新增 `export type CanvasCrop { x: number; y: number; w: number; h: number }`（**相对源图的归一化比例 0..1**，左上角原点）；`CanvasNodeData.crop?: CanvasCrop`；`CanvasNodePatch.crop?: CanvasCrop | null`（**null = 取消裁剪**）；`canvas` 契约块加 `cropMedia(documentId: string, mediaCode: string, crop: CanvasCrop)`。
+- **主进程** `electron/main/canvas/operations.ts`：新增 `assertCrop()` —— `w/h > 0`、**不得越界**（`x + w ≤ 1`、`y + h ≤ 1`）、**拒 NaN/Infinity**；`patchNodes` 支持写 `crop`（写 `null` 即删字段）；`patchToNode` / `cloneNode` 支持并深拷贝 crop。
+- **主进程** `electron/main/canvas/media.ts`：新增 `cropMediaFile(documentId, mediaCode, crop)` —— 用**既有依赖** `@napi-rs/canvas`（零新依赖）把源图按归一化框**光栅化裁出 PNG**，按 **sha1 前 16 位**命名落进 `<appData>/canvas/<docId>/media/`；**原图不动**（裁剪是「派生」不是「破坏」）；`resolveMediaPath` 支持 `<docId>/<file>` 形式。
+- **主进程** `electron/main/canvas/index.ts`：新增 IPC `canvas:crop-media`，**校验媒体归属**（媒体不属于这份文档 → 拒绝）。
+- **主进程** `electron/main/canvas/export.ts`：导出 PNG 时图片节点**按裁剪框取源矩形**（`drawImage(img, sx, sy, sw, sh, ...)` 9 参），并带主进程侧 `normalizeCrop`（**主进程不引 `src/lib`**，保持层间单向）。
+- **preload** `electron/preload/index.ts`：桥 `cropMedia` + `CanvasCrop` 类型导入。
+- **渲染侧新增** `src/lib/canvas-crop.ts`：**纯函数**（无 DOM）`normalizeCrop / fitCrop / fitWhole / pxToCrop / cropToPx`；**语义只有一处真源 = 裁剪区域 contain 进节点框**，渲染侧与导出共用同一套映射 → **屏幕看到什么，导出就是什么**。
+- **渲染侧** `src/views/canvas/nodes.tsx`：图片节点改为 `.cnode-img-box`（绝对定位容器）+ 绝对定位 `<img>`，按裁剪框摆放；新增 `CanvasCropApi` / `CanvasCropContext`（**写回仍走既有 `canvas:apply-operations` 操作管线**，幂等键 + baseRevision 乐观锁，不另开直接写盘路径）；裁剪态遮罩 `canvas-crop-overlay` + 选区 `canvas-crop-sel` + 按钮 `canvas-crop-apply` / `canvas-crop-cancel`；平时显示 `canvas-crop-badge`「已裁剪」。
+- **渲染侧** `src/views/Canvas.tsx`：`cropTargetId` 状态 + `selectedImageNode`；工具栏三按钮 `canvas-crop`（裁剪）/ `canvas-derive-image`（派生新图）/ `canvas-clear-crop`（取消裁剪）；`deriveImage()` = `api.canvas.cropMedia` → 用**新 mediaCode** upsert 一个新图片节点（标题带「-裁剪」）；`clearCrop()` = patch `crop: null`；`<CanvasCropContext.Provider value={cropApi}>` 注入。
+- **样式** `src/styles.css`：新增 `.cnode-img` / `.cnode-img-box` / `.cnode-crop*` 族，**全走 CSS 变量**（渲染侧 .tsx 零裸 hex 不变量不破）。
+
+**口径（有意简化 / 与达笔的差异，写在文档里）**：
+- **裁剪框是归一化比例**，不是像素 → 节点被缩放、导出成不同尺寸 PNG 时同一份裁剪都成立。
+- **裁剪框语义 = contain**：裁剪区域整块 contain 进节点框（可能留白），**不是 cover 铺满**（与达笔切片 worker 的"切一块"观感一致）。
+- **应用裁剪 ≠ 派生新图**：应用只改显示与文档里的 crop 字段（源图文件不动）；派生才光栅化出新 PNG 文件并新建节点。
+- **导出的 PNG 尊重裁剪**（裁剪后的节点导出时按源矩形绘制，节点框留白处是底色）。
+
+**砍掉的达笔能力（写明，不默默丢掉）**：① **Web Worker 切片**（达笔 `cropImage.worker-*.js`）—— 本轮在主进程同步光栅化（源图尺寸可控，收益不抵 worker 管线复杂度）；② **裁剪手柄自由拉伸 / 旋转 / 移动既有选区** —— 本轮只支持**重框选**（每次进裁剪态预置已有框，可整块重画），不做手柄微调；③ **多比例预设 / 智能选区**。
+
+**已知边界（不假装）**：① 裁剪只对**图片节点**生效（文本/分组节点无 crop 字段）；② 派生新图**继承原图所在的画布文档**，不跨文档；③ 裁剪框**不做撤销栈持久化**（画布线剩余缺口之一）；④ 渲染侧裁剪交互用 pointer 事件 + `nodrag/nopan`，在**画布缩放态下**依赖显式除 zoom（见下方踩坑④）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过（renderer chunk `index-BhXKB81b.js` 1,341.24 kB）；**秒级自测** `C:/Temp/ecclaw-verify/phase123-selftest.cjs` → **56 PASS / 0 FAIL**（A 渲染纯函数 / B crop patch 校验+应用+幂等 / C 真 PNG 裁剪 100×60→50×30 且原图仍在 / **C2 导出 PNG 尊重裁剪**（右半是底色、不裁剪时右半是图、裁剪区内容画在节点框中央）/ D 契约面静态核对）；**GUI 端到端** `C:/Temp/ecclaw-verify/phase123-gui-e2e.cjs` → **28 PASS / 0 FAIL**（真机 GUI 沙箱 · CDP）：新建两份文档 → 播种「左红右蓝 200×120」源图 → raw applyOperations 塞图片节点 → 切文档触发 loadDoc → 选中节点 → 进裁剪态（遮罩出现、裁剪前无「已裁剪」标记）→ **CDP 真实鼠标拖拽框选左半** → 应用 → 裁剪框写进文档（x=0.030 / y=0.252 / w=0.420 / h=0.599）→ 「已裁剪」标记出现 → 按裁剪重绘 → **派生新图**（节点数 +1 / 84×72 全新 mediaCode / 标题带「-裁剪」/ **原图仍在** / **派生图整幅纯红 = 语义铁证：映射没错位**）→ 取消裁剪（crop 清空）→ 清理测试文档。**画布 GUI 族全绿**（沙箱）：phase92-gui-e2e 22/0、phase93-gui-e2e 23/0、phase93-r2-gui-e2e 20/0、phase94-snap-e2e 22/0。**L1 全量回归 `run163`** → 78 套 **2439 PASS / 24 FAIL**（沙箱模式 `ECCLAW_SANDBOX=1`，原始口径）→ **回归判读**（`tools/regress-diff.cjs` 对拍 `run162-summary.txt`）：**新增红点 1 项**（phase81 27/1 → 9/19）→ **单跑复核**：phase81 = **28 PASS / 0 FAIL**（自愈 = 跑批期抖动，非产品缺陷）；另 phase4v 摘要 PASS=0 FAIL=0 为**摘要前缀漏计**（原始日志实为 17/0）→ **校正后 78 套 2475 PASS / 5 FAIL**（基线 run162 校正后 **2475 / 5**）→ **实质新增回归 0 项**。余下 5 个红点为**同名同数既有噪声**（phase89 19/1、phase88 32/1、phase4s 37/1、phase3r 29/2），与本轮改动无关。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。
+
+**踩坑**：① `tsc` 单独编 `export.ts` **不出产物** → 必须把 `electron/main/**` 与 `src/lib` 一起列，并给 `--rootDir <repo>`（产物落到 `electron/…` 与 `src/…` 子目录，自测里的 require 路径要跟着改）；② **React Flow 视口带 `scale()`** → `getBoundingClientRect()` 给的是**屏幕 px**，而选区要写进 CSS `style.left/width`（**CSS px**），两者差一个 zoom；原先直接用 `clientX - rect.left` 会让选区画偏、裁剪框整体错位（实测 zoom=2.5 时裁剪框变成 x=0.2247/w=0.7753，而拖拽本应是 x=0.03/w=0.42）→ 修复：新增 `boxZoom(el, rect)`（`rect.width / el.clientWidth`，`.cnode-img-box` 无边框无内边距即 zoom），`onDown/onMove` 全部除以 z；③ **图片节点用 raw `applyOperations` 塞进文档后 UI 不会自动刷新** → 必须「切到另一份文档再切回来」触发 `loadDoc`；④ **选区拖拽坐标要按图片元素矩形取**（不是遮罩矩形），否则信箱留白会把映射带偏；⑤ 沙箱桌面上的 Electron 窗口**拿不到 OS 级键盘输入**，但 CDP `Input.dispatchMouseEvent` 可用（鼠标坐标与 `getBoundingClientRect` 同空间，实测 1:1）；⑥ `window.confirm` 在 CDP 里会阻塞 → 删除测试文档直接调 `window.ecclaw.canvas.deleteDocument`。
+
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
