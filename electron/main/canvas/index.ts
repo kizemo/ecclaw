@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
-import { importMediaFile, isImageFile, mediaDataUrl } from './media'
+import { cropMediaFile, importMediaFile, isImageFile, mediaDataUrl } from './media'
 import { exportCanvasPng, safeFileName } from './export'
 import { deleteDocument, isSafeId, readDocument } from './store'
 import {
@@ -12,7 +12,12 @@ import {
   renameCanvasDocument
 } from './service'
 import { canvasAgentCapabilityEnabled, setCanvasAgentCapabilityEnabled } from './agent-tools'
-import type { CanvasOperation, CanvasOperationResult, CanvasSnapshot } from '../../shared/types'
+import type {
+  CanvasCrop,
+  CanvasOperation,
+  CanvasOperationResult,
+  CanvasSnapshot
+} from '../../shared/types'
 
 /**
  * 画布 IPC 注册（第八十八阶段）。
@@ -71,6 +76,18 @@ export function registerCanvasIpc(): void {
   // 取媒体 data URL（渲染时用；节点里只存引用）
   ipcMain.handle('canvas:media-data', (_e, mediaCode: string) =>
     mediaDataUrl(String(mediaCode ?? ''))
+  )
+
+  // 裁剪派生（第一百二十三阶段）：按裁剪框裁出一张新图；原图不动
+  ipcMain.handle(
+    'canvas:crop-media',
+    async (_e, documentId: string, mediaCode: string, crop: CanvasCrop) => {
+      const docId = String(documentId ?? '')
+      if (!isSafeId(docId)) throw new Error('文档 id 非法')
+      const code = String(mediaCode ?? '')
+      if (!code.startsWith(`${docId}/`)) throw new Error('媒体不属于这份文档')
+      return cropMediaFile(docId, code, crop)
+    }
   )
 
   // 导出文档 JSON

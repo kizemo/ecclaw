@@ -1,4 +1,5 @@
 import type {
+  CanvasCrop,
   CanvasDocument,
   CanvasEdge,
   CanvasNode,
@@ -33,6 +34,27 @@ const NODE_TYPES = new Set(['text', 'image', 'group'])
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
+}
+
+/**
+ * 裁剪框校验（第一百二十三阶段）。
+ *
+ * 归一化比例（0..1）：w/h 必须 > 0，且不得越出源图边界。
+ */
+function assertCrop(crop: CanvasCrop, nodeId: string): void {
+  const c = crop as CanvasCrop
+  if (
+    !c ||
+    !isFiniteNumber(c.x) ||
+    !isFiniteNumber(c.y) ||
+    !isFiniteNumber(c.w) ||
+    !isFiniteNumber(c.h)
+  ) {
+    throw new CanvasOpError('invalid', `裁剪框非法：${nodeId}`)
+  }
+  if (c.x < 0 || c.y < 0 || c.w <= 0 || c.h <= 0 || c.x + c.w > 1.000001 || c.y + c.h > 1.000001) {
+    throw new CanvasOpError('invalid', `裁剪框超出范围：${nodeId}`)
+  }
 }
 
 /** 节点 id 在文档内唯一 */
@@ -115,7 +137,11 @@ function cloneNode(node: CanvasNode): CanvasNode {
     id: node.id,
     type: node.type,
     position: { x: node.position.x, y: node.position.y },
-    data: { ...(node.data ?? {}) },
+    data: {
+      ...(node.data ?? {}),
+      // 裁剪框深拷贝：避免外部改到文档内部（第一百二十三阶段）
+      ...(node.data?.crop ? { crop: { ...node.data.crop } } : {})
+    },
     parentId: node.parentId ?? null,
     width: node.width,
     height: node.height
@@ -175,6 +201,14 @@ function applyItem(doc: CanvasDocument, item: CanvasOperationItem): void {
       }
       if (patch.title !== undefined) node.data.title = patch.title
       if (patch.text !== undefined) node.data.text = patch.text
+      if (patch.crop !== undefined) {
+        if (patch.crop === null) {
+          delete node.data.crop
+        } else {
+          assertCrop(patch.crop, patch.id)
+          node.data.crop = { x: patch.crop.x, y: patch.crop.y, w: patch.crop.w, h: patch.crop.h }
+        }
+      }
       if (patch.position) node.position = { x: patch.position.x, y: patch.position.y }
       if (patch.parentId !== undefined) node.parentId = patch.parentId
       if (patch.width !== undefined) node.width = patch.width
@@ -332,5 +366,9 @@ export function patchToNode(node: CanvasNode, patch: CanvasNodePatch): CanvasNod
   if (patch.parentId !== undefined) next.parentId = patch.parentId
   if (patch.width !== undefined) next.width = patch.width
   if (patch.height !== undefined) next.height = patch.height
+  if (patch.crop !== undefined) {
+    if (patch.crop === null) delete next.data.crop
+    else next.data.crop = { x: patch.crop.x, y: patch.crop.y, w: patch.crop.w, h: patch.crop.h }
+  }
   return next
 }

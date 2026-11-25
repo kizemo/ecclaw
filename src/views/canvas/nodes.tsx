@@ -3,12 +3,21 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type JSX
 } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { api, type CanvasNodeData } from '../../api'
+import {
+  FULL_CROP,
+  cropToPx,
+  fitCrop,
+  fitWhole,
+  pxToCrop,
+  type CropBox
+} from '../../lib/canvas-crop'
 
 /**
  * 画布节点组件（第八十八阶段）。
@@ -32,6 +41,46 @@ export interface CanvasNodePatchApi {
 }
 
 export const CanvasNodePatchContext = createContext<CanvasNodePatchApi | null>(null)
+
+/**
+ * 裁剪通道（第一百二十三阶段）：由 Canvas.tsx 通过 Context 注入。
+ *
+ * 写回仍走既有 `canvas:apply-operations` 操作管线（幂等键 + baseRevision 乐观锁），
+ * 不另开直接写盘的路径。
+ */
+export interface CanvasCropApi {
+  /** 当前处于裁剪态的节点 id（null = 不在裁剪态） */
+  cropTargetId: string | null
+  /** 应用裁剪（相对源图的归一化框） */
+  applyCrop(nodeId: string, crop: CropBox): Promise<void>
+  /** 退出裁剪态（不写回） */
+  cancelCrop(): void
+}
+
+export const CanvasCropContext = createContext<CanvasCropApi | null>(null)
+
+/** 裁剪交互用的指针事件（只要坐标 + stopPropagation） */
+type CropPointerEvent = {
+  clientX: number
+  clientY: number
+  stopPropagation: () => void
+}
+
+/**
+ * 节点框当前的画布缩放因子（屏幕 px / CSS px）。
+ *
+ * React Flow 的视口带 `scale()` 变换 → `getBoundingClientRect()` 给的是**屏幕 px**，
+ * 而选区要写进 CSS `style.left/width`（**CSS px**），两者差一个 zoom。
+ * 不除掉它：画布放大时选区会画偏、裁剪框也会落到错误位置（实测 zoom=2.5 时裁剪框整体偏移）。
+ *
+ * `.cnode-img-box` 无边框无内边距 → `rect.width / clientWidth` 就是 zoom。
+ */
+function boxZoom(el: HTMLElement, rect: DOMRect): number {
+  const cw = el.clientWidth
+  if (!cw || cw <= 0) return 1
+  const z = rect.width / cw
+  return z > 0.05 ? z : 1
+}
 
 /**
  * 连线把手（第九十二阶段：手动画线）。
@@ -175,11 +224,23 @@ export function CanvasTextNode({ id, data, selected }: NodeProps): JSX.Element {
   )
 }
 
-/** 图片节点（媒体引用 → 运行时向主进程要 data URL） */
-export function CanvasImageNode({ data, selected }: NodeProps): JSX.Element {
+/** 图片节点（媒体引用 → 运行时向主进程要 data URL；第一百二十三阶段支持裁剪） */
+export function CanvasImageNode({ id, data, selected }: NodeProps): JSX.Element {
   const d = data as CanvasNodeData
+  const cropApi = useContext(CanvasCropContext)
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [nat, setNat] = useState<{ w: number; h: number }>({
+    w: d.mediaWidth ?? 0,
+    h: d.mediaHeight ?? 0
+  })
+  const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+  const [sel, setSel] = useState<{ left: number; top: number; width: number; height: number } | null>(
+    null
+  )
+  const boxRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{ x: number; y: number } | null>(null)
+  const cropping = Boolean(cropApi && cropApi.cropTargetId === id)
 
   useEffect(() => {
     let alive = true
@@ -198,17 +259,139 @@ export function CanvasImageNode({ data, selected }: NodeProps): JSX.Element {
     }
   }, [d.mediaCode])
 
+  // 量出节点里的图片框（裁剪映射全靠它）
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const measure = (): void => setBox({ w: el.clientWidth, h: el.clientHeight })
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // 进出裁剪态：预置选区 = 已有裁剪框（没有就整图）
+  useEffect(() => {
+    if (!cropping) {
+      setSel(null)
+      return
+    }
+    if (box.w > 0 && box.h > 0 && nat.w > 0 && nat.h > 0) {
+      setSel(cropToPx(d.crop ?? FULL_CROP, box.w, box.h, nat.w, nat.h))
+    }
+  }, [cropping, box.w, box.h, nat.w, nat.h, d.crop])
+
+  // 裁剪态显示整图（用户要框选全图范围）；平时按裁剪框显示
+  const fit = useMemo(
+    () =>
+      cropping
+        ? fitWhole(box.w, box.h, nat.w, nat.h)
+        : fitCrop(box.w, box.h, nat.w, nat.h, d.crop),
+    [cropping, box.w, box.h, nat.w, nat.h, d.crop]
+  )
+
+  const onDown = (e: CropPointerEvent): void => {
+    if (!cropping) return
+    const el = boxRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const z = boxZoom(el, r)
+    dragRef.current = { x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z }
+    setSel({ left: dragRef.current.x, top: dragRef.current.y, width: 0, height: 0 })
+    e.stopPropagation()
+  }
+
+  const onMove = (e: CropPointerEvent): void => {
+    const start = dragRef.current
+    if (!start) return
+    const el = boxRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const z = boxZoom(el, r)
+    const x = (e.clientX - r.left) / z
+    const y = (e.clientY - r.top) / z
+    setSel({
+      left: Math.min(start.x, x),
+      top: Math.min(start.y, y),
+      width: Math.abs(x - start.x),
+      height: Math.abs(y - start.y)
+    })
+    e.stopPropagation()
+  }
+
+  const onUp = (): void => {
+    dragRef.current = null
+  }
+
+  /** 应用裁剪（写回相对源图的归一化框） */
+  const apply = (): void => {
+    if (!sel || !cropApi) return
+    if (sel.width < 4 || sel.height < 4) return
+    const crop = pxToCrop(sel, box.w, box.h, nat.w, nat.h)
+    void cropApi.applyCrop(id, crop)
+  }
+
   return (
     <div
       className={`cnode cnode-image${selected ? ' is-sel' : ''}`}
       data-testid="canvas-node-image"
     >
       <CanvasHandles />
-      {src ? (
-        <img className="cnode-img" src={src} alt={d.title || '图片'} draggable={false} />
-      ) : (
-        <div className="cnode-img-missing">{failed ? '图片读不到' : '加载中…'}</div>
-      )}
+      <div className="cnode-img-box" ref={boxRef} data-testid="canvas-image-box">
+        {src ? (
+          <img
+            className="cnode-img"
+            src={src}
+            alt={d.title || '图片'}
+            draggable={false}
+            style={{ width: fit.width, height: fit.height, left: fit.left, top: fit.top }}
+            onLoad={(e) => {
+              const img = e.currentTarget
+              if (img.naturalWidth > 0) setNat({ w: img.naturalWidth, h: img.naturalHeight })
+            }}
+          />
+        ) : (
+          <div className="cnode-img-missing">{failed ? '图片读不到' : '加载中…'}</div>
+        )}
+        {d.crop && !cropping ? (
+          <div className="cnode-crop-badge" data-testid="canvas-crop-badge">
+            已裁剪
+          </div>
+        ) : null}
+        {cropping ? (
+          <div
+            className="cnode-crop nodrag nopan"
+            data-testid="canvas-crop-overlay"
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+          >
+            {sel ? (
+              <div
+                className="cnode-crop-sel"
+                data-testid="canvas-crop-sel"
+                style={{ left: sel.left, top: sel.top, width: sel.width, height: sel.height }}
+              />
+            ) : null}
+            <div
+              className="cnode-crop-bar nodrag nopan"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <button className="cnode-crop-btn" data-testid="canvas-crop-apply" onClick={apply}>
+                应用裁剪
+              </button>
+              <button
+                className="cnode-crop-btn"
+                data-testid="canvas-crop-cancel"
+                onClick={() => cropApi?.cancelCrop()}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
       {d.title ? <div className="cnode-head">{d.title}</div> : null}
     </div>
   )

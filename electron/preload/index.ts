@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  CanvasCrop,
   CanvasDocumentMeta,
   CanvasMediaInfo,
   CanvasOperation,
@@ -334,6 +335,13 @@ const api: EcclawApi = {
       ipcRenderer.invoke('canvas:import-media', documentId),
     mediaData: (mediaCode: string): Promise<string | null> =>
       ipcRenderer.invoke('canvas:media-data', mediaCode),
+    // 裁剪派生（第一百二十三阶段）：按裁剪框裁出新图，原图不动
+    cropMedia: (
+      documentId: string,
+      mediaCode: string,
+      crop: CanvasCrop
+    ): Promise<CanvasMediaInfo | null> =>
+      ipcRenderer.invoke('canvas:crop-media', documentId, mediaCode, crop),
     exportDocument: (documentId: string): Promise<string | null> =>
       ipcRenderer.invoke('canvas:export-document', documentId),
     // 导出画布 PNG（第九十阶段：主进程光栅化整份文档）

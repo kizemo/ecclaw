@@ -667,7 +667,15 @@ button.link:hover { color: var(--accent); }
 .cnode-body { color: var(--text); white-space: pre-wrap; word-break: break-word; overflow: auto; font-size: var(--fs-12); line-height: var(--dens-line); }
 .cnode-image { background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); display: flex; flex-direction: column; }
 .cnode-image.is-sel { border-color: var(--accent); }
-.cnode-img { width: 100%; flex: 1 1 auto; min-height: 0; object-fit: contain; background: var(--surface-sunken); }
+.cnode-img { position: absolute; max-width: none; }
+.cnode-img-box { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--surface-sunken); }
+
+/* 图片节点裁剪（第一百二十三阶段） */
+.cnode-crop { position: absolute; inset: 0; z-index: 5; cursor: crosshair; background: rgba(0, 0, 0, 0.45); }
+.cnode-crop-sel { position: absolute; border: 1px solid var(--accent); }
+.cnode-crop-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; justify-content: center; padding: 6px; }
+.cnode-crop-btn { padding: 2px 8px; font-size: var(--fs-11); color: var(--text); background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); border-radius: 4px; cursor: pointer; }
+.cnode-crop-badge { position: absolute; top: 4px; right: 4px; padding: 1px 6px; font-size: var(--fs-11); color: var(--muted); background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); border-radius: 4px; }
 .cnode-img-missing { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--faint); font-size: var(--fs-12); }
 .cnode-group { background: var(--canvas-group-bg); border: 1px dashed var(--canvas-group-border); }
 .cnode-group.is-sel { border-color: var(--accent); }

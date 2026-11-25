@@ -19,6 +19,27 @@ import type { CanvasDocument, CanvasNode } from '../../shared/types'
  * 坐标语义：子节点 position **相对父节点**，与 React Flow 一致（见 shared/types.ts）。
  */
 
+/**
+ * 裁剪框规整（第一百二十三阶段）。
+ *
+ * 主进程不引渲染侧模块（`src/lib/*` 只给渲染侧用）→ 这里放一份**同语义**的最小实现：
+ * 归一化比例（0..1）、夹紧、w/h > 0。
+ */
+function normalizeCrop(crop: { x: number; y: number; w: number; h: number } | null | undefined): {
+  x: number
+  y: number
+  w: number
+  h: number
+} {
+  const c = crop ?? { x: 0, y: 0, w: 1, h: 1 }
+  const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
+  const x = clamp01(c.x)
+  const y = clamp01(c.y)
+  const w = Math.min(clamp01(c.w), 1 - x)
+  const h = Math.min(clamp01(c.h), 1 - y)
+  return { x, y, w: Math.max(w, 0.0001), h: Math.max(h, 0.0001) }
+}
+
 interface Canvas2D {
   fillStyle: string
   strokeStyle: string
@@ -30,6 +51,18 @@ interface Canvas2D {
   fillText(text: string, x: number, y: number): void
   measureText(text: string): { width: number }
   drawImage(img: unknown, x: number, y: number, w: number, h: number): void
+  /** 带源矩形（裁剪用；第一百二十三阶段） */
+  drawImage(
+    img: unknown,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number
+  ): void
   setLineDash(segments: number[]): void
   beginPath(): void
   moveTo(x: number, y: number): void
@@ -331,13 +364,18 @@ export async function renderCanvasPng(
       ctx.strokeStyle = PALETTE.nodeBorder
       ctx.lineWidth = 1
       ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
-      // contain 适配（与渲染侧 object-fit: contain 一致）
+      // contain 适配（与渲染侧一致：裁剪区域 contain 进节点框 —— 第一百二十三阶段）
       const iw = img.width || 1
       const ih = img.height || 1
-      const scale = Math.min(r.w / iw, r.h / ih)
-      const dw = iw * scale
-      const dh = ih * scale
-      ctx.drawImage(img, x + (r.w - dw) / 2, y + (r.h - dh) / 2, dw, dh)
+      const crop = normalizeCrop(node.data?.crop)
+      const sx = crop.x * iw
+      const sy = crop.y * ih
+      const sw = Math.max(1, crop.w * iw)
+      const sh = Math.max(1, crop.h * ih)
+      const scale = Math.min(r.w / sw, r.h / sh)
+      const dw = sw * scale
+      const dh = sh * scale
+      ctx.drawImage(img, sx, sy, sw, sh, x + (r.w - dw) / 2, y + (r.h - dh) / 2, dw, dh)
       ctx.restore()
       continue
     }

@@ -26,12 +26,15 @@ import {
   type CanvasOperationItem
 } from '../api'
 import {
+  CanvasCropContext,
   CanvasGroupNode,
   CanvasImageNode,
   CanvasNodePatchContext,
   CanvasTextNode,
+  type CanvasCropApi,
   type CanvasNodePatchApi
 } from './canvas/nodes'
+import { type CropBox } from '../lib/canvas-crop'
 
 /**
  * 画布视图（第八十八阶段；对标达笔「达笔 / 无限画布」阶段一）。
@@ -204,6 +207,8 @@ function CanvasInner({
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 处于裁剪态的节点 id（第一百二十三阶段；null = 不在裁剪态） */
+  const [cropTargetId, setCropTargetId] = useState<string | null>(null)
   /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
   const [agentCapabilityEnabled, setAgentCapabilityEnabled] = useState(false)
   /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
@@ -430,6 +435,31 @@ function CanvasInner({
     [applyOps]
   )
 
+  /** 选中的图片节点（恰好选中一个、且是图片节点） */
+  const selectedImageNode = useMemo<CanvasNode | undefined>(() => {
+    if (selected.length !== 1) return undefined
+    const node = doc?.nodes.find((n) => n.id === selected[0])
+    return node && node.type === 'image' ? node : undefined
+  }, [selected, doc])
+
+  /**
+   * 裁剪通道（第一百二十三阶段）。
+   *
+   * 写回**必须**走 applyOps（= `canvas:apply-operations` 操作管线：幂等键 + baseRevision 乐观锁），
+   * 不另开直接写盘的路径；版本冲突时失败原因由 applyOps 落到状态条，不假装成功。
+   */
+  const cropApi = useMemo<CanvasCropApi>(
+    () => ({
+      cropTargetId,
+      applyCrop: async (nodeId: string, crop: CropBox) => {
+        setCropTargetId(null)
+        await applyOps([{ type: 'patchNodes', patches: [{ id: nodeId, crop }] }])
+      },
+      cancelCrop: () => setCropTargetId(null)
+    }),
+    [cropTargetId, applyOps]
+  )
+
   /** 撤销 / 重做（都走同一套 IPC；逆向操作回放） */
   const replay = useCallback(
     async (entry: HistoryEntry, dir: 'undo' | 'redo'): Promise<void> => {
@@ -644,6 +674,56 @@ function CanvasInner({
       }
     })()
   }, [applyOps, placeFreeSlot, selectedGroup])
+
+  /**
+   * 派生新图（第一百二十三阶段）：按当前裁剪框把原图裁成**新的一张图**，作为新节点放上去。
+   *
+   * 原图不动（原节点保留裁剪框）；新图是独立的媒体文件（原图 + 裁剪 → 新 PNG）。
+   */
+  const deriveImage = useCallback(async (): Promise<void> => {
+    const cur = docRef.current
+    const node = selectedImageNode
+    if (!cur || !node || !node.data.mediaCode || !node.data.crop) return
+    setBusy(true)
+    try {
+      const media = await api.canvas.cropMedia(cur.documentId, node.data.mediaCode, node.data.crop)
+      if (!media) {
+        setStatus('派生失败：没能裁出新图')
+        return
+      }
+      const mw = media.width ?? 0
+      const mh = media.height ?? 0
+      const w = Math.min(IMAGE_MAX_W, mw || IMAGE_MAX_W)
+      const h = mw > 0 && mh > 0 ? Math.round((w * mh) / mw) : w
+      const created: CanvasNode = {
+        id: newNodeId(),
+        type: 'image',
+        position: placeFreeSlot(w, h),
+        data: {
+          title: `${node.data.title || '图片'}-裁剪`,
+          mediaCode: media.mediaCode,
+          mediaWidth: mw || undefined,
+          mediaHeight: mh || undefined
+        },
+        parentId: null,
+        width: w,
+        height: h
+      }
+      await applyOps([{ type: 'upsertNodes', nodes: [created] }])
+      setStatus('已派生新图')
+    } catch (err) {
+      setStatus(`派生新图失败：${(err as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }, [applyOps, placeFreeSlot, selectedImageNode])
+
+  /** 取消裁剪（恢复显示整图；原图本来就没动过） */
+  const clearCrop = useCallback(async (): Promise<void> => {
+    const node = selectedImageNode
+    if (!node?.data.crop) return
+    await applyOps([{ type: 'patchNodes', patches: [{ id: node.id, crop: null }] }])
+  }, [applyOps, selectedImageNode])
 
   /**
    * 删除选中（第九十二阶段：节点 + 连线一起删）。
@@ -898,6 +978,30 @@ function CanvasInner({
         </button>
         <button
           className="tool"
+          data-testid="canvas-crop"
+          disabled={busy || !selectedImageNode}
+          onClick={() => setCropTargetId(selectedImageNode?.id ?? null)}
+        >
+          裁剪图片
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-derive-image"
+          disabled={busy || !selectedImageNode?.data.crop}
+          onClick={() => void deriveImage()}
+        >
+          派生新图
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-clear-crop"
+          disabled={busy || !selectedImageNode?.data.crop}
+          onClick={() => void clearCrop()}
+        >
+          取消裁剪
+        </button>
+        <button
+          className="tool"
           data-testid="canvas-delete"
           disabled={selected.length === 0 && selectedEdgeIds.length === 0}
           onClick={() => void deleteSelected()}
@@ -991,6 +1095,7 @@ function CanvasInner({
         data-canvas-snap={snapToGrid ? 'on' : 'off'}
       >
         <CanvasNodePatchContext.Provider value={patchApi}>
+          <CanvasCropContext.Provider value={cropApi}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -1089,6 +1194,7 @@ function CanvasInner({
               </button>
             </div>
           </ReactFlow>
+          </CanvasCropContext.Provider>
         </CanvasNodePatchContext.Provider>
       </div>
     </section>

@@ -792,6 +792,23 @@ export type CanvasNodeType = 'text' | 'image' | 'group'
  * `CanvasNodeData extends Record<string, unknown>`，而 TS 只给**类型别名**
  * 推导隐式索引签名（interface 没有），用 interface 会直接编译不过。
  */
+/**
+ * 画布图片裁剪框（第一百二十三阶段）。
+ *
+ * 坐标语义：**相对源图的归一化比例**（0..1，左上角为原点），不是像素 ——
+ * 这样同一份裁剪在节点被缩放、导出成不同尺寸的 PNG 时都成立。
+ */
+export type CanvasCrop = {
+  /** 左边界（占源图宽度比例） */
+  x: number
+  /** 上边界（占源图高度比例） */
+  y: number
+  /** 宽度（占源图宽度比例） */
+  w: number
+  /** 高度（占源图高度比例） */
+  h: number
+}
+
 export type CanvasNodeData = {
   /** 节点标题 */
   title?: string
@@ -805,6 +822,11 @@ export type CanvasNodeData = {
   /** 图片原始像素宽高 */
   mediaWidth?: number
   mediaHeight?: number
+  /**
+   * 图片节点的裁剪框（相对源图的归一化比例，0..1）。
+   * 缺省 = 不裁剪（整张图）。
+   */
+  crop?: CanvasCrop
 }
 
 /** 画布节点 */
@@ -872,6 +894,11 @@ export interface CanvasNodePatch {
   parentId?: string | null
   width?: number
   height?: number
+  /**
+   * 改图片裁剪框（相对源图的归一化比例，0..1）；null = 取消裁剪。
+   * 第一百二十三阶段新增。
+   */
+  crop?: CanvasCrop | null
 }
 
 /** 批内子操作（整体原子应用） */
@@ -1244,6 +1271,13 @@ export interface EcclawApi {
     getAgentCapabilityEnabled(): Promise<boolean>
     /** 开关内置画布 Agent 能力（只写 <stateDir>/canvas-agent.json 这一个文件） */
     setAgentCapabilityEnabled(enabled: boolean): Promise<boolean>
+    /**
+     * 裁剪派生（第一百二十三阶段）：按裁剪框把媒体裁成**新的一张图**。
+     *
+     * 主进程用既有依赖 `@napi-rs/canvas` 光栅化 → PNG 落进 `<appData>/canvas/<docId>/media/`；
+     * **原图不动**（裁剪框本身也只是节点数据，见 `CanvasNodeData.crop`）。
+     */
+    cropMedia(documentId: string, mediaCode: string, crop: CanvasCrop): Promise<CanvasMediaInfo | null>
   }
 }
 
