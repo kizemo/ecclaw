@@ -165,7 +165,12 @@ function ensureDirs(): void {
 function createWindow(): void {
   // 第七十七阶段：主题从设置读（uiTheme），决定原生窗口底色与标题栏覆盖色
   const theme = currentTheme()
+  // 第一百二十五阶段（修沙箱抢前台）：沙箱实例跑在**独立虚拟桌面**上。
+  // 窗口若「创建即显示」，Windows 会把用户的输入桌面切到那个虚拟桌面 → 用户看到窗口被抢到前台、
+  // 手上的活儿被打断。沙箱下改成「先隐藏 → 首帧就绪后 showInactive()（显示但不激活）」。
+  const sandbox = process.env.ECCLAW_SANDBOX === '1'
   mainWindow = new BrowserWindow({
+    show: !sandbox,
     width: 1440,
     height: 900,
     minWidth: 1080,
@@ -198,6 +203,21 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  // 沙箱窗口：显示但不激活（showInactive）→ 虚拟桌面上的窗口不会把用户输入桌面抢走
+  if (sandbox) {
+    const reveal = () => {
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return
+      try {
+        mainWindow.showInactive()
+      } catch {
+        /* 窗口已销毁就算了 */
+      }
+    }
+    mainWindow.once('ready-to-show', reveal)
+    // 兜底：首帧没来（页面加载异常）时最多等 15s 也要把窗口显示出来，否则 e2e 截不到 DOM
+    const timer = setTimeout(reveal, 15000)
+    if (typeof timer.unref === 'function') timer.unref()
+  }
   // 彻底不注册应用菜单（autoHideMenuBar 只是按 Alt 才临时显示）
   Menu.setApplicationMenu(null)
 

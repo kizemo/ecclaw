@@ -22,6 +22,11 @@ $deskName = if ($args.Count -ge 2) { $args[1] } else { 'ecclaw-test' }
 # → 子进程继承本会话环境，所以设在这里就能透传到 Electron 主进程（downloadRoot 读 ECCLAW_DOWNLOADS_DIR）。
 $dlDir = if ($args.Count -ge 3) { $args[2] } else { $env:ECCLAW_DOWNLOADS_DIR }
 if ($dlDir) { $env:ECCLAW_DOWNLOADS_DIR = $dlDir }
+# sandbox child inherits ECCLAW_SANDBOX=1 -> app shows its window without activating it (never steals foreground).
+# keep an explicit value from the parent env so A/B probes can run the legacy (activating) path with ECCLAW_SANDBOX=0.
+$env:ECCLAW_SANDBOX = if ($env:ECCLAW_SANDBOX) { $env:ECCLAW_SANDBOX } else { '1' }
+# optional 4th arg: isolated --user-data-dir (probe runs; avoids touching the real profile)
+$userData = if ($args.Count -ge 4) { $args[3] } else { '' }
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'node_modules\electron\dist\electron.exe'
 if (-not (Test-Path $exe)) { throw "找不到 electron.exe：$exe（先 npm install）" }
@@ -67,6 +72,7 @@ $pi = New-Object EcclawDesk+PROCESS_INFORMATION
 # 关掉后台节流：虚拟桌面上的窗口可能被判定为「被遮挡/后台」→ 定时器被节流，e2e 会假红
 $cmd = '"' + $exe + '" . --remote-debugging-port=' + $port +
   ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling'
+if ($userData) { $cmd += ' --user-data-dir="' + $userData + '"' }
 $ok = [EcclawDesk]::CreateProcess($exe, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, 0, [IntPtr]::Zero, $root, [ref]$si, [ref]$pi)
 if (-not $ok) { throw "CreateProcess 失败（win32 err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())）" }
 Write-Output ("sandbox electron started: pid=" + $pi.dwProcessId + " desktop=" + $deskName + " cdp=" + $port)
