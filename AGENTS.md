@@ -12,7 +12,7 @@
 ## 回归分级（2026-11-21 起，替代「每阶段必跑全量」）
 - **目的**：跨阶段累积性回归守卫（改共享契约会静默打断旧阶段套件）。**产出不是 PASS 数，是与上一轮逐套差分后的「新增红点清单」**。
 - **L0 受影响族**（默认每阶段跑，2–4 分钟）：只跑与本轮改动文件相关的套件。映射：host/浏览器线 → `phase95`–`phase98` + `phase81`（文件库）；文档预览线 → 对应 `phase4x`/`phase3x` 族；画布线 → `phase88`–`phase94`；共享契约改动 → 加 `phase88`。
-- **L1 全量**（78 套，约 12 分钟）触发条件二选一：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`；或累计 5 阶段未跑过全量。
+- **L1 全量**（`run165` 实测 **86 套**，约 25 分钟；含仓内 9 套 + 旧套件 77 套）触发条件二选一：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`；或累计 5 阶段未跑过全量。
 - **差分判读用工具（已入仓，第一百零四阶段起）**：`node tools/regress-diff.cjs <上一轮summary> <本轮summary> [--related=<本轮相关族>] [--logs=<原始日志目录>] [--prefix=runNN] [--json=out.json]` → 直接输出「新增红点 + 待单跑复核清单 + 自愈项 + PASS 减少但 FAIL 未增 + 同名同数的既有噪声 + 计数口径漏计（给 `--logs` 时自动回原始日志校正）」。
   - 旧版（`C:/Temp/ecclaw-verify/regress-diff.cjs`）**留在原处不动**，已废弃：它把「与上一轮同名但**数不同**」也判成「同名同数 → 既有抖动，不必单跑」（第一百零三阶段实证 bug）。
 - **红点归属三档**：① 本轮相关族 → **必须单跑复核**；② 与本轮无关族且与上一轮同名同数 → 既有抖动/固有噪声，**不必单跑**（省一轮）；②′ 与本轮无关族但**同名数不同** → **仍算新增红点，必须单跑复核**；③ `PASS=0 且 FAIL=0` → 日志前缀漏计，读原始日志确认。
@@ -53,6 +53,11 @@
     - 新增/重写 GUI 套件**必须**落 `tools/suites/` 并用共享库起实例；**禁止**再从 `C:/Temp` 复制粘贴一份启动逻辑。
     - 套件收尾一律 `stopSandboxInstance(inst.pid)`，且实例变量放**模块作用域**（崩溃路径也要杀，否则残留实例锁住隔离 profile → 下一个套件 `rmSync` 成片 EPERM）；**禁止**写 `try { execFileSync(...) } catch {}`（未 import 的 `ReferenceError` 会被一起吞掉 → 实例不杀）。
     - 跑批端口冲突是常态：每个套件用**自己的**端口 + 自己的隔离 profile；用户自己开着的实例端口**不得杀**（本轮惯例：另起 `9238` 之类空闲端口，必要时把套件的 CDP 常量改成读 `ECCLAW_CDP_PORT`）。
+
+20. **套件该连哪种 profile（第一百二十九阶段）**：**隔离 profile 只适合「自带实例、自己造夹具」的套件**（`tools/suites/` 里 phase98–106、phase127/128、画布族 phase88–94）；**依赖真实 profile 状态的旧套件必须连用户实例**（文件库里预置的夹具、宿主事件库、灰度 rollout、`APPDATA/ecclaw/openclaw/.openclaw/{mcp/host-server.mjs, host-bridge.json}`）。
+    - 给旧套件一个隔离 profile 的实例 → 报「文件库里没有这个文件」/「桥接端点未刷新」→ **整族假红**（本轮实测：86 套里 37 套红、432 个红点，全是这一类环境错配）。
+    - 旧套件跑批口径 = 连真实 profile 实例 + 真实 APPDATA 桥接文件 + `ECCLAW_SANDBOX=1`（抢前台动作跳过）+ 下载目录指向该实例启动时的那个；**端口仍要避让用户实例**（旧套件的 CDP 常量已改读 `ECCLAW_CDP_PORT`，不设则默认 9223）。
+    - **判读铁律**：`PASS` 数突然从几十掉到 2~3 且 `rc=2`（日志 FATAL 于第 2~3 条断言）= **环境缺夹具**，不是产品缺陷；先看日志首条 FATAL 的报错文案，再决定是补夹具还是改产品。
 
 ### 收尾自检清单（每轮最后一件事）
 - [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
