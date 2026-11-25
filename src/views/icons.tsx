@@ -101,6 +101,26 @@ export function IconClose(props: IconProps): JSX.Element {
   )
 }
 
+/** 固定标签页（第一百二十阶段 · 对齐达笔 setPinned） */
+export function IconPin(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M9 3h6l-1 6 4 4H6l4-4-1-6z" />
+      <path d="M12 13v8" />
+    </svg>
+  )
+}
+
+/** 静音标签页（第一百二十阶段 · 对齐达笔 setMuted） */
+export function IconMute(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M11 5 6 9H2v6h4l5 4V5z" />
+      <path d="M22 9l-6 6M16 9l6 6" />
+    </svg>
+  )
+}
+
 /** 画布（第八十八阶段） */
 export function IconCanvas(props: IconProps): JSX.Element {
   return (

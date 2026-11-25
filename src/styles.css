@@ -751,6 +751,29 @@ button.link:hover { text-decoration: underline; }
   background: transparent; color: var(--wb-muted); cursor: pointer;
 }
 .wb-tab-add:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+/* 标签页上的固定 / 静音标记（第一百二十阶段） */
+.wb-tab-flag {
+  display: inline-flex; align-items: center;
+  color: var(--wb-faint);
+}
+.wb-tab-flag:hover { color: var(--wb-muted); }
+/* 标签页右键菜单（第一百二十阶段 · 达笔 browser-ctx-menu） */
+.wb-tab-ctx {
+  position: fixed; z-index: 46;
+  min-width: 140px; padding: 4px;
+  border: 1px solid var(--wb-line); border-radius: 6px;
+  background: var(--wb-menu-bg);
+  box-shadow: 0 8px 24px var(--wb-hover);
+}
+.wb-tab-ctx-item {
+  display: block; width: 100%;
+  padding: 4px 8px;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--wb-text);
+  font-size: var(--fs-11); text-align: left; cursor: pointer;
+}
+.wb-tab-ctx-item:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-tab-ctx-sep { height: 1px; margin: 4px 2px; background: var(--wb-line); }
 
 /* ---------- 工具条 ---------- */
 .wb-bar {

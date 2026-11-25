@@ -56,6 +56,9 @@ import {
   hostClearDataPrefs,
   hostCloseTab,
   hostSwitchTab,
+  hostReloadTab,
+  hostSetTabPinned,
+  hostSetTabMuted,
   hostNavigate,
   hostGoBack,
   hostGoForward,
@@ -335,6 +338,14 @@ function registerIpc(): void {
   })
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
   ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
+  // 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
+  ipcMain.handle('host:tab-reload', (_e, tabId: number) => hostReloadTab(tabId))
+  ipcMain.handle('host:tab-pinned', (_e, tabId: number, pinned: boolean) =>
+    hostSetTabPinned(tabId, pinned === true)
+  )
+  ipcMain.handle('host:tab-muted', (_e, tabId: number, muted: boolean) =>
+    hostSetTabMuted(tabId, muted === true)
+  )
   ipcMain.handle('host:navigate', (_e, url: string, typed?: boolean) => hostNavigate(url, typed))
   ipcMain.handle('host:go-back', () => hostGoBack())
   ipcMain.handle('host:go-forward', () => hostGoForward())

@@ -231,6 +231,25 @@ export function hostSwitchTab(tabId: number): HostTabInfo[] {
   return requireHost().switchTab(tabId)
 }
 
+/* ------------------------------------------------------------------
+ * 标签页右键菜单的动作（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
+ * ------------------------------------------------------------------ */
+
+/** 刷新指定标签页（右键菜单「重新加载」作用于被右击的那个页） */
+export function hostReloadTab(tabId: number): HostTabInfo[] {
+  return requireHost().reloadTab(tabId)
+}
+
+/** 固定 / 取消固定标签页（达笔 setPinned：只打标记，不改顺序） */
+export function hostSetTabPinned(tabId: number, pinned: boolean): HostTabInfo[] {
+  return requireHost().setTabPinned(tabId, pinned === true)
+}
+
+/** 静音 / 取消静音标签页（达笔 setMuted） */
+export function hostSetTabMuted(tabId: number, muted: boolean): HostTabInfo[] {
+  return requireHost().setTabMuted(tabId, muted === true)
+}
+
 /** 在活动页里导航 */
 export async function hostNavigate(url: string, typed?: boolean): Promise<HostTabInfo[]> {
   const target = url.trim()

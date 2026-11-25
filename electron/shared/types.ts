@@ -322,6 +322,10 @@ export interface HostTabInfo {
   loading: boolean
   /** 该标签页绑定的登录态分区（= 账号；第九十六阶段：多账号同时在线） */
   partition: string
+  /** 是否被「固定」（第一百二十阶段 · 对齐达笔 setPinned：只打标记，不改顺序） */
+  pinned: boolean
+  /** 是否被「静音」（第一百二十阶段 · 对齐达笔 setMuted：跨导航有效） */
+  muted: boolean
 }
 
 /** 地址栏联想的历史候选（第一百零八阶段 · 对齐达笔 omnibox；书签候选在渲染侧合并） */
@@ -981,6 +985,12 @@ export interface EcclawApi {
     saveMarkdown(): Promise<HostSavedMarkdown>
     /** 关掉一个标签页 */
     closeTab(tabId: number): Promise<HostTabInfo[]>
+    /** 刷新指定标签页（第一百二十阶段：右键菜单「重新加载」作用于被右击的那个页） */
+    reloadTab(tabId: number): Promise<HostTabInfo[]>
+    /** 固定 / 取消固定标签页（第一百二十阶段 · 对齐达笔 setPinned） */
+    setTabPinned(tabId: number, pinned: boolean): Promise<HostTabInfo[]>
+    /** 静音 / 取消静音标签页（第一百二十阶段 · 对齐达笔 setMuted） */
+    setTabMuted(tabId: number, muted: boolean): Promise<HostTabInfo[]>
     /** 切换活动标签页 */
     switchTab(tabId: number): Promise<HostTabInfo[]>
     /** 在活动页里导航（typed=用户在地址栏键入提交，计入历史强信号） */

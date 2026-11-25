@@ -50,6 +50,10 @@ export interface HostTabInfo {
   loading: boolean
   /** 该标签页绑定的登录态分区（= 账号；第九十六阶段：多账号同时在线） */
   partition: string
+  /** 是否被「固定」（第一百二十阶段 · 对齐达笔 setPinned） */
+  pinned: boolean
+  /** 是否被「静音」（第一百二十阶段 · 对齐达笔 setMuted） */
+  muted: boolean
 }
 
 /** 宿主内部的一个标签页 */
@@ -66,6 +70,17 @@ interface HostTab {
   navSource: 'user' | 'agent' | 'restore'
   /** 下一次导航是否是用户在地址栏键入并提交（达笔 transition==="typed"） */
   navTyped: boolean
+  /**
+   * 是否被「固定」（第一百二十阶段 · 对齐达笔 `setPinned`）。
+   * 达笔口径：**固定只是打标记，不改标签顺序**；且固定与分组互斥（固定会清掉分组）。
+   * ecclaw 无分组 → 只保留标记语义。
+   */
+  pinned: boolean
+  /**
+   * 是否被「静音」（第一百二十阶段 · 对齐达笔 `setMuted`）。
+   * 达笔口径：静音状态存在标签页对象里，换页后重新 `setAudioMuted(true)` → 跨导航有效。
+   */
+  muted: boolean
 }
 
 export interface HostEvalOptions {
@@ -287,7 +302,15 @@ export class BrowserHost {
       }
     })
     this.owner.contentView.addChildView(view)
-    const tab: HostTab = { id, view, partition: tabPartition, navSource: 'user', navTyped: false }
+    const tab: HostTab = {
+      id,
+      view,
+      partition: tabPartition,
+      navSource: 'user',
+      navTyped: false,
+      pinned: false,
+      muted: false
+    }
     this.tabMap.set(id, tab)
     this.wireTab(tab)
     // 网络捕获是开着的 → 新页也要挂上（否则 observe 在新页上抓不到请求）
@@ -335,7 +358,17 @@ export class BrowserHost {
       emit()
       this.schedulePersist()
     })
-    wc.on('did-start-loading', emit)
+    wc.on('did-start-loading', () => {
+      emit()
+      // 第一百二十阶段：静音跨导航有效（达笔口径：载入新页时若 muted 重新静音）
+      if (tab.muted) {
+        try {
+          wc.setAudioMuted(true)
+        } catch {
+          /* 页已销毁 */
+        }
+      }
+    })
     wc.on('did-stop-loading', emit)
     // 第一百一十二阶段：页内查找 —— 命中结果转给渲染侧（查找条上的「第 N/M 个」）
     wc.on('found-in-page', (_event, result) => {
@@ -570,7 +603,9 @@ export class BrowserHost {
         canGoBack: history.canGoBack(),
         canGoForward: history.canGoForward(),
         loading: wc.isLoading(),
-        partition: tab.partition
+        partition: tab.partition,
+        pinned: tab.pinned,
+        muted: tab.muted
       })
     }
     // 顺序 = 打开顺序（tabId 递增），稳定不随活动页变化（第一百一十阶段）
@@ -609,7 +644,7 @@ export class BrowserHost {
       // 只记 http/https：about:blank 之类没必要恢复，本地协议更不该被自动打开
       if (!/^https?:\/\//i.test(url)) continue
       if (tab.id === this.activeTabId) activeIndex = tabs.length
-      tabs.push({ url, partition: tab.partition })
+      tabs.push({ url, partition: tab.partition, pinned: tab.pinned, muted: tab.muted })
     }
     saveHostSession({ version: 1, savedAt: '', tabs, activeIndex })
   }
@@ -635,6 +670,16 @@ export class BrowserHost {
       for (const t of session.tabs) {
         const tab = this.createTab(t.partition)
         tab.navSource = 'restore'
+        // 第一百二十阶段：固定 / 静音状态随会话恢复（达笔把这两个标记存在标签页对象里）
+        tab.pinned = t.pinned === true
+        tab.muted = t.muted === true
+        if (tab.muted) {
+          try {
+            tab.view.webContents.setAudioMuted(true)
+          } catch {
+            /* 页还没建好就忽略 */
+          }
+        }
         created.push(tab)
         // 载入不阻塞：标签页先出来，页面随后自己加载
         void this.safeLoad(tab, t.url)
@@ -668,7 +713,9 @@ export class BrowserHost {
       canGoBack: false,
       canGoForward: false,
       loading: false,
-      partition: tab.partition
+      partition: tab.partition,
+      pinned: tab.pinned,
+      muted: tab.muted
     }
   }
 
@@ -758,6 +805,54 @@ export class BrowserHost {
     const tab = this.activeTab()
     if (tab) tab.view.webContents.stop()
     this.emitTabs()
+    return this.tabs()
+  }
+
+  /* ------------------------------------------------------------------
+   * 标签页右键菜单的动作（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 刷新**指定**标签页（达笔右键菜单「重新加载」作用于被右击的那个页，不必先切过去）。
+   * 既有 `reload()` 刷的是活动页 —— 右键菜单要的是「右了谁刷谁」。
+   */
+  reloadTab(tabId: number): HostTabInfo[] {
+    const tab = this.tabMap.get(tabId)
+    if (tab && !tab.view.webContents.isDestroyed()) tab.view.webContents.reload()
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /**
+   * 固定 / 取消固定（达笔 `setPinned(id, pinned)`）。
+   * 达笔口径：**固定只是打标记，不改标签顺序**（探针：store 里只改 `tab.pinned`）。
+   */
+  setTabPinned(tabId: number, pinned: boolean): HostTabInfo[] {
+    const tab = this.tabMap.get(tabId)
+    if (tab) {
+      tab.pinned = pinned === true
+      this.emitTabs()
+      this.schedulePersist()
+    }
+    return this.tabs()
+  }
+
+  /**
+   * 静音 / 取消静音（达笔 `setMuted(id, muted)` → `webContents.setAudioMuted(muted)`）。
+   * 静音状态跟着标签页走，换页后重新静音（见 wireTab 的 did-start-loading）。
+   */
+  setTabMuted(tabId: number, muted: boolean): HostTabInfo[] {
+    const tab = this.tabMap.get(tabId)
+    if (tab) {
+      tab.muted = muted === true
+      try {
+        tab.view.webContents.setAudioMuted(tab.muted)
+      } catch {
+        /* 页已销毁 */
+      }
+      this.emitTabs()
+      this.schedulePersist()
+    }
     return this.tabs()
   }
 

@@ -15,6 +15,8 @@ import {
   IconClose,
   IconHome,
   IconMore,
+  IconMute,
+  IconPin,
   IconPlus,
   IconReload
 } from './icons'
@@ -272,6 +274,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [bmCollapsed, setBmCollapsed] = useState<string[]>([])
   /** 书签/文件夹右键菜单（达笔 bookmark-ctx 同款动作） */
   const [bmCtx, setBmCtx] = useState<{ x: number; y: number; kind: 'folder' | 'bookmark'; id: string } | null>(null)
+  /** 第一百二十阶段：标签页右键菜单（tabId=null = 标签条空白处） */
+  const [tabCtx, setTabCtx] = useState<{ x: number; y: number; tabId: number | null } | null>(null)
   /** 「移到文件夹…」选择面板（锚点 + 目标书签 url） */
   const [bmMove, setBmMove] = useState<{ x: number; y: number; url: string } | null>(null)
   /** 正在重命名的文件夹 id（null = 不在重命名） */
@@ -699,6 +703,103 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     },
     [applyTabs, closedTabs]
   )
+
+  /* ------------------------------------------------------------------
+   * 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
+   * ------------------------------------------------------------------ */
+
+  /** 打开标签页右键菜单（tabId=null → 标签条空白处：新建 / 恢复关闭的标签页） */
+  const openTabCtx = useCallback((e: ReactMouseEvent, tabId: number | null): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    setTabCtx({ x: e.clientX, y: e.clientY, tabId })
+  }, [])
+
+  /** 重新加载被右击的那个页（达笔口径：不切换活动页） */
+  const reloadOneTab = useCallback(
+    (tabId: number): void => {
+      setTabCtx(null)
+      void api.host.reloadTab(tabId).then(applyTabs)
+    },
+    [applyTabs]
+  )
+
+  /** 复制标签页（达笔 duplicate(id)：同地址新开一页） */
+  const duplicateTab = useCallback(
+    (t: HostTabInfo): void => {
+      setTabCtx(null)
+      if (!t.url || t.url === 'about:blank') return
+      setHomeActive(false)
+      void api.host.openTab(t.url).then(applyTabs)
+    },
+    [applyTabs]
+  )
+
+  /** 固定 / 取消固定（达笔 setPinned：只打标记，不改标签顺序） */
+  const togglePinTab = useCallback(
+    (t: HostTabInfo): void => {
+      setTabCtx(null)
+      void api.host.setTabPinned(t.tabId, !t.pinned).then(applyTabs)
+    },
+    [applyTabs]
+  )
+
+  /** 静音 / 取消静音（达笔 setMuted） */
+  const toggleMuteTab = useCallback(
+    (t: HostTabInfo): void => {
+      setTabCtx(null)
+      void api.host.setTabMuted(t.tabId, !t.muted).then(applyTabs)
+    },
+    [applyTabs]
+  )
+
+  /** 关闭其他标签页（达笔口径：除目标页外全部关掉，固定页也不例外） */
+  const closeOtherTabs = useCallback(
+    (t: HostTabInfo): void => {
+      setTabCtx(null)
+      for (const other of tabs.filter((x) => x.tabId !== t.tabId)) closeTab(other.tabId)
+    },
+    [closeTab, tabs]
+  )
+
+  /** 关闭右侧标签页（达笔口径：关掉目标页之后的所有页） */
+  const closeRightTabs = useCallback(
+    (t: HostTabInfo): void => {
+      setTabCtx(null)
+      const idx = tabs.findIndex((x) => x.tabId === t.tabId)
+      if (idx < 0) return
+      for (const right of tabs.slice(idx + 1)) closeTab(right.tabId)
+    },
+    [closeTab, tabs]
+  )
+
+  /** 右键菜单当前指向的标签页（null = 标签条空白处） */
+  const ctxTab = useMemo(
+    () =>
+      tabCtx && tabCtx.tabId !== null
+        ? tabs.find((x) => x.tabId === tabCtx.tabId) ?? null
+        : null,
+    [tabCtx, tabs]
+  )
+
+  /** 右键菜单：点外面 / 按 Esc 关掉 */
+  useEffect(() => {
+    if (!tabCtx) return
+    const onDown = (e: MouseEvent): void => {
+      const el = e.target as HTMLElement | null
+      if (el && el.closest('.wb-tab-ctx, .wb-tab')) return
+      setTabCtx(null)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setTabCtx(null)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [tabCtx])
 
   const goBack = useCallback((): void => {
     void api.host.goBack().then(applyTabs)
@@ -1745,7 +1846,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   return (
     <div className="wb" data-testid="wb">
       {/* 标签条 */}
-      <div className="wb-tabs" data-testid="wb-tabs">
+      <div
+        className="wb-tabs"
+        data-testid="wb-tabs"
+        onContextMenu={(e) => {
+          // 标签条空白处 → 达笔同款「新建标签页 / 重新打开关闭的标签页」
+          if ((e.target as HTMLElement).closest('.wb-tab')) return
+          openTabCtx(e, null)
+        }}
+      >
         <button
           type="button"
           className={homeActive ? 'wb-tab home active' : 'wb-tab home'}
@@ -1763,6 +1872,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             data-testid={`wb-tab-${t.tabId}`}
             data-active={t.active ? 'on' : 'off'}
             title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
+            onContextMenu={(e) => openTabCtx(e, t.tabId)}
             onClick={(e) => {
               // 双击的第一击（detail===1）记录命中标签；第二击（detail===2）不覆盖
               if (e.detail === 1) dblTabRef.current = { id: t.tabId, t: Date.now() }
@@ -1794,6 +1904,24 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               closeTab(rec.id)
             }}
           >
+            {t.pinned ? (
+              <span
+                className="wb-tab-flag"
+                data-testid={`wb-tab-pinned-${t.tabId}`}
+                title="已固定标签页"
+              >
+                <IconPin width={11} height={11} />
+              </span>
+            ) : null}
+            {t.muted ? (
+              <span
+                className="wb-tab-flag"
+                data-testid={`wb-tab-muted-${t.tabId}`}
+                title="已静音标签页"
+              >
+                <IconMute width={11} height={11} />
+              </span>
+            ) : null}
             <span className="wb-tab-title">
               {t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
             </span>
@@ -2581,6 +2709,105 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           >
             ＋ 新建子文件夹
           </button>
+        </div>
+      ) : null}
+
+      {/* 第一百二十阶段：标签页右键菜单（达笔 browser-ctx-menu 同款动作位） */}
+      {tabCtx ? (
+        <div
+          className="wb-tab-ctx"
+          data-testid="wb-tab-ctx"
+          style={{ left: tabCtx.x, top: tabCtx.y }}
+        >
+          {ctxTab ? (
+            <>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-reload"
+                onClick={() => reloadOneTab(ctxTab.tabId)}
+              >
+                重新加载
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-duplicate"
+                onClick={() => duplicateTab(ctxTab)}
+              >
+                复制
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-pin"
+                onClick={() => togglePinTab(ctxTab)}
+              >
+                {ctxTab.pinned ? '取消固定' : '固定标签页'}
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-mute"
+                onClick={() => toggleMuteTab(ctxTab)}
+              >
+                {ctxTab.muted ? '取消静音' : '静音标签页'}
+              </button>
+              <div className="wb-tab-ctx-sep" />
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-close"
+                onClick={() => {
+                  setTabCtx(null)
+                  closeTab(ctxTab.tabId)
+                }}
+              >
+                关闭标签页
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-close-others"
+                onClick={() => closeOtherTabs(ctxTab)}
+              >
+                关闭其他标签页
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-close-right"
+                onClick={() => closeRightTabs(ctxTab)}
+              >
+                关闭右侧标签页
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-new"
+                onClick={() => {
+                  setTabCtx(null)
+                  addTab()
+                }}
+              >
+                新建标签页
+              </button>
+              <button
+                type="button"
+                className="wb-tab-ctx-item"
+                data-testid="wb-tab-ctx-reopen"
+                onClick={() => {
+                  setTabCtx(null)
+                  reopenClosed()
+                }}
+              >
+                重新打开关闭的标签页
+              </button>
+            </>
+          )}
         </div>
       ) : null}
 

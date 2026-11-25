@@ -30,6 +30,16 @@ export interface HostSessionTab {
   url: string
   /** 该页绑定的登录态分区名 */
   partition: string
+  /**
+   * 该页是否被「固定」（第一百二十阶段 · 对齐达笔 `setPinned`）。
+   * 达笔把固定状态放在标签页对象里，随 panel session 一起持久化 → 跨重启保留。
+   */
+  pinned?: boolean
+  /**
+   * 该页是否被「静音」（第一百二十阶段 · 对齐达笔 `setMuted`）。
+   * 达笔载入新页时若 muted 会重新 `setAudioMuted(true)` → 静音跨导航有效。
+   */
+  muted?: boolean
 }
 
 /** 落盘的会话 */
@@ -62,13 +72,13 @@ function emptySession(): HostSession {
 /** 校验单个标签页（不合格返回 null） */
 function sanitizeTab(raw: unknown): HostSessionTab | null {
   if (!raw || typeof raw !== 'object') return null
-  const r = raw as { url?: unknown; partition?: unknown }
+  const r = raw as { url?: unknown; partition?: unknown; pinned?: unknown; muted?: unknown }
   const url = typeof r.url === 'string' ? r.url.trim() : ''
   if (!url || url.length > MAX_URL_LEN) return null
   if (!HTTP_URL_RE.test(url)) return null
   const partition = typeof r.partition === 'string' ? r.partition : ''
   if (!PARTITION_RE.test(partition)) return null
-  return { url, partition }
+  return { url, partition, pinned: r.pinned === true, muted: r.muted === true }
 }
 
 /**
@@ -106,7 +116,9 @@ export function saveHostSession(session: HostSession): void {
   try {
     const tabs = session.tabs.slice(0, MAX_SESSION_TABS).map((t) => ({
       url: String(t.url ?? '').slice(0, MAX_URL_LEN),
-      partition: String(t.partition ?? '')
+      partition: String(t.partition ?? ''),
+      pinned: t.pinned === true,
+      muted: t.muted === true
     }))
     const payload: HostSession = {
       version: 1,
