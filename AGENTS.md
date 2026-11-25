@@ -49,6 +49,11 @@
 
 17. **画布撤销历史落盘（第一百二十四阶段）**：用户数据目录下多出 `openclaw/.openclaw/canvas/<docId>/history.json`（**操作项 + 文档版本号，无媒体内容**；每栈上限 100 格、整份 4MB，超了从最老一格开始丢）→ 与 11/12/13 同族：**用户数据目录多出文件，套件可能敏感**。语义铁律：**历史 `revision` 与文档当前版本不等即整份作废**（fail-closed）；**文档不存在时不写历史**（不造孤儿目录）；**回放失败不动栈**。套件若断言画布文档目录里的文件清单，把这个文件算进去。
 18. **GUI 套件不许自己 `spawn` Electron（第一百二十五阶段）**：自带实例的套件（`phase98/99/100/102/103/105/106` 等）**必须**走 `tools/start-sandbox-electron.ps1 <port> <desktop> <dlDir> <userData>`（第 4 参隔离 profile），**禁止**直接 `spawn(electron.exe)` —— 直起会把窗口开在**交互桌面**并激活，等于抢用户前台（违反铁律 15）。主进程侧配套：`ECCLAW_SANDBOX=1` 时窗口 `show:false` + `showInactive()`（显示但不激活）。新增/重写套件时照此办。
+19. **GUI 套件启动逻辑入仓（第一百二十六阶段）**：起/停沙箱实例的代码**只写一份** —— 仓内共享库 `tools/lib/launch-sandbox-instance.cjs`（`launchSandboxInstance` / `waitForCdpTarget` / `stopSandboxInstance` / `stopSandboxPort` / `resetTempDir` / `killElectronByUserDataDir`）+ `tools/lib/cdp-client.cjs`（`connect` / `client` / `waitFor`）；**套件本体放 `tools/suites/<phaseNN>-e2e.cjs`**（不再只存在于 `C:/Temp/ecclaw-verify`）；仓内跑批器 = `node tools/run-gui-suites.cjs [套件名…]`（顺序执行、每套日志落 `C:/Temp/ecclaw-verify/gui-*.log`、末尾总汇总）。
+    - 新增/重写 GUI 套件**必须**落 `tools/suites/` 并用共享库起实例；**禁止**再从 `C:/Temp` 复制粘贴一份启动逻辑。
+    - 套件收尾一律 `stopSandboxInstance(inst.pid)`，且实例变量放**模块作用域**（崩溃路径也要杀，否则残留实例锁住隔离 profile → 下一个套件 `rmSync` 成片 EPERM）；**禁止**写 `try { execFileSync(...) } catch {}`（未 import 的 `ReferenceError` 会被一起吞掉 → 实例不杀）。
+    - 跑批端口冲突是常态：每个套件用**自己的**端口 + 自己的隔离 profile；用户自己开着的实例端口**不得杀**（本轮惯例：另起 `9238` 之类空闲端口，必要时把套件的 CDP 常量改成读 `ECCLAW_CDP_PORT`）。
+
 ### 收尾自检清单（每轮最后一件事）
 - [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
 - [ ] 会话内已给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么）—— 见铁律 14

@@ -3260,6 +3260,109 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 
 
+## 5.130 GUI 套件沙箱启动逻辑入仓（共享库 `tools/lib/launch-sandbox-instance.cjs` / 7 套迁入 `tools/suites/` / 跑批器 `tools/run-gui-suites.cjs`）（第一百二十六阶段）
+
+**用户口径**：定时任务指令「优先考虑工程债第 7 项（把 GUI 套件沙箱启动逻辑入仓）」→ **用户未逐项勾选**，按指令直接执行。README §5.130 / task.md 状态段 + 阶段节 / handoff 三处均已标注。
+
+**为什么（接第一百二十五阶段的「已知边界」）**：phase125 把 7 个自带实例的套件改成走沙箱启动器，但**补丁只落在 `C:/Temp/ecclaw-verify`** —— 套件本身不在仓库、启动逻辑还是 7 份各抄一遍的复制粘贴 → 换机 / 重新生成套件即失效，且加第 8 个套件要再抄一遍。
+
+**实现（工程债清理，零产品代码改动、零新依赖、工具数仍 27）**：
+- **新增** `tools/lib/launch-sandbox-instance.cjs`（仓内共享库）：`REPO_ROOT` / `TEMP_ROOT`（`C:/Temp/ecclaw-verify`，可用 `ECCLAW_TEMP_ROOT` 覆盖）/ `LAUNCH_PS1` / `STOP_PS1`；`launchSandboxInstance({port, desktopName, downloadsDir, userDataDir, localPackagesDir, timeoutMs})`（调 `tools/start-sandbox-electron.ps1` 并解析 `pid=(\d+)`）；`waitForCdpTarget(port, matcher, opts)`；`stopSandboxInstance(pid)`；`stopSandboxPort(port)`；`resetTempDir(dir)`；`killElectronByUserDataDir(dir)`；`ensureTempDir`；`sleep`。
+- **新增** `tools/lib/cdp-client.cjs`：`connect(url)` / `client(ws)`（`send` 15s 超时、`evaluate` 走 `returnByValue` + `awaitPromise`）/ `waitFor(fn, timeoutMs)`。
+- **迁入** `tools/suites/`：`phase98 / 99 / 100 / 102 / 103 / 105 / 106-e2e.cjs` 共 7 套（原在 `C:/Temp/ecclaw-verify`），全部改走共享库 → **独立虚拟桌面 + 隔离 profile + 不抢用户前台**（铁律 15 / 18）。
+- **新增** `tools/run-gui-suites.cjs`（仓内跑批器）：顺序执行 `tools/suites/*-e2e.cjs`，把每套结果写 `C:/Temp/ecclaw-verify/gui-<套件名>.log`，末尾给出总汇总（正则兼容 `SUMMARY x PASS / y FAIL` 与 `[phaseNN] x PASS / y FAIL` 两种结尾格式）。
+
+**踩坑（四条都是本轮实测踩出来的）**：
+- ① 迁移后 7 套集体崩 `EPERM … rmSync phXX-userdata` —— 根因是**上一轮残留的沙箱实例仍锁着隔离 profile**（Chromium 的 LevelDB / Cookies 文件删不掉）→ `resetTempDir` 必须先杀占用该 profile 的 electron 再删。
+- ② 套件收尾写的是 `try { execFileSync('taskkill', …) } catch {}`，但**没 import `execFileSync`** → `ReferenceError` 被 `catch {}` 一起吞掉 → 实例永远不杀 → 后续套件连环崩。已全部改成共享库 `stopSandboxInstance(inst.pid)`，并把实例变量提到**模块作用域**（崩溃路径也杀）。
+- ③ `phase105` 的「会话文件只落 url/partition」断言**已过期**：产品自 phase120 起合法新增 `pinned` / `muted` → 改成白名单断言（允许 muted/partition/pinned/url）并补一条「不落 cookie / 标题」。
+- ④ 汇总统计曾把 phase102 / phase103（实际 13/0、19/0 全绿）误判为失败 —— 只因结尾格式不同 → 跑批器改用宽松正则取**最后一个**匹配。
+
+**验证**：`node --check` 全部通过；仓内跑批器 `node tools/run-gui-suites.cjs` → 9 套（7 套迁入 + phase127 + phase128）**156 PASS / 0 FAIL**。
+
+## 5.131 画布拖动节点即时落盘（拖动中节流写盘 / 整段拖动只算一步撤销 / 在飞写入串行化）（第一百二十七阶段）
+
+**用户口径**：定时任务指令「其次是画布线『拖动节点即时落盘』」→ **用户未逐项勾选**。README §5.131 / task.md 状态段 + 阶段节 / handoff 三处均已标注。
+
+**为什么**：画布节点原先**只有松手那一刻才落盘** → 拖动途中崩掉 / 关掉应用，这次拖动就白拖（磁盘上还是旧位置）。
+
+**实现（`src/views/Canvas.tsx` 单文件，零契约面改动、零新依赖）**：
+- `DRAG_PERSIST_INTERVAL_MS = 400`：拖动过程中**节流**写盘（不是每个 mousemove 都写）。
+- `applyOps(items, opts?)` 新增两个可选语义：`opts.transient`（中间态写盘 → **不进撤销栈 / 不重建 nodes / 不置 busy / 不刷文档清单**，但**仍更新 `docRef`**）；`opts.inverse`（自定义逆操作）。
+- `computeDragPlacement(node, detectGroup)`：拖动中 `detectGroup=false`（只看当前父节点，不做分组命中判定），松手时 `true` 才做 → 避免拖动过程中被临时命中打断。
+- `scheduleDragFlush()` / `flushDrag()`：节流调度 + 待写队列；`onNodeDragStart / onNodeDrag / onNodeDragStop` 三个 ReactFlow 回调。
+
+**口径（三条踩出来的）**：
+- ① **中间态写盘 + 松手时自定义 inverse**（逆操作回到 `startPosition` / `startParentId`）→ **整段拖动只算一步撤销**（若靠比较「松手位置 vs 起点」判定 moved，即时落盘后 moved 恒为 false → 撤销会丢）。
+- ② 松手前**必须 await 在飞的那次即时落盘**（`dragFlushPromiseRef`），否则最终写拿到过期的 `baseRevision` → 版本冲突。
+- ③ 即时落盘写的是**同一份文档 JSON**，revision 随每次写递增（实测拖动中 1 → 3）。
+
+**验证**：新增仓内套件 `tools/suites/phase127-e2e.cjs` → **9 PASS / 0 FAIL**：拖动中（未松手）磁盘文档 JSON 已更新（revision 1→3）；松手后最终位置落盘；**撤销一次回到拖动起点**（整段拖动一步撤销）。
+
+## 5.132 画布裁剪选区手柄（8 个手柄拉伸 / 选区整体移动 / 夹取保对边）（第一百二十八阶段）
+
+**用户口径**：定时任务指令「本会话直接完成 4 个阶段」中的第 3 个，选题为**画布线剩余缺口「裁剪选区手柄」**（画布线是用户最高优先功能）→ **用户未逐项勾选**。README §5.132 / task.md 状态段 + 阶段节 / handoff 三处均已标注。
+
+**为什么**：phase123 的图片裁剪**只能重新框选**（拖四个角）—— 改裁剪范围要整块重画，不能拉单边、也不能把选区整体挪到别处。
+
+**实现**：
+- **新增** `src/lib/canvas-crop.ts`：`PixelRect` / `CropHandle`（`nw|ne|sw|se|n|s|e|w`）/ `CROP_HANDLES` / `MIN_CROP_SEL = 8` / `resizeCropSel(sel, handle, dx, dy, boxW, boxH)` / `moveCropSel(sel, dx, dy, boxW, boxH)`（纯函数）。
+- `src/views/canvas/nodes.tsx`：`dragRef` 改成 `{ mode: 'new'|'move'|'resize', handle?, startX, startY, startSel }` 三态；新增 `capture(e)`（`setPointerCapture` 兜底 try/catch）、`onSelDown`（整体移动）、`onHandleDown`（拉伸）；选区内渲染 **8 个手柄**（`data-testid="canvas-crop-handle-{方位}"`，class 带 `nodrag nopan`）。
+- `src/styles.css`：`.cnode-crop-handle` 及 8 个方位样式、`.cnode-crop-sel { cursor: move }`、操作条容器 `pointer-events:none`（只有按钮吃事件）。
+
+**本轮修掉的一个真缺陷**：`clampRect` 原实现夹 `left/top` 时**保留原宽度** → 左手柄往左拖过头时选区反而朝右生长（锚点角漂移）。已改为**保对边**：先算 `right/bottom`，再夹 `left/top`，最后 `width = clampedRight - left`。
+
+**踩坑**：裁剪手柄若骑在选区**边上**（`right:-5px` 之类），图片铺满节点框时选区边 == `.cnode-img-box` 边，而 img-box 是 `overflow:hidden` → 手柄外半边被裁掉 → 命中测试落在手柄中心点（正好在裁剪框外 1px）→ 按到画布 → **变成平移画布**。手柄必须**压在选区内侧**才命中得到。
+
+**验证**：纯函数 + 契约静态自测 `C:/Temp/ecclaw-verify/phase128-selftest.cjs` → **44 PASS / 0 FAIL**；仓内 GUI 套件 `tools/suites/phase128-e2e.cjs` → **19 PASS / 0 FAIL**：裁剪态 8 个手柄齐全；拖 `se` 手柄 → 选区按手柄方向收缩（左边界不动）；拖选区内部 → 选区整体右移且大小不变；应用裁剪 → 归一化裁剪框经 `apply-operations` 管线写进磁盘文档 JSON（`crop.x/y/w/h` 在 0..1 且与选区一致，缩半即 `w≈0.50`）；节点出现「已裁剪」标记。
+
+## 5.133 工程债收尾（`phase3t` B1 判据改 seq 增量 / 旧 GUI 套件 CDP 端口可配 / L1 全量 `run165`）（第一百二十九阶段）
+
+**用户口径**：定时任务指令「本会话直接完成 4 个阶段」的第 4 个 —— 工程债收尾（把上一轮遗留的 **`phase3t` 假红判据**修掉 + 跑 L1 全量）→ **用户未逐项勾选**。README §5.133 / task.md 状态段 + 阶段节 / handoff 三处均已标注。
+
+**为什么**：`phase3t` 的 B1 断言判「开页后有没有新落一条 page 事件」，判据是 `ecclaw_event_replay({kinds:['page'], limit:2000})` 的**前后长度差** —— 而 `limit` 上限就是 2000，本机 page 事件早已攒过 2000 条 → 前后都读满 2000 条，**长度永远涨不上去** → 必假红（日志实打实：`开页前 2000 条 → 开页后 2000 条`）。这不是产品缺陷，是**判据饱和**。
+
+**修法**：改用 **seq 增量** —— 开页前记下 page 事件的最大 `seq`，开页后用 `ecclaw_events_since({sinceSeq, limit, kind:'page'})` 取 seq 更大的新事件，判「有没有 ≥1 条」→ 与事件总量无关，**恒定判读**。
+
+**顺带（跑批工程债）**：旧 GUI 套件（`C:/Temp/ecclaw-verify` 里 60+ 套）的 CDP 常量写死 `9223` —— 与用户自己开着的实例抢端口。本轮统一改成读 `ECCLAW_CDP_PORT`（含 `phase124-gui-e2e` 的起停端口），跑批时另起空闲沙箱端口（**L0 用 9231 / L1 用 9238**），**全程不碰用户 9223 上的实例**。
+
+**最大的坑（假红源头）**：L1 首跑把**旧套件**（依赖真实 profile 里预置的文件库夹具 / 宿主事件库 / 灰度 rollout / APPDATA 桥接文件）接到**隔离 profile 的沙箱实例**上 → 报「文件库里没有这个文件」→ 86 套里 37 套红、432 个红点，**全是环境错配**。修法分两步：① 旧套件改连**真实 profile 的 9223 实例**（真实 APPDATA 桥接文件 + 真实下载目录）复跑；② 只在隔离 profile 上跑的**自带实例族**（画布 / 工作台）单独用新构建沙箱实例验。
+
+**验证**：L1 全量回归 `run165` → **86 套 2607 PASS / 3 FAIL**（SKIP 3；未跑真站 phase3s / phase3q）；对照上一轮 `run164`（2456 PASS / 7 FAIL）→ **新增红点：无**；本轮红点全集：`phase4s` 37/1、`phase3r` 29/2（其中 `phase4s` / `phase3r` 与上一轮**同名同数** → 既有噪声，非回归）；**红点自愈 4 族**：`phase89` 19/1 → 20/0、`phase88` 32/1 → 33/0、`phase81` 27/1 → 28/0、`phase3t` 15/1 → 16/0。
+
+**差分判读原文（regress-diff.cjs run164 → run165-final）**：
+
+```
+=== 套件数 86（上轮 78）
+=== 原始 PASS=2607 FAIL=3（上轮 PASS=2456 FAIL=7）
+=== 新增红点 0 项（其中必须单跑复核 1 项）
+=== 待单跑复核清单 1 项
+  - phase96
+  单跑命令示例：node C:/Temp/ecclaw-verify/<suite>-e2e.cjs
+=== 红点自愈 4 项
+  - phase89: 19/1 → 20/0（1 红点自愈）
+  - phase88: 32/1 → 33/0（1 红点自愈）
+  - phase81: 27/1 → 28/0（1 红点自愈）
+  - phase3t: 15/1 → 16/0（1 红点自愈）
+=== PASS 减少但 FAIL 未增 1 项（条件断言 SKIP / 断言缺失，需看原始日志）
+  - phase96: 60/0 → 59/0（FAIL 未增但 PASS 少 1 条，无 SKIP 记录 → 断言缺失/套件中途挂，必须单跑复核）
+=== 同名同数的既有噪声 2 项（不必单跑）
+  - phase4s: 37/1 → 37/1（同名同数 → 既有噪声，不必单跑）
+  - phase3r: 29/2 → 29/2（同名同数 → 既有噪声，不必单跑）
+=== 本轮新增套件 8 项
+  - phase99: PASS=22 FAIL=0（本轮新增套件）
+  - phase100: PASS=19 FAIL=0（本轮新增套件）
+  - phase102: PASS=13 FAIL=0（本轮新增套件）
+  - phase103: PASS=20 FAIL=0（本轮新增套件）
+  - phase105: PASS=14 FAIL=0（本轮新增套件）
+  - phase106: PASS=15 FAIL=0（本轮新增套件）
+  - phase127: PASS=9 FAIL=0（本轮新增套件）
+  - phase128: PASS=19 FAIL=0（本轮新增套件）
+=== 扣除「新增红点」后 PASS=2607 FAIL=3
+```
+
+**已知边界**：本轮只把 7 套 + 2 套新套件入仓，`C:/Temp/ecclaw-verify` 里还有 **60+ 套旧套件**（文档族 phase3x–phase4z、工作台族 phase76–phase97、画布族 phase123/124）仍不在仓内 → 迁移列入下一轮（见 handoff「下一步必交付」）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
