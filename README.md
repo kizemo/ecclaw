@@ -3114,6 +3114,35 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **踩坑**：① 达笔 UI 真身在**渲染层 chunk**（`browser-ctx-menu-*.js`），只扫主进程 bundle 会漏掉整个菜单；② e2e 拿 `about:blank` 测「复制」会空跑（产品对空白页不复制）→ 改用真实地址并把断言改成「同地址页数 +1」；③ fixture mock（8897/8898）中途挂掉会让 **find 族整族假红**（页面没载入 → 找不到关键词），排查红点前先确认 mock 存活；④ 达笔 `setPinned` **不改顺序** —— 若按「固定页顶置」实现会与达笔不一致。
 
+## 5.125 工作台「历史记录」页（按天分组 / 搜索 / 多选批量删除 / AI 访问标记，对齐达笔 browser-history）（第一百二十一阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase120-final-2026-11-25.md` 候选继续选题，**未逐项勾选**）→ 先核画布线 9 条缺口（`src/views/Canvas.tsx` / `nodes.tsx` / `operations.ts`）→ 结论：双击编辑文本 / 撤销重做 / PNG 导出 / 手动画线 / 媒体导入等**实为 phase90/91/92/94 已做**，剩余缺口（图片裁剪派生 / 独立宿主进程 / Agent 侧 `canvas_*` 工具面需用户批准 27→N）本轮**不做** → 改取达笔候选「历史记录页」。README §5.125 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针扫 `C:/Temp/ecclaw-verify/asar/dist/renderer/assets/browser-history-C3sN6DuL.js` + `dist-electron/electron/main.js`）：
+- **渲染层真身在 chunk** `browser-history-*.js`（承 phase114 / phase120 口径：达笔 UI 真身常在渲染层 chunk，不是主进程 bundle）。
+- 页面：标题「历史记录」；顶栏 = 标题 + 搜索框（placeholder「搜索历史记录」，**220ms 防抖**）+「删除（N）」按钮（**选中数 > 0 才显示**）。
+- 左栏 rail 两项：「历史记录」（active）+「删除浏览数据」（打开清理弹窗）。
+- 主体**按天分组**：`今天` / `昨天` 前缀 + `YYYY年M月D日星期X`；行 = 勾选框（role=checkbox）+ 时间 `HH:mm` + favicon + 标题（`<mark>` 高亮）+ 域名 +「AI」标记（title「由 AI 助手访问」）+ 行删除按钮（aria-label「从历史记录中删除」）。
+- 多选：点行切换，**Shift+点选区间**；批量删除确认弹窗：「删除历史记录」/「确定要删除选中的 N 条历史记录吗？此操作无法撤销。」/ 取消 / 删除。
+- 空态：「您没有历史记录」/「没有匹配的历史记录」；加载中「加载中…」；不可用「历史记录不可用」。
+- 主进程：`history:query` → `store.query({text,domain,before,beforeId,limit=100,includeAgent})` → `{visits,nextBefore,nextBeforeId}`；`history:remove` = **URL 级删除**；另有 `history:remove-visits` / `history:remove-range` / `history:clear`；存储 `browser-history.json` + `browser-history.sqlite`（**按 visit 存**）。
+- 入口铁证：达笔浏览器菜单项「历史记录」快捷键 **Ctrl H**（Mac ⌘Y），动作 `open-history-page`。
+
+**实现（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：
+- `electron/main/host-history.ts`：新增 `listHostHistory(query='')`（按 `lastVisited` 倒序；query 对 url/title 做包含过滤；返回 `HostHistoryListItem[]`）与 `removeHostHistory(urls[]): number`（URL 级删除、**立即落盘**、掐掉防抖定时器）；复用 phase108 已有的 `host-history.json` 落盘基建。
+- 契约面：`electron/shared/types.ts`（新增 `HostHistoryListItem` + host 加 `historyList(query?)` / `historyRemove(urls[])`）/ `electron/preload/index.ts`（桥 `host:history-list` / `host:history-remove`）/ `electron/main/index.ts`（两个 `ipcMain.handle`）/ `electron/main/host-service.ts`（`hostHistoryList` / `hostHistoryRemove`）。
+- 渲染侧**新增两个文件**：`src/lib/history-view.ts`（**纯函数**，无 DOM：按天分组 / 日期标签 / `HH:mm` / 域名提取 / 搜索过滤 / 关键词高亮片段 / 多选与 Shift 区间）与 `src/views/HistoryPanel.tsx`（面板本体，17 个 `data-testid`）。
+- `src/views/Workbench.tsx`：`Ctrl+H` 快捷键 + 菜单项「历史记录…（Ctrl+H）」+ 点标题 → 当前页导航到该地址 + 左栏「删除浏览数据」→ **复用已有清理弹窗**（phase118/119）+ Esc / 关闭按钮收起面板。
+- `src/styles.css`：新增 `.wb-history*` 样式族（**零裸 hex**，只走 `var(--wb-*)` token）。
+
+**口径（有意简化 / 与达笔的差异，写在文档里）**：① ecclaw 历史**按 URL 聚合**（达笔按每次 visit 一条）→ 面板每 URL 一行，时间 = **最近一次**访问时间；② 删除 = 删该 URL **整条聚合记录**（对齐达笔 `history:remove` 的 URL 级语义）；③ **不做 favicon**（ecclaw 不存图标）；④ **不做无限滚动分页**（沿用 LRU 300 条，一屏列全）；⑤ 达笔历史页是独立页面 → ecclaw 做成工作台内**全屏浮层面板**（多一个「关闭」按钮 + Esc 关闭）；⑥ 搜索 220ms 防抖 + 标题 `<mark>` 高亮。
+
+**已知边界（不假装）**：① 聚合粒度与达笔不同（按 URL 而非按 visit）；② 只到 URL 级删除，没有「按访问次数逐条删」；③ 历史条数沿用 phase108 的 LRU 上限；④ 面板是浮层，不是独立窗口；⑤ 历史**只由宿主浏览器产生**，外部浏览器不汇入。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase121-selftest.cjs` → **60 PASS / 0 FAIL**（A 渲染纯函数 / B 主进程 list+remove 运行时 / C 契约面静态核对）；断言**并入已有相关套件** `phase95-e2e.cjs`（不另起套件）→ 沙箱模式 **247 PASS / 0 FAIL**（上一轮 225 PASS / 0 FAIL / 1 SKIP，**+22** 条新断言全绿：Ctrl+H 开面板 / 标题 / 搜索框 placeholder / 左栏两项 / 行时间 `HH:mm` / 行域名 / AI 标记数与契约一致 / 搜索无命中空态 / 清空搜索行回来 / 勾选一行出现「删除（1）」/ 批量删除确认框文案 / 取消不删 / 行删除后该地址从历史消失 / 勾两行「删除（2）」且条目 -2 / 点标题关面板并导航到该地址 / 菜单入口 / 关闭按钮）。**L1 全量回归 `run161`** → 78 套 **2428 PASS / 11 FAIL**（沙箱模式 `ECCLAW_SANDBOX=1`，原始口径）→ **回归判读**（`tools/regress-diff.cjs` 对拍 `run160-summary.txt`）：**新增红点仅 phase81**（26/2 → 22/6）→ **单跑复核 phase81 = 28 PASS / 0 FAIL 全绿** → 判跑批期抖动、非回归；其余红点 phase89 19/1 / phase88 32/1 / phase4s 37/1 / phase3r 29/2 **同名同数 = 既有噪声**；phase4v 摘要 PASS=0 FAIL=0 为**摘要前缀漏计**（原始日志实为 17/0）→ 校正后 **78 套 2449 PASS / 7 FAIL** → **实质新增回归 0 项**。批内 `phase95` = **247 PASS / 0 FAIL / 1 SKIP**（find 族 OS 级真按键断言在沙箱内记 SKIP → **SKIP ≠ 回归**）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。
+
+**踩坑**：① 达笔历史页 UI 真身在**渲染层 chunk** `browser-history-*.js`，只扫主进程 bundle 只能拿到 IPC 名、拿不到页面结构；② ecclaw 历史是**URL 聚合**而达笔是**按 visit** —— 直接照搬「一次访问一条」会与 ecclaw 落盘结构冲突，删除语义也随之变成「删整条地址」；③ 「AI 标记」不能凭感觉 —— 必须与 `host.historyList()` 的 `hasAgentVisit` 逐条对拍，否则计数断言是假绿；④ e2e 里**先开一个真实地址的标签页**才会有历史行（`about:blank` 不入历史）；⑤ 沙箱内 fixture mock（8897/8898）挂掉会让 find 族整族假红 —— 排查红点前先确认 mock 存活。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
