@@ -158,6 +158,14 @@ const IMAGE_MAX_W = 420
 const GRID_SIZE = 20
 
 /**
+ * 拖动过程中的即时落盘节流（第一百二十七阶段）。
+ *
+ * 拖动时每隔这么久把最新位置写一次盘 —— 掉电/崩溃最多丢最后一拍，
+ * 而不是像以前那样整段拖动（可能几十秒）都只在松手那一瞬间才写。
+ */
+const DRAG_PERSIST_INTERVAL_MS = 400
+
+/**
  * 画布交互模式（第九十三阶段第二轮 · 达笔 P0-3）。
  *
  * pan    —— 平移模式：空白处左键拖拽 = 平移画布（**保持 ecclaw 既有默认行为**）
@@ -219,9 +227,38 @@ function CanvasInner({
   const selectedRef = useRef<string[]>([])
   /** 最近一次操作失败的原因（节点内联编辑要把失败原因回报给用户） */
   const opErrorRef = useRef<string>('')
+  /**
+   * 拖动会话（第一百二十七阶段 · 拖动即时落盘）。
+   *
+   * 整段拖动 = **一次撤销**（逆操作回到拖动开始前的位置），
+   * 拖动过程中每隔一拍拍一次盘（掉电/崩溃最多丢最后一拍）。
+   */
+  const dragSessionRef = useRef<{
+    nodeId: string
+    startPosition: { x: number; y: number }
+    startParentId: string | null
+    /** 还没写盘的最新落位 */
+    pending: { position: { x: number; y: number }; parentId: string | null } | null
+  } | null>(null)
+  /** 即时落盘的节流定时器（null = 没有待写） */
+  const dragFlushTimerRef = useRef<number | null>(null)
+  /** 正在飞的那次即时落盘（松手时要等它落地，否则最终写会用过期 baseRevision → 版本冲突） */
+  const dragFlushPromiseRef = useRef<Promise<void> | null>(null)
+  /** 落盘函数的 ref（定时器回调里要拿最新实现，不进依赖数组） */
+  const flushDragRef = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
+  // 卸载时清掉待写定时器（别在组件没了之后还写盘）
+  useEffect(
+    () => () => {
+      if (dragFlushTimerRef.current !== null) {
+        window.clearTimeout(dragFlushTimerRef.current)
+        dragFlushTimerRef.current = null
+      }
+    },
+    []
+  )
 
   /** 同时更新撤销/重做两条栈（state + ref 一起改，回调里读 ref 拿最新值） */
   const setStacks = useCallback((undo: HistoryEntry[], redo: HistoryEntry[]): void => {
@@ -430,9 +467,21 @@ function CanvasInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentId])
 
-  /** 应用一批操作（幂等 + 乐观锁由主进程兜底） */
+  /**
+   * 应用一批操作（幂等 + 乐观锁由主进程兜底）。
+   *
+   * opts（第一百二十七阶段新增）：
+   *   - `transient`：中间态写入（拖动过程中的即时落盘）→ 不进撤销栈、不写撤销历史、
+   *     不重建 nodes/edges 状态（拖动中以 React Flow 的内部位置为准）、
+   *     不置 busy（免得拖动时工具条灰掉）、不刷文档清单。
+   *   - `inverse`：自定义逆操作（整段拖动只算一步撤销时用 —— 逆操作要回到**拖动开始前**，
+   *     而不是最后一次中间态）。
+   */
   const applyOps = useCallback(
-    async (items: CanvasOperationItem[]): Promise<boolean> => {
+    async (
+      items: CanvasOperationItem[],
+      opts?: { transient?: boolean; inverse?: CanvasOperationItem[] }
+    ): Promise<boolean> => {
       const cur = docRef.current
       if (!cur || items.length === 0) return false
       const operation: CanvasOperation = {
@@ -440,7 +489,8 @@ function CanvasInner({
         baseRevision: cur.revision,
         ops: items
       }
-      setBusy(true)
+      const transient = opts?.transient === true
+      if (!transient) setBusy(true)
       try {
         const res = await api.canvas.applyOperations(cur.documentId, operation)
         if (!res.ok || !res.document) {
@@ -448,8 +498,8 @@ function CanvasInner({
           setStatus(`操作被拒绝：${res.error ?? '未知原因'}`)
           return false
         }
-        if (!res.duplicate) {
-          const inverse = computeInverse(cur, res.document)
+        if (!res.duplicate && !transient) {
+          const inverse = opts?.inverse ?? computeInverse(cur, res.document)
           const nextUndo = [...undoRef.current, { forward: items, inverse }].slice(-100)
           setStacks(nextUndo, [])
           // 撤销历史同步落盘（第一百二十四阶段）：退出应用后仍能撤销
@@ -457,17 +507,19 @@ function CanvasInner({
         }
         docRef.current = res.document
         setDoc(res.document)
-        setNodes(toFlowNodes(res.document, new Set(selectedRef.current)))
-        setEdges(toFlowEdges(res.document))
+        if (!transient) {
+          setNodes(toFlowNodes(res.document, new Set(selectedRef.current)))
+          setEdges(toFlowEdges(res.document))
+        }
         setStatus('')
-        void refreshDocs()
+        if (!transient) void refreshDocs()
         return true
       } catch (err) {
         opErrorRef.current = (err as Error).message
         setStatus(`操作失败：${(err as Error).message}`)
         return false
       } finally {
-        setBusy(false)
+        if (!transient) setBusy(false)
       }
     },
     [refreshDocs, setStacks, persistHistory]
@@ -949,22 +1001,28 @@ function CanvasInner({
   )
 
   /**
-   * 拖动结束：把最终位置落盘（子节点存**相对父节点**的偏移）。
-   * 顺手做「拖进 / 拖出分组」的改父节点。
+   * 算出节点当前的落位（位置 + 归属分组）。
+   *
+   * `detectGroup=false`（拖动过程中的中间态）：只看**当前父节点** ——
+   * 中途改父节点会让 React Flow 重新挂载节点 → 拖动跳变，所以改父只在松手时做。
+   * `detectGroup=true`（松手时）：中心点落在哪个 group 里就挂到哪个 group。
    */
-  const onNodeDragStop = useCallback(
-    (_event: MouseEvent | TouchEvent, node: Node): void => {
+  const computeDragPlacement = useCallback(
+    (
+      node: Node,
+      detectGroup: boolean
+    ): { position: { x: number; y: number }; parentId: string | null } | null => {
       const internal = rf.getInternalNode(node.id) as InternalNode | undefined
       const abs = internal?.internals?.positionAbsolute
-      if (!abs) return
+      if (!abs) return null
       const cur = docRef.current
-      if (!cur) return
+      if (!cur) return null
       const self = cur.nodes.find((n) => n.id === node.id)
-      if (!self) return
+      if (!self) return null
 
       // 找落点分组：中心点落在哪个 group 里
       let target: CanvasNode | null = null
-      if (self.type !== 'group') {
+      if (detectGroup && self.type !== 'group') {
         for (const g of cur.nodes) {
           if (g.type !== 'group' || g.id === self.id) continue
           const gi = rf.getInternalNode(g.id) as InternalNode | undefined
@@ -980,33 +1038,154 @@ function CanvasInner({
           }
         }
       }
-      const nextParent = target ? target.id : null
-      const parentChanged = (self.parentId ?? null) !== nextParent
+      const parentId = detectGroup ? (target ? target.id : null) : (self.parentId ?? null)
 
       // 位置：顶层 = 绝对坐标；子节点 = 相对父节点的偏移
       let position = { x: abs.x, y: abs.y }
-      if (nextParent) {
-        const pi = rf.getInternalNode(nextParent) as InternalNode | undefined
+      if (parentId) {
+        const pi = rf.getInternalNode(parentId) as InternalNode | undefined
         const pa = pi?.internals?.positionAbsolute
         if (pa) position = { x: abs.x - pa.x, y: abs.y - pa.y }
       }
-      const moved = self.position.x !== position.x || self.position.y !== position.y
-      if (!moved && !parentChanged) return
-
-      void applyOps([
-        {
-          type: 'patchNodes',
-          patches: [
-            {
-              id: self.id,
-              position,
-              ...(parentChanged ? { parentId: nextParent } : {})
-            }
-          ]
-        }
-      ])
+      return { position, parentId }
     },
-    [applyOps, rf]
+    [rf]
+  )
+
+  /** 排一次节流写盘（已有待写就不重复排） */
+  const scheduleDragFlush = useCallback((): void => {
+    if (dragFlushTimerRef.current !== null) return
+    dragFlushTimerRef.current = window.setTimeout(() => {
+      dragFlushTimerRef.current = null
+      void flushDragRef.current?.()
+    }, DRAG_PERSIST_INTERVAL_MS)
+  }, [])
+
+  /**
+   * 把拖动中的最新位置写盘（第一百二十七阶段 · 即时落盘）。
+   *
+   * 走**同一条**操作管线（幂等键 + baseRevision 乐观锁），只是标成 transient：
+   * 不进撤销栈、不写撤销历史（整段拖动最后只算一步）。
+   */
+  const flushDrag = useCallback(async (): Promise<void> => {
+    const sess = dragSessionRef.current
+    if (!sess) return
+    const place = sess.pending
+    if (!place) return
+    sess.pending = null
+    const writing = applyOps(
+      [{ type: 'patchNodes', patches: [{ id: sess.nodeId, position: place.position }] }],
+      { transient: true }
+    )
+    // 记下在飞的那次写：松手的最终写要等它落地（否则 baseRevision 过期 → 版本冲突）
+    const tracked = writing.then(() => undefined)
+    dragFlushPromiseRef.current = tracked
+    const ok = await writing
+    if (dragFlushPromiseRef.current === tracked) dragFlushPromiseRef.current = null
+    if (!ok) return
+    // 写入期间又动了 → 补一次（不等下一个节流窗口）
+    if (dragSessionRef.current?.pending) scheduleDragFlush()
+  }, [applyOps, scheduleDragFlush])
+
+  useEffect(() => {
+    flushDragRef.current = flushDrag
+  }, [flushDrag])
+
+  /** 拖动开始：记下起始位置（撤销要回到这里） */
+  const onNodeDragStart = useCallback((_event: MouseEvent | TouchEvent, node: Node): void => {
+    const cur = docRef.current
+    const self = cur?.nodes.find((n) => n.id === node.id)
+    if (!self) return
+    dragSessionRef.current = {
+      nodeId: node.id,
+      startPosition: { x: self.position.x, y: self.position.y },
+      startParentId: self.parentId ?? null,
+      pending: null
+    }
+  }, [])
+
+  /** 拖动中：攒下最新落位，按节流写盘（即时落盘） */
+  const onNodeDrag = useCallback(
+    (_event: MouseEvent | TouchEvent, node: Node): void => {
+      const sess = dragSessionRef.current
+      if (!sess || sess.nodeId !== node.id) return
+      const place = computeDragPlacement(node, false)
+      if (!place) return
+      sess.pending = place
+      scheduleDragFlush()
+    },
+    [computeDragPlacement, scheduleDragFlush]
+  )
+
+  /**
+   * 拖动结束：把最终位置落盘（子节点存**相对父节点**的偏移）。
+   * 顺手做「拖进 / 拖出分组」的改父节点。
+   *
+   * 整段拖动只算**一步撤销**：逆操作回到拖动开始前的位置/父节点
+   * （不是回到最后一次中间态 —— 否则撤销一次只退半步）。
+   */
+  const onNodeDragStop = useCallback(
+    (_event: MouseEvent | TouchEvent, node: Node): void => {
+      const sess = dragSessionRef.current
+      const place = computeDragPlacement(node, true)
+      dragSessionRef.current = null
+      // 松手时的最终写是权威的 → 掉待写的中间态
+      if (dragFlushTimerRef.current !== null) {
+        window.clearTimeout(dragFlushTimerRef.current)
+        dragFlushTimerRef.current = null
+      }
+      // 等在飞的那次即时落盘落地 —— 否则最终写拿到的是过期 baseRevision → 版本冲突
+      const inFlight = dragFlushPromiseRef.current
+      void (async (): Promise<void> => {
+        if (inFlight) await inFlight
+        if (!place) return
+        const cur = docRef.current
+        if (!cur) return
+        const self = cur.nodes.find((n) => n.id === node.id)
+        if (!self) return
+
+        const startPosition =
+          sess && sess.nodeId === node.id ? sess.startPosition : { ...self.position }
+        const startParentId =
+          sess && sess.nodeId === node.id ? sess.startParentId : (self.parentId ?? null)
+        const parentChanged = (self.parentId ?? null) !== place.parentId
+        const moved =
+          startPosition.x !== place.position.x || startPosition.y !== place.position.y
+        if (!moved && !parentChanged) return
+
+        await applyOps(
+          [
+            {
+              type: 'patchNodes',
+              patches: [
+                {
+                  id: self.id,
+                  position: place.position,
+                  ...(parentChanged ? { parentId: place.parentId } : {})
+                }
+              ]
+            }
+          ],
+          {
+            inverse: [
+              {
+                type: 'patchNodes',
+                patches: [
+                  {
+                    id: self.id,
+                    position: startPosition,
+                    ...(startParentId !== (self.parentId ?? null)
+                      ? { parentId: startParentId }
+                      : {})
+                  }
+                ]
+              }
+            ]
+          }
+        )
+      })()
+    },
+    [applyOps, computeDragPlacement]
   )
 
   const currentDocId = doc?.documentId ?? documentId ?? ''
@@ -1189,6 +1368,8 @@ function CanvasInner({
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onSelectionChange={onSelectionChange}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
             zoomOnScroll={zoomOnScroll}
             panOnScroll={false}
