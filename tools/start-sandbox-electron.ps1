@@ -1,0 +1,69 @@
+﻿# 沙箱启动器（第一百二十阶段起入仓）：把 ecclaw Electron 实例跑在**独立虚拟桌面**上
+#
+# 目的：GUI 回归全程不接触当前交互桌面
+#   ① 不抢前台焦点（不调用 SetForegroundWindow / keybd_event）→ 不干扰用户手上的其它任务
+#   ② 测试窗口不闪现在用户屏幕上
+#   ③ 多个会话/多个回归批次可并行，互不抢焦点
+#
+# 用法：
+#   powershell -ExecutionPolicy Bypass -File tools/start-sandbox-electron.ps1 [port] [desktopName]
+#   例：powershell -ExecutionPolicy Bypass -File tools/start-sandbox-electron.ps1 9223
+#
+# 配套：
+#   - 套件进程加环境变量 ECCLAW_SANDBOX=1（套件内禁止抢前台的动作据此跳过 / 记 SKIP）
+#   - 停沙箱实例：tools/stop-sandbox-electron.ps1 [port]
+#
+# 注意：沙箱桌面上的窗口**拿不到 OS 级键盘输入**（keybd_event 只发给当前输入桌面），
+#      依赖真实按键的断言在沙箱内应记 SKIP，不要当成回归红点。
+$ErrorActionPreference = 'Stop'
+$port = if ($args.Count -ge 1) { $args[0] } else { '9223' }
+$deskName = if ($args.Count -ge 2) { $args[1] } else { 'ecclaw-test' }
+$root = Split-Path -Parent $PSScriptRoot
+$exe = Join-Path $root 'node_modules\electron\dist\electron.exe'
+if (-not (Test-Path $exe)) { throw "找不到 electron.exe：$exe（先 npm install）" }
+
+$src = @'
+using System;
+using System.Runtime.InteropServices;
+public static class EcclawDesk {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct STARTUPINFO {
+    public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
+    public int dwX; public int dwY; public int dwXSize; public int dwYSize; public int dwXCountChars;
+    public int dwYCountChars; public int dwFillAttribute; public int dwFlags; public short wShowWindow;
+    public short cbReserved2; public IntPtr lpReserved2; public IntPtr hStdInput; public IntPtr hStdOutput;
+    public IntPtr hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_INFORMATION {
+    public IntPtr hProcess; public IntPtr hThread; public int dwProcessId; public int dwThreadId;
+  }
+  [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern IntPtr CreateDesktop(string name, IntPtr dev, IntPtr devmode, int flags, uint access, IntPtr sec);
+  [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern IntPtr OpenDesktop(string name, uint access, bool inherit, uint flags);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool CreateProcess(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit,
+    uint flags, IntPtr env, string cur, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+}
+'@
+if (-not ([System.Management.Automation.PSTypeName]'EcclawDesk').Type) { Add-Type -TypeDefinition $src }
+
+# 桌面已存在就复用，否则新建
+$h = [EcclawDesk]::CreateDesktop($deskName, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0x10000000, [IntPtr]::Zero)
+if ($h -eq [IntPtr]::Zero) { $h = [EcclawDesk]::OpenDesktop($deskName, 0x10000000, $false, 0) }
+if ($h -eq [IntPtr]::Zero) { throw "无法创建/打开虚拟桌面 $deskName（win32 err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())）" }
+
+$si = New-Object EcclawDesk+STARTUPINFO
+$si.cb = [System.Runtime.InteropServices.Marshal]::SizeOf($si)
+$si.lpDesktop = $deskName
+$si.dwFlags = 0
+$pi = New-Object EcclawDesk+PROCESS_INFORMATION
+
+# 关掉后台节流：虚拟桌面上的窗口可能被判定为「被遮挡/后台」→ 定时器被节流，e2e 会假红
+$cmd = '"' + $exe + '" . --remote-debugging-port=' + $port +
+  ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling'
+$ok = [EcclawDesk]::CreateProcess($exe, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, 0, [IntPtr]::Zero, $root, [ref]$si, [ref]$pi)
+if (-not $ok) { throw "CreateProcess 失败（win32 err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())）" }
+Write-Output ("sandbox electron started: pid=" + $pi.dwProcessId + " desktop=" + $deskName + " cdp=" + $port)
+Start-Sleep -Seconds 8
