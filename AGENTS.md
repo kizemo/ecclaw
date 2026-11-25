@@ -47,6 +47,8 @@
 
 16. **画布视口缩放下的坐标口径（第一百二十三阶段）**：React Flow 视口带 `scale()` → `getBoundingClientRect()` 给的是**屏幕 px**，而元素 `style.left/top/width/height` 要的是**CSS px**，两者差一个 **zoom**。凡在画布上量位置（拖拽选区、遮罩、对齐、命中判定）必须**先求 zoom 再换算**（容器无边框无内边距时 `zoom = rect.width / el.clientWidth`），否则画布放大后元素整体偏移（实测 zoom=2.5 时裁剪框变成 x=0.2247 / w=0.7753，而拖拽本应是 x=0.03 / w=0.42）。相关：CDP `Input.dispatchMouseEvent` 的坐标与 `getBoundingClientRect()` **同空间**（实测 1:1），两者可互算。
 
+17. **画布撤销历史落盘（第一百二十四阶段）**：用户数据目录下多出 `openclaw/.openclaw/canvas/<docId>/history.json`（**操作项 + 文档版本号，无媒体内容**；每栈上限 100 格、整份 4MB，超了从最老一格开始丢）→ 与 11/12/13 同族：**用户数据目录多出文件，套件可能敏感**。语义铁律：**历史 `revision` 与文档当前版本不等即整份作废**（fail-closed）；**文档不存在时不写历史**（不造孤儿目录）；**回放失败不动栈**。套件若断言画布文档目录里的文件清单，把这个文件算进去。
+18. **GUI 套件不许自己 `spawn` Electron（第一百二十五阶段）**：自带实例的套件（`phase98/99/100/102/103/105/106` 等）**必须**走 `tools/start-sandbox-electron.ps1 <port> <desktop> <dlDir> <userData>`（第 4 参隔离 profile），**禁止**直接 `spawn(electron.exe)` —— 直起会把窗口开在**交互桌面**并激活，等于抢用户前台（违反铁律 15）。主进程侧配套：`ECCLAW_SANDBOX=1` 时窗口 `show:false` + `showInactive()`（显示但不激活）。新增/重写套件时照此办。
 ### 收尾自检清单（每轮最后一件事）
 - [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
 - [ ] 会话内已给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么）—— 见铁律 14

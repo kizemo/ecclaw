@@ -3217,6 +3217,48 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **踩坑**：① `tsc` 单独编 `export.ts` **不出产物** → 必须把 `electron/main/**` 与 `src/lib` 一起列，并给 `--rootDir <repo>`（产物落到 `electron/…` 与 `src/…` 子目录，自测里的 require 路径要跟着改）；② **React Flow 视口带 `scale()`** → `getBoundingClientRect()` 给的是**屏幕 px**，而选区要写进 CSS `style.left/width`（**CSS px**），两者差一个 zoom；原先直接用 `clientX - rect.left` 会让选区画偏、裁剪框整体错位（实测 zoom=2.5 时裁剪框变成 x=0.2247/w=0.7753，而拖拽本应是 x=0.03/w=0.42）→ 修复：新增 `boxZoom(el, rect)`（`rect.width / el.clientWidth`，`.cnode-img-box` 无边框无内边距即 zoom），`onDown/onMove` 全部除以 z；③ **图片节点用 raw `applyOperations` 塞进文档后 UI 不会自动刷新** → 必须「切到另一份文档再切回来」触发 `loadDoc`；④ **选区拖拽坐标要按图片元素矩形取**（不是遮罩矩形），否则信箱留白会把映射带偏；⑤ 沙箱桌面上的 Electron 窗口**拿不到 OS 级键盘输入**，但 CDP `Input.dispatchMouseEvent` 可用（鼠标坐标与 `getBoundingClientRect` 同空间，实测 1:1）；⑥ `window.confirm` 在 CDP 里会阻塞 → 删除测试文档直接调 `window.ecclaw.canvas.deleteDocument`。
 
+## 5.128 画布撤销栈跨重启持久化（history.json 落文档目录 / 版本一致性闸门 / 回放失败不动栈）（第一百二十四阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示承接 `handoff-ecclaw-phase123-final-2026-11-25.md` 候选继续选题，**未逐项勾选**）→ 取画布线剩余缺口①「撤销栈跨重启持久化」。README §5.128 / task.md 状态段 + 阶段节 / handoff 三处均已标注。
+
+**为什么**：撤销栈原先只活在渲染进程内存（`Canvas.tsx` 的 `useState`）→ **退出应用就没了**，「撤销」只能撤销本次会话的操作。而用户最想撤销的，往往正是**上次没干完**的那一步。
+
+**实现（跨层：主进程新模块 → preload → 渲染；契约面 `shared/types.ts` + `preload/index.ts` 被触碰 → 触发 L1 全量）**：
+- **新增** `electron/main/canvas/history.ts`：`normalizeHistory(raw, documentId)` **纯函数**（`documentId` 不符 / `revision` 非法 → `null`；未知操作类型丢；载荷被筛空的操作项丢；**逆向为空的格子丢**；每栈上限 `HISTORY_ENTRY_LIMIT=100`）；`readCanvasHistory` / `writeCanvasHistory`（**原子写**：`history.json.tmp` → rename；文档目录不存在则 mkdir；整份上限 `HISTORY_MAX_BYTES=4MB`，超了**从最老一格开始丢**）。
+- **落盘位置** `<canvasDir>/<documentId>/history.json`（= `<userData>/openclaw/.openclaw/canvas/<docId>/history.json`）：跟文档自己的媒体目录在一起 → **文档被删时随目录一起删**，不会留孤儿；不放 `<canvasDir>` 顶层 → 不会混进「画布文档清单」（清单只认 `<id>.json`）。
+- **一致性闸门（fail-closed）**：历史里记着写它时的文档版本号，载入时**必须与文档当前 `revision` 相等**才认；不等 = 文档被别处改过（agent 侧操作 / 崩在两次落盘之间）→ **历史作废**，否则撤销会回退掉不属于这条历史的改动。
+- **主进程** `electron/main/canvas/index.ts`：IPC `canvas:get-history` / `canvas:save-history`；**写历史前先 `readDocument(docId)` 校验文档存在**（文档不存在即不写，不造孤儿目录）。
+- **契约面** `electron/shared/types.ts`：新增 `CanvasHistoryEntry { forward: CanvasOperationItem[]; inverse: CanvasOperationItem[] }`、`CanvasHistory { documentId; revision; updatedAt; undo[]; redo[] }`；`canvas` 块加 `getHistory` / `saveHistory`。**preload** 同步桥接。
+- **渲染侧** `src/views/Canvas.tsx`：新增 `undoRef`/`redoRef` + `setStacks()`（**state 与 ref 同步**，避免闭包读到旧栈）；`persistHistory()`（**写失败静默吞** —— 历史没存上不该打断画布编辑）；`loadDoc` 从磁盘恢复两条栈并做版本比对；`applyOps` 成功后落盘；`replay` 改返回 `boolean`，`undo`/`redo` **只在回放成功后才动栈**；`deleteDocument` 清空本地栈。
+
+**口径**：① **历史是「派生数据」不是文档**（丢了不影响文档正确性，所以写失败不抛）；② **版本不一致一律作废**（宁可少撤销一步，不能撤销错一步）；③ **回放失败不动栈**（UI 与磁盘都不会出现「栈动了但文档没变」）。
+
+**已知边界**：① 历史**不跨文档迁移**（删文档即删历史）；② `drag` 拖动节点的连续中间态不单独记格（与改动前的内存栈语义一致）；③ 历史文件**不参与导出**（导出只出 PNG）。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过（renderer chunk `index-DPi8XY7-.js` 1,343.83 kB）；**秒级自测** `C:/Temp/ecclaw-verify/phase124-selftest.cjs` → **42 PASS / 0 FAIL**（A 归一化/脏数据/100 格上限 / B 真文件落盘读回/坏文件返回 null/非法 id 拒绝/4MB 上限 / C 契约面静态核对）；**GUI 端到端** `C:/Temp/ecclaw-verify/phase124-gui-e2e.cjs` → **20 PASS / 0 FAIL**，含**真重启**：建文档 → 加文本节点 → `history.json` 落盘（revision=1 / undo 1 格 / inverse=`removeNodes`）→ **停沙箱实例再起** → 重开画布**撤销按钮仍可用** → 点撤销节点消失（DOM 与文档都归零、revision=2）→ 重做变可用 → 历史文件 revision 跟随 → 删文档后 `history.json` 随目录删除。**L1 全量回归 `run164`** → 78 套原始 **2456 PASS / 7 FAIL** → `tools/regress-diff.cjs` 对拍 `run163`：**新增红点 1 项**（phase3t 16/0 → 15/1）→ **单跑复核仍红**：B1「开页后落了一条 page 事件」判 `after.length > before.length`，而 `ecclaw_event_replay` 的 `limit` **上限 2000** 且本机 page 事件已累积到 2000 → **前后都读满 2000 条，长度不可能再涨** = **判据饱和**（日志实打实显示 `开页前 2000 条 → 开页后 2000 条`），与本轮改动无关；phase81 17 红点自愈（27/1）。**校正后 78 套 2473 PASS / 7 FAIL**，余 6 个红点为同名同数既有噪声（phase89 19/1、phase88 32/1、phase4s 37/1、phase3r 29/2、phase81 27/1）+ phase3t 1 项饱和。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。
+
+**踩坑**：① `normalizeItem` 里「载荷被筛空」必须**整项丢掉**（否则会留下什么都不做的空操作项，回放时白跑一轮）；② 自测里写历史的 `documentId` 必须与目标文档一致，否则被 `normalizeHistory` 直接判 `null`（一度误以为是写盘失败）；③ 渲染侧 `persistHistory` 必须读 **ref** 里的栈而不是闭包里的 state，否则连续两次操作会写回旧栈。
+
+## 5.129 沙箱实例不再抢用户前台（`show:false` + `showInactive` / 启动器注入 `ECCLAW_SANDBOX` / 7 个自带实例的套件改走沙箱启动器）（第一百二十五阶段）
+
+**用户口径**：用户实测报告 —— **跑测试时会把他正在用的窗口挤掉、应用窗口闪到前台**（非选题，属缺陷修复）。
+
+**根因（探针取证，两条并存）**：
+- **① 主进程「创建即显示」**：`new BrowserWindow({...})` 没给 `show` → 默认 `show:true`。窗口虽开在**独立虚拟桌面**（`CreateDesktop`），但「创建即显示」会激活它 → **Windows 把用户输入桌面切过去**（探针证据：窗口 hwnd 在 `ecclaw-test` 桌面上、`GetForegroundWindow` 在切换前后不同）。
+- **② 7 个套件自己 `spawn` Electron**：`phase98 / 99 / 100 / 102 / 103 / 105 / 106` 的 `launchInstance()` 直接 `spawn(electron.exe)` → 实例跑在**交互桌面**上 → 每跑一个就弹一次前台。run164 第一个套件正是 `phase98`，与用户看到的时刻吻合。
+
+**实现**：
+- **主进程** `electron/main/index.ts`：`const sandbox = process.env.ECCLAW_SANDBOX === "1"` → `show: !sandbox`；沙箱下 `once("ready-to-show", () => showInactive())`（**显示但不激活**）+ 15s 兜底（首帧异常也要把窗口显示出来，否则 e2e 截不到 DOM）。
+- **启动器** `tools/start-sandbox-electron.ps1`：给子进程注入 `ECCLAW_SANDBOX=1`（父进程显式给了值就沿用，便于 A/B 对比旧行为）；新增**可选第 4 参** `user-data-dir`（自带实例的套件需要隔离 profile）。
+- **套件**（在 `C:/Temp/ecclaw-verify`，非仓库文件）：上述 7 个套件的 `launchInstance()` 改为调 `tools/start-sandbox-electron.ps1 <port> <desktop> <dlDir> <userData>` → **独立虚拟桌面 + 非激活窗口**；仍以 `taskkill /T` 收尾。
+
+**验证**：`electron-vite build` 通过后 —— ① **focus 探针** `C:/Temp/ecclaw-verify/phase125-focus-verify.ps1`：起实例**前后** `GetForegroundWindow()` 的 hwnd 与标题**完全不变**（前台一直是用户自己的 Edge 窗口），ecclaw 窗口出现在虚拟桌面 `ecclaw-t9226` 上且 `IsWindowVisible=True`、**不在 Default 桌面**；② **套件实测** `phase98-e2e.cjs`（已改为走沙箱启动器）→ **25 PASS / 0 FAIL**，其间前台窗口采样（`phase125-focus-sampler.ps1`，300ms 一次）**无任何一次切到 ecclaw**。
+
+**已知边界（必须交下一轮）**：那 7 个套件的启动器补丁**只落在 `C:/Temp/ecclaw-verify`**，而**套件本身不在仓库里** → 若套件被重新生成/换机，需重放 `C:/Temp/ecclaw-verify/phase125-suite-sandbox-patch.cjs`（幂等）；**根治方案 = 把 GUI 套件入仓或把启动逻辑抽成共享 `tools/lib/launch-sandbox-instance.cjs`**（下一轮候选）。
+
+**踩坑**：① `CreateDesktop` + `lpDesktop` **只解决「窗口开在哪」**，不解决「是否激活」→ 必须同时给 `show:false` + `showInactive()`；② `showInactive()` 在虚拟桌面上不报错也不抢焦点，但**窗口必须真的显示过**，否则 Chromium 不派发输入（phase93 老坑：最小化 → CDP `send` 不回 ack）→ 所以留了 15s 兜底 reveal；③ `.ps1` 若被 PS 5.1 按 GBK 解码，中文注释的尾字节可能吞掉换行（phase92「端口漂」同族）→ 已确认两个脚本带 UTF-8 BOM。
+
+
 
 ## 6. 技能与文件库` 之前。
 
