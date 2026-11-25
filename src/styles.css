@@ -672,9 +672,22 @@ button.link:hover { color: var(--accent); }
 
 /* 图片节点裁剪（第一百二十三阶段） */
 .cnode-crop { position: absolute; inset: 0; z-index: 5; cursor: crosshair; background: rgba(0, 0, 0, 0.45); }
-.cnode-crop-sel { position: absolute; border: 1px solid var(--accent); }
-.cnode-crop-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; justify-content: center; padding: 6px; }
-.cnode-crop-btn { padding: 2px 8px; font-size: var(--fs-11); color: var(--text); background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); border-radius: 4px; cursor: pointer; }
+.cnode-crop-sel { position: absolute; border: 1px solid var(--accent); cursor: move; }
+/* 选区手柄（第一百二十八阶段）：四角 + 四边。
+   手柄**压在选区内侧**（不是骑在边上）：图片铺满节点框时，选区边 == 节点框边，
+   骑在边上的手柄会被 .cnode-img-box 的 overflow:hidden 裁掉半边 → 抓不到。 */
+.cnode-crop-handle { position: absolute; width: 8px; height: 8px; background: var(--canvas-node-bg); border: 1px solid var(--accent); border-radius: 2px; }
+.cnode-crop-handle-nw { left: 0; top: 0; cursor: nwse-resize; }
+.cnode-crop-handle-ne { right: 0; top: 0; cursor: nesw-resize; }
+.cnode-crop-handle-sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.cnode-crop-handle-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.cnode-crop-handle-n { left: 50%; top: 0; margin-left: -4px; cursor: ns-resize; }
+.cnode-crop-handle-s { left: 50%; bottom: 0; margin-left: -4px; cursor: ns-resize; }
+.cnode-crop-handle-w { left: 0; top: 50%; margin-top: -4px; cursor: ew-resize; }
+.cnode-crop-handle-e { right: 0; top: 50%; margin-top: -4px; cursor: ew-resize; }
+/* 操作条：容器不吃指针事件（别挡住手柄），只有按钮吃 */
+.cnode-crop-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; justify-content: flex-start; padding: 6px; pointer-events: none; }
+.cnode-crop-btn { padding: 2px 8px; font-size: var(--fs-11); color: var(--text); background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); border-radius: 4px; cursor: pointer; pointer-events: auto; }
 .cnode-crop-badge { position: absolute; top: 4px; right: 4px; padding: 1px 6px; font-size: var(--fs-11); color: var(--muted); background: var(--canvas-node-bg); border: 1px solid var(--canvas-node-border); border-radius: 4px; }
 .cnode-img-missing { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--faint); font-size: var(--fs-12); }
 .cnode-group { background: var(--canvas-group-bg); border: 1px dashed var(--canvas-group-border); }

@@ -11,12 +11,17 @@ import {
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { api, type CanvasNodeData } from '../../api'
 import {
+  CROP_HANDLES,
   FULL_CROP,
   cropToPx,
   fitCrop,
   fitWhole,
+  moveCropSel,
   pxToCrop,
-  type CropBox
+  resizeCropSel,
+  type CropBox,
+  type CropHandle,
+  type PixelRect
 } from '../../lib/canvas-crop'
 
 /**
@@ -64,6 +69,9 @@ type CropPointerEvent = {
   clientX: number
   clientY: number
   stopPropagation: () => void
+  /** 指针捕获：拖出节点框也要继续跟手（第一百二十八阶段） */
+  pointerId?: number
+  currentTarget?: unknown
 }
 
 /**
@@ -239,7 +247,19 @@ export function CanvasImageNode({ id, data, selected }: NodeProps): JSX.Element 
     null
   )
   const boxRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{ x: number; y: number } | null>(null)
+  /**
+   * 裁剪拖动会话（第一百二十八阶段 · 选区手柄）。
+   *   - new    空白处按下 → 重新框选
+   *   - move   选区内部按下 → 整体移动
+   *   - resize 手柄上按下 → 按手柄拉伸
+   */
+  const dragRef = useRef<{
+    mode: 'new' | 'move' | 'resize'
+    handle?: CropHandle
+    startX: number
+    startY: number
+    startSel: PixelRect | null
+  } | null>(null)
   const cropping = Boolean(cropApi && cropApi.cropTargetId === id)
 
   useEffect(() => {
@@ -291,32 +311,90 @@ export function CanvasImageNode({ id, data, selected }: NodeProps): JSX.Element 
     [cropping, box.w, box.h, nat.w, nat.h, d.crop]
   )
 
+  /** 抓住指针（拖出节点框也要继续跟手） */
+  const capture = (e: CropPointerEvent): void => {
+    const t = e.currentTarget as { setPointerCapture?: (id: number) => void } | undefined
+    if (t && typeof t.setPointerCapture === 'function' && typeof e.pointerId === 'number') {
+      try {
+        t.setPointerCapture(e.pointerId)
+      } catch {
+        /* 某些环境不支持捕获 → 退化成普通跟手 */
+      }
+    }
+  }
+
   const onDown = (e: CropPointerEvent): void => {
     if (!cropping) return
     const el = boxRef.current
     if (!el) return
     const r = el.getBoundingClientRect()
     const z = boxZoom(el, r)
-    dragRef.current = { x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z }
-    setSel({ left: dragRef.current.x, top: dragRef.current.y, width: 0, height: 0 })
+    const x = (e.clientX - r.left) / z
+    const y = (e.clientY - r.top) / z
+    dragRef.current = { mode: 'new', startX: x, startY: y, startSel: null }
+    setSel({ left: x, top: y, width: 0, height: 0 })
+    capture(e)
+    e.stopPropagation()
+  }
+
+  /** 选区内部按下 → 整体移动（第一百二十八阶段） */
+  const onSelDown = (e: CropPointerEvent): void => {
+    if (!cropping || !sel) return
+    const el = boxRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const z = boxZoom(el, r)
+    dragRef.current = {
+      mode: 'move',
+      startX: (e.clientX - r.left) / z,
+      startY: (e.clientY - r.top) / z,
+      startSel: { ...sel }
+    }
+    capture(e)
+    e.stopPropagation()
+  }
+
+  /** 手柄上按下 → 按手柄拉伸（第一百二十八阶段） */
+  const onHandleDown = (e: CropPointerEvent, handle: CropHandle): void => {
+    if (!cropping || !sel) return
+    const el = boxRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const z = boxZoom(el, r)
+    dragRef.current = {
+      mode: 'resize',
+      handle,
+      startX: (e.clientX - r.left) / z,
+      startY: (e.clientY - r.top) / z,
+      startSel: { ...sel }
+    }
+    capture(e)
     e.stopPropagation()
   }
 
   const onMove = (e: CropPointerEvent): void => {
-    const start = dragRef.current
-    if (!start) return
+    const drag = dragRef.current
+    if (!drag) return
     const el = boxRef.current
     if (!el) return
     const r = el.getBoundingClientRect()
     const z = boxZoom(el, r)
     const x = (e.clientX - r.left) / z
     const y = (e.clientY - r.top) / z
-    setSel({
-      left: Math.min(start.x, x),
-      top: Math.min(start.y, y),
-      width: Math.abs(x - start.x),
-      height: Math.abs(y - start.y)
-    })
+    if (drag.mode === 'move' && drag.startSel) {
+      setSel(moveCropSel(drag.startSel, x - drag.startX, y - drag.startY, box.w, box.h))
+    } else if (drag.mode === 'resize' && drag.startSel && drag.handle) {
+      setSel(
+        resizeCropSel(drag.startSel, drag.handle, x - drag.startX, y - drag.startY, box.w, box.h)
+      )
+    } else {
+      setSel({
+        left: Math.min(drag.startX, x),
+        top: Math.min(drag.startY, y),
+        width: Math.abs(x - drag.startX),
+        height: Math.abs(y - drag.startY)
+      })
+    }
     e.stopPropagation()
   }
 
@@ -372,7 +450,17 @@ export function CanvasImageNode({ id, data, selected }: NodeProps): JSX.Element 
                 className="cnode-crop-sel"
                 data-testid="canvas-crop-sel"
                 style={{ left: sel.left, top: sel.top, width: sel.width, height: sel.height }}
-              />
+                onPointerDown={onSelDown}
+              >
+                {CROP_HANDLES.map((h) => (
+                  <span
+                    key={h}
+                    className={`cnode-crop-handle cnode-crop-handle-${h} nodrag nopan`}
+                    data-testid={`canvas-crop-handle-${h}`}
+                    onPointerDown={(e) => onHandleDown(e, h)}
+                  />
+                ))}
+              </div>
             ) : null}
             <div
               className="cnode-crop-bar nodrag nopan"

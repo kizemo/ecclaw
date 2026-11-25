@@ -122,3 +122,115 @@ export function cropToPx(
     height: crop.h * nh * sx
   }
 }
+
+/* ------------------------------------------------------------------------- *
+ * 裁剪选区手柄（第一百二十八阶段）
+ *
+ * 以前只能「重新框选」；现在既有选区可以**自由拉伸 / 整体移动**。
+ * 这两个函数是纯计算（不改状态）→ 可秒级自测。
+ * ------------------------------------------------------------------------- */
+
+/** 像素矩形（节点框坐标系） */
+export interface PixelRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** 八个手柄：四角 + 四边 */
+export type CropHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w'
+
+/** 手柄顺序（渲染与测试都用这个顺序） */
+export const CROP_HANDLES: CropHandle[] = ['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w']
+
+/** 选区最小边长（px）—— 拖过头时兜底 */
+export const MIN_CROP_SEL = 8
+
+/** 夹到 [min, max] */
+function clampNum(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min
+  return v < min ? min : v > max ? max : v
+}
+
+/**
+ * 夹进节点框内（不越界）。
+ *
+ * 关键：**对边不动**。手柄被拖出框时，只有手柄那一侧贴边，
+ * 另一侧（锚点角）必须留在原处 —— 早先的实现把宽度原样保留，
+ * 左手柄往左拖过头时选区会朝右生长（右边界漂移），手感是错的。
+ */
+function clampRect(r: PixelRect, boxW: number, boxH: number): PixelRect {
+  const right = r.left + r.width
+  const bottom = r.top + r.height
+  const left = clampNum(r.left, 0, Math.max(0, boxW))
+  const top = clampNum(r.top, 0, Math.max(0, boxH))
+  const clampedRight = clampNum(right, left, Math.max(left, boxW))
+  const clampedBottom = clampNum(bottom, top, Math.max(top, boxH))
+  return {
+    left,
+    top,
+    width: clampedRight - left,
+    height: clampedBottom - top
+  }
+}
+
+/**
+ * 按手柄拉伸选区。
+ *
+ * - `dx` / `dy` = 相对**按下那一刻**的位移（节点框 px）
+ * - 反向拖过头 → 选区翻转（边跟着走，不跳变）
+ * - 越界 / 太小 → 夹紧（夹在节点框内，且不小于 MIN_CROP_SEL）
+ */
+export function resizeCropSel(
+  sel: PixelRect,
+  handle: CropHandle,
+  dx: number,
+  dy: number,
+  boxW: number,
+  boxH: number
+): PixelRect {
+  let { left, top, width, height } = sel
+  if (handle.indexOf('w') >= 0) {
+    left += dx
+    width -= dx
+  }
+  if (handle.indexOf('e') >= 0) width += dx
+  if (handle.indexOf('n') >= 0) {
+    top += dy
+    height -= dy
+  }
+  if (handle.indexOf('s') >= 0) height += dy
+
+  // 反向拖过 → 翻转
+  if (width < 0) {
+    left += width
+    width = -width
+  }
+  if (height < 0) {
+    top += height
+    height = -height
+  }
+  if (width < MIN_CROP_SEL) width = MIN_CROP_SEL
+  if (height < MIN_CROP_SEL) height = MIN_CROP_SEL
+
+  return clampRect({ left, top, width, height }, boxW, boxH)
+}
+
+/** 整体移动选区（不越出节点框） */
+export function moveCropSel(
+  sel: PixelRect,
+  dx: number,
+  dy: number,
+  boxW: number,
+  boxH: number
+): PixelRect {
+  const width = Math.min(sel.width, Math.max(0, boxW))
+  const height = Math.min(sel.height, Math.max(0, boxH))
+  return {
+    left: clampNum(sel.left + dx, 0, Math.max(0, boxW - width)),
+    top: clampNum(sel.top + dy, 0, Math.max(0, boxH - height)),
+    width,
+    height
+  }
+}
