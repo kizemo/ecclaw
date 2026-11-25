@@ -27,14 +27,27 @@
 3. 不跑真站套件 `phase3s` / `phase3q`（会操作真实淘宝/生意参谋登录态）。
 4. `F:\soft` 下真实 Office/PDF 档一律只读（是探针语料，不是工作对象）。
 5. 探针/自测/临时产物只写 `C:\Temp\ecclaw-verify\`；跑自测需 `export NODE_PATH="F:/soft/00selfmade/ecclaw/node_modules"`。
-6. 改 `electron/main/*.ts` 后必须 `npx electron-vite build`，再用 `Start-Process` 脱离会话重启 Electron。
+6. 改 `electron/main/*.ts` 后必须 `npx electron-vite build`，再用 `Start-Process` 脱离会话重启 Electron；**跑 GUI 回归时改用沙箱启动器** `tools/start-sandbox-electron.ps1`（铁律 15：别抢用户前台）。
 7. GUI 验证走 CDP，不用 computer-use（本应用截屏全黑）。
 8. 禁 `git add -A` / `git add .`；只精确点名提交；Conventional Commits；收官提交序列 feat → docs → docs 回填 hash，不 amend。
 9. `handoff-*.md` / `prompt-*.md` 不提交；历史遗留的已跟踪 prompt 修改（如 `prompt-ecclaw-phase59-next.md`）继续不提交（prompt 已不落盘，见「文档分工」）。
 10. 无人值守跑批禁用 AskUserQuestion：选题自选，并在 README / task.md 状态段 / handoff-final 三处标注「用户未显式勾选」。
 11. 浏览器标签页会话持久化（第一百零五阶段）：用户数据目录下多出 `openclaw/.openclaw/host-session.json`，**只存 url + partition**（不落 cookie / 标题 / 页面内容）→ 应用启动会自动恢复上次的标签页，跑批期若某套件对标签页数量敏感，先看是不是这条新行为。
+    - **第一百二十阶段起**该文件每个标签页条目多两个布尔标记 `pinned`（固定）/ `muted`（静音）—— 仍是「无浏览内容」，不违反上一句红线；套件若断言会话文件字段集，把这两个算进去。
 12. 浏览器访问历史（第一百零八阶段）：用户数据目录下多出 `openclaw/.openclaw/host-history.json`（**url + 标题 + 访问/键入计数，无 cookie / 页面内容**；LRU 上限 300 条）→ 启动后用户与 agent 的导航都会增量写它，套件若对工作台地址栏下拉（`wb-omni`）或 `historySuggest` 结果敏感，先看这条（跑批期历史会被写脏属预期，e2e 联想断言要排在回归之前跑）。
 13. 「删除浏览数据」对话框偏好（第一百一十九阶段）：用户数据目录下多出 `openclaw/.openclaw/host-clear-data-prefs.json`（**只存勾选状态 / 时间范围 / Cookie 范围，不存任何浏览内容**；**只在真的点「删除数据」时落盘，点「取消」不写**）→ 套件若断言「删除浏览数据」弹窗的**默认勾选**，必须**先把该偏好文件复位成缺省**（否则上一轮跑批的残留会让断言变红）。
+14. **收尾必须附「非技术语言简述」（用户 2026-11-24 要求固化）**：每轮任务写完 handoff 之后，必须在会话里用**非技术语言**简要说明两件事 ——「本阶段做完了什么」「下阶段要做什么」，各 2~4 句，不出现文件名 / 函数名 / IPC / 套件名等术语。**本条即该要求的固化处**，后续每轮照办，不必再临时问用户。
+15. **GUI 回归一律在沙箱里跑（用户 2026-11-25 要求固化）**：**禁止**在跑测试时抢前台（`SetForegroundWindow` / `ShowWindow(9)` / `keybd_event` / `AppActivate`）—— 会把用户正在用的窗口拽到前台、干扰同机其它任务。
+    - **启动**：`powershell -ExecutionPolicy Bypass -File tools/start-sandbox-electron.ps1 9223` → 实例跑在**独立虚拟桌面**（`CreateDesktop` + `CreateProcess(lpDesktop)`）上，窗口不闪现在用户桌面、不抢焦点；已带 `--disable-backgrounding-occluded-windows / --disable-renderer-backgrounding / --disable-background-timer-throttling`（否则虚拟桌面窗口被判后台 → 定时器被节流 → e2e 假红）。
+    - **停**：`powershell -ExecutionPolicy Bypass -File tools/stop-sandbox-electron.ps1 9223`（只杀该端口的实例）。
+    - **套件**：跑批环境加 `ECCLAW_SANDBOX=1`；套件内的抢前台动作按该变量跳过，**依赖 OS 级真按键的断言记 `[*] SKIP`**（沙箱里按键只发给当前输入桌面，虚拟桌面收不到）——**SKIP ≠ 回归**（见「回归分级」）。
+    - **摘要**：回归 summary 行要带 `SKIP=z`（`name: PASS=x FAIL=y SKIP=z`），否则 SKIP 会被误读成「断言缺失」。
+    - 例外：需要真机前台交互的**一次性人工验证**（非自动化套件）才允许前台化，且**先跟用户打招呼**。
+
+### 收尾自检清单（每轮最后一件事）
+- [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
+- [ ] 会话内已给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么）—— 见铁律 14
+- [ ] 接力 prompt 会话内直出（不落盘），<30 行、只写指针
 
 ## 八步法（每阶段流程）
 探针先行 → 选题 → 改码 → 自测 → build → 回归（L0 受影响族；达触发条件再跑 L1 全量）→ 文档收官（README §5.x + task.md 交付表与状态段）→ 提交。

@@ -3643,6 +3643,20 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 
 **验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase119-selftest.cjs` → **21 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → **217 PASS / 1 FAIL**（原 209，**+9**；唯一红点 = phase112 find 族已知焦点抖动，run158 同断言全绿 → 非回归）。**L1 全量回归 `run159`** → 78 套 2382 PASS / 28 FAIL（红点套件：phase88, phase81, phase80, phase4s, phase3r）。**回归判读**（`tools/regress-diff.cjs`）：summary 口径 `phase80` 26/0 → 3/23 属**新增红点** → **单跑复核 phase80 = 26 PASS / 0 FAIL 全绿** → 判跑批期抖动、非回归；`phase4v` 摘要 PASS=0 FAIL=0 为**摘要前缀漏计**（原始日志实为 17/17）→ 校正后 **78 套 2422 PASS / 5 FAIL**（红点套件 phase88 / phase81 / phase4s / phase3r，与 run158 同族）→ **实质新增回归 0 项**；run159 批内 `phase95` = **218 PASS / 0 FAIL**（单跑 e2e 时 phase112 find 族的那 1 红已自愈）。**踩坑**：① 只在执行时落盘（取消不写）；② 坏文件回落缺省且不抛；③ 无站点时收回「当前网站」；④ e2e 断言「默认勾选」前先把偏好文件复位成缺省。
 
+## 第一百二十阶段（2026-11-25）：工作台「标签页右键菜单」+「固定标签页」+「静音标签页」（对齐达笔 browser-ctx-menu）✅
+
+**范围**（**选题为会话内委托自选**：用户指示按 `handoff-ecclaw-phase119-final-2026-11-23.md` 候选继续选题，**未逐项勾选** → 探针**重扫达笔 asar**（362 个 js）后取候选「标签页右键菜单」；同批探到的「历史记录页 / 下载内容页 / 密码页 / 标签分组 / 垂直标签栏」本轮**不做**；README §5.124 / 本状态段 / handoff 三处标注）：
+- **探针先行**（达笔 asar 已解包在 `C:/Temp/ecclaw-verify/asar/`）：
+  - 达笔标签页右键菜单真身在**渲染层 chunk** `dist/renderer/assets/browser-ctx-menu-*.js`（承 phase114 口径）。
+  - 动作位：重新加载 / 复制 / 固定标签页（→取消固定）/ 静音标签页（→取消静音）/ 关闭标签页 / 关闭其他标签页 / 关闭右侧标签页；标签条**空白处右键** → 新建标签页 / 重新打开关闭的标签页。
+  - 主进程：`setPinned` **只打标记不改顺序**（且与分组互斥）、`setMuted` 走 `setAudioMuted` 且载入新页重放、`duplicate` 同址新开、`close-others` 含固定页、`close-right` 关索引之后全部。
+  - ecclaw 现状：**完全没有标签页右键菜单**，`HostTabInfo` 无 pinned/muted。
+- **改码（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：`electron/main/browser-host.ts`（`HostTab` 加 `pinned`/`muted`；新增 `reloadTab`/`setTabPinned`/`setTabMuted`；`did-start-loading` 重放静音；`persistNow` 落两标记）、`electron/main/host-session.ts`（`HostSessionTab` 加 `pinned?`/`muted?` → 随会话落盘并恢复）、`electron/shared/types.ts`（`HostTabInfo` 加两字段 + host 加三方法）、`electron/preload/index.ts`（桥）、`electron/main/index.ts`（三个 `ipcMain.handle`）、`electron/main/host-service.ts`（`hostReloadTab`/`hostSetTabPinned`/`hostSetTabMuted`）、`src/views/Workbench.tsx`（标签右键菜单 + 空白处右键 + 固定/静音标记）、`src/views/icons.tsx`（`IconPin`/`IconMute`）、`src/styles.css`（`.wb-tab-ctx` 等，全走 `var(--wb-*)`，零裸 hex）。
+- **口径**：不做标签分组 / 垂直标签栏；「复制」对 `about:blank` 不动作；固定**不改标签顺序**；「关闭其他标签页」含固定页（达笔同款）。
+- **已知边界**：静音只作用于宿主 webContents（跨导航重放），非系统级音量；固定/静音随 `host-session.json` 落盘（新增两个布尔标记 → AGENTS.md 铁律 11 补充）；标签条空白处菜单只有两项。零新依赖，MCP 恒 27。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase120-selftest.cjs` → **11 PASS / 0 FAIL**；断言**并入已有相关套件** `phase95-e2e.cjs` → 沙箱模式 **225 PASS / 0 FAIL / 1 SKIP**（原 218 = 213 常规 + 5 find；本轮 **+12** 条 phase120 断言，find 族 5 条 OS 级真按键断言在沙箱内合并记 1 条 SKIP → **SKIP ≠ 回归**）。**L1 全量回归 `run160`** → 78 套 2410 PASS / 7 FAIL（沙箱模式 ECCLAW_SANDBOX=1，原始口径）→ 扣除 2 个新增红点（单跑均自愈）后 2412 PASS / 5 FAIL（红点套件 phase88 / phase81 / phase4s / phase3r，与 run159 同族）→ 实质新增回归 0 项；phase80 3/23 → 26/0（23 红点自愈）；phase4v 摘要 PASS=0 FAIL=0 为摘要前缀漏计（原始日志实为 17/0）→ 已校正。**回归判读**（`tools/regress-diff.cjs`）：summary 口径 phase89 20/0 → 19/1、phase81 27/1 → 26/2 属新增红点 → 单跑复核均自愈（phase89 = 20 PASS / 0 FAIL、phase81 = 28 PASS / 0 FAIL 全绿）→ 判跑批期抖动、非回归；批内 phase95 = 225 PASS / 0 FAIL / 1 SKIP（find 族 5 条 OS 真按键断言在沙箱内记 SKIP，非回归）。**踩坑**：达笔 UI 真身在渲染层 chunk；e2e 用 `about:blank` 测「复制」空跑；fixture mock（8897/8898）挂掉会让 find 族整族假红；达笔 `setPinned` 不改顺序。
+
 ## 会话红线：项目范围锁（2026-11-10 用户明示，永久生效）
 
 - 本会话线**唯一可执行任务、可写操作的项目 = ecclaw（本仓库）**。

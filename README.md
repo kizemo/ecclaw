@@ -3089,7 +3089,32 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   不写 `useEffect` 改 state —— 少一处跨轮状态依赖（phase76 / phase77 各踩过一次）。
 - **收官脚本自身两处坑**：① `readme.replace(...) + readmeCRLF ? '' : ''` 的运算符优先级 —— 实际是
   `(… + readmeCRLF) ? '' : ''` **恒为 `''`**，会把整个 README 抹成空文件；② 「追加到文件末尾」会把
-  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`## 6. 技能与文件库` 之前。
+  §5.82 放到 `## 8.` 之后 —— 正确位置是 §5.81 块之后、`
+
+## 5.124 工作台「标签页右键菜单」+「固定标签页」+「静音标签页」（对齐达笔 browser-ctx-menu）（第一百二十阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase119-final-2026-11-23.md` 候选继续选题，**未逐项勾选**）→ 探针**重扫达笔 asar**（362 个 js）后取候选「标签页右键菜单」；同批探到的「历史记录页 / 下载内容页 / 密码页 / 标签分组 / 垂直标签栏」本轮**不做**（各自独立体量或缺基建）。README §5.124 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针扫 `C:/Temp/ecclaw-verify/asar/`）：
+- **渲染层真身在 chunk** `dist/renderer/assets/browser-ctx-menu-*.js`（承 phase114 口径：达笔 UI 真身常在渲染层 chunk，不是主进程 bundle）。
+- **动作位**：重新加载 / 复制 / 固定标签页（已固定→**取消固定**）/ 静音标签页（已静音→**取消静音**）/ 关闭标签页 / 关闭其他标签页 / 关闭右侧标签页（垂直布局时文案=「关闭下方标签页」）；**标签条空白处右键** → 新建标签页 / 重新打开关闭的标签页。
+- **主进程**（`dist-electron/electron/main.js`）：`setPinned(id,pinned)` → `tab.pinned=pinned` 且 `pinned && (tab.groupId=void 0)` → **只打标记、不改标签顺序**，且与分组互斥；`setMuted(id,muted)` → `setAudioMuted(muted)`，**载入新页时若 muted 重放静音**；`duplicate(id)` → 同址新开页；`close-others` → 关掉除目标外全部（**含固定页**）；`close-right` → 关掉索引之后全部。
+
+**实现（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：
+- `electron/main/browser-host.ts`：`HostTab` 加 `pinned`/`muted`；`tabs()` 输出两字段；新增 `reloadTab()` / `setTabPinned()` / `setTabMuted()`（静音走 `webContents.setAudioMuted`）；`did-start-loading` **重放静音**（跨导航有效）；`persistNow` 落两标记。
+- `electron/main/host-session.ts`：`HostSessionTab` 加 `pinned?`/`muted?` → 随 `host-session.json` 落盘并恢复（**仍是「无浏览内容」**，不违反铁律 11）。
+- 契约面：`electron/shared/types.ts`（`HostTabInfo` 加两字段 + host 加 `reloadTab`/`setTabPinned`/`setTabMuted`）/ `electron/preload/index.ts`（桥）/ `electron/main/index.ts`（`ipcMain.handle('host:tab-reload'|'host:tab-pinned'|'host:tab-muted')`）/ `electron/main/host-service.ts`（`hostReloadTab`/`hostSetTabPinned`/`hostSetTabMuted`）。
+- 渲染侧 `src/views/Workbench.tsx`：标签 `onContextMenu` → 菜单；标签条空白处右键 → 新建/恢复关闭；标签上固定/静音标记；`src/views/icons.tsx` 新增 `IconPin`/`IconMute`；`src/styles.css` 新增 `.wb-tab-ctx`/`.wb-tab-ctx-item`/`.wb-tab-ctx-sep`/`.wb-tab-flag`（**零裸 hex**，只走 `var(--wb-*)` token）。
+
+**口径（有意简化 / 与达笔的差异，写在文档里）**：① **不做标签分组**（ecclaw 无分组基建）→ 不出「添加到分组 / 从分组中移除」；② **不做垂直标签栏** → 「关闭右侧标签页」固定用横向文案；③ 「复制」对 `about:blank` 标签**不动作**（空白页无地址可复制）；④ 固定标签页**不改变标签顺序**（达笔同款：只打标记）；⑤ 「关闭其他标签页」**含固定页**（达笔同款）。
+
+**已知边界（不假装）**：① 静音只作用于宿主 webContents（跨导航重放），**不是系统级音量**；② 固定/静音随会话文件落盘（重启后恢复）；③ 标签条空白处菜单只有两项；④ 没有标签分组 / 垂直标签栏。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase120-selftest.cjs` → **11 PASS / 0 FAIL**（主进程/会话持久化/共享契约/preload/IPC/服务层/渲染侧 8 个动作位/图标/样式零裸 hex/AGENTS.md 固化）；断言**并入已有相关套件** `phase95-e2e.cjs`（不另起套件）→ **229 PASS / 1 FAIL**（原 218，**+11**：菜单弹出 / 7 个动作位齐备 / 固定后状态与标记 / 文案切「取消固定」 / 静音后状态与标记 / 复制同址 +1 / 关闭其他只剩目标页 / 空白处右键两项）；唯一红点 = phase112 **find 族**已知焦点抖动（同一断言在 run159 全绿）→ 非本轮回归。**L1 全量回归 `run160`** → 78 套 2410 PASS / 7 FAIL（沙箱模式 ECCLAW_SANDBOX=1，原始口径）→ 扣除 2 个新增红点（单跑均自愈）后 2412 PASS / 5 FAIL（红点套件 phase88 / phase81 / phase4s / phase3r，与 run159 同族）→ 实质新增回归 0 项；phase80 3/23 → 26/0（23 红点自愈）；phase4v 摘要 PASS=0 FAIL=0 为摘要前缀漏计（原始日志实为 17/0）→ 已校正。**回归判读**（`tools/regress-diff.cjs`）：summary 口径 phase89 20/0 → 19/1、phase81 27/1 → 26/2 属新增红点 → 单跑复核均自愈（phase89 = 20 PASS / 0 FAIL、phase81 = 28 PASS / 0 FAIL 全绿）→ 判跑批期抖动、非回归；批内 phase95 = 225 PASS / 0 FAIL / 1 SKIP（find 族 5 条 OS 真按键断言在沙箱内记 SKIP，非回归）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q；`host-session.json` 条目**新增两个布尔标记** → 已加 AGENTS.md 铁律 11 补充说明。
+
+**踩坑**：① 达笔 UI 真身在**渲染层 chunk**（`browser-ctx-menu-*.js`），只扫主进程 bundle 会漏掉整个菜单；② e2e 拿 `about:blank` 测「复制」会空跑（产品对空白页不复制）→ 改用真实地址并把断言改成「同地址页数 +1」；③ fixture mock（8897/8898）中途挂掉会让 **find 族整族假红**（页面没载入 → 找不到关键词），排查红点前先确认 mock 存活；④ 达笔 `setPinned` **不改顺序** —— 若按「固定页顶置」实现会与达笔不一致。
+
+## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
 
