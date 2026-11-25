@@ -3143,6 +3143,46 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **踩坑**：① 达笔历史页 UI 真身在**渲染层 chunk** `browser-history-*.js`，只扫主进程 bundle 只能拿到 IPC 名、拿不到页面结构；② ecclaw 历史是**URL 聚合**而达笔是**按 visit** —— 直接照搬「一次访问一条」会与 ecclaw 落盘结构冲突，删除语义也随之变成「删整条地址」；③ 「AI 标记」不能凭感觉 —— 必须与 `host.historyList()` 的 `hasAgentVisit` 逐条对拍，否则计数断言是假绿；④ e2e 里**先开一个真实地址的标签页**才会有历史行（`about:blank` 不入历史）；⑤ 沙箱内 fixture mock（8897/8898）挂掉会让 find 族整族假红 —— 排查红点前先确认 mock 存活。
 
+## 5.126 工作台「下载内容」页（捕获下载 / 按天分组 / 搜索高亮 / 打开文件 / 在文件夹中显示 / 全部清除，对齐达笔 browser-downloads）（第一百二十二阶段）
+
+**用户口径**：选题为会话内**委托自选**（用户指示按 `handoff-ecclaw-phase121-final-2026-11-25.md` 候选继续选题，**未逐项勾选**）→ 先扫达笔 asar 的三个下载/浏览数据候选，取体量适中的「下载内容页」。README §5.126 / task.md 阶段节 + 状态段 / handoff 三处均已标注。
+
+**达笔原文事实**（探针扫 `C:/Temp/ecclaw-verify/asar/dist/renderer/assets/browser-downloads-BkcxDJgo.js`（11.9KB）+ `dist-electron/electron/main.js`）：
+- 行字段：`filename / sourcePageDomain / state / totalBytes / receivedBytes / percent / bytesPerSecond / fileDeleted / cleanupPending / canResume`。
+- 状态集（**10 态**）：`progressing / queued / awaiting-permission / paused / interrupted / finalizing / cancelled / failed / blocked / completed`。
+- 动作：走 `window.popover.action("browser-download", {action:"open"|"show"|"copy", id})` + 行内按钮 `type:"pause"|"resume"|"reveal"|"remove"`。
+- 事件：主进程推 `browser-download-event`；渲染侧按 `item-upsert / item-remove / reset` 合并；`onChanged` 订阅 + focus/visibilitychange 重拉。
+- 顶栏：标题「下载内容」+ 搜索「搜索下载内容」+「全部清除」；左栏 tab「下载记录 / 下载设置」；设置组三字段 `browserDownloadDirectory / browserDownloadAskWhereToSave / browserDownloadShowWhenComplete`。
+- 分组：今天 / 昨天 + `YYYY年M月D日`（与历史页同族）；空态「暂无下载内容 / 没有匹配的下载内容」；行文案「来自 <域名>」「大小未知」「已删除」「已完成 / 已暂停 / 已中断 / 正在保存 / 已取消 / 下载失败 / 已阻止」。
+- 主进程：`ses.on("will-download", (e, item, wc) => delegate.handleWillDownload(...))`；reveal 走 `shell.showItemInFolder`。
+
+**实现（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：
+- **新增** `electron/main/host-downloads.ts`：下载记录存储（`Map<number, Rec>` + `nextId` **开机续号**；**LRU 上限 200**，超限淘汰 `startedAt` 最旧）；落盘 `<openclawStateDir>/host-downloads.json`（**原子写 .tmp + rename**，读坏文件静默回落空表，全字段 `sanitizeEntry` 校验）；生命周期 API `beginDownload` / `updateDownloadProgress`（只改内存）/ `finishDownload`（掐防抖立即落盘）；面板 API `listHostDownloads(query)`（`startedAt` 倒序 + filename/url/domain 小写包含过滤）/ `removeHostDownloads(ids)`（**只删记录不删文件**，立即落盘）/ `getHostDownloadSavePath(id)`。
+- `electron/main/browser-host.ts`：新增 `watchDownloads(partition)`（**按 partition 幂等**，多标签共用同一 session 只挂一次 `will-download`）；命中即 `item.setSavePath(savePath)`（**不调用会弹系统保存框**）→ `beginDownload` → 事件实时推 `host:download-event`；进度 `updated` 高频 → **只写内存 + 800ms 节流推 IPC**，`done` 才落盘并定终态；文件名去重 `base (1).ext` 递增（**自己实现，不信 Electron**）。
+- 契约面：`electron/shared/types.ts`（新增 `HostDownloadState` / `HostDownloadItem` / `HostDownloadEvent`，host 块加 `downloadsList` / `downloadsRemove` / `downloadsOpen` / `downloadsReveal` / `onDownloadUpdate` 五方法）/ `electron/preload/index.ts`（4 个 invoke 桥 + `onDownloadUpdate` 事件订阅）/ `electron/main/index.ts`（4 个 `ipcMain.handle`）/ `electron/main/host-service.ts`（4 个转发，`downloadsOpen` 走 `shell.openPath`，`downloadsReveal` 走 `shell.showItemInFolder`）。
+- 渲染侧**新增两个文件**：`src/lib/downloads-view.ts`（**纯函数**，无 DOM：`groupDownloadsByDay` / `filterDownloadRows` / `humanSize` / `downloadPercent` / `downloadStatusText`）与 `src/views/DownloadsPanel.tsx`（面板本体，18 个 `data-testid`）。
+- `src/views/Workbench.tsx`：**Ctrl+J** 快捷键 + 菜单项「下载内容…（Ctrl+J）」+ 面板挂载（Esc / 关闭按钮收起）。
+- `src/styles.css`：新增 `.wb-dl*` 样式族 + 进度条 + `is-indeterminate` 动画（**零裸 hex**，只走 `var(--wb-*)` token）。
+- `tools/start-sandbox-electron.ps1`：新增**可选第三参**（下载目录覆盖 → `$env:ECCLAW_DOWNLOADS_DIR`，`CreateProcess` 传 env=NULL 继承透传）→ 沙箱 e2e 能把下载落进临时目录而不是用户真实下载目录。
+
+**口径（有意简化 / 与达笔的差异，写在文档里）**：
+- **状态只四类**：`progressing / completed / cancelled / interrupted`（达笔 10 态砍到 4 态，见下方砍掉项）。
+- **下载目录**：优先 `ECCLAW_DOWNLOADS_DIR`（测试/沙箱用），否则系统下载目录 `app.getPath('downloads')`。
+- **落盘文件** `host-downloads.json`（与 `host-history.json` 同级）：只存**文件名 + 下载地址 + 来源页 + 大小 + 状态 + savePath**，**无文件内容**；LRU **200** 条。
+- **移除记录 ≠ 删文件**：行「✕」与「全部清除」只清记录，**已下载的文件保留**（确认弹窗文案明写「此操作不会删除已下载的文件」）。
+- **大小口径**（自测钉死）：`humanSize` 用 1024 进制；**整数值不带小数**（3MiB → `3 MB`）、`<10` 的非整数保留 1 位（1536 → `1.5 KB`）、`≥10` 的非整数**向下取整**（10.5KB → `10 KB`，不虚报）。
+- **分组口径**：沿用达笔「相邻同 key 归组」→ **入参必须已按 `startedAt` 倒序**（由 `listHostDownloads` 保证）。
+- **搜索**：filename / url / 来源域名 小写包含；220ms 防抖 + `<mark>` 高亮（复用 phase121 的 `history-view` 纯函数）。
+
+**砍掉的达笔能力（写明，不默默丢掉）**：① **「下载设置」组**（更改下载位置 / 下载前询问保存位置 / 完成后显示下载内容）—— 三个设置键**无后端**，本轮不造假控件；② **暂停 / 继续 / 取消 / 重试**（达笔 `paused` / `canResume` 一族）—— 需持有活体 `DownloadItem` 跨导航存活，砍；③ **速率**（`bytesPerSecond`）、**「文件已删除」标记**（`fileDeleted`）、**完成后自动弹窗**、**`awaiting-permission` / `blocked` / `finalizing` 态** —— 砍。
+
+**已知边界（不假装）**：① 只到**记录**级删除，没有「按文件删」；② 面板是工作台内**全屏浮层**，不是达笔那种独立页面；③ 下载**只由宿主浏览器**产生，外部浏览器不汇入；④ 顶层导航直下 attachment 时浏览器**不提交页面 URL** → 「来自 <域名>」取的是发起页域名（页内链接点击才拿得到当前页）；⑤ 不做下载任务队列/断点续传。
+
+**验证**：tsc(node+web) **0 错** + `electron-vite build` 通过；**秒级自测** `C:/Temp/ecclaw-verify/phase122-selftest.cjs` → **87 PASS / 0 FAIL**（A 渲染纯函数 / B 主进程存储运行时 / C 契约面静态核对）；断言**并入已有相关套件** `phase95-e2e.cjs`（不另起套件）→ 沙箱模式 **271 PASS / 0 FAIL**（上一轮 247 PASS / 0 FAIL / 1 SKIP，**+24** 条新断言全绿：菜单「下载内容…」开面板 / 标题 / 搜索框 placeholder / 清零后空态 / 下载行实时出现（事件路径）/ 行进入 completed / 状态文案含「已完成」+ 大小 / 「来自 127.0.0.1」/ savePath 指向下载目录 / 文件真实落盘 / 「在文件夹中显示」钮存在 / 文件名可打开锚点 / 行时间 `HH:mm` / 搜索命中 / `<mark>` 高亮 / 未命中空态 / 同名去重 `(1)` 递增 / ✕ 行移除记录减一 / 全部清除弹确认框 / 确认文案「不会删除已下载的文件」 / 清除后空态复位 / 清除不删文件 / Ctrl+J 键位挂窗可用 / Esc 关闭面板）。**L1 全量回归 `run162`** → 78 套 **2400 PASS / 34 FAIL**（沙箱模式 `ECCLAW_SANDBOX=1`，原始口径）→ **回归判读**（`tools/regress-diff.cjs` 对拍 `run161-summary.txt`）：**新增红点 3 项**（phase80 3/23、phase3p 15/1、phase3m 65/4）→ **单跑复核**：phase80 = 26 PASS / 0 FAIL（自愈）、phase81 = 28 PASS / 0 FAIL（自愈）；phase3p / phase3m 首轮单跑仍红 → 探针定位**本地 mock 服务（8897/8898）未启动**（`ERR_CONNECTION_REFUSED` → 早退）→ 起 `fixture-writer.cjs` / `fixture-server.cjs` 后复跑 **phase3p = 45/45、phase3m = 69/69 全绿**（承 phase88 先例）；phase4v 摘要 PASS=0 FAIL=0 为**摘要前缀漏计**（原始日志实为 17/0）→ **校正后 78 套 2475 PASS / 5 FAIL**（基线 run161 校正后 2449/7）→ **实质新增回归 0 项**。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。
+
+**踩坑**：① `DownloadItem.isDestroyed()` **不在 Electron d.ts**（TS2339）→ done 三终态映射改字符串化兜底 `String(state)`（completed/cancelled 直映，未知归 interrupted）；② `humanSize` 取整口径必须钉死（整数值不带小数 / <10 留 1 位 / ≥10 floor），否则大小断言会飘；③ `groupDownloadsByDay` 是「相邻同 key 归组」→ **入参必须已倒序**，测试乱序行要先排序；④ **顶层导航直下 attachment 时页面不提交**（导航被取消），`wc.getURL()` 仍是上一页 → 「来自 <域名>」要靠**页内链接点击**才拿得到发起页 → e2e 加了 `/dlpage` 发起页而不是直接导航到 `/dl`；⑤ 下载目录里的**历史残留文件**会让同名去重递增成 `(2)/(3)` → e2e 用带时间戳的基名，断言才能钉死「`(1)` 递增」；⑥ Windows 下 `savePath` 是反斜杠 → 断言要比对**归一化后**的路径；⑦ `item.setSavePath()` **不调用就弹系统保存框**（Electron 默认行为）→ `will-download` 里必须第一时间设置。
+
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
