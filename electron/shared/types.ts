@@ -947,6 +947,39 @@ export interface CanvasSnapshot {
   document: CanvasDocument
 }
 
+/**
+ * 撤销历史的一格（第一百二十四阶段）。
+ *
+ * 一格 = 一次操作的正向操作 + 逆向操作（撤销时回放逆向）。
+ * 两边都是**可序列化的操作项**，所以整份历史能原样落盘、跨进程重启恢复。
+ */
+export interface CanvasHistoryEntry {
+  /** 正向操作（重做时回放） */
+  forward: CanvasOperationItem[]
+  /** 逆向操作（撤销时回放） */
+  inverse: CanvasOperationItem[]
+}
+
+/**
+ * 画布撤销历史（第一百二十四阶段：撤销栈跨重启持久化）。
+ *
+ * 落盘位置：`<canvasDir>/<documentId>/history.json`（跟这份文档自己的媒体目录在一起，
+ * 文档被删时目录一起删 → 历史不会变成孤儿）。
+ *
+ * `revision` = 写这份历史时文档的版本号。**载入时必须与文档当前版本一致**才认，
+ * 否则说明文档被别处改过（agent 侧操作 / 崩在两次落盘之间）→ 历史作废（fail-closed）。
+ */
+export interface CanvasHistory {
+  documentId: string
+  /** 写这份历史时的文档版本 */
+  revision: number
+  updatedAt: string
+  /** 撤销栈（栈顶在最后一项） */
+  undo: CanvasHistoryEntry[]
+  /** 重做栈（栈顶在最后一项） */
+  redo: CanvasHistoryEntry[]
+}
+
 /** 文档清单项 */
 export interface CanvasDocumentMeta {
   documentId: string
@@ -1278,6 +1311,19 @@ export interface EcclawApi {
      * **原图不动**（裁剪框本身也只是节点数据，见 `CanvasNodeData.crop`）。
      */
     cropMedia(documentId: string, mediaCode: string, crop: CanvasCrop): Promise<CanvasMediaInfo | null>
+    /**
+     * 读撤销历史（第一百二十四阶段）。
+     *
+     * 没有历史 / 读坏了 / 文档不存在 → 返回 null（调用方按「没有可撤销的操作」处理）。
+     */
+    getHistory(documentId: string): Promise<CanvasHistory | null>
+    /**
+     * 写撤销历史（第一百二十四阶段）。
+     *
+     * 整份覆盖写（渲染侧持有完整的两条栈）→ 落 `<canvasDir>/<documentId>/history.json`。
+     * 返回是否写成功（失败不抛异常，调用方只当作「历史没存上」）。
+     */
+    saveHistory(documentId: string, history: CanvasHistory): Promise<boolean>
   }
 }
 

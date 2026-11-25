@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   CanvasCrop,
   CanvasDocumentMeta,
+  CanvasHistory,
   CanvasMediaInfo,
   CanvasOperation,
   CanvasOperationResult,
@@ -342,6 +343,11 @@ const api: EcclawApi = {
       crop: CanvasCrop
     ): Promise<CanvasMediaInfo | null> =>
       ipcRenderer.invoke('canvas:crop-media', documentId, mediaCode, crop),
+    // 撤销历史（第一百二十四阶段）：撤销栈跨重启持久化
+    getHistory: (documentId: string): Promise<CanvasHistory | null> =>
+      ipcRenderer.invoke('canvas:get-history', documentId),
+    saveHistory: (documentId: string, history: CanvasHistory): Promise<boolean> =>
+      ipcRenderer.invoke('canvas:save-history', documentId, history),
     exportDocument: (documentId: string): Promise<string | null> =>
       ipcRenderer.invoke('canvas:export-document', documentId),
     // 导出画布 PNG（第九十阶段：主进程光栅化整份文档）

@@ -21,6 +21,7 @@ import {
   type CanvasDocument,
   type CanvasDocumentMeta,
   type CanvasEdge,
+  type CanvasHistory,
   type CanvasNode,
   type CanvasOperation,
   type CanvasOperationItem
@@ -197,6 +198,9 @@ function CanvasInner({
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([])
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
+  /** 撤销/重做栈的 ref（回调里要读最新值，不进依赖数组） */
+  const undoRef = useRef<HistoryEntry[]>([])
+  const redoRef = useRef<HistoryEntry[]>([])
   const [zoomOnScroll, setZoomOnScroll] = useState(false)
   /** 视图三态（第九十三阶段 · 达笔 P0-2）：all=完整 / focus=隐藏节点副信息 / minimal=只留主视觉 */
   const [canvasView, setCanvasView] = useState<'all' | 'focus' | 'minimal'>('all')
@@ -218,6 +222,41 @@ function CanvasInner({
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
+
+  /** 同时更新撤销/重做两条栈（state + ref 一起改，回调里读 ref 拿最新值） */
+  const setStacks = useCallback((undo: HistoryEntry[], redo: HistoryEntry[]): void => {
+    undoRef.current = undo
+    redoRef.current = redo
+    setUndoStack(undo)
+    setRedoStack(redo)
+  }, [])
+
+  /**
+   * 撤销历史落盘（第一百二十四阶段：撤销栈跨重启持久化）。
+   *
+   * 整份覆盖写（渲染侧持有完整的两条栈）→ 主进程落到 `<canvasDir>/<docId>/history.json`。
+   * `revision` = 写这份历史时文档的版本号 → 重启后载入时与文档当前版本比对，
+   * 对不上就作废（fail-closed）：说明文档被别处改过，撤销会回退掉不属于这条历史的改动。
+   *
+   * 写失败不打断画布本身（只是这次撤销历史没存上）→ 静默吞掉。
+   */
+  const persistHistory = useCallback(
+    async (docId: string, undo: HistoryEntry[], redo: HistoryEntry[], revision: number): Promise<void> => {
+      const history: CanvasHistory = {
+        documentId: docId,
+        revision,
+        updatedAt: new Date().toISOString(),
+        undo,
+        redo
+      }
+      try {
+        await api.canvas.saveHistory(docId, history)
+      } catch {
+        /* 存不上就存不上：画布本身照常用 */
+      }
+    },
+    []
+  )
 
   // 视图三态循环（Tab，对齐达笔 oc-canvas-zoom-controls；输入控件聚焦时不劫持 Tab）
   useEffect(() => {
@@ -347,15 +386,29 @@ function CanvasInner({
         setNodes(toFlowNodes(snap.document, new Set()))
         setEdges(toFlowEdges(snap.document))
         setSelected([])
-        setUndoStack([])
-        setRedoStack([])
-        setStatus('')
+        // 撤销历史（第一百二十四阶段）：从磁盘恢复；版本对不上就作废（fail-closed）
+        let restored: HistoryEntry[] = []
+        let restoredRedo: HistoryEntry[] = []
+        let note = ''
+        try {
+          const h = await api.canvas.getHistory(id)
+          if (h && h.revision === snap.document.revision) {
+            restored = h.undo ?? []
+            restoredRedo = h.redo ?? []
+          } else if (h) {
+            note = '撤销历史与当前版本不一致，已清空'
+          }
+        } catch {
+          /* 读不到历史 = 没有可撤销的操作 */
+        }
+        setStacks(restored, restoredRedo)
+        setStatus(note)
         onSelectDocument(id)
       } catch (err) {
         setStatus(`打开画布失败：${(err as Error).message}`)
       }
     },
-    [onSelectDocument]
+    [onSelectDocument, setStacks]
   )
 
   // 首次进入：拉清单 + 打开当前（或第一份）文档
@@ -397,8 +450,10 @@ function CanvasInner({
         }
         if (!res.duplicate) {
           const inverse = computeInverse(cur, res.document)
-          setUndoStack((s) => [...s, { forward: items, inverse }].slice(-100))
-          setRedoStack([])
+          const nextUndo = [...undoRef.current, { forward: items, inverse }].slice(-100)
+          setStacks(nextUndo, [])
+          // 撤销历史同步落盘（第一百二十四阶段）：退出应用后仍能撤销
+          await persistHistory(res.document.documentId, nextUndo, [], res.document.revision)
         }
         docRef.current = res.document
         setDoc(res.document)
@@ -415,7 +470,7 @@ function CanvasInner({
         setBusy(false)
       }
     },
-    [refreshDocs]
+    [refreshDocs, setStacks, persistHistory]
   )
 
   /**
@@ -460,13 +515,18 @@ function CanvasInner({
     [cropTargetId, applyOps]
   )
 
-  /** 撤销 / 重做（都走同一套 IPC；逆向操作回放） */
+  /**
+   * 撤销 / 重做（都走同一套 IPC；逆向操作回放）。
+   *
+   * 返回是否真的回放成功 —— 失败时**不动两条栈**（第一百二十四阶段）：
+   * 栈与文档状态必须始终对得上，否则撤销会跳过没撤成功的那一步。
+   */
   const replay = useCallback(
-    async (entry: HistoryEntry, dir: 'undo' | 'redo'): Promise<void> => {
+    async (entry: HistoryEntry, dir: 'undo' | 'redo'): Promise<boolean> => {
       const cur = docRef.current
-      if (!cur) return
+      if (!cur) return false
       const items = dir === 'undo' ? entry.inverse : entry.forward
-      if (items.length === 0) return
+      if (items.length === 0) return false
       const operation: CanvasOperation = {
         operationId: newOperationId(),
         baseRevision: cur.revision,
@@ -477,7 +537,7 @@ function CanvasInner({
         const res = await api.canvas.applyOperations(cur.documentId, operation)
         if (!res.ok || !res.document) {
           setStatus(`${dir === 'undo' ? '撤销' : '重做'}失败：${res.error ?? '未知原因'}`)
-          return
+          return false
         }
         docRef.current = res.document
         setDoc(res.document)
@@ -485,8 +545,10 @@ function CanvasInner({
         setEdges(toFlowEdges(res.document))
         setStatus('')
         void refreshDocs()
+        return true
       } catch (err) {
         setStatus(`${dir === 'undo' ? '撤销' : '重做'}失败：${(err as Error).message}`)
+        return false
       } finally {
         setBusy(false)
       }
@@ -495,20 +557,42 @@ function CanvasInner({
   )
 
   const undo = useCallback((): void => {
-    const entry = undoStack[undoStack.length - 1]
-    if (!entry) return
-    setUndoStack((s) => s.slice(0, -1))
-    setRedoStack((s) => [...s, entry])
-    void replay(entry, 'undo')
-  }, [undoStack, redoStack, replay])
+    const entry = undoRef.current[undoRef.current.length - 1]
+    const cur = docRef.current
+    if (!entry || !cur) return
+    void (async () => {
+      const ok = await replay(entry, 'undo')
+      if (!ok) return
+      const nextUndo = undoRef.current.slice(0, -1)
+      const nextRedo = [...redoRef.current, entry]
+      setStacks(nextUndo, nextRedo)
+      await persistHistory(
+        cur.documentId,
+        nextUndo,
+        nextRedo,
+        docRef.current?.revision ?? cur.revision
+      )
+    })()
+  }, [replay, setStacks, persistHistory])
 
   const redo = useCallback((): void => {
-    const entry = redoStack[redoStack.length - 1]
-    if (!entry) return
-    setRedoStack((s) => s.slice(0, -1))
-    setUndoStack((s) => [...s, entry])
-    void replay(entry, 'redo')
-  }, [undoStack, redoStack, replay])
+    const entry = redoRef.current[redoRef.current.length - 1]
+    const cur = docRef.current
+    if (!entry || !cur) return
+    void (async () => {
+      const ok = await replay(entry, 'redo')
+      if (!ok) return
+      const nextUndo = [...undoRef.current, entry]
+      const nextRedo = redoRef.current.slice(0, -1)
+      setStacks(nextUndo, nextRedo)
+      await persistHistory(
+        cur.documentId,
+        nextUndo,
+        nextRedo,
+        docRef.current?.revision ?? cur.revision
+      )
+    })()
+  }, [replay, setStacks, persistHistory])
 
   /**
    * 新节点落位：在画布**可视区**内找一个不与已有顶层节点重叠的空位。
@@ -811,6 +895,8 @@ function CanvasInner({
         setDoc(null)
         setNodes([])
         setEdges([])
+        // 文档没了，它的撤销历史也没了（历史文件跟文档目录一起删）
+        setStacks([], [])
         const list = await api.canvas.listDocuments()
         setDocs(list)
         if (list[0]) await loadDoc(list[0].documentId)
@@ -818,7 +904,7 @@ function CanvasInner({
         setStatus(`删除失败：${(err as Error).message}`)
       }
     })()
-  }, [loadDoc])
+  }, [loadDoc, setStacks])
 
   /** 节点本地变化（拖动 / 选择） */
   const onNodesChange = useCallback((changes: NodeChange[]): void => {

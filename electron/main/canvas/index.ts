@@ -3,6 +3,7 @@ import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { cropMediaFile, importMediaFile, isImageFile, mediaDataUrl } from './media'
 import { exportCanvasPng, safeFileName } from './export'
+import { readCanvasHistory, writeCanvasHistory } from './history'
 import { deleteDocument, isSafeId, readDocument } from './store'
 import {
   applyCanvasOperations,
@@ -14,6 +15,7 @@ import {
 import { canvasAgentCapabilityEnabled, setCanvasAgentCapabilityEnabled } from './agent-tools'
 import type {
   CanvasCrop,
+  CanvasHistory,
   CanvasOperation,
   CanvasOperationResult,
   CanvasSnapshot
@@ -87,6 +89,22 @@ export function registerCanvasIpc(): void {
       const code = String(mediaCode ?? '')
       if (!code.startsWith(`${docId}/`)) throw new Error('媒体不属于这份文档')
       return cropMediaFile(docId, code, crop)
+    }
+  )
+
+  // 撤销历史（第一百二十四阶段）：跨重启恢复撤销栈
+  ipcMain.handle('canvas:get-history', (_e, documentId: string): CanvasHistory | null =>
+    readCanvasHistory(String(documentId ?? ''))
+  )
+
+  ipcMain.handle(
+    'canvas:save-history',
+    (_e, documentId: string, history: CanvasHistory): boolean => {
+      const docId = String(documentId ?? '')
+      if (!isSafeId(docId)) return false
+      // 文档不存在就不写（避免给不存在的文档造出孤儿目录）
+      if (!readDocument(docId)) return false
+      return writeCanvasHistory(docId, history)
     }
   )
 
