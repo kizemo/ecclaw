@@ -1002,6 +1002,20 @@ export interface CanvasDocumentMeta {
  *
  * 导出由**主进程**光栅化（`@napi-rs/canvas`），渲染进程只拿落盘路径与尺寸。
  */
+/**
+ * PNG 导出参数（第一百三十二阶段：底色 / 留白 / 倍率）。
+ *
+ * 三个参数都按**内容坐标（1 倍）**给：留白 = 内容外的边距像素数，倍率 = 输出像素相对内容像素的倍数。
+ */
+export interface CanvasPngExportOptions {
+  /** 底色：默认白色不透明（导出图给人看）；'transparent' = 透明底 */
+  background?: 'white' | 'transparent'
+  /** 内容外留白（px，1 倍坐标），默认 24 */
+  padding?: number
+  /** 输出倍率：1 = 原尺寸，2 = 两倍像素；默认 1 */
+  scale?: number
+}
+
 export interface CanvasPngExportResult {
   /** 落盘绝对路径 */
   filePath: string
@@ -1300,11 +1314,11 @@ export interface EcclawApi {
     /**
      * 导出画布 PNG（主进程弹另存为对话框 → 主进程光栅化整份文档）。
      *
-     * @param background 底色；默认白色不透明（导出图给人看）
+     * @param options 导出参数（底色 / 留白 / 倍率）；不传 = 白底 + 24px 留白 + 1 倍
      */
     exportPng(
       documentId: string,
-      background?: 'white' | 'transparent'
+      options?: CanvasPngExportOptions
     ): Promise<CanvasPngExportResult | null>
     /** 改文档标题 */
     rename(documentId: string, title: string): Promise<CanvasDocumentMeta[]>

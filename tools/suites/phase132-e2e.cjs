@@ -1,0 +1,231 @@
+// 第一百三十二阶段 CDP 端到端（真机 GUI · 沙箱）：画布 **PNG 导出参数**（底色 / 留白 / 倍率）
+// 跑法：node tools/suites/phase132-e2e.cjs（自带独立沙箱实例：独立虚拟桌面 + 不激活窗口 → 不抢用户前台）
+// 口径：
+//   ① 渲染侧导出面板能开、能改三项参数（data-export-opts 反映当前值）
+//   ② 参数真的传到主进程：落盘 PNG 的像素尺寸 = (内容 bbox + 2×留白) × 倍率
+//   ③ 透明底导出 → 图片角落 alpha = 0；白底导出 → alpha = 255
+// 自动化钩子：主进程读 ECCLAW_CANVAS_EXPORT_DIR → 指定目录时不弹「另存为」对话框（与 ECCLAW_DOWNLOADS_DIR 同族）
+const fs = require('node:fs')
+const path = require('node:path')
+const {
+  REPO_ROOT: REPO,
+  TEMP_ROOT,
+  launchSandboxInstance,
+  waitForCdpTarget,
+  stopSandboxInstance,
+  resetTempDir
+} = require('../lib/launch-sandbox-instance.cjs')
+const { connect, client } = require('../lib/cdp-client.cjs')
+
+const CDP_PORT = 9240
+const USER_DATA_NAME = 'ph132-userdata'
+const USER_DATA = path.join(TEMP_ROOT, USER_DATA_NAME)
+const EXPORT_DIR = path.join(TEMP_ROOT, 'ph132-export')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+let pass = 0
+let fail = 0
+function check(name, ok, detail = '') {
+  if (ok) { pass++; console.log(`[*] PASS ${name}${detail ? ' · ' + detail : ''}`) }
+  else { fail++; console.log(`[*] FAIL ${name}${detail ? ' · ' + detail : ''}`) }
+}
+
+/** PNG 头里的像素宽高（IHDR 在字节 16..24） */
+function pngSize(file) {
+  try {
+    const buf = fs.readFileSync(file)
+    if (buf.length < 24) return null
+    if (buf.readUInt32BE(0) !== 0x89504e47) return null
+    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), bytes: buf.length }
+  } catch {
+    return null
+  }
+}
+
+/** 导出目录里的 PNG 文件（正常只有一个） */
+function exportedPng() {
+  if (!fs.existsSync(EXPORT_DIR)) return null
+  const files = fs.readdirSync(EXPORT_DIR).filter((f) => f.toLowerCase().endsWith('.png'))
+  return files.length ? path.join(EXPORT_DIR, files[0]) : null
+}
+
+/** 等导出文件出现且尺寸符合预期（超时返回最后一次读到的） */
+async function waitForPng(expectW) {
+  const deadline = Date.now() + 20000
+  let last = null
+  for (;;) {
+    const file = exportedPng()
+    if (file) {
+      last = pngSize(file)
+      if (last && (expectW === undefined || last.w === expectW)) return { file, ...last }
+    }
+    if (Date.now() > deadline) return last ? { file, ...last } : null
+    await sleep(300)
+  }
+}
+
+const findTarget = (matcher) => waitForCdpTarget(CDP_PORT, matcher)
+
+/** 提到模块作用域：崩溃路径也能杀掉实例（否则残留进程锁住 userData → 下一个套件 EPERM） */
+let inst = null
+
+;(async () => {
+  resetTempDir(USER_DATA)
+  resetTempDir(EXPORT_DIR)
+  // 主进程继承本进程环境 → 导出时不弹对话框，直接落 EXPORT_DIR
+  process.env.ECCLAW_CANVAS_EXPORT_DIR = EXPORT_DIR
+  inst = launchSandboxInstance({
+    port: CDP_PORT,
+    desktopName: 'ecclaw-t' + CDP_PORT,
+    downloadsDir: '',
+    userDataDir: USER_DATA
+  })
+  const main = await findTarget((x) => x.url.includes('out/renderer/index.html'))
+  const ws = await connect(main.webSocketDebuggerUrl)
+  const cdp = client(ws)
+  const { evaluate } = cdp
+  await sleep(1200)
+
+  const click = (testid) =>
+    evaluate(`(() => { const b = document.querySelector('[data-testid="${testid}"]'); if (!b) return false; b.click(); return true })()`)
+
+  /** 设置 <select> 的值并触发 change（React 受控组件：要走原生 setter） */
+  const setSelect = (testid, value) =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="${testid}"]');
+      if (!el) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(el, ${JSON.stringify(value)});
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value;
+    })()`)
+
+  /** 设置 <input type=number> 的值并触发 change（同上，走原生 setter） */
+  const setNumber = (testid, value) =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="${testid}"]');
+      if (!el) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(el, ${JSON.stringify(String(value))});
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return el.value;
+    })()`)
+
+  const readOpts = () =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="canvas-export-panel"]');
+      return el ? el.getAttribute('data-export-opts') : null;
+    })()`)
+
+  /* ---------- 建文档 + 文本节点 ---------- */
+  check('侧栏有「画布」入口', (await click('act-canvas')) === true)
+  await sleep(1500)
+  await click('canvas-new-doc')
+  await sleep(1800)
+  await click('canvas-new-text')
+  await sleep(1500)
+
+  /* ---------- 导出面板 ---------- */
+  check('点「导出 PNG」弹出参数面板', (await click('canvas-export-png')) === true)
+  await sleep(500)
+  const panelExists = await evaluate(`!!document.querySelector('[data-testid="canvas-export-panel"]')`)
+  check('导出面板已渲染', panelExists === true)
+
+  const opts0 = JSON.parse((await readOpts()) || '{}')
+  check('默认参数 = 白底 / 留白 24 / 1 倍',
+    opts0.background === 'white' && opts0.padding === 24 && opts0.scale === 1,
+    JSON.stringify(opts0))
+
+  await setSelect('canvas-export-bg', 'transparent')
+  await setNumber('canvas-export-padding', 0)
+  await setSelect('canvas-export-scale', '1')
+  await sleep(400)
+  const opts1 = JSON.parse((await readOpts()) || '{}')
+  check('改完参数后面板反映新值',
+    opts1.background === 'transparent' && opts1.padding === 0 && opts1.scale === 1,
+    JSON.stringify(opts1))
+
+  /* ---------- 导出：1 倍 + 透明底 + 留白 0 ---------- */
+  await click('canvas-export-confirm')
+  const out1 = await waitForPng()
+  check('导出 PNG 落盘', Boolean(out1), out1 ? `w=${out1.w} h=${out1.h}` : '没等到文件')
+  const w1 = out1 ? out1.w : 0
+  const h1 = out1 ? out1.h : 0
+  check('1 倍导出尺寸 > 0', w1 > 0 && h1 > 0, `w=${w1} h=${h1}`)
+
+  /* ---------- 角落 alpha：透明底 = 0 ---------- */
+  let alpha = -1
+  if (out1 && out1.file) {
+    try {
+      const cv = require(path.join(REPO, 'node_modules', '@napi-rs', 'canvas'))
+      const img = await cv.loadImage(out1.file)
+      const surface = cv.createCanvas(img.width, img.height)
+      const ctx = surface.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      alpha = ctx.getImageData(0, 0, 1, 1).data[3]
+    } catch (e) {
+      alpha = -2
+    }
+  }
+  check('透明底导出：角落 alpha = 0', alpha === 0, `alpha=${alpha}`)
+
+  /* ---------- 倍率 2 倍 → 宽高翻倍 ---------- */
+  if (out1 && out1.file) fs.rmSync(out1.file, { force: true })
+  await setSelect('canvas-export-scale', '2')
+  await sleep(300)
+  const opts2 = JSON.parse((await readOpts()) || '{}')
+  check('面板倍率 = 2', opts2.scale === 2, JSON.stringify(opts2))
+  await click('canvas-export-confirm')
+  const out2 = await waitForPng(w1 * 2)
+  check('2 倍导出：宽 = 1 倍 × 2', Boolean(out2) && out2.w === w1 * 2,
+    out2 ? `w=${out2.w}（1 倍 ${w1}）` : '没等到文件')
+  check('2 倍导出：高 = 1 倍 × 2', Boolean(out2) && out2.h === h1 * 2,
+    out2 ? `h=${out2.h}（1 倍 ${h1}）` : '没等到文件')
+
+  /* ---------- 留白 10px → 宽高各 +20 ---------- */
+  if (out2 && out2.file) fs.rmSync(out2.file, { force: true })
+  await setSelect('canvas-export-scale', '1')
+  await setNumber('canvas-export-padding', 10)
+  await sleep(300)
+  await click('canvas-export-confirm')
+  const out3 = await waitForPng(w1 + 20)
+  check('留白 10px：宽 = 1 倍 + 20', Boolean(out3) && out3.w === w1 + 20,
+    out3 ? `w=${out3.w}（1 倍 ${w1}）` : '没等到文件')
+
+  /* ---------- 白底 → 角落 alpha = 255 ---------- */
+  if (out3 && out3.file) fs.rmSync(out3.file, { force: true })
+  await setSelect('canvas-export-bg', 'white')
+  await sleep(300)
+  await click('canvas-export-confirm')
+  const out4 = await waitForPng()
+  let alpha2 = -1
+  if (out4 && out4.file) {
+    try {
+      const cv = require(path.join(REPO, 'node_modules', '@napi-rs', 'canvas'))
+      const img = await cv.loadImage(out4.file)
+      const surface = cv.createCanvas(img.width, img.height)
+      const ctx = surface.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      alpha2 = ctx.getImageData(0, 0, 1, 1).data[3]
+    } catch {
+      alpha2 = -2
+    }
+  }
+  check('白底导出：角落 alpha = 255', alpha2 === 255, `alpha=${alpha2}`)
+
+  /* ---------- 取消按钮能关面板 ---------- */
+  await click('canvas-export-cancel')
+  await sleep(300)
+  const closed = await evaluate(`!document.querySelector('[data-testid="canvas-export-panel"]')`)
+  check('取消可关闭导出面板', closed === true)
+
+  console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
+  stopSandboxInstance(inst.pid)
+  process.exit(fail ? 1 : 0)
+})().catch((e) => {
+  console.error('FATAL', e && e.stack ? e.stack : e)
+  if (inst) stopSandboxInstance(inst.pid)
+  console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
+  process.exit(2)
+})

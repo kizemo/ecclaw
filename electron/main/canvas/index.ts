@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { cropMediaFile, importMediaFile, isImageFile, mediaDataUrl } from './media'
-import { exportCanvasPng, safeFileName } from './export'
+import { exportCanvasPng, normalizePngExportOptions, safeFileName } from './export'
 import { readCanvasHistory, writeCanvasHistory } from './history'
 import { deleteDocument, isSafeId, readDocument } from './store'
 import {
@@ -126,20 +126,28 @@ export function registerCanvasIpc(): void {
   // 导出画布 PNG（主进程光栅化整份文档 → PNG 文件；第九十阶段）
   ipcMain.handle(
     'canvas:export-png',
-    async (_e, documentId: string, background?: 'white' | 'transparent') => {
+    async (_e, documentId: string, options?: unknown) => {
       const doc = readDocument(String(documentId ?? ''))
       if (!doc) throw new Error('画布文档不存在')
-      const res = await dialog.showSaveDialog({
-        title: '导出画布 PNG',
-        defaultPath: `${safeFileName(doc.title)}.png`,
-        filters: [{ name: 'PNG', extensions: ['png'] }]
-      })
-      if (res.canceled || !res.filePath) return null
-      const out = await exportCanvasPng(doc, res.filePath, {
-        background: background === 'transparent' ? 'transparent' : 'white'
-      })
+      const opts = normalizePngExportOptions(options)
+      // 自动化钩子（与 ECCLAW_DOWNLOADS_DIR 同族）：指定目录就不弹对话框，直接落盘
+      const autoDir = String(process.env.ECCLAW_CANVAS_EXPORT_DIR ?? '').trim()
+      let filePath = ''
+      if (autoDir) {
+        fs.mkdirSync(autoDir, { recursive: true })
+        filePath = path.join(autoDir, `${safeFileName(doc.title)}.png`)
+      } else {
+        const res = await dialog.showSaveDialog({
+          title: '导出画布 PNG',
+          defaultPath: `${safeFileName(doc.title)}.png`,
+          filters: [{ name: 'PNG', extensions: ['png'] }]
+        })
+        if (res.canceled || !res.filePath) return null
+        filePath = res.filePath
+      }
+      const out = await exportCanvasPng(doc, filePath, opts)
       return {
-        filePath: res.filePath,
+        filePath,
         width: out.width,
         height: out.height,
         bytes: out.bytes

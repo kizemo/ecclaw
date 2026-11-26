@@ -6,6 +6,7 @@ import type {
   CanvasMediaInfo,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasPngExportOptions,
   CanvasPngExportResult,
   CanvasSnapshot,
   ChatMessage,
@@ -350,12 +351,12 @@ const api: EcclawApi = {
       ipcRenderer.invoke('canvas:save-history', documentId, history),
     exportDocument: (documentId: string): Promise<string | null> =>
       ipcRenderer.invoke('canvas:export-document', documentId),
-    // 导出画布 PNG（第九十阶段：主进程光栅化整份文档）
+    // 导出画布 PNG（第九十阶段：主进程光栅化整份文档；第一百三十二阶段加底色/留白/倍率）
     exportPng: (
       documentId: string,
-      background?: 'white' | 'transparent'
+      options?: CanvasPngExportOptions
     ): Promise<CanvasPngExportResult | null> =>
-      ipcRenderer.invoke('canvas:export-png', documentId, background),
+      ipcRenderer.invoke('canvas:export-png', documentId, options ?? null),
     rename: (documentId: string, title: string): Promise<CanvasDocumentMeta[]> =>
       ipcRenderer.invoke('canvas:rename', documentId, title),
     // 内置画布 Agent 能力开关（第九十一阶段：内置能力，不是 MCP 服务器，默认关闭）

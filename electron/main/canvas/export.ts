@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { app } from 'electron'
 import { resolveMediaPath } from './media'
 import { computeDrawOrder } from '../../shared/canvas-layer'
-import type { CanvasDocument, CanvasNode } from '../../shared/types'
+import type { CanvasDocument, CanvasNode, CanvasPngExportOptions } from '../../shared/types'
 
 /**
  * 画布导出 PNG（第九十阶段 · 画布线阶段二缺口③）。
@@ -65,6 +65,7 @@ interface Canvas2D {
     dh: number
   ): void
   setLineDash(segments: number[]): void
+  scale(x: number, y: number): void
   beginPath(): void
   moveTo(x: number, y: number): void
   lineTo(x: number, y: number): void
@@ -92,13 +93,8 @@ interface CanvasModule {
   }
 }
 
-/** 导出选项 */
-export interface CanvasPngExportOptions {
-  /** 底色：默认白色不透明（导出图给人看）；'transparent' = 透明底 */
-  background?: 'white' | 'transparent'
-  /** 内容外留白（px），默认 24 */
-  padding?: number
-}
+/** 导出选项的类型定义放在共享契约里（shared/types.ts）→ 渲染侧 / preload 共用同一份 */
+export type { CanvasPngExportOptions }
 
 /** 导出结果 */
 export interface CanvasPngExportResult {
@@ -277,6 +273,28 @@ function wrapText(ctx: Canvas2D, text: string, maxWidth: number): string[] {
   return lines
 }
 
+/** 倍率夹紧（外来值不可信：非正数 = 1；上限 8 倍，避免一张图把内存撑爆） */
+function clampScale(value: number | undefined): number {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return 1
+  return Math.min(8, Math.max(0.1, n))
+}
+
+/**
+ * 规整导出参数（IPC 边界：外来值一律夹紧，非法值回落缺省，不猜）。
+ *
+ * 第一百三十二阶段：底色 / 留白 / 倍率三项。
+ */
+export function normalizePngExportOptions(raw: unknown): CanvasPngExportOptions {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const pad = Number(o.padding)
+  return {
+    background: o.background === 'transparent' ? 'transparent' : 'white',
+    padding: Number.isFinite(pad) ? Math.min(200, Math.max(0, Math.round(pad))) : DEFAULT_PADDING,
+    scale: clampScale(Number(o.scale))
+  }
+}
+
 /** 把一份文档渲染成 PNG 缓冲（不落盘） */
 export async function renderCanvasPng(
   doc: CanvasDocument,
@@ -288,8 +306,14 @@ export async function renderCanvasPng(
 
   const padding = Math.max(0, options?.padding ?? DEFAULT_PADDING)
   const background = options?.background ?? 'white'
-  const width = Math.max(1, Math.ceil(bbox.w + padding * 2))
-  const height = Math.max(1, Math.ceil(bbox.h + padding * 2))
+  // 透明底导出（第一百三十二阶段）：只导出「作品本身」—— 不画节点底板 / 边框 / 分组脚手架
+  const transparent = background === 'transparent'
+  // 倍率（第一百三十二阶段）：内容按 1 倍坐标绘制，整体再放大 → 输出像素 = 内容像素 × 倍率
+  const scale = clampScale(options?.scale)
+  const baseW = Math.max(1, Math.ceil(bbox.w + padding * 2))
+  const baseH = Math.max(1, Math.ceil(bbox.h + padding * 2))
+  const width = Math.max(1, Math.ceil(baseW * scale))
+  const height = Math.max(1, Math.ceil(baseH * scale))
 
   const mod = canvasModule()
   const surface = mod.createCanvas(width, height)
@@ -303,6 +327,9 @@ export async function renderCanvasPng(
   const family = resolveCjkFamily()
   const offsetX = padding - bbox.x
   const offsetY = padding - bbox.y
+  // 之后的绘制都在**内容坐标系（1 倍）**里做，整体缩放交给 ctx.scale
+  ctx.save()
+  ctx.scale(scale, scale)
 
   // ---- 连线（先画，压在节点下面）----
   const rects = new Map<string, { x: number; y: number; w: number; h: number }>()
@@ -333,19 +360,22 @@ export async function renderCanvasPng(
     const y = r.y + offsetY
 
     if (node.type === 'group') {
-      ctx.save()
-      ctx.fillStyle = PALETTE.groupFill
-      ctx.fillRect(x, y, r.w, r.h)
-      ctx.strokeStyle = PALETTE.groupBorder
-      ctx.lineWidth = 1
-      ctx.setLineDash([5, 4])
-      ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
-      ctx.setLineDash([])
-      ctx.fillStyle = PALETTE.body
-      ctx.font = fontOf(11, family)
-      ctx.textBaseline = 'top'
-      ctx.fillText(node.data?.title || '分组', x + 8, y + 4)
-      ctx.restore()
+      // 分组是编辑器脚手架 → 透明底导出时整块不画
+      if (!transparent) {
+        ctx.save()
+        ctx.fillStyle = PALETTE.groupFill
+        ctx.fillRect(x, y, r.w, r.h)
+        ctx.strokeStyle = PALETTE.groupBorder
+        ctx.lineWidth = 1
+        ctx.setLineDash([5, 4])
+        ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+        ctx.setLineDash([])
+        ctx.fillStyle = PALETTE.body
+        ctx.font = fontOf(11, family)
+        ctx.textBaseline = 'top'
+        ctx.fillText(node.data?.title || '分组', x + 8, y + 4)
+        ctx.restore()
+      }
       continue
     }
 
@@ -357,11 +387,14 @@ export async function renderCanvasPng(
       if (!mod.loadImage) throw new Error('图片解码不可用（缺少 @napi-rs/canvas loadImage）')
       const img = await mod.loadImage(file)
       ctx.save()
-      ctx.fillStyle = PALETTE.nodeFill
-      ctx.fillRect(x, y, r.w, r.h)
-      ctx.strokeStyle = PALETTE.nodeBorder
-      ctx.lineWidth = 1
-      ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+      // 透明底导出：不画节点底板 / 边框 → 导出图里只有图片本身
+      if (!transparent) {
+        ctx.fillStyle = PALETTE.nodeFill
+        ctx.fillRect(x, y, r.w, r.h)
+        ctx.strokeStyle = PALETTE.nodeBorder
+        ctx.lineWidth = 1
+        ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+      }
       // contain 适配（与渲染侧一致：裁剪区域 contain 进节点框 —— 第一百二十三阶段）
       const iw = img.width || 1
       const ih = img.height || 1
@@ -370,9 +403,9 @@ export async function renderCanvasPng(
       const sy = crop.y * ih
       const sw = Math.max(1, crop.w * iw)
       const sh = Math.max(1, crop.h * ih)
-      const scale = Math.min(r.w / sw, r.h / sh)
-      const dw = sw * scale
-      const dh = sh * scale
+      const fitScale = Math.min(r.w / sw, r.h / sh)
+      const dw = sw * fitScale
+      const dh = sh * fitScale
       ctx.drawImage(img, sx, sy, sw, sh, x + (r.w - dw) / 2, y + (r.h - dh) / 2, dw, dh)
       ctx.restore()
       continue
@@ -380,11 +413,14 @@ export async function renderCanvasPng(
 
     // text 节点
     ctx.save()
-    ctx.fillStyle = PALETTE.nodeFill
-    ctx.fillRect(x, y, r.w, r.h)
-    ctx.strokeStyle = PALETTE.nodeBorder
-    ctx.lineWidth = 1
-    ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+    // 透明底导出：不画节点底板 / 边框 → 导出图里只有文字本身
+    if (!transparent) {
+      ctx.fillStyle = PALETTE.nodeFill
+      ctx.fillRect(x, y, r.w, r.h)
+      ctx.strokeStyle = PALETTE.nodeBorder
+      ctx.lineWidth = 1
+      ctx.strokeRect(x + 0.5, y + 0.5, r.w - 1, r.h - 1)
+    }
     ctx.textBaseline = 'top'
     const title = node.data?.title || ''
     if (title) {
@@ -404,6 +440,7 @@ export async function renderCanvasPng(
     ctx.restore()
   }
 
+  ctx.restore()
   const buffer = surface.toBuffer('image/png')
   return { buffer, width, height }
 }

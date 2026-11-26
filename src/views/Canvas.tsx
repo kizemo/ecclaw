@@ -230,6 +230,14 @@ function CanvasInner({
   const [busy, setBusy] = useState(false)
   /** 处于裁剪态的节点 id（第一百二十三阶段；null = 不在裁剪态） */
   const [cropTargetId, setCropTargetId] = useState<string | null>(null)
+  /** PNG 导出参数（第一百三十二阶段）：底色 / 留白 / 倍率 */
+  const [exportOpts, setExportOpts] = useState<{
+    background: 'white' | 'transparent'
+    padding: number
+    scale: number
+  }>({ background: 'white', padding: 24, scale: 1 })
+  /** 导出参数面板是否展开（第一百三十二阶段） */
+  const [showExportPanel, setShowExportPanel] = useState(false)
   /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
   const [agentCapabilityEnabled, setAgentCapabilityEnabled] = useState(false)
   /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
@@ -943,13 +951,18 @@ function CanvasInner({
     })()
   }, [])
 
-  /** 导出画布 PNG（第九十阶段：主进程光栅化整份文档） */
+  /** 导出画布 PNG（第九十阶段：主进程光栅化整份文档；第一百三十二阶段带底色 / 留白 / 倍率） */
   const exportPng = useCallback((): void => {
     const cur = docRef.current
     if (!cur) return
+    const opts = exportOpts
     void (async () => {
       try {
-        const res = await api.canvas.exportPng(cur.documentId)
+        const res = await api.canvas.exportPng(cur.documentId, {
+          background: opts.background,
+          padding: opts.padding,
+          scale: opts.scale
+        })
         if (!res) {
           setStatus('已取消导出')
           return
@@ -959,7 +972,7 @@ function CanvasInner({
         setStatus(`导出 PNG 失败：${(err as Error).message}`)
       }
     })()
-  }, [])
+  }, [exportOpts])
 
   /** 新建一份空文档 */
   const newDocument = useCallback((): void => {
@@ -1400,10 +1413,63 @@ function CanvasInner({
           className="tool"
           data-testid="canvas-export-png"
           disabled={!doc}
-          onClick={() => void exportPng()}
+          onClick={() => setShowExportPanel((v) => !v)}
         >
           导出 PNG
         </button>
+        {showExportPanel && (
+          <div
+            className="canvas-export-panel"
+            data-testid="canvas-export-panel"
+            data-export-opts={JSON.stringify(exportOpts)}
+          >
+            <select
+              className="canvas-select"
+              data-testid="canvas-export-bg"
+              value={exportOpts.background}
+              onChange={(e) =>
+                setExportOpts((o) => ({
+                  ...o,
+                  background: e.target.value === 'transparent' ? 'transparent' : 'white'
+                }))
+              }
+            >
+              <option value="white">白底</option>
+              <option value="transparent">透明底</option>
+            </select>
+            <input
+              className="canvas-select"
+              type="number"
+              data-testid="canvas-export-padding"
+              value={exportOpts.padding}
+              min={0}
+              max={200}
+              onChange={(e) =>
+                setExportOpts((o) => ({
+                  ...o,
+                  padding: Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0)))
+                }))
+              }
+            />
+            <select
+              className="canvas-select"
+              data-testid="canvas-export-scale"
+              value={String(exportOpts.scale)}
+              onChange={(e) => setExportOpts((o) => ({ ...o, scale: Number(e.target.value) || 1 }))}
+            >
+              <option value="0.5">0.5×</option>
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="3">3×</option>
+            </select>
+            <button className="tool" data-testid="canvas-export-confirm" onClick={() => void exportPng()}>
+              确认导出
+            </button>
+            <button className="tool" data-testid="canvas-export-cancel" onClick={() => setShowExportPanel(false)}>
+              取消
+            </button>
+          </div>
+        )}
         <button
           className="tool"
           data-testid="canvas-fit"
