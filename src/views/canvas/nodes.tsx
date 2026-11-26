@@ -16,6 +16,7 @@ import {
   cropToPx,
   fitCrop,
   fitWhole,
+  isFullSel,
   moveCropSel,
   pxToCrop,
   resizeCropSel,
@@ -340,6 +341,11 @@ export function CanvasImageNode({ id, data, selected }: NodeProps): JSX.Element 
   /** 选区内部按下 → 整体移动（第一百二十八阶段） */
   const onSelDown = (e: CropPointerEvent): void => {
     if (!cropping || !sel) return
+    // 整图预设选区：移动被夹成 no-op，还会截走遮罩所有按下 → 让位给重新框选
+    if (isFullSel(sel, box.w, box.h, nat.w, nat.h)) {
+      onDown(e)
+      return
+    }
     const el = boxRef.current
     if (!el) return
     const r = el.getBoundingClientRect()

@@ -123,6 +123,32 @@ export function cropToPx(
   }
 }
 
+/**
+ * 选区是否仍是「整图」预设（±0.5px）。
+ *
+ * 整图选区谈不上整体移动（夹进节点框后位移为 0），而它铺满裁剪遮罩又会把
+ * 「空白处按下 → 重新框选」的落点全截走 → 未裁剪过的图将永远画不出新框
+ * （第一百二十八阶段回归，第一百二十三轮套件复现）。裁剪组件按本判据把
+ * 整图选区上的按下让位给重新框选。
+ */
+export function isFullSel(
+  sel: PixelRect | null,
+  boxW: number,
+  boxH: number,
+  natW: number,
+  natH: number,
+  eps = 0.5
+): boolean {
+  if (!sel || boxW <= 0 || boxH <= 0 || natW <= 0 || natH <= 0) return false
+  const full = cropToPx(FULL_CROP, boxW, boxH, natW, natH)
+  return (
+    Math.abs(sel.left - full.left) <= eps &&
+    Math.abs(sel.top - full.top) <= eps &&
+    Math.abs(sel.width - full.width) <= eps &&
+    Math.abs(sel.height - full.height) <= eps
+  )
+}
+
 /* ------------------------------------------------------------------------- *
  * 裁剪选区手柄（第一百二十八阶段）
  *
