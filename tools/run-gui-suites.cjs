@@ -32,6 +32,7 @@ const path = require('node:path')
 const SUITES_DIR = path.join(__dirname, 'suites')
 const LIB_DIR = path.join(__dirname, 'lib')
 const LOG_DIR = process.env.ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'
+const LOCK_FILE = path.join(LOG_DIR, 'gui-runner.lock')
 const REAL_STATE = path.join(
   process.env.APPDATA || '',
   'ecclaw',
@@ -60,6 +61,61 @@ const REAL_CDP_PORT = Number(process.env.ECCLAW_REAL_CDP_PORT || 9238)
 /* ---------------- 工具 ---------------- */
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/* ---------------- 并发互斥（第一百三十阶段补） ---------------- */
+
+/**
+ * 跑批器互斥锁。
+ *
+ * **为什么必须有**：两个跑批器并发时，REAL 族抢同一个调试端口（9238）→
+ * A 的收尾 `stopPort(9238)` 会把 B 正在用的实例杀掉 → B 剩下的 80+ 套全部
+ * 「CDP 主应用目标未就绪」整族假红（2026-11-26 实测：run167 与 run168 并发，
+ * run168 的 REAL 族 85 套全红，run167 的收尾就是凶手）。
+ * → 同一台机器上**只允许一个跑批器**；第二个直接拒绝退出（码 3）。
+ */
+function acquireRunnerLock() {
+  try {
+    const pid = Number(fs.readFileSync(LOCK_FILE, 'utf8').trim())
+    if (pid && pid > 0 && pidAlive(pid)) {
+      console.error(
+        `!! 已有跑批器在跑（pid=${pid}，锁 ${LOCK_FILE}）→ 拒绝并发跑批。\n` +
+        `   并发会互相杀 REAL 实例（同一个调试端口）→ 整族假红。先确认那个进程是否还活着。`
+      )
+      process.exit(3)
+    }
+  } catch {
+    /* 没有锁文件或读不出来 → 直接抢 */
+  }
+  fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf8')
+  const release = () => {
+    try {
+      if (fs.readFileSync(LOCK_FILE, 'utf8').trim() === String(process.pid)) {
+        fs.unlinkSync(LOCK_FILE)
+      }
+    } catch {
+      /* 忽略 */
+    }
+  }
+  process.on('exit', release)
+  process.on('SIGINT', () => {
+    release()
+    process.exit(130)
+  })
+  process.on('SIGTERM', () => {
+    release()
+    process.exit(143)
+  })
+}
+
+/** 进程还活着吗（Windows 上 process.kill(pid,0) 有效） */
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e && e.code === 'EPERM'
+  }
+}
 
 /** 探某个 CDP 端口有没有活着的实例 */
 function cdpAlive(port) {
@@ -179,6 +235,9 @@ async function main() {
   const picked = args.filter((a) => !a.startsWith('--'))
   const match = (f) => !picked.length || picked.some((p) => f.includes(p))
 
+  // 互斥锁：同一台机器只允许一个跑批器（并发会互相杀 REAL 实例 → 整族假红）
+  acquireRunnerLock()
+
   // `--only=self|isolated|real` 只跑一张表（第一百三十阶段：分表补跑时省时间）
   const onlyArg = args.find((a) => a.startsWith('--only='))
   const only = onlyArg ? onlyArg.slice('--only='.length) : ''
@@ -266,8 +325,15 @@ async function main() {
     try {
       isoPid = startIsolatedInstance(ISOLATED_CDP_PORT)
       await sleep(3000)
-      const env = { ...baseEnv, ECCLAW_CDP_PORT: String(ISOLATED_CDP_PORT) }
       for (const f of isoSuites) {
+        // 实例掉线就重启（套件自己重启 Electron 会误杀共享实例 → 后面整族假红）
+        if (!cdpAlive(ISOLATED_CDP_PORT)) {
+          console.log(`!! 隔离实例 @${ISOLATED_CDP_PORT} 已掉线 → 重启`)
+          stopPort(ISOLATED_CDP_PORT)
+          isoPid = startIsolatedInstance(ISOLATED_CDP_PORT)
+          await sleep(3000)
+        }
+        const env = { ...baseEnv, ECCLAW_CDP_PORT: String(ISOLATED_CDP_PORT) }
         console.log(`\n===== ${f}（隔离实例） =====`)
         runOne(f, env, [])
       }
@@ -279,10 +345,13 @@ async function main() {
   /* ---- ③ 真实 profile 族：连真实实例（优先复用用户的 9223） ---- */
   let realPid = 0
   let realPort = USER_CDP_PORT
+  let realReused = false
+  const bridgeFile = path.join(REAL_STATE, 'host-bridge.json')
+  const hs = hostServerPath()
   if (realSuites.length) {
-    let reused = false
     if (cdpAlive(USER_CDP_PORT)) {
-      reused = true
+      realReused = true
+      realPort = USER_CDP_PORT
       console.log(`\n===== 真实 profile：复用用户实例 @${USER_CDP_PORT} =====`)
     } else {
       console.log(`\n===== 真实 profile：自起沙箱实例 @${REAL_CDP_PORT}（真实 profile · 虚拟桌面） =====`)
@@ -291,19 +360,30 @@ async function main() {
       await sleep(6000)
     }
     try {
-      const bridgeFile = path.join(REAL_STATE, 'host-bridge.json')
-      const hs = hostServerPath()
-      const bridge = await waitBridgeFile(bridgeFile, 60000)
+      let bridge = await waitBridgeFile(bridgeFile, 60000)
       if (!bridge) {
         console.log(`!! 桥接文件未就绪：${bridgeFile}（MCP 宿主桥相关套件会红）`)
       }
-      const env = {
-        ...baseEnv,
-        ECCLAW_CDP_PORT: String(realPort),
-        ECCLAW_HOST_BRIDGE_FILE: bridgeFile
-      }
       for (const f of realSuites) {
-        console.log(`\n===== ${f}（真实 profile${reused ? '·复用' : ''}${needsBridge(f) ? ' · 用宿主桥' : ''}） =====`)
+        // 实例掉线 → 重启（掉线不重启，后面几十套会整族「CDP 目标未就绪」假红）
+        if (!cdpAlive(realPort)) {
+          if (realReused) {
+            console.log(`!! 用户实例 @${realPort} 已掉线 → 跳过本族剩余套件（不接管用户实例）`)
+            break
+          }
+          console.log(`!! REAL 实例 @${realPort} 已掉线 → 重启`)
+          stopPort(REAL_CDP_PORT)
+          realPid = startRealProfileInstance(REAL_CDP_PORT)
+          realPort = REAL_CDP_PORT
+          await sleep(6000)
+          bridge = await waitBridgeFile(bridgeFile, 60000)
+        }
+        const env = {
+          ...baseEnv,
+          ECCLAW_CDP_PORT: String(realPort),
+          ECCLAW_HOST_BRIDGE_FILE: bridgeFile
+        }
+        console.log(`\n===== ${f}（真实 profile${realReused ? '·复用' : ''}${needsBridge(f) ? ' · 用宿主桥' : ''}） =====`)
         // REAL 族一律带 MCP 宿主桥两参（第一百三十阶段：靠字面量判断会漏 35 套）
         runOne(f, env, [hs, bridgeFile])
       }
