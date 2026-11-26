@@ -245,6 +245,32 @@ let inst = null
   const closed = await evaluate(`!document.querySelector('[data-testid="canvas-export-svg-panel"]')`)
   check('取消可关闭 SVG 导出面板', closed === true)
 
+  /* ---------- 统一导出面板（第一百三十六阶段）：SVG 模式只出 SVG 参数 ---------- */
+  await click('canvas-export-svg')
+  await sleep(400)
+  const svgOnly = await evaluate(`(() => ({
+    fmtPng: !!document.querySelector('[data-testid="canvas-export-format-png"]'),
+    fmtSvg: !!document.querySelector('[data-testid="canvas-export-format-svg"]'),
+    svgPanel: !!document.querySelector('[data-testid="canvas-export-svg-panel"]'),
+    scale: !!document.querySelector('[data-testid="canvas-export-scale"]'),
+    pngBg: !!document.querySelector('[data-testid="canvas-export-bg"]')
+  }))()`)
+  check('SVG 模式：面板里有格式选择、只出 SVG 参数（无 PNG 倍率 / 底色）',
+    svgOnly.fmtPng === true && svgOnly.fmtSvg === true && svgOnly.svgPanel === true &&
+      svgOnly.scale === false && svgOnly.pngBg === false,
+    JSON.stringify(svgOnly))
+
+  await click('canvas-export-format-png')
+  await sleep(400)
+  const toPng = await evaluate(`(() => ({
+    pngBg: !!document.querySelector('[data-testid="canvas-export-bg"]'),
+    scale: !!document.querySelector('[data-testid="canvas-export-scale"]'),
+    svgPanel: !!document.querySelector('[data-testid="canvas-export-svg-panel"]')
+  }))()`)
+  check('面板内切到 PNG：PNG 参数出现、SVG 参数消失',
+    toPng.pngBg === true && toPng.scale === true && toPng.svgPanel === false,
+    JSON.stringify(toPng))
+
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)
   process.exit(fail ? 1 : 0)

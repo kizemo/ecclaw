@@ -220,6 +220,57 @@ let inst = null
   const closed = await evaluate(`!document.querySelector('[data-testid="canvas-export-panel"]')`)
   check('取消可关闭导出面板', closed === true)
 
+  /* ---------- 统一导出面板（第一百三十六阶段）：格式选择 + 两格式共享参数 ---------- */
+  await click('canvas-export-png')
+  await sleep(400)
+  const fmtSwitch = await evaluate(`(() => {
+    const png = document.querySelector('[data-testid="canvas-export-format-png"]');
+    const svg = document.querySelector('[data-testid="canvas-export-format-svg"]');
+    return !!(png && svg);
+  })()`)
+  check('导出面板里有格式选择（PNG / SVG 两项）', fmtSwitch === true)
+
+  await click('canvas-export-format-svg')
+  await sleep(400)
+  const svgMode = await evaluate(`(() => ({
+    svgPanel: !!document.querySelector('[data-testid="canvas-export-svg-panel"]'),
+    scale: !!document.querySelector('[data-testid="canvas-export-scale"]'),
+    pngBg: !!document.querySelector('[data-testid="canvas-export-bg"]')
+  }))()`)
+  check('切到 SVG：SVG 参数出现、PNG 参数消失',
+    svgMode.svgPanel === true && svgMode.scale === false && svgMode.pngBg === false,
+    JSON.stringify(svgMode))
+
+  await setSelect('canvas-export-svg-bg', 'transparent')
+  await setNumber('canvas-export-svg-padding', 12)
+  await sleep(400)
+  const svgShared = JSON.parse((await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-svg-panel"]');
+    return el ? el.getAttribute('data-export-svg-opts') : null;
+  })()`)) || '{}')
+  check('SVG 分支可改底色 / 留白',
+    svgShared.background === 'transparent' && svgShared.padding === 12,
+    JSON.stringify(svgShared))
+
+  await click('canvas-export-format-png')
+  await sleep(400)
+  const pngMode = await evaluate(`(() => ({
+    pngBg: !!document.querySelector('[data-testid="canvas-export-bg"]'),
+    scale: !!document.querySelector('[data-testid="canvas-export-scale"]'),
+    svgPanel: !!document.querySelector('[data-testid="canvas-export-svg-panel"]')
+  }))()`)
+  check('切回 PNG：PNG 参数（含倍率）回来、SVG 参数消失',
+    pngMode.pngBg === true && pngMode.scale === true && pngMode.svgPanel === false,
+    JSON.stringify(pngMode))
+
+  const pngShared = JSON.parse((await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-panel"]');
+    return el ? el.getAttribute('data-export-opts') : null;
+  })()`)) || '{}')
+  check('两格式共享一份参数（改 SVG 后 PNG 同步）',
+    pngShared.background === 'transparent' && pngShared.padding === 12,
+    JSON.stringify(pngShared))
+
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)
   process.exit(fail ? 1 : 0)
