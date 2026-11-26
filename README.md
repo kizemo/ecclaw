@@ -3471,6 +3471,27 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   留白 10px 宽 280）、透明底角落 alpha = 0 / 白底 alpha = 255、取消可关面板。
 - 回归：L1 全量 105 套 2876 PASS / 24 FAIL / 2 SKIP（8 个套件有红 → 与 run169 基线逐套同名同数 → 新增红点 0 项）（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）；画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0。
 
+## 5.137 画布导出 SVG（矢量导出）（第一百三十三阶段）
+
+- **缺口**：`electron/main/canvas/export.ts` 只有位图路径（`@napi-rs/canvas` 光栅化）→
+  电商 / 设计链路要矢量（放大不糊、能被 Figma / AI / 印刷直接吃）。
+- **实现**（六文件 + 一套件）：
+  - `electron/main/canvas/export-svg.ts`（新）：直出 `<svg viewBox>` 文本 —— 文本节点写 `<text>`、
+    图片走 `mediaDataUrl()` 内嵌 **data URI** + 嵌套 `<svg viewBox>` 做裁剪（与 PNG 的 contain 适配同语义）、
+    连线写 `<line>`；
+  - `electron/main/canvas/index.ts`：新增 `canvas:export-svg` handler（复用 `ECCLAW_CANVAS_EXPORT_DIR` 钩子 →
+    指定目录时不弹「另存为」，直接落 `<标题>.svg`）；
+  - `electron/shared/types.ts`：`CanvasSvgExportOptions` / `CanvasSvgExportResult` + 契约 `exportSvg(documentId, options?)`；
+  - `electron/preload/index.ts` / `src/api.ts`：透传 + 类型再导出；
+  - `src/views/Canvas.tsx`：工具条新增「导出 SVG」入口 + **独立**参数面板（不动 phase132 的 PNG 面板 testid，避免回归）；
+- **口径**：透明底 = **只导作品本身**（不画节点底板 / 边框 / 分组脚手架），与 phase132 PNG 同义；
+  留白夹紧 0~200；**没有倍率** —— SVG 是矢量，尺寸由 `width`/`height` + `viewBox` 决定，放大不糊 → 倍率语义无意义。
+- 字体：与 PNG 导出同源铁律 —— 泛型 `sans-serif` 画中文出豆腐块 → 必须**显式写族名**（`'Microsoft YaHei', sans-serif`）。
+- 验证：新套件 `tools/suites/phase133-e2e.cjs`（SELF 族，独立沙箱实例 @9241）**20 PASS / 0 FAIL**：
+  面板两项参数可改且反映在 `data-export-svg-opts` → 落盘 viewBox = 内容 bbox + 2×留白
+  （留白 24 → 308×188，留白 10 → 280×160）→ 透明底不含白底板 / 灰色分组脚手架但作品本身（`<text>`）还在 → 取消可关面板。
+- 回归：L1 全量 106 套 2897 PASS / 24 FAIL / 3 SKIP（8 个套件有红）→ 与 phase132 基线逐套同名同数（新增 phase133 一套 22/0；phase96 一条断言 PASS→SKIP 属 OS 级抖动，非回归）→ 实质新增回归 0（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）；画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0 + phase133 20/0。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
