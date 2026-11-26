@@ -23,6 +23,7 @@ import {
   type CanvasEdge,
   type CanvasHistory,
   type CanvasNode,
+  type CanvasNodePatch,
   type CanvasOperation,
   type CanvasOperationItem
 } from '../api'
@@ -170,6 +171,9 @@ const GRID_SIZE = 20
  */
 const DRAG_PERSIST_INTERVAL_MS = 400
 
+/** 单个节点的拖动落位（位置 + 归属分组） */
+type DragPlace = { position: { x: number; y: number }; parentId: string | null }
+
 /**
  * 画布交互模式（第九十三阶段第二轮 · 达笔 P0-3）。
  *
@@ -239,11 +243,12 @@ function CanvasInner({
    * 拖动过程中每隔一拍拍一次盘（掉电/崩溃最多丢最后一拍）。
    */
   const dragSessionRef = useRef<{
+    /** 被抓住的那个节点（RF 回调的 node 参数恒是它） */
     nodeId: string
-    startPosition: { x: number; y: number }
-    startParentId: string | null
-    /** 还没写盘的最新落位 */
-    pending: { position: { x: number; y: number }; parentId: string | null } | null
+    /** 本次拖动涉及的所有节点（多选拖动 = 整组）的起始位置 / 父节点 */
+    start: Map<string, { position: { x: number; y: number }; parentId: string | null }>
+    /** 还没写盘的最新落位（按节点 id；多选拖动 = 多个） */
+    pending: Map<string, DragPlace> | null
   } | null>(null)
   /** 即时落盘的节流定时器（null = 没有待写） */
   const dragFlushTimerRef = useRef<number | null>(null)
@@ -1104,13 +1109,12 @@ function CanvasInner({
   const flushDrag = useCallback(async (): Promise<void> => {
     const sess = dragSessionRef.current
     if (!sess) return
-    const place = sess.pending
-    if (!place) return
+    const pending = sess.pending
+    if (!pending || pending.size === 0) return
     sess.pending = null
-    const writing = applyOps(
-      [{ type: 'patchNodes', patches: [{ id: sess.nodeId, position: place.position }] }],
-      { transient: true }
-    )
+    // 多选拖动时整组一起写（只写位置；改父节点只在松手时做）
+    const patches = [...pending].map(([id, place]) => ({ id, position: place.position }))
+    const writing = applyOps([{ type: 'patchNodes', patches }], { transient: true })
     // 记下在飞的那次写：松手的最终写要等它落地（否则 baseRevision 过期 → 版本冲突）
     const tracked = writing.then(() => undefined)
     dragFlushPromiseRef.current = tracked
@@ -1118,35 +1122,55 @@ function CanvasInner({
     if (dragFlushPromiseRef.current === tracked) dragFlushPromiseRef.current = null
     if (!ok) return
     // 写入期间又动了 → 补一次（不等下一个节流窗口）
-    if (dragSessionRef.current?.pending) scheduleDragFlush()
+    if (dragSessionRef.current?.pending?.size) scheduleDragFlush()
   }, [applyOps, scheduleDragFlush])
 
   useEffect(() => {
     flushDragRef.current = flushDrag
   }, [flushDrag])
 
-  /** 拖动开始：记下起始位置（撤销要回到这里） */
-  const onNodeDragStart = useCallback((_event: MouseEvent | TouchEvent, node: Node): void => {
-    const cur = docRef.current
-    const self = cur?.nodes.find((n) => n.id === node.id)
-    if (!self) return
-    dragSessionRef.current = {
-      nodeId: node.id,
-      startPosition: { x: self.position.x, y: self.position.y },
-      startParentId: self.parentId ?? null,
-      pending: null
-    }
-  }, [])
+  /**
+   * 拖动开始：记下**所有被拖节点**的起始位置（撤销要回到这里）。
+   *
+   * 多选拖动时 RF 的第三个参数 `nodes` 是整组被拖节点（它有 `isParentSelected` 过滤，
+   * 已被选中的父节点的子节点不会重复出现 → 不会重复写）。
+   */
+  const onNodeDragStart = useCallback(
+    (_event: MouseEvent | TouchEvent, node: Node, nodes: Node[]): void => {
+      const cur = docRef.current
+      if (!cur) return
+      const dragged = nodes && nodes.length > 0 ? nodes : [node]
+      const start = new Map<
+        string,
+        { position: { x: number; y: number }; parentId: string | null }
+      >()
+      for (const n of dragged) {
+        const self = cur.nodes.find((d) => d.id === n.id)
+        if (!self) continue
+        start.set(n.id, { position: { ...self.position }, parentId: self.parentId ?? null })
+      }
+      if (start.size === 0) return
+      dragSessionRef.current = { nodeId: node.id, start, pending: null }
+    },
+    []
+  )
 
-  /** 拖动中：攒下最新落位，按节流写盘（即时落盘） */
+  /** 拖动中：攒下整组的最新落位，按节流写盘（即时落盘） */
   const onNodeDrag = useCallback(
-    (_event: MouseEvent | TouchEvent, node: Node): void => {
+    (_event: MouseEvent | TouchEvent, node: Node, nodes: Node[]): void => {
       const sess = dragSessionRef.current
-      if (!sess || sess.nodeId !== node.id) return
-      const place = computeDragPlacement(node, false)
-      if (!place) return
-      sess.pending = place
-      scheduleDragFlush()
+      if (!sess) return
+      const dragged = nodes && nodes.length > 0 ? nodes : [node]
+      const pending = sess.pending ?? (sess.pending = new Map<string, DragPlace>())
+      let any = false
+      for (const n of dragged) {
+        if (!sess.start.has(n.id)) continue
+        const place = computeDragPlacement(n, false)
+        if (!place) continue
+        pending.set(n.id, place)
+        any = true
+      }
+      if (any) scheduleDragFlush()
     },
     [computeDragPlacement, scheduleDragFlush]
   )
@@ -1159,9 +1183,15 @@ function CanvasInner({
    * （不是回到最后一次中间态 —— 否则撤销一次只退半步）。
    */
   const onNodeDragStop = useCallback(
-    (_event: MouseEvent | TouchEvent, node: Node): void => {
+    (_event: MouseEvent | TouchEvent, node: Node, nodes: Node[]): void => {
       const sess = dragSessionRef.current
-      const place = computeDragPlacement(node, true)
+      const dragged = nodes && nodes.length > 0 ? nodes : [node]
+      // 先算出整组的最终落位（RF 的内部位置此刻已是松手位置）
+      const places = new Map<string, DragPlace>()
+      for (const n of dragged) {
+        const place = computeDragPlacement(n, true)
+        if (place) places.set(n.id, place)
+      }
       dragSessionRef.current = null
       // 松手时的最终写是权威的 → 掉待写的中间态
       if (dragFlushTimerRef.current !== null) {
@@ -1172,51 +1202,40 @@ function CanvasInner({
       const inFlight = dragFlushPromiseRef.current
       void (async (): Promise<void> => {
         if (inFlight) await inFlight
-        if (!place) return
         const cur = docRef.current
         if (!cur) return
-        const self = cur.nodes.find((n) => n.id === node.id)
-        if (!self) return
-
-        const startPosition =
-          sess && sess.nodeId === node.id ? sess.startPosition : { ...self.position }
-        const startParentId =
-          sess && sess.nodeId === node.id ? sess.startParentId : (self.parentId ?? null)
-        const parentChanged = (self.parentId ?? null) !== place.parentId
-        const moved =
-          startPosition.x !== place.position.x || startPosition.y !== place.position.y
-        if (!moved && !parentChanged) return
-
-        await applyOps(
-          [
-            {
-              type: 'patchNodes',
-              patches: [
-                {
-                  id: self.id,
-                  position: place.position,
-                  ...(parentChanged ? { parentId: place.parentId } : {})
-                }
-              ]
-            }
-          ],
-          {
-            inverse: [
-              {
-                type: 'patchNodes',
-                patches: [
-                  {
-                    id: self.id,
-                    position: startPosition,
-                    ...(startParentId !== (self.parentId ?? null)
-                      ? { parentId: startParentId }
-                      : {})
-                  }
-                ]
-              }
-            ]
+        const patches: CanvasNodePatch[] = []
+        const inversePatches: CanvasNodePatch[] = []
+        for (const n of dragged) {
+          const place = places.get(n.id)
+          if (!place) continue
+          const self = cur.nodes.find((d) => d.id === n.id)
+          if (!self) continue
+          const start = sess?.start.get(n.id) ?? {
+            position: { ...self.position },
+            parentId: self.parentId ?? null
           }
-        )
+          const parentChanged = (self.parentId ?? null) !== place.parentId
+          const moved =
+            start.position.x !== place.position.x || start.position.y !== place.position.y
+          if (!moved && !parentChanged) continue
+          patches.push({
+            id: self.id,
+            position: place.position,
+            ...(parentChanged ? { parentId: place.parentId } : {})
+          })
+          inversePatches.push({
+            id: self.id,
+            position: start.position,
+            // 逆操作的判据是「最终父节点 ≠ 起始父节点」——不能拿文档里的旧值比，
+            // 否则拖进/拖出分组后撤销只回位置、不回归属（位置语义就错了）
+            ...(start.parentId !== place.parentId ? { parentId: start.parentId } : {})
+          })
+        }
+        if (patches.length === 0) return
+        await applyOps([{ type: 'patchNodes', patches }], {
+          inverse: [{ type: 'patchNodes', patches: inversePatches }]
+        })
       })()
     },
     [applyOps, computeDragPlacement]
