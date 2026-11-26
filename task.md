@@ -3905,6 +3905,16 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 
 **已知边界**：画布线剩余缺口里，②分组嵌套 UI 入口、③SVG 导出、④PNG 导出参数、⑤多图批量操作、⑥多选拖动只落盘被拖节点 —— 均已探针定性，留作下一轮候选。
 
+## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
+
+1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：
+   - `event-summary`：工具数 18→27；导航改活动栏 `[data-testid="act-host"]`；「事件汇总/历史回放」文本抓取改为按 h3 定位面板取 `.editor` 作用域（多面板同页后全局抓取会串面板）。
+   - `export-guard`：工具数 21→27；act-host / act-packages 两处导航；导出结果只取「导出（把观察记录拿走」面板。
+   - `event-replay`：回放改取本轮增量窗口 `{sinceSeq: seen[0].seq-1, limit:500}`（phase14 起 seq 全局单调，不带窗口时 limit=200 返回历史最旧 200 条）；JSONL 合法性豁免 event-summary 套件的 1MB 'x' 分片填充行（跑批自污染）。
+   - `phase95-workbench`：问候名跟 phase102 口径（active 登录账号名，否则「卖家朋友」），同 `phase95-e2e` 写法。
+2、**证据**：`C:/Temp/ecclaw-verify/run171-assert-refresh.log` = 4 套 130 PASS / 0 FAIL（12/22/46/50）。消红 17 项 → 全量推定 ≈2916 PASS / 7 FAIL / 3 SKIP（phase89 1、phase123 3、phase3r 2、phase4s 1）；本轮未跑全量，下轮起阶段前先对拍。
+3、**phase123-gui 裁剪框 3 红点复核结论**：非文案过期——apply 落盘 `{x:0.1,y:0,w:0.9,h:1}` 恰为固定默认选区矩形（派生图 180×120=源 200×120 的 0.9 宽横切、右半仍蓝），拖拽框选手势未生效；产品缺陷（phase128 手柄改造弄坏框选）vs 测试手势过期 待读 `Canvas.tsx` overlay 指针逻辑定位。本轮额度受限不动产品。
+
 ## 会话红线：项目范围锁（2026-11-10 用户明示，永久生效）
 
 - 本会话线**唯一可执行任务、可写操作的项目 = ecclaw（本仓库）**。
