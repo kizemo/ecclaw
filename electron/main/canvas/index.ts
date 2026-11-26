@@ -124,24 +124,27 @@ export function registerCanvasIpc(): void {
     return res.filePath
   })
 
-  // 导出画布 PNG（主进程光栅化整份文档 → PNG 文件；第九十阶段）
+  // 导出画布光栅图（PNG / JPG；第九十阶段 → 第一百三十七阶段加格式）
+  // 通道名沿用 `canvas:export-png`（老调用方不破），格式由 options.format 决定
   ipcMain.handle(
     'canvas:export-png',
     async (_e, documentId: string, options?: unknown) => {
       const doc = readDocument(String(documentId ?? ''))
       if (!doc) throw new Error('画布文档不存在')
       const opts = normalizePngExportOptions(options)
+      const format = opts.format === 'jpg' ? 'jpg' : 'png'
+      const ext = format
       // 自动化钩子（与 ECCLAW_DOWNLOADS_DIR 同族）：指定目录就不弹对话框，直接落盘
       const autoDir = String(process.env.ECCLAW_CANVAS_EXPORT_DIR ?? '').trim()
       let filePath = ''
       if (autoDir) {
         fs.mkdirSync(autoDir, { recursive: true })
-        filePath = path.join(autoDir, `${safeFileName(doc.title)}.png`)
+        filePath = path.join(autoDir, `${safeFileName(doc.title)}.${ext}`)
       } else {
         const res = await dialog.showSaveDialog({
-          title: '导出画布 PNG',
-          defaultPath: `${safeFileName(doc.title)}.png`,
-          filters: [{ name: 'PNG', extensions: ['png'] }]
+          title: `导出画布 ${format.toUpperCase()}`,
+          defaultPath: `${safeFileName(doc.title)}.${ext}`,
+          filters: [{ name: format.toUpperCase(), extensions: [ext] }]
         })
         if (res.canceled || !res.filePath) return null
         filePath = res.filePath

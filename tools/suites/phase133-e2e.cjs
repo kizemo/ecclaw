@@ -38,6 +38,14 @@ function exportedSvg() {
   return files.length ? path.join(EXPORT_DIR, files[0]) : null
 }
 
+/** 清掉上一轮落盘的 SVG（只清本套件自建的临时目录） */
+function clearSvg() {
+  if (!fs.existsSync(EXPORT_DIR)) return
+  for (const f of fs.readdirSync(EXPORT_DIR)) {
+    if (f.toLowerCase().endsWith('.svg')) fs.rmSync(path.join(EXPORT_DIR, f), { force: true })
+  }
+}
+
 /** 等 SVG 文件出现（超时返回最后一次读到的） */
 async function waitForSvg() {
   const deadline = Date.now() + 20000
@@ -83,8 +91,18 @@ let inst = null
   const main = await findTarget((x) => x.url.includes('out/renderer/index.html'))
   const ws = await connect(main.webSocketDebuggerUrl)
   const cdp = client(ws)
-  const { evaluate } = cdp
+  const { send, evaluate } = cdp
   await sleep(1200)
+
+  /* 真鼠标点选（RF 选中要真 mousedown/up；DOM .click() 不触发选中） */
+  const mouse = (type, x, y, button = 'left', clickCount = 1) =>
+    send('Input.dispatchMouseEvent', { type, x, y, button, clickCount })
+  async function realClick(x, y) {
+    await mouse('mouseMoved', x, y)
+    await mouse('mousePressed', x, y)
+    await sleep(60)
+    await mouse('mouseReleased', x, y)
+  }
 
   const click = (testid) =>
     evaluate(`(() => { const b = document.querySelector('[data-testid="${testid}"]'); if (!b) return false; b.click(); return true })()`)
@@ -270,6 +288,60 @@ let inst = null
   check('面板内切到 PNG：PNG 参数出现、SVG 参数消失',
     toPng.pngBg === true && toPng.scale === true && toPng.svgPanel === false,
     JSON.stringify(toPng))
+
+  /* ---------- 第一百三十七阶段：SVG 只导选中内容 ---------- */
+  await click('canvas-export-cancel')
+  await sleep(300)
+  await click('canvas-new-text')
+  await sleep(1500)
+  await click('canvas-fit')
+  await sleep(700)
+  await click('canvas-export-svg')
+  await sleep(400)
+  await setSelect('canvas-export-svg-bg', 'white')
+  await setNumber('canvas-export-svg-padding', 0)
+  await sleep(300)
+
+  clearSvg()
+  await click('canvas-export-svg-confirm')
+  const allSvg = await waitForSvg()
+  const allSize = allSvg ? svgSize(allSvg.text) : null
+  check('两节点全量 SVG 导出（参照）成功', Boolean(allSize), allSize ? `w=${allSize.w}` : '没解析出尺寸')
+
+  // 点选节点前先收起面板（面板是工具条浮层，可能盖住画布中心 → 点击打空）
+  await click('canvas-export-svg-cancel')
+  await sleep(400)
+  const nodeBox = await evaluate(`(() => {
+    const el = document.querySelector('.react-flow__node');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2), id: el.getAttribute('data-id') };
+  })()`)
+  check('画布上有可点选的节点', nodeBox !== null, nodeBox ? nodeBox.id : '')
+  if (nodeBox) await realClick(nodeBox.cx, nodeBox.cy)
+  await sleep(600)
+  const selCount = await evaluate(`document.querySelectorAll('.cnode.is-sel').length`)
+  check('真鼠标点选节点成功（SVG 套件）', selCount === 1, `selCount=${selCount}`)
+
+  await click('canvas-export-svg')
+  await sleep(400)
+  const scopeState = await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-scope-selected"]');
+    return { exists: !!el, disabled: Boolean(el && el.disabled) };
+  })()`)
+  check('有点选后「选中内容」可用（SVG 模式）',
+    scopeState.exists === true && scopeState.disabled === false, JSON.stringify(scopeState))
+
+  clearSvg()
+  await click('canvas-export-scope-selected')
+  await sleep(300)
+  await click('canvas-export-svg-confirm')
+  const selSvg = await waitForSvg()
+  const selSize = selSvg ? svgSize(selSvg.text) : null
+  check('选中内容 SVG 落盘', Boolean(selSize), selSize ? `w=${selSize.w}` : '没解析出尺寸')
+  check('SVG 选中导出宽度 < 全量（真只导了一个节点）',
+    Boolean(selSize && allSize && selSize.w < allSize.w - 100),
+    selSize && allSize ? `sel=${selSize.w} all=${allSize.w}` : '尺寸缺失')
 
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)

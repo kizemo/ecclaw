@@ -2,7 +2,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { resolveMediaPath, mediaDataUrl } from './media'
 import { computeDrawOrder } from '../../shared/canvas-layer'
-import { DEFAULT_PADDING, PALETTE, canvasModule, contentBBox, nodeRect, normalizeCrop, resolveCjkFamily } from './export'
+import {
+  DEFAULT_PADDING,
+  PALETTE,
+  canvasModule,
+  contentBBox,
+  nodeRect,
+  normalizeCrop,
+  normalizeNodeIds,
+  resolveCjkFamily,
+  resolveExportSubset
+} from './export'
 import type { CanvasDocument, CanvasSvgExportOptions, CanvasSvgExportResult } from '../../shared/types'
 
 /**
@@ -47,7 +57,8 @@ export function normalizeSvgExportOptions(raw: unknown): CanvasSvgExportOptions 
   const pad = Number(o.padding)
   return {
     background: o.background === 'transparent' ? 'transparent' : 'white',
-    padding: Number.isFinite(pad) ? Math.min(200, Math.max(0, Math.round(pad))) : DEFAULT_PADDING
+    padding: Number.isFinite(pad) ? Math.min(200, Math.max(0, Math.round(pad))) : DEFAULT_PADDING,
+    nodeIds: normalizeNodeIds(o.nodeIds)
   }
 }
 
@@ -93,7 +104,10 @@ export async function renderCanvasSvg(
   options?: CanvasSvgExportOptions
 ): Promise<{ text: string; width: number; height: number }> {
   if (!doc || !Array.isArray(doc.nodes)) throw new Error('画布文档不存在')
-  const bbox = contentBBox(doc)
+  // 选中子集（第一百三十七阶段）：bbox / 连线 / 节点都只看这些节点
+  const subset = resolveExportSubset(doc, options?.nodeIds)
+  const nodes = subset ? doc.nodes.filter((n) => subset.has(n.id)) : doc.nodes
+  const bbox = contentBBox(doc, subset)
   if (!bbox) throw new Error('画布里没有可导出的内容')
 
   const padding = Math.max(0, options?.padding ?? DEFAULT_PADDING)
@@ -120,7 +134,7 @@ export async function renderCanvasSvg(
 
   // ---- 连线（先画，压在节点下面）----
   const rects = new Map<string, { x: number; y: number; w: number; h: number }>()
-  for (const node of doc.nodes) rects.set(node.id, nodeRect(doc, node))
+  for (const node of nodes) rects.set(node.id, nodeRect(doc, node))
   for (const edge of doc.edges ?? []) {
     const a = rects.get(edge.source)
     const b = rects.get(edge.target)
@@ -133,7 +147,7 @@ export async function renderCanvasSvg(
   }
 
   // ---- 节点（按文档顺序画；父节点一定先于子节点）----
-  const ordered = computeDrawOrder(doc.nodes)
+  const ordered = computeDrawOrder(nodes)
   for (const node of ordered) {
     const r = rects.get(node.id)
     if (!r || r.w <= 0 || r.h <= 0) continue

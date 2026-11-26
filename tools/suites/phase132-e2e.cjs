@@ -49,6 +49,41 @@ function exportedPng() {
   return files.length ? path.join(EXPORT_DIR, files[0]) : null
 }
 
+/** 导出目录里的 JPG 文件（第一百三十七阶段） */
+function exportedJpg() {
+  if (!fs.existsSync(EXPORT_DIR)) return null
+  const files = fs.readdirSync(EXPORT_DIR).filter((f) => /\.jpe?g$/i.test(f))
+  return files.length ? path.join(EXPORT_DIR, files[0]) : null
+}
+
+/** 清掉上一轮落盘的导出物（只清本套件自建的临时目录） */
+function clearExports(ext) {
+  if (!fs.existsSync(EXPORT_DIR)) return
+  for (const f of fs.readdirSync(EXPORT_DIR)) {
+    if (ext ? f.toLowerCase().endsWith('.' + ext) : true) fs.rmSync(path.join(EXPORT_DIR, f), { force: true })
+  }
+}
+
+/** 等 JPG 落盘并解码出尺寸（超时返回最后一次读到的） */
+async function waitForJpg() {
+  const cv = require(path.join(REPO, 'node_modules', '@napi-rs', 'canvas'))
+  const deadline = Date.now() + 20000
+  let last = null
+  for (;;) {
+    const file = exportedJpg()
+    if (file) {
+      try {
+        const img = await cv.loadImage(file)
+        return { file, w: img.width, h: img.height, bytes: fs.statSync(file).size }
+      } catch {
+        /* 文件可能还在写 → 继续等 */
+      }
+    }
+    if (Date.now() > deadline) return last
+    await sleep(300)
+  }
+}
+
 /** 等导出文件出现且尺寸符合预期（超时返回最后一次读到的） */
 async function waitForPng(expectW) {
   const deadline = Date.now() + 20000
@@ -83,8 +118,18 @@ let inst = null
   const main = await findTarget((x) => x.url.includes('out/renderer/index.html'))
   const ws = await connect(main.webSocketDebuggerUrl)
   const cdp = client(ws)
-  const { evaluate } = cdp
+  const { send, evaluate } = cdp
   await sleep(1200)
+
+  /* 真鼠标点选（RF 选中要真 mousedown/up；DOM .click() 不触发选中） */
+  const mouse = (type, x, y, button = 'left', clickCount = 1) =>
+    send('Input.dispatchMouseEvent', { type, x, y, button, clickCount })
+  async function realClick(x, y) {
+    await mouse('mouseMoved', x, y)
+    await mouse('mousePressed', x, y)
+    await sleep(60)
+    await mouse('mouseReleased', x, y)
+  }
 
   const click = (testid) =>
     evaluate(`(() => { const b = document.querySelector('[data-testid="${testid}"]'); if (!b) return false; b.click(); return true })()`)
@@ -270,6 +315,118 @@ let inst = null
   check('两格式共享一份参数（改 SVG 后 PNG 同步）',
     pngShared.background === 'transparent' && pngShared.padding === 12,
     JSON.stringify(pngShared))
+
+  /* ---------- 第一百三十七阶段：JPG 格式 ---------- */
+  const hasJpgRadio = await evaluate(`!!document.querySelector('[data-testid="canvas-export-format-jpg"]')`)
+  check('面板里有 JPG 格式选项', hasJpgRadio === true)
+  await click('canvas-export-format-jpg')
+  await sleep(400)
+  const jpgMode = await evaluate(`(() => {
+    const bg = document.querySelector('[data-testid="canvas-export-jpg-bg"]');
+    return {
+      panel: !!document.querySelector('[data-testid="canvas-export-jpg-panel"]'),
+      pngBg: !!document.querySelector('[data-testid="canvas-export-bg"]'),
+      svgPanel: !!document.querySelector('[data-testid="canvas-export-svg-panel"]'),
+      bgDisabled: Boolean(bg && bg.disabled),
+      bgValue: bg ? bg.value : null
+    };
+  })()`)
+  check('切到 JPG：JPG 参数出现、PNG/SVG 参数消失',
+    jpgMode.panel === true && jpgMode.pngBg === false && jpgMode.svgPanel === false,
+    JSON.stringify(jpgMode))
+  check('JPG 分支底色锁白底（JPG 无 alpha）',
+    jpgMode.bgDisabled === true && jpgMode.bgValue === 'white', JSON.stringify(jpgMode))
+
+  // 参照：同参数（白底 / 留白 0 / 1 倍）的 PNG 尺寸
+  clearExports()
+  await click('canvas-export-format-png')
+  await sleep(300)
+  await setSelect('canvas-export-bg', 'white')
+  await setNumber('canvas-export-padding', 0)
+  await setSelect('canvas-export-scale', '1')
+  await sleep(300)
+  await click('canvas-export-confirm')
+  const refPng = await waitForPng()
+  check('JPG 对照：PNG 参照导出成功', Boolean(refPng), refPng ? `w=${refPng.w}` : '没等到文件')
+  const refW = refPng ? refPng.w : 0
+
+  clearExports()
+  await click('canvas-export-format-jpg')
+  await sleep(300)
+  await click('canvas-export-jpg-confirm')
+  const jpgOut = await waitForJpg()
+  check('导出 JPG 落盘', Boolean(jpgOut), jpgOut ? `${path.basename(jpgOut.file)} ${jpgOut.w}×${jpgOut.h}` : '没等到文件')
+  let jpgSoi = ''
+  if (jpgOut && jpgOut.file) {
+    const head = fs.readFileSync(jpgOut.file)
+    jpgSoi = head.slice(0, 2).toString('hex')
+  }
+  check('JPG 文件头 = FFD8（真是 JPEG）', jpgSoi === 'ffd8', jpgSoi)
+  check('JPG 尺寸与同参数 PNG 一致', Boolean(jpgOut && refW > 0 && jpgOut.w === refW),
+    jpgOut ? `jpg=${jpgOut.w} png=${refW}` : '无 JPG')
+
+  /* ---------- 第一百三十七阶段：导出选中内容 ---------- */
+  clearExports()
+  await click('canvas-export-jpg-cancel')
+  await sleep(300)
+  // 再加一个文本节点（两个节点才能区分「全部」与「只导选中」）
+  await click('canvas-new-text')
+  await sleep(1500)
+  await click('canvas-fit')
+  await sleep(700)
+  await click('canvas-export-png')
+  await sleep(400)
+  await click('canvas-export-format-png')
+  await sleep(300)
+  await setSelect('canvas-export-bg', 'white')
+  await setNumber('canvas-export-padding', 0)
+  await setSelect('canvas-export-scale', '1')
+  await sleep(300)
+
+  const scopeBefore = await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-scope-selected"]');
+    return { exists: !!el, disabled: Boolean(el && el.disabled) };
+  })()`)
+  check('未选中任何节点 → 「选中内容」不可用',
+    scopeBefore.exists === true && scopeBefore.disabled === true, JSON.stringify(scopeBefore))
+
+  // 全部内容参照
+  await click('canvas-export-confirm')
+  const allOut = await waitForPng()
+  check('全部内容导出（参照）成功', Boolean(allOut), allOut ? `w=${allOut.w}` : '没等到文件')
+  const allW = allOut ? allOut.w : 0
+
+  // 真鼠标点选第一个节点
+  const nodeBox = await evaluate(`(() => {
+    const el = document.querySelector('.react-flow__node');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2), id: el.getAttribute('data-id') };
+  })()`)
+  check('画布上有可点选的节点', nodeBox !== null, nodeBox ? nodeBox.id : '')
+  if (nodeBox) await realClick(nodeBox.cx, nodeBox.cy)
+  await sleep(600)
+  const scopeAfter = await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-scope-selected"]');
+    return { selCount: document.querySelectorAll('.cnode.is-sel').length, disabled: Boolean(el && el.disabled) };
+  })()`)
+  check('点选节点后「选中内容」可用',
+    scopeAfter.selCount === 1 && scopeAfter.disabled === false, JSON.stringify(scopeAfter))
+
+  clearExports()
+  await click('canvas-export-scope-selected')
+  await sleep(300)
+  const scopeAttr = JSON.parse((await readOpts()) || '{}')
+  check('面板快照反映 scope=selected', scopeAttr.scope === 'selected', JSON.stringify(scopeAttr))
+  await click('canvas-export-confirm')
+  const selOut = await waitForPng()
+  check('选中内容导出落盘', Boolean(selOut), selOut ? `w=${selOut.w}` : '没等到文件')
+  // 单个文本节点宽 260（留白 0）→ 应明显窄于两节点的全量导出
+  check('选中导出尺寸 < 全部内容导出（真只导了一个节点）',
+    Boolean(selOut && allW > 0 && selOut.w < allW - 100),
+    selOut ? `sel=${selOut.w} all=${allW}` : '无选中导出')
+  check('选中导出宽度 = 单节点宽（≈260，留白 0）',
+    Boolean(selOut && selOut.w >= 200 && selOut.w <= 300), selOut ? `w=${selOut.w}` : '无选中导出')
 
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)

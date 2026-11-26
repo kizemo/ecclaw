@@ -241,9 +241,11 @@ function CanvasInner({
     background: 'white' | 'transparent'
     padding: number
     scale: number
-  }>({ background: 'white', padding: 24, scale: 1 })
-  /** 导出格式（第一百三十六阶段：面板内选 PNG / SVG，达笔同款「请选择导出格式」） */
-  const [exportFormat, setExportFormat] = useState<'png' | 'svg'>('png')
+    // 导出范围（第一百三十七阶段）：all = 整张画布；selected = 只导选中内容
+    scope: 'all' | 'selected'
+  }>({ background: 'white', padding: 24, scale: 1, scope: 'all' })
+  /** 导出格式（第一百三十六阶段：面板内选 PNG / SVG；第一百三十七阶段加 JPG） */
+  const [exportFormat, setExportFormat] = useState<'png' | 'jpg' | 'svg'>('png')
   /** 导出参数面板是否展开（第一百三十六阶段：一个面板、两种格式） */
   const [showExportPanel, setShowExportPanel] = useState(false)
   /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
@@ -1048,39 +1050,66 @@ function CanvasInner({
     })()
   }, [])
 
-  /** 导出画布 PNG（第九十阶段：主进程光栅化整份文档；第一百三十二阶段带底色 / 留白 / 倍率） */
-  const exportPng = useCallback((): void => {
-    const cur = docRef.current
-    if (!cur) return
-    const opts = exportOpts
-    void (async () => {
-      try {
-        const res = await api.canvas.exportPng(cur.documentId, {
-          background: opts.background,
-          padding: opts.padding,
-          scale: opts.scale
-        })
-        if (!res) {
-          setStatus('已取消导出')
-          return
-        }
-        setStatus(`已导出 PNG：${res.filePath}（${res.width}×${res.height}）`)
-      } catch (err) {
-        setStatus(`导出 PNG 失败：${(err as Error).message}`)
-      }
-    })()
-  }, [exportOpts])
+  /** 导出范围对应的节点子集（第一百三十七阶段）：全量时传 undefined，不动老契约 */
+  const exportNodeIds = useCallback(
+    (): string[] | undefined => (exportOpts.scope === 'selected' ? selected : undefined),
+    [exportOpts.scope, selected]
+  )
 
-  /** 导出画布 SVG（第一百三十三阶段：矢量导出；底色 / 留白与 PNG 同口径，无倍率） */
+  /**
+   * 导出画布光栅图（第九十阶段；第一百三十二阶段带底色 / 留白 / 倍率；第一百三十七阶段加 JPG + 选中内容）
+   *
+   * PNG 与 JPG 共用一套参数（留白 / 倍率 / 范围），只差输出编码。
+   */
+  const exportRaster = useCallback(
+    (format: 'png' | 'jpg'): void => {
+      const cur = docRef.current
+      if (!cur) return
+      const opts = exportOpts
+      const nodeIds = exportNodeIds()
+      if (opts.scope === 'selected' && !nodeIds?.length) {
+        setStatus('没有选中内容可导出')
+        return
+      }
+      const label = format.toUpperCase()
+      void (async () => {
+        try {
+          const res = await api.canvas.exportPng(cur.documentId, {
+            background: format === 'jpg' ? 'white' : opts.background,
+            padding: opts.padding,
+            scale: opts.scale,
+            format,
+            nodeIds
+          })
+          if (!res) {
+            setStatus('已取消导出')
+            return
+          }
+          setStatus(`已导出 ${label}：${res.filePath}（${res.width}×${res.height}）`)
+        } catch (err) {
+          setStatus(`导出 ${label} 失败：${(err as Error).message}`)
+        }
+      })()
+    },
+    [exportOpts, exportNodeIds]
+  )
+
+  /** 导出画布 SVG（第一百三十三阶段：矢量；底色 / 留白与 PNG 同口径，无倍率） */
   const exportSvg = useCallback((): void => {
     const cur = docRef.current
     if (!cur) return
     const opts = exportOpts
+    const nodeIds = exportNodeIds()
+    if (opts.scope === 'selected' && !nodeIds?.length) {
+      setStatus('没有选中内容可导出')
+      return
+    }
     void (async () => {
       try {
         const res = await api.canvas.exportSvg(cur.documentId, {
           background: opts.background,
-          padding: opts.padding
+          padding: opts.padding,
+          nodeIds
         })
         if (!res) {
           setStatus('已取消导出')
@@ -1091,7 +1120,7 @@ function CanvasInner({
         setStatus(`导出 SVG 失败：${(err as Error).message}`)
       }
     })()
-  }, [exportOpts])
+  }, [exportOpts, exportNodeIds])
 
   /**
    * 打开导出面板（第一百三十六阶段）。
@@ -1101,7 +1130,7 @@ function CanvasInner({
    * 再点同一个按钮 = 收起面板。
    */
   const openExportPanel = useCallback(
-    (format: 'png' | 'svg'): void => {
+    (format: 'png' | 'jpg' | 'svg'): void => {
       if (showExportPanel && exportFormat === format) {
         setShowExportPanel(false)
         return
@@ -1600,18 +1629,57 @@ function CanvasInner({
               <input
                 type="radio"
                 name="canvas-export-format"
+                data-testid="canvas-export-format-jpg"
+                checked={exportFormat === 'jpg'}
+                onChange={() => setExportFormat('jpg')}
+              />
+              <span>JPG</span>
+            </label>
+            <label className="canvas-toggle" title="导出格式">
+              <input
+                type="radio"
+                name="canvas-export-format"
                 data-testid="canvas-export-format-svg"
                 checked={exportFormat === 'svg'}
                 onChange={() => setExportFormat('svg')}
               />
               <span>SVG</span>
             </label>
-            {exportFormat === 'png' ? (
-              <div data-testid="canvas-export-png-group">
+            {/* 导出范围（第一百三十七阶段）：全量 / 只导选中内容 */}
+            <label className="canvas-toggle" title="导出整张画布">
+              <input
+                type="radio"
+                name="canvas-export-scope"
+                data-testid="canvas-export-scope-all"
+                checked={exportOpts.scope === 'all'}
+                onChange={() => setExportOpts((o) => ({ ...o, scope: 'all' }))}
+              />
+              <span>全部内容</span>
+            </label>
+            <label
+              className="canvas-toggle"
+              title={selected.length ? '只导出选中内容' : '先在画布上选中节点才能只导选中内容'}
+            >
+              <input
+                type="radio"
+                name="canvas-export-scope"
+                data-testid="canvas-export-scope-selected"
+                checked={exportOpts.scope === 'selected'}
+                disabled={selected.length === 0}
+                onChange={() => setExportOpts((o) => ({ ...o, scope: 'selected' }))}
+              />
+              <span>选中内容{selected.length ? `（${selected.length}）` : ''}</span>
+            </label>
+            {exportFormat !== 'svg' ? (
+              <div
+                data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-panel' : 'canvas-export-png-group'}
+                data-export-format={exportFormat}
+              >
                 <select
                   className="canvas-select"
-                  data-testid="canvas-export-bg"
-                  value={exportOpts.background}
+                  data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-bg' : 'canvas-export-bg'}
+                  value={exportFormat === 'jpg' ? 'white' : exportOpts.background}
+                  disabled={exportFormat === 'jpg'}
                   onChange={(e) =>
                     setExportOpts((o) => ({
                       ...o,
@@ -1620,12 +1688,12 @@ function CanvasInner({
                   }
                 >
                   <option value="white">白底</option>
-                  <option value="transparent">透明底</option>
+                  <option value="transparent">透明底{exportFormat === 'jpg' ? '（JPG 不支持）' : ''}</option>
                 </select>
                 <input
                   className="canvas-select"
                   type="number"
-                  data-testid="canvas-export-padding"
+                  data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-padding' : 'canvas-export-padding'}
                   value={exportOpts.padding}
                   min={0}
                   max={200}
@@ -1638,7 +1706,7 @@ function CanvasInner({
                 />
                 <select
                   className="canvas-select"
-                  data-testid="canvas-export-scale"
+                  data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-scale' : 'canvas-export-scale'}
                   value={String(exportOpts.scale)}
                   onChange={(e) => setExportOpts((o) => ({ ...o, scale: Number(e.target.value) || 1 }))}
                 >
@@ -1649,14 +1717,14 @@ function CanvasInner({
                 </select>
                 <button
                   className="tool"
-                  data-testid="canvas-export-confirm"
-                  onClick={() => void exportPng()}
+                  data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-confirm' : 'canvas-export-confirm'}
+                  onClick={() => void exportRaster(exportFormat === 'jpg' ? 'jpg' : 'png')}
                 >
                   确认导出
                 </button>
                 <button
                   className="tool"
-                  data-testid="canvas-export-cancel"
+                  data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-cancel' : 'canvas-export-cancel'}
                   onClick={() => setShowExportPanel(false)}
                 >
                   取消

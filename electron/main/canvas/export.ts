@@ -76,7 +76,8 @@ export interface Canvas2D {
 
 interface CanvasSurface {
   getContext(type: '2d'): Canvas2D
-  toBuffer(mime: string): Buffer
+  /** 第二个参数只对 image/jpeg 生效（质量 0~100） */
+  toBuffer(mime: string, quality?: number): Buffer
 }
 
 interface CanvasImage {
@@ -228,8 +229,15 @@ export function nodeRect(doc: CanvasDocument, node: CanvasNode): { x: number; y:
   return { x: pos.x, y: pos.y, w, h }
 }
 
-/** 内容包围盒（含分组子节点自身包围盒与 group 自身尺寸） */
-export function contentBBox(doc: CanvasDocument): { x: number; y: number; w: number; h: number } | null {
+/**
+ * 内容包围盒（含分组子节点自身包围盒与 group 自身尺寸）。
+ *
+ * `allowed` 非空 = 只算这些节点（第一百三十七阶段「导出选中内容」）；null = 全量。
+ */
+export function contentBBox(
+  doc: CanvasDocument,
+  allowed: Set<string> | null = null
+): { x: number; y: number; w: number; h: number } | null {
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -242,12 +250,61 @@ export function contentBBox(doc: CanvasDocument): { x: number; y: number; w: num
     maxY = Math.max(maxY, y + h)
   }
   for (const node of doc.nodes) {
+    if (allowed && !allowed.has(node.id)) continue
     // group 的框按自身尺寸算；其子节点已按绝对坐标单独计入
     const r = nodeRect(doc, node)
     add(r.x, r.y, r.w, r.h)
   }
   if (!Number.isFinite(minX)) return null
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+/**
+ * IPC 边界：节点子集参数（第一百三十七阶段）。
+ *
+ * 只收非空字符串、去重、上限 5000 个；空数组 / 非数组 = 缺省（全量）。
+ */
+export function normalizeNodeIds(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const v of raw) {
+    if (typeof v !== 'string') continue
+    const id = v.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    if (out.length >= 5000) break
+  }
+  return out.length ? out : undefined
+}
+
+/**
+ * 把「选中节点」扩展成可导出的节点集合：选中的分组连同其全部后代一起导出。
+ *
+ * 缺省（undefined / 空数组）= null（全量）。
+ * 给了 id 但一个都不在当前文档里 → 抛错（不静默退回全量：用户点了「只导选中」）。
+ */
+export function resolveExportSubset(doc: CanvasDocument, nodeIds: string[] | undefined): Set<string> | null {
+  const ids = normalizeNodeIds(nodeIds)
+  if (!ids) return null
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]))
+  const roots = ids.filter((id) => byId.has(id))
+  if (!roots.length) throw new Error('选中的内容不在当前画布中')
+  const subset = new Set(roots)
+  // 分组后代：父链能追到某个选中分组即算（guard 防脏数据成环）
+  for (const node of doc.nodes) {
+    let cursor = node.parentId ?? null
+    let guard = 0
+    while (cursor && guard++ < 64) {
+      if (subset.has(cursor)) {
+        subset.add(node.id)
+        break
+      }
+      cursor = byId.get(cursor)?.parentId ?? null
+    }
+  }
+  return subset
 }
 
 /** 按像素宽度折行（中文按字断行） */
@@ -288,20 +345,27 @@ export function clampScale(value: number | undefined): number {
 export function normalizePngExportOptions(raw: unknown): CanvasPngExportOptions {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const pad = Number(o.padding)
+  const format = o.format === 'jpg' ? 'jpg' : 'png'
   return {
-    background: o.background === 'transparent' ? 'transparent' : 'white',
+    // JPG 没有 alpha 通道 → 透明底无意义，强制白底（不猜用户的意图）
+    background: format === 'jpg' || o.background !== 'transparent' ? 'white' : 'transparent',
     padding: Number.isFinite(pad) ? Math.min(200, Math.max(0, Math.round(pad))) : DEFAULT_PADDING,
-    scale: clampScale(Number(o.scale))
+    scale: clampScale(Number(o.scale)),
+    format,
+    nodeIds: normalizeNodeIds(o.nodeIds)
   }
 }
 
-/** 把一份文档渲染成 PNG 缓冲（不落盘） */
+/** 把一份文档渲染成光栅缓冲（PNG / JPG，不落盘） */
 export async function renderCanvasPng(
   doc: CanvasDocument,
   options?: CanvasPngExportOptions
 ): Promise<{ buffer: Buffer; width: number; height: number }> {
   if (!doc || !Array.isArray(doc.nodes)) throw new Error('画布文档不存在')
-  const bbox = contentBBox(doc)
+  // 选中子集（第一百三十七阶段）：bbox / 连线 / 节点都只看这些节点
+  const subset = resolveExportSubset(doc, options?.nodeIds)
+  const nodes = subset ? doc.nodes.filter((n) => subset.has(n.id)) : doc.nodes
+  const bbox = contentBBox(doc, subset)
   if (!bbox) throw new Error('画布里没有可导出的内容')
 
   const padding = Math.max(0, options?.padding ?? DEFAULT_PADDING)
@@ -333,7 +397,7 @@ export async function renderCanvasPng(
 
   // ---- 连线（先画，压在节点下面）----
   const rects = new Map<string, { x: number; y: number; w: number; h: number }>()
-  for (const node of doc.nodes) rects.set(node.id, nodeRect(doc, node))
+  for (const node of nodes) rects.set(node.id, nodeRect(doc, node))
   ctx.save()
   ctx.strokeStyle = PALETTE.edge
   ctx.lineWidth = 1
@@ -351,7 +415,7 @@ export async function renderCanvasPng(
   // ---- 节点（按文档顺序画；父节点一定先于子节点）----
   // 第一百三十阶段：图层顺序 = 文档 nodes 数组顺序（屏幕 zIndex 同源），
   // 不再把 group 一律压到底 —— 那样导出跟屏幕看到的层叠对不上。
-  const ordered = computeDrawOrder(doc.nodes)
+  const ordered = computeDrawOrder(nodes)
 
   for (const node of ordered) {
     const r = rects.get(node.id)
@@ -441,7 +505,9 @@ export async function renderCanvasPng(
   }
 
   ctx.restore()
-  const buffer = surface.toBuffer('image/png')
+  // 格式（第一百三十七阶段）：JPG 走 Skia 默认质量上限（0.92），避免默认低质量糊成一片
+  const isJpg = options?.format === 'jpg'
+  const buffer = isJpg ? surface.toBuffer('image/jpeg', 92) : surface.toBuffer('image/png')
   return { buffer, width, height }
 }
 

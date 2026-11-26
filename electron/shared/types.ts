@@ -1003,17 +1003,25 @@ export interface CanvasDocumentMeta {
  * 导出由**主进程**光栅化（`@napi-rs/canvas`），渲染进程只拿落盘路径与尺寸。
  */
 /**
- * PNG 导出参数（第一百三十二阶段：底色 / 留白 / 倍率）。
+ * 光栅导出参数（第一百三十二阶段：底色 / 留白 / 倍率；第一百三十七阶段：格式 / 选中子集）。
  *
- * 三个参数都按**内容坐标（1 倍）**给：留白 = 内容外的边距像素数，倍率 = 输出像素相对内容像素的倍数。
+ * 三个尺寸参数都按**内容坐标（1 倍）**给：留白 = 内容外的边距像素数，倍率 = 输出像素相对内容像素的倍数。
  */
 export interface CanvasPngExportOptions {
-  /** 底色：默认白色不透明（导出图给人看）；'transparent' = 透明底 */
+  /** 底色：默认白色不透明（导出图给人看）；'transparent' = 透明底（JPG 无 alpha → 强制白底） */
   background?: 'white' | 'transparent'
   /** 内容外留白（px，1 倍坐标），默认 24 */
   padding?: number
   /** 输出倍率：1 = 原尺寸，2 = 两倍像素；默认 1 */
   scale?: number
+  /** 输出格式：默认 png（第一百三十七阶段） */
+  format?: 'png' | 'jpg'
+  /**
+   * 只导出这些节点（第一百三十七阶段：「导出选中内容」）。
+   *
+   * 缺省 / 空数组 = 整张画布；选中的分组会连同其后代一起导出。
+   */
+  nodeIds?: string[]
 }
 
 export interface CanvasPngExportResult {
@@ -1038,6 +1046,8 @@ export interface CanvasSvgExportOptions {
   background?: 'white' | 'transparent'
   /** 内容外留白（px，逻辑单位），默认 24 */
   padding?: number
+  /** 只导出这些节点（第一百三十七阶段：「导出选中内容」）；缺省 / 空数组 = 整张画布 */
+  nodeIds?: string[]
 }
 
 export interface CanvasSvgExportResult {
