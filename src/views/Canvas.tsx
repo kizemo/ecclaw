@@ -242,7 +242,7 @@ function CanvasInner({
     padding: number
     scale: number
     // 导出范围（第一百三十七阶段）：all = 整张画布；selected = 只导选中内容
-    scope: 'all' | 'selected'
+    scope: 'all' | 'selected' | 'images'
   }>({ background: 'white', padding: 24, scale: 1, scope: 'all' })
   /** 导出格式（第一百三十六阶段：面板内选 PNG / SVG；第一百三十七阶段加 JPG） */
   const [exportFormat, setExportFormat] = useState<'png' | 'jpg' | 'svg'>('png')
@@ -1094,6 +1094,38 @@ function CanvasInner({
     [exportOpts, exportNodeIds]
   )
 
+  /**
+   * 批量导出全部图片（第一百三十八阶段 · 对齐达笔「导出全部图片」）。
+   *
+   * 每个图片节点落一个文件（不生成合成画布）；目录由主进程弹「选择目录」。
+   */
+  const exportImages = useCallback(
+    (format: 'png' | 'jpg'): void => {
+      const cur = docRef.current
+      if (!cur) return
+      const opts = exportOpts
+      void (async () => {
+        try {
+          const res = await api.canvas.exportImages(cur.documentId, {
+            background: format === 'jpg' ? 'white' : opts.background,
+            padding: opts.padding,
+            scale: opts.scale,
+            format
+          })
+          if (!res) {
+            setStatus('已取消导出')
+            return
+          }
+          const skipped = res.skipped.length ? `，跳过 ${res.skipped.length} 个` : ''
+          setStatus(`已导出 ${res.files.length} 张图片${skipped}：${res.dir}`)
+        } catch (err) {
+          setStatus(`批量导出失败：${(err as Error).message}`)
+        }
+      })()
+    },
+    [exportOpts]
+  )
+
   /** 导出画布 SVG（第一百三十三阶段：矢量；底色 / 留白与 PNG 同口径，无倍率） */
   const exportSvg = useCallback((): void => {
     const cur = docRef.current
@@ -1136,6 +1168,10 @@ function CanvasInner({
         return
       }
       setExportFormat(format)
+      // 「全部图片」只对光栅批量导出有效，SVG 模式回落「全部内容」
+      if (format === 'svg') {
+        setExportOpts((o) => (o.scope === 'images' ? { ...o, scope: 'all' } : o))
+      }
       setShowExportPanel(true)
     },
     [showExportPanel, exportFormat]
@@ -1641,7 +1677,10 @@ function CanvasInner({
                 name="canvas-export-format"
                 data-testid="canvas-export-format-svg"
                 checked={exportFormat === 'svg'}
-                onChange={() => setExportFormat('svg')}
+                onChange={() => {
+                  setExportFormat('svg')
+                  setExportOpts((o) => (o.scope === 'images' ? { ...o, scope: 'all' } : o))
+                }}
               />
               <span>SVG</span>
             </label>
@@ -1670,6 +1709,27 @@ function CanvasInner({
               />
               <span>选中内容{selected.length ? `（${selected.length}）` : ''}</span>
             </label>
+            {/* 批量范围（第一百三十八阶段）：全部图片 = 每个图片节点落一个文件（对齐达笔） */}
+            {exportFormat !== 'svg' && (
+              <label
+                className="canvas-toggle"
+                title={
+                  (doc?.nodes ?? []).some((n) => n.type === 'image')
+                    ? '每个图片节点导出一个文件'
+                    : '画布里还没有图片节点'
+                }
+              >
+                <input
+                  type="radio"
+                  name="canvas-export-scope"
+                  data-testid="canvas-export-scope-images"
+                  checked={exportOpts.scope === 'images'}
+                  disabled={!(doc?.nodes ?? []).some((n) => n.type === 'image')}
+                  onChange={() => setExportOpts((o) => ({ ...o, scope: 'images' }))}
+                />
+                <span>全部图片</span>
+              </label>
+            )}
             {exportFormat !== 'svg' ? (
               <div
                 data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-panel' : 'canvas-export-png-group'}
@@ -1718,7 +1778,11 @@ function CanvasInner({
                 <button
                   className="tool"
                   data-testid={exportFormat === 'jpg' ? 'canvas-export-jpg-confirm' : 'canvas-export-confirm'}
-                  onClick={() => void exportRaster(exportFormat === 'jpg' ? 'jpg' : 'png')}
+                  onClick={() =>
+                    void (exportOpts.scope === 'images'
+                      ? exportImages(exportFormat === 'jpg' ? 'jpg' : 'png')
+                      : exportRaster(exportFormat === 'jpg' ? 'jpg' : 'png'))
+                  }
                 >
                   确认导出
                 </button>

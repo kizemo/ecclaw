@@ -6,6 +6,8 @@ import type {
   CanvasMediaInfo,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasImagesExportOptions,
+  CanvasImagesExportResult,
   CanvasPngExportOptions,
   CanvasPngExportResult,
   CanvasSvgExportOptions,
@@ -359,6 +361,12 @@ const api: EcclawApi = {
       options?: CanvasPngExportOptions
     ): Promise<CanvasPngExportResult | null> =>
       ipcRenderer.invoke('canvas:export-png', documentId, options ?? null),
+    // 批量导出图片（第一百三十八阶段：每个图片节点落一个文件；目录由主进程弹框选择）
+    exportImages: (
+      documentId: string,
+      options?: CanvasImagesExportOptions
+    ): Promise<CanvasImagesExportResult | null> =>
+      ipcRenderer.invoke('canvas:export-images', documentId, options ?? null),
     // 导出画布 SVG（第一百三十三阶段：矢量；底色 / 留白，无倍率）
     exportSvg: (
       documentId: string,

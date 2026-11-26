@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { cropMediaFile, importMediaFile, isImageFile, mediaDataUrl } from './media'
-import { exportCanvasPng, normalizePngExportOptions, safeFileName } from './export'
+import { exportCanvasImages, exportCanvasPng, normalizePngExportOptions, safeFileName } from './export'
 import { exportCanvasSvg, normalizeSvgExportOptions } from './export-svg'
 import { readCanvasHistory, writeCanvasHistory } from './history'
 import { deleteDocument, isSafeId, readDocument } from './store'
@@ -156,6 +156,29 @@ export function registerCanvasIpc(): void {
         height: out.height,
         bytes: out.bytes
       }
+    }
+  )
+
+  // 批量导出图片（第一百三十八阶段 · 对齐达笔「导出全部图片」）：每个图片节点落一个文件
+  ipcMain.handle(
+    'canvas:export-images',
+    async (_e, documentId: string, options?: unknown) => {
+      const doc = readDocument(String(documentId ?? ''))
+      if (!doc) throw new Error('画布文档不存在')
+      const opts = normalizePngExportOptions(options)
+      const autoDir = String(process.env.ECCLAW_CANVAS_EXPORT_DIR ?? '').trim()
+      let dir = ''
+      if (autoDir) {
+        dir = autoDir
+      } else {
+        const res = await dialog.showOpenDialog({
+          title: '选择图片导出目录',
+          properties: ['openDirectory', 'createDirectory']
+        })
+        if (res.canceled || !res.filePaths?.length) return null
+        dir = res.filePaths[0]
+      }
+      return await exportCanvasImages(doc, dir, opts)
     }
   )
 

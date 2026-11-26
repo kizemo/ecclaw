@@ -4,7 +4,15 @@ import { createRequire } from 'node:module'
 import { app } from 'electron'
 import { resolveMediaPath } from './media'
 import { computeDrawOrder } from '../../shared/canvas-layer'
-import type { CanvasDocument, CanvasNode, CanvasPngExportOptions } from '../../shared/types'
+import type {
+  CanvasDocument,
+  CanvasImagesExportItem,
+  CanvasImagesExportOptions,
+  CanvasImagesExportResult,
+  CanvasImagesExportSkip,
+  CanvasNode,
+  CanvasPngExportOptions
+} from '../../shared/types'
 
 /**
  * 画布导出 PNG（第九十阶段 · 画布线阶段二缺口③）。
@@ -530,4 +538,74 @@ export function safeFileName(title: string, fallback = 'canvas'): string {
   const raw = String(title ?? '').trim().replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim()
   if (!raw) return fallback
   return raw.slice(0, 80)
+}
+
+/** 批量导出：节点标题（标题 → 媒体文件名 → 「未命名素材」，与达笔同口径） */
+function imageNodeTitle(node: CanvasNode): string {
+  const title = String(node.data?.title ?? '').trim()
+  if (title) return title
+  const code = String(node.data?.mediaCode ?? '').trim()
+  const base = code.split(/[\\/]/).pop() || ''
+  const stem = base.replace(/\.[^.]+$/, '')
+  return stem || '未命名素材'
+}
+
+/** 批量导出：重名文件自动加 `-2` / `-3`（同一目录内不覆盖） */
+function uniqueImageName(base: string, ext: string, used: Set<string>): string {
+  let name = base
+  let n = 2
+  while (used.has(`${name}.${ext}`.toLowerCase())) {
+    name = `${base}-${n++}`
+  }
+  used.add(`${name}.${ext}`.toLowerCase())
+  return name
+}
+
+/**
+ * 批量导出图片（第一百三十八阶段 · 对齐达笔「导出全部图片」）。
+ *
+ * 文档顺序遍历**所有图片节点**（含分组内），每个节点沿用单张 PNG 导出的同一套参数
+ * （裁剪 / 底色 / 留白 / 倍率 / 格式）渲染成独立文件：
+ *   - 文件名 = 节点标题（→ 媒体文件名 → 「未命名素材」），重名自动 `-2`；
+ *   - 缺媒体的节点计入 skipped（不中断整批）；
+ *   - 一个图片节点都没有 → 抛错（不静默成功）。
+ */
+export async function exportCanvasImages(
+  doc: CanvasDocument,
+  dir: string,
+  options?: CanvasImagesExportOptions
+): Promise<CanvasImagesExportResult> {
+  if (!doc || !Array.isArray(doc.nodes)) throw new Error('画布文档不存在')
+  const targetDir = String(dir ?? '')
+  if (!targetDir) throw new Error('导出目录为空')
+  const base = normalizePngExportOptions(options)
+  const ext = base.format === 'jpg' ? 'jpg' : 'png'
+  const images = doc.nodes.filter((n) => n.type === 'image')
+  if (!images.length) throw new Error('画布里没有可导出的图片')
+
+  fs.mkdirSync(targetDir, { recursive: true })
+  const files: CanvasImagesExportItem[] = []
+  const skipped: CanvasImagesExportSkip[] = []
+  const used = new Set<string>()
+
+  for (const node of images) {
+    const title = imageNodeTitle(node)
+    if (!node.data?.mediaCode) {
+      skipped.push({ nodeId: node.id, title, message: '图片节点缺少媒体引用' })
+      continue
+    }
+    try {
+      const { buffer, width, height } = await renderCanvasPng(doc, {
+        ...base,
+        nodeIds: [node.id]
+      })
+      const name = uniqueImageName(safeFileName(title, 'image'), ext, used)
+      const filePath = path.join(targetDir, `${name}.${ext}`)
+      fs.writeFileSync(filePath, buffer)
+      files.push({ nodeId: node.id, title, filePath, width, height, bytes: buffer.length })
+    } catch (err) {
+      skipped.push({ nodeId: node.id, title, message: (err as Error).message })
+    }
+  }
+  return { dir: targetDir, files, skipped }
 }

@@ -1061,6 +1061,49 @@ export interface CanvasSvgExportResult {
   bytes: number
 }
 
+/**
+ * 批量导出图片的参数（第一百三十八阶段 · 对齐达笔「导出全部图片」）。
+ *
+ * 与单张光栅导出同一套参数（JPG 同样强制白底），但作用于**每个图片节点**：
+ * 一个节点落一个文件，不生成合成画布。
+ */
+export interface CanvasImagesExportOptions {
+  /** 输出格式：默认 png */
+  format?: 'png' | 'jpg'
+  /** 底色：默认白色（JPG 无 alpha → 强制白底） */
+  background?: 'white' | 'transparent'
+  /** 每个文件的留白（px，1 倍坐标），默认 24 */
+  padding?: number
+  /** 输出倍率，默认 1 */
+  scale?: number
+}
+
+/** 批量导出成功的一个文件 */
+export interface CanvasImagesExportItem {
+  nodeId: string
+  /** 节点标题（也是文件名来源） */
+  title: string
+  filePath: string
+  width: number
+  height: number
+  bytes: number
+}
+
+/** 批量导出被跳过的图片节点（缺媒体等；不中断整批） */
+export interface CanvasImagesExportSkip {
+  nodeId: string
+  title: string
+  /** 跳过原因（给用户看的） */
+  message: string
+}
+
+export interface CanvasImagesExportResult {
+  /** 落盘目录 */
+  dir: string
+  files: CanvasImagesExportItem[]
+  skipped: CanvasImagesExportSkip[]
+}
+
 /** 导入图片的结果（节点只拿 mediaCode，dataUrl 只在渲染时用） */
 export interface CanvasMediaInfo {
   /** 媒体引用码（`<docId>/<fileName>`） */
@@ -1363,6 +1406,15 @@ export interface EcclawApi {
       documentId: string,
       options?: CanvasSvgExportOptions
     ): Promise<CanvasSvgExportResult | null>
+    /**
+     * 批量导出图片（第一百三十八阶段）：每个图片节点落一个文件。
+     *
+     * 目录由主进程弹「选择目录」对话框；缺媒体的图片节点记入 skipped，不中断整批。
+     */
+    exportImages(
+      documentId: string,
+      options?: CanvasImagesExportOptions
+    ): Promise<CanvasImagesExportResult | null>
     /** 改文档标题 */
     rename(documentId: string, title: string): Promise<CanvasDocumentMeta[]>
     /** 内置画布 Agent 能力当前是否已启用（默认关） */

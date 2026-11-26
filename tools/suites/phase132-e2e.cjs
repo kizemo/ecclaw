@@ -428,6 +428,72 @@ let inst = null
   check('选中导出宽度 = 单节点宽（≈260，留白 0）',
     Boolean(selOut && selOut.w >= 200 && selOut.w <= 300), selOut ? `w=${selOut.w}` : '无选中导出')
 
+  /* ---------- 第一百三十八阶段：批量导出全部图片（一节点一文件） ---------- */
+  const imgScope = await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-scope-images"]');
+    return { exists: !!el, disabled: Boolean(el && el.disabled) };
+  })()`)
+  check('面板有「全部图片」范围（无图片节点时不可用）',
+    imgScope.exists === true && imgScope.disabled === true, JSON.stringify(imgScope))
+
+  // 图片节点插不进 UI（要走系统文件对话框）→ 直接改磁盘文档 JSON（同 phase133 口径）
+  const canvasDir = path.join(USER_DATA, 'openclaw', '.openclaw', 'canvas')
+  const docFiles = fs.existsSync(canvasDir)
+    ? fs.readdirSync(canvasDir).filter((f) => f.toLowerCase().endsWith('.json'))
+    : []
+  const docId = docFiles.length ? docFiles[0].slice(0, -5) : ''
+  check('画布文档已落盘（批量导出用）', Boolean(docId), docId)
+  let batch = null
+  let batchJpg = null
+  if (docId) {
+    const docFile = path.join(canvasDir, `${docId}.json`)
+    const doc = JSON.parse(fs.readFileSync(docFile, 'utf8'))
+    const mediaDir = path.join(canvasDir, docId, 'media')
+    fs.mkdirSync(mediaDir, { recursive: true })
+    const cv = require(path.join(REPO, 'node_modules', '@napi-rs', 'canvas'))
+    const surface = cv.createCanvas(100, 100)
+    const ctx = surface.getContext('2d')
+    ctx.fillStyle = '#ff0000'
+    ctx.fillRect(0, 0, 100, 100)
+    fs.writeFileSync(path.join(mediaDir, 'batch.png'), surface.toBuffer('image/png'))
+    const mkImg = (id, x, title) => ({
+      id,
+      type: 'image',
+      position: { x, y: 400 },
+      width: 200,
+      height: 150,
+      data: { mediaCode: `${docId}/batch.png`, title }
+    })
+    doc.nodes = (doc.nodes || []).concat([
+      mkImg('batch-a', 0, '批量图'),
+      mkImg('batch-b', 260, '批量图'),
+      { id: 'batch-c', type: 'image', position: { x: 520, y: 400 }, width: 200, height: 150, data: { title: '坏图' } }
+    ])
+    fs.writeFileSync(docFile, JSON.stringify(doc, null, 2), 'utf8')
+    clearExports()
+    batch = await evaluate(
+      `window.ecclaw.canvas.exportImages(${JSON.stringify(docId)}, {format:'png', background:'white', padding:0, scale:1})`
+    )
+    batchJpg = await evaluate(
+      `window.ecclaw.canvas.exportImages(${JSON.stringify(docId)}, {format:'jpg', background:'transparent', padding:0, scale:1})`
+    )
+  }
+  check('批量导出 PNG：两个有效图片节点各落一个文件',
+    Boolean(batch && batch.files && batch.files.length === 2),
+    batch ? `files=${batch.files.length}` : '无结果')
+  check('批量导出：缺媒体的节点进 skipped（不中断整批）',
+    Boolean(batch && batch.skipped && batch.skipped.length === 1 && batch.skipped[0].nodeId === 'batch-c'),
+    batch ? JSON.stringify(batch.skipped) : '无结果')
+  const names = batch && batch.files ? batch.files.map((f) => path.basename(f.filePath)).sort() : []
+  check('批量导出：文件名取节点标题 + 重名自动 -2',
+    names.length === 2 && names[0] === '批量图-2.png' && names[1] === '批量图.png', names.join(','))
+  const sizeB = batch && batch.files ? pngSize(batch.files[0].filePath) : null
+  check('批量导出 PNG：尺寸 = 节点尺寸（200×150，留白 0 / 1×）',
+    Boolean(sizeB && sizeB.w === 200 && sizeB.h === 150), sizeB ? `${sizeB.w}×${sizeB.h}` : '无文件')
+  const jpgFiles = batchJpg && batchJpg.files ? batchJpg.files : []
+  const jpgSoi2 = jpgFiles.length ? fs.readFileSync(jpgFiles[0].filePath).slice(0, 2).toString('hex') : ''
+  check('批量导出 JPG：产物是 JPEG（FFD8）', jpgFiles.length === 2 && jpgSoi2 === 'ffd8', jpgSoi2)
+
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)
   process.exit(fail ? 1 : 0)

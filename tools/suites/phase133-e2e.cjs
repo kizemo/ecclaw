@@ -343,6 +343,60 @@ let inst = null
     Boolean(selSize && allSize && selSize.w < allSize.w - 100),
     selSize && allSize ? `sel=${selSize.w} all=${allSize.w}` : '尺寸缺失')
 
+  /* ---------- 第一百三十八阶段：跨组连线语义（两端都在子集内才画） ----------
+   * 达笔无「选中子集合成导出」口径（导出面板只出素材文件）→ 由 ecclaw 定口径并固化：
+   *   选中分组 = 分组 + 后代；组内→组外的连线**丢弃**（不画悬空线）；
+   *   两个分属不同组的节点同时选中 → 它们之间的连线保留。
+   */
+  if (docId) {
+    const docFile = path.join(canvasDir, `${docId}.json`)
+    const doc = JSON.parse(fs.readFileSync(docFile, 'utf8'))
+    doc.nodes = (doc.nodes || []).concat([
+      { id: 'g1', type: 'group', position: { x: 0, y: 800 }, width: 400, height: 300, data: { title: '组一' } },
+      {
+        id: 'g1c',
+        type: 'text',
+        parentId: 'g1',
+        position: { x: 20, y: 20 },
+        width: 260,
+        height: 140,
+        data: { title: '组内', text: '组内' }
+      },
+      {
+        id: 'out1',
+        type: 'text',
+        position: { x: 900, y: 800 },
+        width: 260,
+        height: 140,
+        data: { title: '组外', text: '组外' }
+      }
+    ])
+    doc.edges = (doc.edges || []).concat([
+      { id: 'e-cross', source: 'g1c', target: 'out1' },
+      { id: 'e-inside', source: 'g1', target: 'g1c' }
+    ])
+    fs.writeFileSync(docFile, JSON.stringify(doc, null, 2), 'utf8')
+    const linesOf = (res) => {
+      if (!res || !res.filePath || !fs.existsSync(res.filePath)) return -1
+      const text = fs.readFileSync(res.filePath, 'utf8')
+      return (text.match(/<line /g) || []).length
+    }
+    const full = await evaluate(
+      `window.ecclaw.canvas.exportSvg(${JSON.stringify(docId)}, {background:'transparent', padding:0})`
+    )
+    check('全量 SVG：两条连线都画', linesOf(full) === 2, `lines=${linesOf(full)}`)
+    const onlyGroup = await evaluate(
+      `window.ecclaw.canvas.exportSvg(${JSON.stringify(docId)}, {background:'transparent', padding:0, nodeIds:['g1']})`
+    )
+    check('选中分组：组内→组外的连线被丢弃（不画悬空线）', linesOf(onlyGroup) === 1, `lines=${linesOf(onlyGroup)}`)
+    const twoGroups = await evaluate(
+      `window.ecclaw.canvas.exportSvg(${JSON.stringify(docId)}, {background:'transparent', padding:0, nodeIds:['g1c','out1']})`
+    )
+    check('跨组选两个节点：它们之间的连线保留', linesOf(twoGroups) === 1, `lines=${linesOf(twoGroups)}`)
+  } else {
+    check('跨组连线：画布文档可用', false, '没有 docId')
+  }
+
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)
   process.exit(fail ? 1 : 0)
