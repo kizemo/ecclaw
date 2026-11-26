@@ -36,6 +36,7 @@ import {
   type CanvasNodePatchApi
 } from './canvas/nodes'
 import { type CropBox } from '../lib/canvas-crop'
+import { computeLayerOrder, type LayerMode } from '../../electron/shared/canvas-layer'
 
 /**
  * 画布视图（第八十八阶段；对标达笔「达笔 / 无限画布」阶段一）。
@@ -65,7 +66,10 @@ interface HistoryEntry {
 
 /** 文档 → React Flow 节点 */
 function toFlowNodes(doc: CanvasDocument, selected: Set<string>): Node[] {
-  return doc.nodes.map((n) => ({
+  // zIndex = 数组下标（第一百三十阶段：图层顺序 = 文档 nodes 数组顺序）。
+  // 不给 zIndex 时 RF v12 的 'basic' 模式把所有节点算成 z=0，只靠 DOM 顺序决定压盖；
+  // 显式给下标后，屏幕层叠 == 导出层叠。
+  return doc.nodes.map((n, idx) => ({
     id: n.id,
     type: n.type,
     position: { x: n.position.x, y: n.position.y },
@@ -73,6 +77,7 @@ function toFlowNodes(doc: CanvasDocument, selected: Set<string>): Node[] {
     parentId: n.parentId ?? undefined,
     width: n.width,
     height: n.height,
+    zIndex: idx,
     selected: selected.has(n.id)
   }))
 }
@@ -875,6 +880,35 @@ function CanvasInner({
     void applyOps(ops)
   }, [applyOps, selected, selectedEdgeIds])
 
+  /**
+   * 调层（第一百三十阶段：置顶 / 上移 / 下移 / 置底）。
+   *
+   * 图层顺序 = 文档 `nodes` 数组顺序 → 这里算出新顺序，整份下发一条 `reorderNodes` 操作。
+   * 逆操作就是「把旧顺序再发一遍」→ 撤销一步回到原层叠。
+   */
+  const moveLayer = useCallback(
+    (mode: LayerMode): void => {
+      const cur = docRef.current
+      if (!cur) return
+      const oldOrder = cur.nodes.map((n) => n.id)
+      const next = computeLayerOrder(cur.nodes, selected, mode)
+      if (next.join(',') === oldOrder.join(',')) {
+        setStatus(mode === 'front' ? '已经在最上层' : mode === 'back' ? '已经在最下层' : '这一层没有可换位的对象')
+        return
+      }
+      void applyOps([{ type: 'reorderNodes', order: next }], {
+        inverse: [{ type: 'reorderNodes', order: oldOrder }]
+      })
+    },
+    [applyOps, selected]
+  )
+
+  /** 能不能调层：选中里至少有一个顶层节点 */
+  const layerable = useMemo(
+    () => selected.some((id) => doc?.nodes.some((n) => n.id === id && !(n.parentId ?? null))),
+    [selected, doc]
+  )
+
   /** 保存（标题落盘；节点改动每批操作已经落盘） */
   const save = useCallback((): void => {
     const cur = docRef.current
@@ -1275,6 +1309,42 @@ function CanvasInner({
         </button>
         <button
           className="tool"
+          data-testid="canvas-layer-front"
+          disabled={busy || !layerable}
+          title="置顶：把选中的对象压到最上层"
+          onClick={() => moveLayer('front')}
+        >
+          置顶
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-layer-forward"
+          disabled={busy || !layerable}
+          title="上移一层：压过紧邻的上面那个对象"
+          onClick={() => moveLayer('forward')}
+        >
+          上移
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-layer-backward"
+          disabled={busy || !layerable}
+          title="下移一层：挪到紧邻的下面那个对象底下"
+          onClick={() => moveLayer('backward')}
+        >
+          下移
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-layer-back"
+          disabled={busy || !layerable}
+          title="置底：把选中的对象压到最下层"
+          onClick={() => moveLayer('back')}
+        >
+          置底
+        </button>
+        <button
+          className="tool"
           data-testid="canvas-undo"
           disabled={undoStack.length === 0}
           onClick={() => undo()}
@@ -1393,6 +1463,11 @@ function CanvasInner({
             maxZoom={2.5}
             fitView
             fitViewOptions={{ padding: 0.2 }}
+            /* 选中不抬层（第一百三十阶段）：
+               RF v12 默认 `elevateNodesOnSelect=true` → 选中的节点 z +1000 临时跳到最前，
+               于是「屏幕上的层叠」和「文档里的层叠」对不上，导出出来跟看到的不一样。
+               关掉它，层叠只由 zIndex（下标）决定。 */
+            elevateNodesOnSelect={false}
             deleteKeyCode={null}
             nodesConnectable={true}
             onConnect={onConnect}

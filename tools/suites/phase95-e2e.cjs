@@ -1,0 +1,1664 @@
+// 第九十五阶段 CDP 端到端（真机 GUI）：工作台 / 内置浏览器（达笔「桌面」同款）
+// 口径：
+//   ① 活动栏第一项「桌面」进入工作台；标签条 + 工具条 + 地址栏 + 书签条 + 磁贴首页齐备
+//   ② 磁贴 = 10 外部 + 4 内部（画布/AI 助手/文件系统/技能市场）
+//   ③ 外部磁贴 → 新标签页；标签条可切换/关闭；「+」新开
+//   ④ 地址栏回车导航；后退/前进 disabled 随 canGoBack/canGoForward
+//   ⑤ 书签：默认 3 条；⋮「收藏当前页」写 settings（顶层扁平键 browserBookmarks）并即时上屏
+//   ⑥ viewport 占位盒 rect 与主进程 host:status bounds 对拍；切走桌面视图 → bounds 为 null
+// 坑（承自 phase93-r2 / phase94）：
+//   - 输入事件必须打到**可见**窗口（最小化 → Chromium 不处理输入 → CDP 不回 ack）；
+//   - CDP send 一律加超时；Runtime.evaluate 用 awaitPromise + returnByValue。
+//   - 导航类断言不要用 IPC 返回值（goBack 是异步的），要轮询 api.host.tabs()。
+const http = require('node:http')
+const fs = require('node:fs')
+const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+let pass = 0
+let fail = 0
+function check(name, ok, detail = '') {
+  if (ok) { pass++; console.log(`[*] PASS ${name}${detail ? ' · ' + detail : ''}`) }
+  else { fail++; console.log(`[*] FAIL ${name}${detail ? ' · ' + detail : ''}`) }
+}
+
+async function findTarget(substr) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const list = await (await fetch(`${CDP}/json/list`)).json()
+      const t = list.find((x) => x.type === 'page' && x.url.includes(substr))
+      if (t) return t
+    } catch {}
+    await sleep(400)
+  }
+  throw new Error(`CDP 目标未就绪：${substr}`)
+}
+function connect(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url)
+    ws.onopen = () => resolve(ws)
+    ws.onerror = () => reject(new Error('ws error'))
+  })
+}
+function client(ws) {
+  let seq = 0
+  const pending = new Map()
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data)
+    if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) }
+  }
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = ++seq
+      const to = setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ __timeout: true, method }) } }, 15000)
+      pending.set(id, (m) => { clearTimeout(to); resolve(m) })
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  const evaluate = async (expression, timeoutMs = 20000) => {
+    const p = send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    const r = timeoutMs ? await Promise.race([p, sleep(timeoutMs).then(() => ({ __timeout: true }))]) : await p
+    if (r && r.__timeout) return { __timeout: true }
+    if (r?.result?.exceptionDetails) throw new Error('eval 异常: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 300))
+    return r?.result?.result?.value
+  }
+  return { send, evaluate }
+}
+function restoreWindow() {
+  if (process.env.ECCLAW_SANDBOX) return
+  if (!process.env.ECCLAW_SANDBOX) try {
+    execFileSync('powershell', ['-NoProfile', '-Command',
+      "$sig='[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h,int n); [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h);'; Add-Type -MemberDefinition $sig -Name W -Namespace N; $p = Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($p) { [N.W]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; [N.W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null }"],
+      { timeout: 15000, windowsHide: true })
+  } catch { /* 兜底靠可见性复查 */ }
+}
+
+;(async () => {
+  /* ---------- 本地小站：确定性导航（不依赖外网） ---------- */
+  const server = http.createServer((req, res) => {
+    // /find：页内查找用例页（第一百一十二阶段）—— 4 处**可见**的 ecclawfindtarget
+    if (req.url === '/find') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end(`<!doctype html><html><head><title>Find Page</title></head><body><h1>查找用例页</h1><p>ecclawfindtarget 一</p><p>ecclawfindtarget 二</p><p>ecclawfindtarget 三</p><p>ecclawfindtarget 四</p></body></html>`)
+      return
+    }
+    // /dl：下载用例页（第一百二十二阶段）—— attachment 触发 will-download，~200KB 确定性内容
+    const dlMatch = /^\/dl\?name=([\w.\-]+)$/.exec(req.url || '')
+    if (dlMatch) {
+      const payload = Buffer.alloc(200 * 1024, 0x41)
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${dlMatch[1]}"`,
+        'Content-Length': String(payload.length)
+      })
+      res.end(payload)
+      return
+    }
+    // /dlpage：下载发起页（第一百二十二阶段）—— 页内自动点击 attachment 链接。
+    // 为什么必须有这一页：顶层导航直下 attachment 时**页面不会提交**（导航被取消），
+    // 发起时 wc.getURL() 还是上一页 → 「来自 <域名>」会显示上一页域名。
+    // 由页面内 a.click() 发起时，当前页仍是本页 → 域名取本页 origin（127.0.0.1）。
+    const dlPageMatch = /^\/dlpage\?name=([\w.\-]+)(?:&.*)?$/.exec(req.url || '')
+    if (dlPageMatch) {
+      const nm = dlPageMatch[1]
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end(`<!doctype html><html><head><title>DL Page</title></head><body><h1>下载页</h1><a id="dl-link" href="/dl?name=${nm}">下载 ${nm}</a><script>setTimeout(function(){var a=document.getElementById('dl-link'); if(a) a.click();}, 120);</script></body></html>`)
+      return
+    }
+    const name = req.url === '/b' ? 'B' : 'A'
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end(`<!doctype html><html><head><title>Page ${name}</title></head><body><h1>${name}</h1></body></html>`)
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const PORT = server.address().port
+  const URL_A = `http://127.0.0.1:${PORT}/a`
+  const URL_B = `http://127.0.0.1:${PORT}/b`
+
+  const t = await findTarget('out/renderer/index.html')
+  const ws = await connect(t.webSocketDebuggerUrl)
+  const { send, evaluate } = client(ws)
+  restoreWindow()
+  await sleep(600)
+
+  const click = (testid) =>
+    evaluate(`(() => { const b = document.querySelector('[data-testid="${testid}"]'); if (!b) return false; b.click(); return true })()`)
+  const q = (sel) => evaluate(`(() => { const e = document.querySelector('${sel}'); return e ? e.textContent : null })()`)
+  const qa = (sel) => evaluate(`Array.from(document.querySelectorAll('${sel}')).map(e => e.textContent)`)
+  const tabs = () => evaluate(`(async () => (await window.ecclaw.host.tabs()))()`)
+  const hostStatus = () => evaluate(`(async () => (await window.ecclaw.host.status()))()`)
+  const settingsGet = () => evaluate(`(async () => (await window.ecclaw.settings.get()))()`)
+  /** 轮询直到 cond(expression) 为真 */
+  async function waitFor(expression, timeoutMs = 8000, step = 250) {
+    const end = Date.now() + timeoutMs
+    let last = null
+    while (Date.now() < end) {
+      last = await evaluate(expression)
+      if (last) return last
+      await sleep(step)
+    }
+    return last
+  }
+
+  /* ---------- ① 入口 ---------- */
+  check('活动栏第一项是「桌面」', (await evaluate(`(() => {
+    const acts = Array.from(document.querySelectorAll('.activity .act'))
+    if (!acts.length) return false
+    const first = acts[0]
+    return first.getAttribute('data-testid') === 'act-desktop' && first.title === '桌面'
+  })()`)) === true)
+  check('点「桌面」进工作台', (await click('act-desktop')) === true)
+  await sleep(1200)
+
+  // 复位：关掉所有残留标签页 + 回首页 → 让「点磁贴 → 新标签页」这类断言可重复跑
+  for (const t of await tabs()) {
+    await evaluate(`(async () => { await window.ecclaw.host.closeTab(${t.tabId}); return true })()`)
+  }
+  await sleep(600)
+  await click('wb-tab-home')
+  await sleep(600)
+
+  check('工作台根节点渲染', (await evaluate(`!!document.querySelector('[data-testid="wb"]')`)) === true)
+  check('面包屑 = 工作台', (await q('[data-testid="crumb"]')) === '工作台')
+  for (const id of ['wb-tabs', 'wb-toolbar', 'wb-bookmarks', 'wb-page']) {
+    check(`区块存在：${id}`, (await evaluate(`!!document.querySelector('[data-testid="${id}"]')`)) === true)
+  }
+  check('默认停在首页（磁贴页）', (await evaluate(`!!document.querySelector('[data-testid="wb-home"]')`)) === true)
+  check('首页伪标签高亮', (await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-home"]'); return !!e && e.className.includes('active') })()`)) === true)
+  check('首页时不占用主进程 viewport', (await evaluate(`!document.querySelector('[data-testid="wb-viewport"]')`)) === true)
+
+  /* ---------- ② 问候语 + 时钟 ---------- */
+  // 第一百零二阶段：问候名 = 登录态 active 账号名，否则「卖家朋友」（达笔 newtab 同款）
+  const expectHello = await evaluate(`(async () => {
+    const h = new Date().getHours()
+    const g = h < 6 ? '凌晨好' : h < 11 ? '上午好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好'
+    const list = await window.ecclaw.host.accounts().catch(() => [])
+    const act = list.find((a) => a.active)
+    const name = act && act.loginState === 'logged-in' && act.name.trim() ? act.name.trim() : '卖家朋友'
+    return g + '，' + name
+  })()`)
+  let hello = await q('[data-testid="wb-hello"]')
+  for (let i = 0; i < 20 && hello !== expectHello; i++) { await sleep(150); hello = await q('[data-testid="wb-hello"]') }
+  check('问候语按时段', hello === expectHello, `got=${hello} expect=${expectHello}`)
+  const clockTime = await q('[data-testid="wb-clock-time"]')
+  const clockDate = await q('[data-testid="wb-clock-date"]')
+  check('时钟格式 HH:MM', /^\d{2}:\d{2}$/.test(String(clockTime)), `got=${clockTime}`)
+  check('时钟格式 M月D日 星期X', /^\d{1,2}月\d{1,2}日 星期[日一二三四五六]$/.test(String(clockDate)), `got=${clockDate}`)
+  // 时钟按达笔口径 30s 刷新 → 允许落后 1 分钟
+  const clockOk = await evaluate(`(() => {
+    const d = new Date()
+    const p = n => String(n).padStart(2, '0')
+    const now = p(d.getHours()) + ':' + p(d.getMinutes())
+    const prev = new Date(d.getTime() - 60000)
+    const before = p(prev.getHours()) + ':' + p(prev.getMinutes())
+    const el = document.querySelector('[data-testid="wb-clock-time"]')
+    const v = el ? el.textContent.trim() : ''
+    return v === now || v === before
+  })()`)
+  check('时钟与系统时间一致（30s 刷新容差 ±1 分钟）', clockOk === true, `got=${clockTime}`)
+
+  /* ---------- ③ 磁贴 ---------- */
+  const ext = await qa('.wb-tile[data-kind="external"]')
+  const int = await qa('.wb-tile[data-kind="internal"]')
+  check('外部磁贴 10 个', ext.length === 10, `n=${ext.length}`)
+  check('内部磁贴 4 个', int.length === 4, `n=${int.length} ${JSON.stringify(int)}`)
+  for (const id of ['wb-tile-canvas', 'wb-tile-assistant', 'wb-tile-files', 'wb-tile-skills']) {
+    check(`内部磁贴存在：${id}`, (await evaluate(`!!document.querySelector('[data-testid="${id}"]')`)) === true)
+  }
+  check('外部磁贴含淘宝 / 千牛 / 生意参谋',
+    ['淘宝网', '千牛工作台', '生意参谋'].every((n) => ext.some((x) => x.includes(n))),
+    JSON.stringify(ext.map((x) => x.split('\n')[0])))
+
+  /* ---------- ④ 内部磁贴 → 切到 ecclaw 自己的视图 ---------- */
+  await click('wb-tile-files')
+  await sleep(1200)
+  check('内部磁贴切到文件库视图', (await q('[data-testid="crumb"]')) === '文件库', `crumb=${await q('[data-testid="crumb"]')}`)
+  await click('act-desktop')
+  await sleep(1200)
+  check('从内部磁贴能回到工作台', (await q('[data-testid="crumb"]')) === '工作台')
+
+  /* ---------- ⑤ 外部磁贴 → 新标签页 ---------- */
+  const before = (await tabs()).length
+  const beforeIds = (await tabs()).map((x) => x.tabId)
+  await click('wb-tile-taobao')
+  await sleep(1500)
+  let list = await tabs()
+  check('点外部磁贴开新标签页', list.length === before + 1, `before=${before} after=${list.length}`)
+  // 第一百一十阶段：标签顺序稳定 → 新标签**不再**被提到最前，活动页改由 active 字段标记
+  const tileTabId = list.find((x) => !beforeIds.includes(x.tabId))?.tabId
+  check('新标签页是活动页', tileTabId != null && list.find((x) => x.tabId === tileTabId)?.active === true,
+    JSON.stringify(list.map((x) => ({ id: x.tabId, a: x.active }))))
+
+  /* ---------- ⑥ 标签条：切换 / 新开 / 关闭 ---------- */
+  await click('wb-tab-add')
+  await sleep(1200)
+  list = await tabs()
+  check('「+」新开标签页', list.length === before + 2, `n=${list.length}`)
+  check('新标签页无历史 → 后退 disabled', (await evaluate(`document.querySelector('[data-testid="wb-back"]').disabled`)) === true)
+  const newTabId = list.find((x) => x.active) ? list.find((x) => x.active).tabId : null
+  const otherTabId = list.find((x) => x.tabId !== newTabId).tabId
+  check('标签条渲染真实标签', (await evaluate(`!!document.querySelector('[data-testid="wb-tab-${otherTabId}"]')`)) === true)
+  await click(`wb-tab-${otherTabId}`)
+  await sleep(800)
+  list = await tabs()
+  check('点标签条切换活动页', list.find((x) => x.active).tabId === otherTabId, `active=${list.find((x) => x.active).tabId} want=${otherTabId}`)
+  await click(`wb-tab-close-${newTabId}`)
+  await sleep(1000)
+  list = await tabs()
+  check('× 关闭标签页', !list.some((x) => x.tabId === newTabId), `ids=${list.map((x) => x.tabId)}`)
+
+  /* ---------- ⑦ 地址栏导航 + 后退/前进 ---------- */
+  const typeUrl = (v) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="wb-url"]')
+    if (!i) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(i, ${JSON.stringify(v)})
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    i.blur()
+    return true
+  })()`)
+  await typeUrl(`127.0.0.1:${PORT}/a`)
+  await sleep(2000)
+  list = await tabs()
+  const act = list.find((x) => x.active)
+  check('地址栏回车可导航', act && act.url === URL_A, `url=${act && act.url} want=${URL_A}`)
+  check('导航后地址栏回填', (await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-url"]'); return i ? i.value : null })()`)) === URL_A, `got=${await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-url"]'); return i ? i.value : null })()`)}`)
+  await typeUrl(`127.0.0.1:${PORT}/b`)
+  await sleep(2000)
+  const afterB = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find(t=>t.active); return a && a.url === ${JSON.stringify(URL_B)} })()`)
+  check('第二次导航成功', afterB === true)
+  check('有历史时后退可点', (await evaluate(`document.querySelector('[data-testid="wb-back"]').disabled`)) === false)
+  await click('wb-back')
+  await sleep(1500)
+  const backOk = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find(t=>t.active); return a && a.url === ${JSON.stringify(URL_A)} })()`)
+  check('后退回到上一页', backOk === true, `active=${(await tabs()).find((x) => x.active).url}`)
+  check('后退后前进可点', (await evaluate(`document.querySelector('[data-testid="wb-forward"]').disabled`)) === false)
+  await click('wb-forward')
+  await sleep(1500)
+  const fwdOk = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find(t=>t.active); return a && a.url === ${JSON.stringify(URL_B)} })()`)
+  check('前进回到下一页', fwdOk === true, `active=${(await tabs()).find((x) => x.active).url}`)
+
+  /* ---------- ⑧ 书签 ---------- */
+  const origBm = (await settingsGet()).browserBookmarks
+  check('书签条默认 3 条', (await qa('[data-testid="wb-bm-item"]')).length === 3, `n=${(await qa('[data-testid="wb-bm-item"]')).length}`)
+  await click('wb-more')
+  await sleep(500)
+  check('⋮ 菜单打开', (await evaluate(`!!document.querySelector('[data-testid="wb-menu"]')`)) === true)
+  await click('wb-menu-bookmark')
+  await sleep(1200)
+  check('收藏后书签条 +1', (await qa('[data-testid="wb-bm-item"]')).length === 4, `n=${(await qa('[data-testid="wb-bm-item"]')).length}`)
+  const bmSaved = (await settingsGet()).browserBookmarks
+  check('收藏写进 settings（顶层扁平键 browserBookmarks）',
+    Array.isArray(bmSaved) && bmSaved.length === 4 && bmSaved.some((b) => b.url === URL_B),
+    JSON.stringify(bmSaved))
+  check('菜单收藏后自动收起', (await evaluate(`!document.querySelector('[data-testid="wb-menu"]')`)) === true)
+  // 还原用户设置（settings 是浅合并，键删不掉 → 原样写回原值；原本没有就写回默认 3 条）
+  await evaluate(`(async () => {
+    const restore = ${JSON.stringify(Array.isArray(origBm) ? origBm : [
+      { title: '淘宝网', url: 'https://www.taobao.com' },
+      { title: '生意参谋', url: 'https://sycm.taobao.com' },
+      { title: '千牛工作台', url: 'https://myseller.taobao.com/home.htm' }
+    ])}
+    await window.ecclaw.settings.set({ browserBookmarks: restore })
+    return true
+  })()`)
+  await sleep(800)
+  const bmRestored = (await settingsGet()).browserBookmarks
+  check('书签设置已还原到落盘值', Array.isArray(bmRestored) && bmRestored.length === 3, JSON.stringify(bmRestored))
+  // 书签列表是挂载时从 settings 读的 → 重新挂载工作台验证「落盘有人读」
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('重挂载后书签条读回落盘值（3 条）', (await qa('[data-testid="wb-bm-item"]')).length === 3, `n=${(await qa('[data-testid="wb-bm-item"]')).length}`)
+
+  /* ---------- ⑧-b 书签删除 + 书签栏开关（第一百零七阶段） ---------- */
+  const origBarVisible = (await settingsGet()).browserBookmarkBarVisible
+  const restoreBm = Array.isArray(origBm) ? origBm : [
+    { title: '淘宝网', url: 'https://www.taobao.com' },
+    { title: '生意参谋', url: 'https://sycm.taobao.com' },
+    { title: '千牛工作台', url: 'https://myseller.taobao.com/home.htm' }
+  ]
+  const bmCount = () => evaluate(`document.querySelectorAll('[data-testid="wb-bm-item"]').length`)
+  check('书签栏默认可见', (await evaluate(`!!document.querySelector('[data-testid="wb-bookmarks"]')`)) === true)
+  const firstBmUrl = await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-bm-item"]'); return b ? b.getAttribute('title') : null })()`)
+  check('取到第一条书签 URL', typeof firstBmUrl === 'string' && firstBmUrl.length > 0, String(firstBmUrl))
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-bm-del"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(1200)
+  check('删除一条书签后书签条剩 2 条', (await bmCount()) === 2, `n=${await bmCount()}`)
+  const bmDelSaved = (await settingsGet()).browserBookmarks
+  check('删除写进 settings（顶层扁平键 browserBookmarks）',
+    Array.isArray(bmDelSaved) && bmDelSaved.length === 2 && !bmDelSaved.some((b) => b.url === firstBmUrl),
+    JSON.stringify(bmDelSaved))
+  // 还原书签（写回落盘 → 重挂载工作台验证「落盘有人读」）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(restoreBm)} }); return true })()`)
+  await sleep(800)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('还原后书签条回到 3 条', (await bmCount()) === 3, `n=${await bmCount()}`)
+  // Ctrl+Shift+B 隐藏书签栏（达笔同族键）
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, shiftKey: true, bubbles: true }))`)
+  await sleep(1000)
+  check('Ctrl+Shift+B 隐藏书签栏', (await evaluate(`!!document.querySelector('[data-testid="wb-bookmarks"]')`)) === false)
+  check('隐藏状态写进 settings（顶层扁平键 browserBookmarkBarVisible）',
+    (await settingsGet()).browserBookmarkBarVisible === false, JSON.stringify((await settingsGet()).browserBookmarkBarVisible))
+  await click('wb-more')
+  await sleep(500)
+  check('工具条菜单出现「显示书签栏」入口',
+    (await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-menu-bmbar"]'); return b ? b.textContent.includes('显示书签栏') : false })()`)) === true)
+  await click('wb-menu-bmbar')
+  await sleep(1000)
+  check('点菜单入口恢复显示书签栏', (await evaluate(`!!document.querySelector('[data-testid="wb-bookmarks"]')`)) === true)
+  // 还原书签栏可见性原值（原本没有该键 → 写回 true）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarkBarVisible: ${JSON.stringify(typeof origBarVisible === 'boolean' ? origBarVisible : true)} }); return true })()`)
+  await sleep(800)
+  check('书签栏可见性已还原到落盘值',
+    (await settingsGet()).browserBookmarkBarVisible === (typeof origBarVisible === 'boolean' ? origBarVisible : true),
+    JSON.stringify((await settingsGet()).browserBookmarkBarVisible))
+
+  /* ---------- ⑧-c 地址栏联想 omnibox（第一百零八阶段） ---------- */
+  // 前提：⑦ 已 typed 导航过 URL_A/URL_B → 主进程 host-history 已记（72h 内必入池）。
+  // React 受控输入：native setter + input 事件触发 onChange（同 ⑦ typeUrl 套路，已实证可用）。
+  const URL_C = `http://127.0.0.1:${PORT}/c` // 无历史，只有书签 → 书签行不被 seen 去重
+  const Q_PREFIX = `127.0.0.1:${PORT}`
+  const typeQuery = (v) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="wb-url"]')
+    if (!i) return false
+    i.focus()
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(i, ${JSON.stringify(v)})
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  const keyToUrl = (key) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="wb-url"]')
+    if (!i) return false
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))
+    return true
+  })()`)
+  const omniRows = () => evaluate(`Array.from(document.querySelectorAll('.wb-omni-row')).map(r => ({ url: (r.querySelector('.wb-omni-url')||{}).textContent, kind: (r.querySelector('.wb-omni-kind')||{}).textContent, sel: r.className.includes('is-sel') }))`)
+  const omniOpen = () => evaluate(`!!document.querySelector('[data-testid="wb-omni"]')`)
+
+  check('导航过的页已进历史（⑦ 副作用）', (await evaluate(`(async () => { const h = await window.ecclaw.host.historySuggest(${JSON.stringify(Q_PREFIX)}, 8); return h.some(x => x.url === ${JSON.stringify(URL_A)} || x.url === ${JSON.stringify(URL_B)}) })()`)) === true)
+  await typeQuery(Q_PREFIX)
+  await waitFor(`!!document.querySelector('[data-testid="wb-omni"]')`)
+  let rows = await omniRows()
+  check('输入历史前缀 → 下拉出现且 ≥2 行', rows.length >= 2, `n=${rows.length}`)
+  check('历史行带「历史」徽标且排前', rows.length >= 2 && rows[0].kind === '历史', `first=${JSON.stringify(rows[0])}`)
+  await keyToUrl('ArrowDown')
+  await sleep(400)
+  rows = await omniRows()
+  check('ArrowDown 选中首行', rows.length > 0 && rows[0].sel === true, JSON.stringify(rows.map((r) => r.sel)))
+  const firstUrl = rows[0].url
+  await keyToUrl('ArrowDown')
+  await sleep(400)
+  rows = await omniRows()
+  check('再按 ArrowDown 移动选中', rows.some((r) => r.sel) && rows.findIndex((r) => r.sel) !== 0, JSON.stringify(rows.map((r) => r.sel)))
+  const wantUrl = (await omniRows()).find((r) => r.sel).url
+  await keyToUrl('Enter')
+  const navOk = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find(t=>t.active); return a && a.url === ${JSON.stringify(wantUrl)} })()`)
+  check('Enter 导航到选中行（活动页 URL 变化）', navOk === true, `want=${wantUrl} got=${(await tabs()).find((x) => x.active).url}`)
+  await typeQuery(Q_PREFIX)
+  await waitFor(`!!document.querySelector('[data-testid="wb-omni"]')`)
+  await keyToUrl('Escape')
+  await sleep(400)
+  check('Esc 关闭联想下拉', (await omniOpen()) === false)
+  const histIpc = await evaluate(`(async () => (await window.ecclaw.host.historySuggest(${JSON.stringify(Q_PREFIX)}, 8)))()`)
+  check('historySuggest IPC 契约通（非空、分数>0、含本地页）',
+    Array.isArray(histIpc) && histIpc.length >= 2 && histIpc.every((s) => typeof s.score === 'number' && s.score > 0) &&
+      histIpc.some((s) => s.url === URL_A) && histIpc.some((s) => s.url === URL_B),
+    JSON.stringify(histIpc))
+  // 书签联想：临时加一条无历史的本地书签 → 重挂载刷新 bookmarks → 应出「书签」徽标行
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify([...restoreBm, { title: '本地C', url: URL_C }])} }); return true })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  await typeQuery(`${Q_PREFIX}/c`)
+  await waitFor(`(() => { const rs = document.querySelectorAll('.wb-omni-row'); return rs.length > 0 })()`)
+  rows = await omniRows()
+  check('书签前缀命中 → 出现「书签」徽标行', rows.some((r) => r.kind === '书签' && r.url === URL_C), JSON.stringify(rows))
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(restoreBm)} }); return true })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('书签已还原（3 条）', (await qa('[data-testid="wb-bm-item"]')).length === 3)
+
+  /* ---------- ⑧-d 书签文件夹树（第一百一十三阶段） ---------- */
+  // 数据模型：书签数组保留 {title,url} 形状 + 可选 folderId；文件夹表 = browserBookmarkFolders
+  const origFolders = (await settingsGet()).browserBookmarkFolders
+  const restoreFolders = Array.isArray(origFolders) ? origFolders : []
+  const setRenameInput = (v) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="wb-bm-rename"]')
+    if (!i) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(i, ${JSON.stringify(v)})
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  const pressEnter = (testid) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="${testid}"]')
+    if (!i) return false
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    return true
+  })()`)
+  const rightClick = (testid) => evaluate(`(() => {
+    const b = document.querySelector('[data-testid="${testid}"]')
+    if (!b) return false
+    b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 140 }))
+    return true
+  })()`)
+
+  // 1) 新建文件夹（书签栏尾部「＋」）→ 进重命名 + 落盘
+  await click('wb-bm-new-folder')
+  await sleep(900)
+  check('新建文件夹后进入重命名（出现输入框）',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-bm-rename"]')`)) === true)
+  const foldersSaved1 = (await settingsGet()).browserBookmarkFolders
+  check('文件夹写进 settings（顶层扁平键 browserBookmarkFolders）',
+    Array.isArray(foldersSaved1) && foldersSaved1.length === 1 && foldersSaved1[0].title === '新建文件夹',
+    JSON.stringify(foldersSaved1))
+  const folderId = Array.isArray(foldersSaved1) ? foldersSaved1[0].id : null
+  check('文件夹节点带 id', typeof folderId === 'string' && folderId.length > 0, String(folderId))
+  // 2) 重命名（输入框改标题 + Enter 提交）
+  await setRenameInput('常用')
+  await sleep(300)
+  await pressEnter('wb-bm-rename')
+  await sleep(900)
+  check('重命名写进 settings', (await settingsGet()).browserBookmarkFolders[0].title === '常用',
+    JSON.stringify((await settingsGet()).browserBookmarkFolders))
+  check('书签栏出现文件夹项', (await qa('[data-testid="wb-bm-folder"]')).length === 1,
+    `n=${(await qa('[data-testid="wb-bm-folder"]')).length}`)
+  // 3) 右键菜单（达笔 bookmark-ctx 同款动作位）
+  await rightClick('wb-bm-folder')
+  await sleep(600)
+  check('文件夹右键菜单打开', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-ctx"]')`)) === true)
+  check('文件夹右键菜单有「新建子文件夹/重命名/删除」',
+    (await evaluate(`(() => {
+      const ids = ['wb-bm-ctx-new', 'wb-bm-ctx-rename', 'wb-bm-ctx-del']
+      return ids.every((i) => !!document.querySelector('[data-testid="' + i + '"]'))
+    })()`)) === true)
+  await click('wb-bm-ctx-rename')
+  await sleep(600)
+  check('右键「重命名…」进入重命名', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-rename"]')`)) === true)
+  await setRenameInput('工作')
+  await sleep(300)
+  await pressEnter('wb-bm-rename')
+  await sleep(900)
+  check('右键改名写进 settings', (await settingsGet()).browserBookmarkFolders[0].title === '工作',
+    JSON.stringify((await settingsGet()).browserBookmarkFolders))
+  // 4) 书签归入文件夹（右键书签 → 移到文件夹… → 选文件夹）
+  await rightClick('wb-bm-item')
+  await sleep(600)
+  check('书签右键菜单打开', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-ctx"]')`)) === true)
+  await click('wb-bm-ctx-move')
+  await sleep(600)
+  check('「移到文件夹…」面板打开', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-move"]')`)) === true)
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-bm-move-item"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(900)
+  check('书签移入文件夹后根级少 1 条', (await bmCount()) === 2, `n=${await bmCount()}`)
+  const bmMoved = (await settingsGet()).browserBookmarks
+  check('归属写进 settings（书签条目 folderId）',
+    Array.isArray(bmMoved) && bmMoved.filter((b) => b.folderId === folderId).length === 1,
+    JSON.stringify(bmMoved))
+  // 5) 文件夹面板里能看到归入的书签
+  await click('wb-bm-folder')
+  await sleep(700)
+  check('文件夹面板打开', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-pop"]')`)) === true)
+  check('面板里出现归入的书签', (await qa('[data-testid="wb-bm-pop-item"]')).length === 1,
+    JSON.stringify(await qa('[data-testid="wb-bm-pop-item"]')))
+  // 6) 删除文件夹 → 其中书签回到根级（不静默丢书签）
+  await rightClick('wb-bm-folder')
+  await sleep(600)
+  await click('wb-bm-ctx-del')
+  await sleep(900)
+  check('删除后文件夹项消失', (await qa('[data-testid="wb-bm-folder"]')).length === 0)
+  check('文件夹表已清空', (await settingsGet()).browserBookmarkFolders.length === 0,
+    JSON.stringify((await settingsGet()).browserBookmarkFolders))
+  check('删除文件夹后其中书签回到根级', (await bmCount()) === 3, `n=${await bmCount()}`)
+  // 还原用户设置 + 重挂载验证「落盘有人读」
+  await evaluate(`(async () => {
+    await window.ecclaw.settings.set({
+      browserBookmarks: ${JSON.stringify(restoreBm)},
+      browserBookmarkFolders: ${JSON.stringify(restoreFolders)}
+    })
+    return true
+  })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('书签与文件夹已还原（3 条书签 / 0 个文件夹）',
+    (await bmCount()) === 3 && (await qa('[data-testid="wb-bm-folder"]')).length === 0,
+    `bm=${await bmCount()} folders=${(await qa('[data-testid="wb-bm-folder"]')).length}`)
+
+  /* ---------- ⑧-e 书签栏拖拽（第一百一十四阶段） ---------- */
+  // 达笔 bm-bar 拖拽：拖到文件夹上 = 放进文件夹；拖到缝隙 = 同组排序（插入线）；悬停文件夹 = 弹拖拽浮层
+  const rectOf = (sel, idx = 0) => evaluate(`(() => {
+    const els = document.querySelectorAll('${sel}')
+    const el = els[${idx}]
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+  })()`)
+  const mouseDrag = async (from, to, opts = {}) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: from.x, y: from.y, button: 'left', buttons: 1, clickCount: 1 })
+    const steps = opts.steps || 10
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + (to.x - from.x) * (i / steps)
+      const y = from.y + (to.y - from.y) * (i / steps)
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 })
+      await sleep(25)
+    }
+    if (opts.hold) await sleep(opts.hold)
+    if (opts.mid) await opts.mid()
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1 })
+  }
+
+  // 造一个目标文件夹「拖拽目标」
+  await click('wb-bm-new-folder')
+  await sleep(900)
+  await setRenameInput('拖拽目标')
+  await sleep(250)
+  await pressEnter('wb-bm-rename')
+  await sleep(900)
+  const dragFolderId = ((await settingsGet()).browserBookmarkFolders || [])[0]?.id || null
+  check('拖拽用例：目标文件夹已建', typeof dragFolderId === 'string' && dragFolderId.length > 0, String(dragFolderId))
+
+  // 1) 同组排序：把最后一条拖到第一条左边 → 出现插入线 + 顺序翻转
+  const orderBefore = await qa('[data-testid="wb-bm-item"]')
+  const bmRectLast = await rectOf('[data-testid="wb-bm-item"]', 2)
+  const bmRectFirst = await rectOf('[data-testid="wb-bm-item"]', 0)
+  check('拖拽用例：拿到书签坐标', Boolean(bmRectLast && bmRectFirst), JSON.stringify({ bmRectLast, bmRectFirst }))
+  let insertLineSeen = false
+  await mouseDrag({ x: bmRectLast.x, y: bmRectLast.y }, { x: bmRectFirst.left + 3, y: bmRectLast.y }, {
+    mid: async () => {
+      insertLineSeen = (await evaluate(`!!document.querySelector('[data-testid="wb-bm-insert-line"]')`)) === true
+    }
+  })
+  await sleep(900)
+  const orderAfter = await qa('[data-testid="wb-bm-item"]')
+  check('拖拽中显示排序插入线', insertLineSeen === true)
+  check('拖到前面 → 根级书签顺序翻转',
+    orderBefore.length === 3 && orderAfter.length === 3 && orderAfter[0] === orderBefore[2],
+    JSON.stringify({ orderBefore, orderAfter }))
+
+  // 2) 拖书签到文件夹上 → 放进文件夹（根级少 1 条 + 落盘 folderId）
+  const fldRect = await rectOf('[data-testid="wb-bm-folder"]', 0)
+  const bmRect0 = await rectOf('[data-testid="wb-bm-item"]', 0)
+  const draggedUrl = await evaluate(`(() => {
+    const el = document.querySelectorAll('[data-testid="wb-bm-item"]')[0]
+    return el ? el.getAttribute('title') : null
+  })()`)
+  check('拖拽用例：拿到文件夹坐标', Boolean(fldRect && bmRect0), JSON.stringify({ fldRect, bmRect0 }))
+  await mouseDrag({ x: bmRect0.x, y: bmRect0.y }, { x: fldRect.x, y: fldRect.y })
+  await sleep(900)
+  check('拖到文件夹上 → 根级书签少 1 条', (await bmCount()) === 2, `n=${await bmCount()}`)
+  const bmAfterDrop = (await settingsGet()).browserBookmarks
+  check('拖进文件夹后落盘 folderId',
+    Array.isArray(bmAfterDrop) && bmAfterDrop.filter((b) => b.folderId === dragFolderId).length === 1,
+    JSON.stringify(bmAfterDrop))
+  check('被拖的那条确实进了文件夹',
+    Array.isArray(bmAfterDrop) && bmAfterDrop.some((b) => b.folderId === dragFolderId && b.url === draggedUrl),
+    JSON.stringify({ draggedUrl, bmAfterDrop }))
+
+  // 3) 悬停文件夹 → 弹拖拽浮层（达笔 bmfly）
+  const bmRect1 = await rectOf('[data-testid="wb-bm-item"]', 0)
+  await mouseDrag({ x: bmRect1.x, y: bmRect1.y }, { x: fldRect.x, y: fldRect.y }, {
+    hold: 700,
+    mid: async () => {
+      check('悬停文件夹 → 弹拖拽浮层', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-fly"]')`)) === true)
+      check('浮层对应该文件夹',
+        (await evaluate(`(() => {
+          const p = document.querySelector('[data-testid="wb-bm-fly"]')
+          return p ? p.getAttribute('data-folder-id') === ${JSON.stringify(dragFolderId)} : false
+        })()`)) === true)
+    }
+  })
+  await sleep(900)
+  check('浮层落下 → 第二条也进了文件夹', (await bmCount()) === 1, `n=${await bmCount()}`)
+
+  // 还原用户设置 + 重挂载
+  await evaluate(`(async () => {
+    await window.ecclaw.settings.set({
+      browserBookmarks: ${JSON.stringify(restoreBm)},
+      browserBookmarkFolders: ${JSON.stringify(restoreFolders)}
+    })
+    return true
+  })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('拖拽用例后书签已还原（3 条）', (await bmCount()) === 3, `n=${await bmCount()}`)
+
+  /* ---------- ⑧-f 书签栏溢出折叠 chevron（第一百一十五阶段） ---------- */
+  // 达笔 .bm-bar-chevron：书签栏放不下时，尾部条目折叠进「隐藏的书签」菜单
+  const manyBm = Array.from({ length: 30 }, (_, i) => ({
+    title: `溢出书签第${i + 1}号测试标题`,
+    url: `http://example.test/overflow-${i + 1}`
+  }))
+  await evaluate(`(async () => {
+    await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(manyBm)}, browserBookmarkFolders: [] })
+    return true
+  })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await waitFor(`!!document.querySelector('[data-testid="wb-bm-chevron"]')`, 6000)
+  const wrapTotal = await evaluate(`document.querySelectorAll('.wb-bm-wrap').length`)
+  const wrapVisible = await evaluate(`Array.from(document.querySelectorAll('.wb-bm-wrap')).filter((e) => e.offsetParent !== null).length`)
+  check('放不下 → 出现溢出 chevron', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-chevron"]')`)) === true)
+  check('可见 + 折叠 = 全部根级条目',
+    wrapTotal === 30 && wrapVisible > 0 && wrapVisible < wrapTotal,
+    `visible=${wrapVisible} total=${wrapTotal}`)
+  const chevTitle = await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-bm-chevron"]'); return e ? e.title : null })()`)
+  check('chevron 提示「隐藏的书签（N）」', /^隐藏的书签（\d+）$/.test(String(chevTitle)), String(chevTitle))
+  await click('wb-bm-chevron')
+  await sleep(500)
+  check('点 chevron → 弹出折叠菜单',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-bm-more"]')`)) === true)
+  const moreRows = await evaluate(`document.querySelectorAll('[data-testid="wb-bm-more"] [data-testid^="wb-bm-more-"]').length`)
+  check('折叠菜单条数 = 被折叠条数', moreRows === wrapTotal - wrapVisible, `rows=${moreRows} hidden=${wrapTotal - wrapVisible}`)
+  await click('wb-bm-chevron')
+  await sleep(400)
+  check('再点 chevron → 收起折叠菜单',
+    (await evaluate(`!document.querySelector('[data-testid="wb-bm-more"]')`)) === true)
+
+  // 还原用户设置 + 重挂载
+  await evaluate(`(async () => {
+    await window.ecclaw.settings.set({
+      browserBookmarks: ${JSON.stringify(restoreBm)},
+      browserBookmarkFolders: ${JSON.stringify(restoreFolders)}
+    })
+    return true
+  })()`)
+  await click('act-chat')
+  await sleep(900)
+  await click('act-desktop')
+  await sleep(1200)
+  check('溢出用例后恢复 3 条且 chevron 消失',
+    (await bmCount()) === 3 && (await evaluate(`!document.querySelector('[data-testid="wb-bm-chevron"]')`)) === true,
+    `n=${await bmCount()}`)
+
+  /* ---------- ⑨ viewport 对拍 ---------- */
+  const vpRect = await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-viewport"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height } })()`)
+  check('有活动页时渲染出 viewport 占位盒', vpRect !== null, JSON.stringify(vpRect))
+  const st = await hostStatus()
+  const b = st && st.bounds
+  check('主进程 viewport bounds 与占位盒对拍',
+    Boolean(b) && vpRect && Math.abs(b.x - vpRect.x) < 3 && Math.abs(b.y - vpRect.y) < 3 &&
+    Math.abs(b.width - vpRect.width) < 3 && Math.abs(b.height - vpRect.height) < 3,
+    `bounds=${JSON.stringify(b)} rect=${JSON.stringify(vpRect)}`)
+  await click('wb-home-btn')
+  await sleep(1000)
+  check('回首页 → 主进程 viewport 置空', (await hostStatus()).bounds === null, JSON.stringify((await hostStatus()).bounds))
+
+  /* ---------- ⑩ 切走工作台 → viewport 置空 ---------- */
+  await click('act-chat')
+  await sleep(1200)
+  check('切走工作台 → 主进程 viewport 置空', (await hostStatus()).bounds === null, JSON.stringify((await hostStatus()).bounds))
+  await click('act-desktop')
+  await sleep(1200)
+  check('切回工作台正常', (await evaluate(`!!document.querySelector('[data-testid="wb"]')`)) === true)
+
+  /* ---------- ⑪ 标签页关闭手势：中键 / 双击（第一百零九阶段） ---------- */
+  // 达笔同款：中键（button===1）无条件关标签；双击关标签**缺省关**（browserDoubleClickClosesTab 默认 false）。
+  // 坑：标签条切换标签后会重排（主进程 active-first 排序）→ 双击第二击会落到别的标签上，
+  //     所以断言要核「双击的那个 tabId 消失且只少了一个」，不能只看标签数。
+  const origDbl = (await settingsGet()).browserDoubleClickClosesTab
+  const realTabIds = () => evaluate(`Array.from(document.querySelectorAll('[data-testid^="wb-tab-"]')).filter(e => /^wb-tab-[0-9]+$/.test(e.getAttribute('data-testid'))).map(e => e.getAttribute('data-testid').slice(7))`)
+  const tabRect = (id) => evaluate(`(() => {
+    const e = document.querySelector('[data-testid="wb-tab-${id}"]')
+    if (!e) return null
+    const r = e.getBoundingClientRect()
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), visible: r.left >= 0 && r.right <= window.innerWidth && r.width > 30 }
+  })()`)
+  const middleClickAt = async (x, y) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'middle', buttons: 4, clickCount: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'middle', buttons: 0, clickCount: 1 })
+  }
+  const doubleClickAt = async (x, y) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
+    await sleep(120)
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 2 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 2 })
+  }
+  const ensureMenuOpen = async () => {
+    if (!(await evaluate(`!!document.querySelector('[data-testid="wb-menu"]')`))) {
+      await click('wb-more')
+      await sleep(600)
+    }
+  }
+  const dblMenuChecked = () => evaluate(`(() => { const b = document.querySelector('[data-testid="wb-menu-dblclose"]'); return b ? b.getAttribute('aria-checked') : null })()`)
+  /** 挑一个完整可见的真实标签（标签条溢出时末尾标签可能跑到窗口外，点不到） */
+  const pickVisibleTab = async () => {
+    const ids = await realTabIds()
+    for (const id of ids) {
+      const r = await tabRect(id)
+      if (r && r.visible) return { id, r }
+    }
+    return null
+  }
+  /** 保证至少有 n 个真实标签（关标签的用例会把标签用光 → 后面用例就没目标了） */
+  const ensureTabs = async (n) => {
+    for (let i = 0; i < 8; i++) {
+      const ids = await realTabIds()
+      if (ids.length >= n) return ids
+      await click('wb-tab-add')
+      await sleep(900)
+    }
+    return realTabIds()
+  }
+
+  // 开关先置 false（确定性起点；收尾还原原值）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserDoubleClickClosesTab: false }); return true })()`)
+  await click('act-chat'); await sleep(900); await click('act-desktop'); await sleep(1300)
+
+  // ① 中键关闭（无条件，与开关无关）
+  const midTarget = await pickVisibleTab()
+  check('有可点的真实标签（中键用例前提）', midTarget !== null, JSON.stringify(midTarget))
+  if (midTarget) {
+    const before = await tabs()
+    await middleClickAt(midTarget.r.x, midTarget.r.y)
+    const gone = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); return !l.some(t => t.tabId === ${Number(midTarget.id)}) })()`)
+    check('中键点标签体 → 该标签关闭', gone === true,
+      `id=${midTarget.id} before=${before.map((t) => t.tabId)} after=${(await tabs()).map((t) => t.tabId)}`)
+  }
+
+  // ② 双击 + 开关关 → 不关任何标签
+  await ensureTabs(1)
+  const offTarget = await pickVisibleTab()
+  check('有可点的真实标签（双击关用例前提）', offTarget !== null, JSON.stringify(offTarget))
+  if (offTarget) {
+    const before = (await tabs()).map((t) => t.tabId)
+    await doubleClickAt(offTarget.r.x, offTarget.r.y)
+    await sleep(1200)
+    const after = (await tabs()).map((t) => t.tabId)
+    check('双击标签 + 开关关 → 不关闭（达笔默认 browserDoubleClickClosesTab=false）',
+      before.length === after.length, `id=${offTarget.id} before=${JSON.stringify(before)} after=${JSON.stringify(after)}`)
+  }
+
+  // ③ 浏览器菜单打开开关 → 双击 → 关掉「双击的那个」标签
+  await ensureMenuOpen()
+  check('浏览器菜单出现「双击标签页关闭」勾选项', (await dblMenuChecked()) === 'false', String(await dblMenuChecked()))
+  await click('wb-menu-dblclose')
+  await sleep(900)
+  check('勾选项写进 settings（顶层扁平键 browserDoubleClickClosesTab）',
+    (await settingsGet()).browserDoubleClickClosesTab === true, JSON.stringify((await settingsGet()).browserDoubleClickClosesTab))
+  await ensureMenuOpen()
+  check('勾选项显示为已勾选', (await dblMenuChecked()) === 'true', String(await dblMenuChecked()))
+  await click('wb-more') // 收起菜单，避免浮层挡住标签条
+  await sleep(500)
+
+  const onTarget = (await ensureTabs(1), await pickVisibleTab())
+  check('有可点的真实标签（双击开用例前提）', onTarget !== null, JSON.stringify(onTarget))
+  if (onTarget) {
+    const before = (await tabs()).map((t) => t.tabId)
+    await doubleClickAt(onTarget.r.x, onTarget.r.y)
+    const gone = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); return !l.some(t => t.tabId === ${Number(onTarget.id)}) })()`)
+    const after = (await tabs()).map((t) => t.tabId)
+    check('双击标签 + 开关开 → 双击的那个标签关闭', gone === true,
+      `id=${onTarget.id} before=${JSON.stringify(before)} after=${JSON.stringify(after)}`)
+    check('双击只关一个标签（不是重排后落点的那个）', before.length - after.length === 1,
+      `before=${before.length} after=${after.length}`)
+  }
+
+  // ④ 还原开关原值
+  await ensureMenuOpen()
+  const checkedNow = await dblMenuChecked()
+  if (checkedNow === 'true') { await click('wb-menu-dblclose'); await sleep(900) }
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserDoubleClickClosesTab: ${JSON.stringify(origDbl === true)} }); return true })()`)
+  await sleep(800)
+  check('开关已还原到原值',
+    (await settingsGet()).browserDoubleClickClosesTab === (origDbl === true),
+    `orig=${JSON.stringify(origDbl)} now=${JSON.stringify((await settingsGet()).browserDoubleClickClosesTab)}`)
+
+  /* ---------- ⑫ 标签条顺序稳定（第一百一十阶段） ---------- */
+  // 达笔：snapshot() = { tabs: this.order.flatMap(...), activeTabId: this.activeId }
+  //      → 顺序与活动页是两个独立字段，**切标签不改 tabs 顺序**。
+  // ecclaw 早先 active-first 排序 → 点一次标签它就跳到最前（标签条重排，
+  // 双击/长按这类「两次点击落在同一元素」的交互会打到别的标签上）。
+  await click('act-desktop')
+  await sleep(1200)
+  await ensureTabs(3)
+  const list0 = await tabs()
+  const idsBefore = list0.map((t) => t.tabId)
+  const activeBefore = list0.find((t) => t.active)?.tabId
+  const domBefore = await realTabIds()
+  check('标签条 DOM 顺序 == host.tabs() 顺序', domBefore.join(',') === idsBefore.join(','),
+    `dom=${domBefore.join(',')} host=${idsBefore.join(',')}`)
+
+  // 找一个「可见且非活动」的标签来点
+  let orderTarget = null
+  for (const id of idsBefore) {
+    if (id === activeBefore) continue
+    const r = await tabRect(id)
+    if (r && r.visible) { orderTarget = { id, r }; break }
+  }
+  check('有可点的非活动标签（顺序稳定性用例前提）', orderTarget !== null,
+    JSON.stringify({ idsBefore, activeBefore }))
+  if (orderTarget) {
+    await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${orderTarget.id}"]'); if (!e) return false; e.click(); return true })()`)
+    await sleep(1200)
+    const list1 = await tabs()
+    const domAfter = await realTabIds()
+    check('点标签后 host.tabs() 顺序不变（不再把活动页提到最前）',
+      list1.map((t) => t.tabId).join(',') === idsBefore.join(','),
+      `before=${idsBefore.join(',')} after=${list1.map((t) => t.tabId).join(',')}`)
+    check('点标签后标签条 DOM 顺序不变', domAfter.join(',') === domBefore.join(','),
+      `before=${domBefore.join(',')} after=${domAfter.join(',')}`)
+    check('点标签后活动页 = 被点的那个标签', list1.find((t) => t.active)?.tabId === orderTarget.id,
+      `active=${list1.find((t) => t.active)?.tabId} want=${orderTarget.id}`)
+    check('活动标签在标签条上的位置不变（不再跳到最前）',
+      list1.map((t) => t.tabId).indexOf(orderTarget.id) === idsBefore.indexOf(orderTarget.id),
+      `idx=${list1.map((t) => t.tabId).indexOf(orderTarget.id)} want=${idsBefore.indexOf(orderTarget.id)}`)
+  }
+
+  // 新标签追加到末尾（不再插到最前）
+  await click('wb-tab-add')
+  await sleep(1200)
+  const list2 = await tabs()
+  const lastId = list2.length ? list2[list2.length - 1].tabId : null
+  check('新开的标签追加到标签条末尾（且为活动页）',
+    list2.length === idsBefore.length + 1 && lastId === list2.find((t) => t.active)?.tabId,
+    `ids=${list2.map((t) => t.tabId).join(',')} active=${list2.find((t) => t.active)?.tabId}`)
+
+  /* ---------- ⑬ Ctrl+Shift+R 刷新当前页（第一百一十一阶段） ---------- */
+  // 达笔 shift&&!alt 分支里的 r = 刷新当前页；ecclaw 原有刷新按钮/菜单但没有快捷键。
+  // 渲染侧不能 stub reload（contextBridge 暴露对象被冻结）→ 在真标签页放探针，按真键后看探针是否被重载清掉。
+  const reloadNavOk = await evaluate(`(async () => {
+    await window.ecclaw.host.navigate('http://127.0.0.1:8898/');
+    return true;
+  })()`)
+  check('刷新用例前提：活动标签已导航到 mock 站', reloadNavOk === true)
+  await sleep(1500)
+  let pageTarget = null
+  for (let i = 0; i < 20; i++) {
+    const list = await (await fetch(`${CDP}/json/list`)).json()
+    pageTarget = list.find((x) => x.type === 'page' && x.url.startsWith('http://127.0.0.1:8898'))
+    if (pageTarget) break
+    await sleep(250)
+  }
+  check('刷新用例前提：标签页 CDP 目标可连', !!pageTarget, pageTarget ? pageTarget.url : 'no target')
+  if (pageTarget) {
+    const pws = await connect(pageTarget.webSocketDebuggerUrl)
+    const pc = client(pws)
+    await pc.evaluate(`window.__reloadProbe = 'alive'`)
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, shiftKey: true, bubbles: true }))`)
+    await sleep(2000)
+    const probe = await pc.evaluate(`typeof window.__reloadProbe`)
+    check('Ctrl+Shift+R 真刷新了当前页（页面探针被清掉）', probe === 'undefined', `probe=${JSON.stringify(probe)}`)
+    try { pws.close() } catch {}
+  }
+
+  /* ---------- ⑭ 页内查找（第一百一十二阶段） ---------- */
+  // 达笔键位：Ctrl+F 打开 / Ctrl+G 下一个 / Ctrl+Shift+G 上一个。
+  // 两条路径都要覆盖：
+  //   ① 应用层 window keydown（应用自身有焦点时）；
+  //   ② 主进程 before-input-event（**页面里有焦点**时；应用层 keydown 那时根本不触发）。
+  const FIND_URL = `http://127.0.0.1:${PORT}/find`
+  await evaluate(`(async () => { await window.ecclaw.host.navigate('${FIND_URL}'); return true })()`)
+  await sleep(1500)
+  let findPage = null
+  for (let i = 0; i < 20; i++) {
+    const list = await (await fetch(`${CDP}/json/list`)).json()
+    findPage = list.find((x) => x.type === 'page' && x.url.startsWith(`http://127.0.0.1:${PORT}/find`))
+    if (findPage) break
+    await sleep(250)
+  }
+  check('查找用例前提：页面 CDP 目标可连', !!findPage, findPage ? findPage.url : 'no target')
+
+  // --- 应用层路径：Ctrl+F ---
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`)
+  await sleep(500)
+  check('Ctrl+F 打开页内查找条', (await evaluate(`!!document.querySelector('[data-testid="wb-find"]')`)) === true)
+  check('查找条输入框自动聚焦',
+    (await evaluate(`document.activeElement && document.activeElement.getAttribute('data-testid') === 'wb-find-input'`)) === true)
+
+  // --- 输入关键词 → 命中计数 ---
+  await evaluate(`(() => {
+    const inp = document.querySelector('[data-testid="wb-find-input"]')
+    if (!inp) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(inp, 'ecclawfindtarget')
+    inp.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  const cnt1 = await waitFor(`(() => {
+    const e = document.querySelector('[data-testid="wb-find-count"]')
+    const t = e ? e.textContent.trim() : ''
+    return /^1\\/4$/.test(t) ? t : null
+  })()`, 8000)
+  check('输入关键词后命中计数 = 1/4', cnt1 === '1/4', `count=${JSON.stringify(cnt1)}`)
+
+  // --- 下一个 / 上一个 ---
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-find-next"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(700)
+  const cnt2 = await q('[data-testid="wb-find-count"]')
+  check('点「下一个」计数 = 2/4', String(cnt2).trim() === '2/4', `count=${JSON.stringify(cnt2)}`)
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-find-prev"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(700)
+  const cnt3 = await q('[data-testid="wb-find-count"]')
+  check('点「上一个」计数 = 1/4', String(cnt3).trim() === '1/4', `count=${JSON.stringify(cnt3)}`)
+
+  // --- Esc 关闭 ---
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await sleep(400)
+  check('Esc 关闭查找条', (await evaluate(`!!document.querySelector('[data-testid="wb-find"]')`)) === false)
+
+  // --- 页面内路径：OS 级**真实按键** → 主进程 before-input-event ---
+  // ⚠️ CDP 的 Input.dispatchKeyEvent **不会**触发 Electron 的 before-input-event
+  //    （合成事件绕过浏览器侧键盘流水线；实测 diag-find3.cjs：CDP 按完查找条仍关、OS 真按键才打开）。
+  //    → 页内路径必须用 OS 级 keybd_event 发真按键。
+  if (findPage && process.env.ECCLAW_SANDBOX) {
+    // 沙箱模式：虚拟桌面上的窗口拿不到 OS 级按键（也不该抢前台焦点）→ 页内路径记 SKIP
+    console.log('[*] SKIP 页面内 OS 级真按键路径（沙箱模式：ECCLAW_SANDBOX=1，主进程 before-input-event 转发路径本轮未验证）')
+  } else if (findPage) {
+    const pws = await connect(findPage.webSocketDebuggerUrl)
+    const pc = client(pws)
+    /** OS 级真实按键（keybd_event）：70='F' / 71='G'；ctrl / shift 为修饰键 */
+    const realKey = (vk, ctrl = false, shift = false) => {
+      const down = (k) => `[KK.K]::keybd_event(${k},0,0,[UIntPtr]::Zero)`
+      const up = (k) => `[KK.K]::keybd_event(${k},0,2,[UIntPtr]::Zero)`
+      const seq = []
+      if (ctrl) seq.push(down('0x11'))
+      if (shift) seq.push(down('0x10'))
+      seq.push(down(`0x${vk.toString(16)}`))
+      seq.push(up(`0x${vk.toString(16)}`))
+      if (shift) seq.push(up('0x10'))
+      if (ctrl) seq.push(up('0x11'))
+      const script = `$sig='[DllImport("user32.dll")] public static extern void keybd_event(byte b,byte s,uint f,UIntPtr e);'; Add-Type -MemberDefinition $sig -Name K -Namespace KK; ${seq.join('; ')}; 'sent'`
+      return execFileSync('powershell', ['-NoProfile', '-Command', script], { timeout: 20000, windowsHide: true }).toString().trim()
+    }
+    // 点一下页面 → 页面拿到焦点（真按键要打到页面上，才会走主进程 before-input-event）
+    await pc.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 300, y: 200, button: 'left', clickCount: 1 })
+    await pc.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 300, y: 200, button: 'left', clickCount: 1 })
+    await sleep(600)
+    restoreWindow()
+    await sleep(600)
+    realKey(0x46, true)
+    await sleep(1400)
+    check('页面内按 Ctrl+F 也打开查找条（主进程 before-input-event 转发）',
+      (await evaluate(`!!document.querySelector('[data-testid="wb-find"]')`)) === true)
+    check('页面内打开后焦点落在查找输入框（主进程把焦点交回应用层）',
+      (await evaluate(`document.activeElement && document.activeElement.getAttribute('data-testid') === 'wb-find-input'`)) === true)
+    // 输入关键词
+    await evaluate(`(() => {
+      const inp = document.querySelector('[data-testid="wb-find-input"]')
+      if (!inp) return false
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(inp, 'ecclawfindtarget')
+      inp.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`)
+    const c0 = await waitFor(`(() => {
+      const e = document.querySelector('[data-testid="wb-find-count"]')
+      const t = e ? e.textContent.trim() : ''
+      return /^1\\/4$/.test(t) ? t : null
+    })()`, 8000)
+    check('页面内路径输入关键词计数 = 1/4', c0 === '1/4', `count=${JSON.stringify(c0)}`)
+    realKey(0x47, true)
+    await sleep(1400)
+    const c1 = await q('[data-testid="wb-find-count"]')
+    check('页面内按 Ctrl+G 计数前进到 2/4', String(c1).trim() === '2/4', `count=${JSON.stringify(c1)}`)
+    realKey(0x47, true, true)
+    await sleep(1400)
+    const c2 = await q('[data-testid="wb-find-count"]')
+    check('页面内按 Ctrl+Shift+G 计数后退到 1/4', String(c2).trim() === '1/4', `count=${JSON.stringify(c2)}`)
+    try { pws.close() } catch {}
+  }
+
+  // --- 工具条菜单入口 ---
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-more"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(300)
+  check('⋮ 菜单有「在页面中查找（Ctrl+F）」入口',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-menu-find"]')`)) === true)
+
+  /* ---------- 书签导入 HTML（第一百一十六阶段，对齐达笔「导入书签…」） ---------- */
+  const fsMod = require('node:fs')
+  const fixtureHtml = fsMod.readFileSync(path.join(require('../lib/suite-paths.cjs').FIXTURES, 'fixture-bookmarks.html'), 'utf8')
+  // 入口 1：⋮ 菜单里的「导入书签…（HTML）」（菜单可能已开着 → 先看有没有，没有再点开）
+  await evaluate(`(() => { const m = document.querySelector('[data-testid="wb-menu"]'); if (m) return true; const b = document.querySelector('[data-testid="wb-more"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(300)
+  check('⋮ 菜单有「导入书签…（HTML）」入口',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-menu-import-bm"]')`)) === true)
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-more"]'); if (b) b.click(); return true })()`)
+  await sleep(200)
+  // 入口 2：书签栏空白处右键 → 菜单里带「导入书签…」
+  await evaluate(`(() => { const bar = document.querySelector('[data-testid="wb-bookmarks"]'); if (!bar) return false; const r = bar.getBoundingClientRect(); bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 5 })); return true })()`)
+  await sleep(300)
+  check('书签栏空白处右键 → 打开书签菜单',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-bm-bar-ctx"]')`)) === true)
+  check('书签菜单里有「导入书签…」',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-bm-bar-import"]')`)) === true)
+  await evaluate(`(() => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return true })()`)
+  await sleep(200)
+  check('点别处 → 书签菜单收起',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-bm-bar-ctx"]')`)) === false)
+
+  // 导入前的书签/文件夹（用于断言与还原）
+  const origSettings = await settingsGet()
+  const beforeBm = Array.isArray(origSettings.browserBookmarks)
+    ? origSettings.browserBookmarks
+    : [
+        { title: '淘宝网', url: 'https://www.taobao.com' },
+        { title: '生意参谋', url: 'https://sycm.taobao.com' },
+        { title: '千牛工作台', url: 'https://myseller.taobao.com/home.htm' }
+      ]
+  const beforeFolders = Array.isArray(origSettings.browserBookmarkFolders) ? origSettings.browserBookmarkFolders : []
+  const beforeRootBm = beforeBm.filter((b) => !b.folderId).length
+  const beforeRootFolder = beforeFolders.filter((f) => !f.parentId).length
+
+  // 注入真实 Netscape 书签 HTML（夹具）→ change → 导入
+  await evaluate(`(() => {
+    const inp = document.querySelector('[data-testid="wb-bm-import-file"]')
+    if (!inp) return false
+    const file = new File([${JSON.stringify(fixtureHtml)}], 'bookmarks.html', { type: 'text/html' })
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    inp.files = dt.files
+    inp.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  })()`)
+  const hintText = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-bm-import-hint"]'); const t = e ? e.textContent.trim() : ''; return t || null })()`, 8000)
+  check('导入结果提示出现（达笔同款文案）', hintText === '导入完成：成功 4 个，跳过 5 个，失败 1 个', JSON.stringify(hintText))
+
+  const afterBm = (await settingsGet()).browserBookmarks
+  const afterFolders = (await settingsGet()).browserBookmarkFolders
+  check('导入书签写进 settings（顶层扁平键 browserBookmarks）',
+    Array.isArray(afterBm) && afterBm.some((b) => b.url === 'https://github.com/') && afterBm.some((b) => b.url === 'https://example.com/amp'),
+    JSON.stringify(afterBm))
+  check('导入文件夹写进 settings（顶层扁平键 browserBookmarkFolders）',
+    Array.isArray(afterFolders) && afterFolders.some((f) => f.title === '工具') && afterFolders.some((f) => f.title === '其他书签'),
+    JSON.stringify(afterFolders))
+  check('「Bookmarks bar」映射为书签栏根（不建同名文件夹）',
+    Array.isArray(afterFolders) && !afterFolders.some((f) => f.title === 'Bookmarks bar'), JSON.stringify(afterFolders))
+  check('嵌套文件夹「调试」挂在「工具」下',
+    Array.isArray(afterFolders) && afterFolders.some((f) => f.title === '调试' && afterFolders.find((p) => p.id === f.parentId)?.title === '工具'),
+    JSON.stringify(afterFolders))
+  check('无效链接（not-a-valid-url）不入库',
+    Array.isArray(afterBm) && !afterBm.some((b) => b.url === 'not-a-valid-url'), JSON.stringify(afterBm))
+
+  // 界面：导入的书签进文件夹 → 根级书签数不变，根级文件夹 +2（工具 / 其他书签）
+  await click('act-chat')
+  await sleep(700)
+  await click('act-desktop')
+  await sleep(1100)
+  const rootBmNow = (await qa('[data-testid="wb-bm-item"]')).length
+  const rootFolderNow = (await qa('[data-testid="wb-bm-folder"]')).length
+  check('导入的书签进文件夹（根级书签数不变）', rootBmNow === beforeRootBm, `n=${rootBmNow} expect=${beforeRootBm}`)
+  check('书签栏多出 2 个根文件夹（工具 / 其他书签）', rootFolderNow === beforeRootFolder + 2, `n=${rootFolderNow} expect=${beforeRootFolder + 2}`)
+  const folderTitles = await evaluate(`Array.from(document.querySelectorAll('[data-testid="wb-bm-folder"]')).map((e) => e.getAttribute('title'))`)
+  check('根文件夹含「工具」「其他书签」', folderTitles.includes('工具') && folderTitles.includes('其他书签'), JSON.stringify(folderTitles))
+
+  // 幂等：再导一次同一份 → 全部跳过
+  await evaluate(`(() => {
+    const inp = document.querySelector('[data-testid="wb-bm-import-file"]')
+    if (!inp) return false
+    const file = new File([${JSON.stringify(fixtureHtml)}], 'bookmarks.html', { type: 'text/html' })
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    inp.files = dt.files
+    inp.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  })()`)
+  const hint2 = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-bm-import-hint"]'); const t = e ? e.textContent.trim() : ''; return t === '导入完成：跳过 9 个，失败 1 个' ? t : null })()`, 8000)
+  check('重复导入 → 全部跳过（幂等）', hint2 === '导入完成：跳过 9 个，失败 1 个', JSON.stringify(hint2))
+
+  // 还原书签与文件夹（写回落盘 → 重挂载验证「落盘有人读」）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(beforeBm)}, browserBookmarkFolders: ${JSON.stringify(beforeFolders)} }); return true })()`)
+  await click('act-chat')
+  await sleep(700)
+  await click('act-desktop')
+  await sleep(1100)
+  check('导入测试后书签已还原',
+    (await qa('[data-testid="wb-bm-item"]')).length === beforeRootBm && (await qa('[data-testid="wb-bm-folder"]')).length === beforeRootFolder,
+    `bm=${(await qa('[data-testid="wb-bm-item"]')).length} folders=${(await qa('[data-testid="wb-bm-folder"]')).length}`)
+
+  /* ---------- 书签操作补齐（第一百一十七阶段，对齐达笔 bookmark-ctx 动作全集） ---------- */
+  const BM_URL = 'http://127.0.0.1:8898/p117a'
+  const BM_URL2 = 'http://127.0.0.1:8898/p117b'
+  const BM_URL3 = 'http://127.0.0.1:8898/p117c'
+  const saveBm = (await settingsGet()).browserBookmarks
+  const saveFolders = (await settingsGet()).browserBookmarkFolders
+  const setInput = (testid, value) => evaluate(`(() => {
+    const el = document.querySelector('[data-testid="${testid}"]')
+    if (!el) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(el, ${JSON.stringify(value)})
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  const remount = async () => {
+    await click('act-chat')
+    await sleep(700)
+    await click('act-desktop')
+    await sleep(1100)
+  }
+  const ctxOn = (testid, match) => evaluate(`(() => {
+    const el = Array.from(document.querySelectorAll('[data-testid="${testid}"]')).find((e) => e.textContent.includes(${JSON.stringify(match)}))
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
+    return true
+  })()`)
+  const closeTabByUrl = async (url) => {
+    const id = await evaluate(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.url === ${JSON.stringify(url)}); return t ? t.tabId : null })()`)
+    if (id === null) return false
+    await evaluate(`(async () => { await window.ecclaw.host.closeTab(${JSON.stringify(id)}); return true })()`)
+    await sleep(400)
+    return true
+  }
+
+  // 布景：一条根级书签 + 一个空文件夹
+  const bmNext = [...(Array.isArray(saveBm) ? saveBm : []), { title: 'P117甲', url: BM_URL }]
+  const foldersNext = [...(Array.isArray(saveFolders) ? saveFolders : []), { id: 'p117f1', title: 'P117夹' }]
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(bmNext)}, browserBookmarkFolders: ${JSON.stringify(foldersNext)} }); return true })()`)
+  await remount()
+  const barTitles = await qa('[data-testid="wb-bm-item"]')
+  check('布景：书签栏出现测试书签', barTitles.some((t) => t.includes('P117甲')), JSON.stringify(barTitles))
+
+  // 书签项右键菜单（达笔 bookmark-ctx）
+  check('书签项右键可打开菜单', (await ctxOn('wb-bm-item', 'P117甲')) === true)
+  await sleep(300)
+  check('书签右键菜单出现', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-ctx"]')`)) === true)
+  check('书签右键菜单有「在新标签页中打开」', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-ctx-open-tab"]')`)) === true)
+  check('书签右键菜单有「修改…」', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-ctx-edit"]')`)) === true)
+
+  // 「在新标签页中打开」
+  const tabsA = (await tabs()).length
+  await click('wb-bm-ctx-open-tab')
+  const openTabId = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.url === ${JSON.stringify(BM_URL)}); return t ? t.tabId : null })()`, 8000)
+  check('「在新标签页中打开」新开标签', (await tabs()).length === tabsA + 1, `n=${(await tabs()).length} expect=${tabsA + 1}`)
+  check('新标签 URL = 书签地址', openTabId !== null, String(openTabId))
+  await closeTabByUrl(BM_URL)
+
+  // 中键打开书签（达笔 onAuxClick button===1）
+  const tabsB = (await tabs()).length
+  await evaluate(`(() => {
+    const el = Array.from(document.querySelectorAll('[data-testid="wb-bm-item"]')).find((e) => e.textContent.includes('P117甲'))
+    if (!el) return false
+    el.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+    return true
+  })()`)
+  const midTabId = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.url === ${JSON.stringify(BM_URL)}); return t ? t.tabId : null })()`, 8000)
+  check('中键打开书签 → 新开标签', (await tabs()).length === tabsB + 1, `n=${(await tabs()).length} expect=${tabsB + 1}`)
+  check('中键新标签 URL = 书签地址', midTabId !== null, String(midTabId))
+  await closeTabByUrl(BM_URL)
+
+  // 「修改…」弹窗
+  await ctxOn('wb-bm-item', 'P117甲')
+  await sleep(250)
+  await click('wb-bm-ctx-edit')
+  await sleep(350)
+  check('「修改…」打开弹窗', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-edit"]')`)) === true)
+  const editTitle = await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-bm-edit-title"]'); return e ? e.value : null })()`)
+  const editUrl = await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-bm-edit-url"]'); return e ? e.value : null })()`)
+  check('弹窗带出原名称', editTitle === 'P117甲', String(editTitle))
+  check('弹窗带出原网址', editUrl === BM_URL, String(editUrl))
+  // 非法网址 → 提示 + 不写盘
+  await setInput('wb-bm-edit-title', 'P117改')
+  await setInput('wb-bm-edit-url', 'javascript:alert(1)')
+  await click('wb-bm-edit-save')
+  await sleep(350)
+  const editHint = await q('[data-testid="wb-bm-edit-hint"]')
+  check('非法网址 → 提示文案', editHint === '网址需以 http:// 或 https:// 开头', String(editHint))
+  check('非法网址 → 弹窗不关', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-edit"]')`)) === true)
+  const bmBad = (await settingsGet()).browserBookmarks
+  check('非法网址 → 不写盘', Array.isArray(bmBad) && bmBad.some((b) => b.url === BM_URL && b.title === 'P117甲'), JSON.stringify(bmBad))
+  // 合法网址 → 保存
+  await setInput('wb-bm-edit-url', BM_URL2)
+  await click('wb-bm-edit-save')
+  await sleep(400)
+  check('保存后弹窗关闭', (await evaluate(`!!document.querySelector('[data-testid="wb-bm-edit"]')`)) === false)
+  const bmGood = (await settingsGet()).browserBookmarks
+  check('修改写盘（名称 + 网址）', Array.isArray(bmGood) && bmGood.some((b) => b.url === BM_URL2 && b.title === 'P117改'), JSON.stringify(bmGood))
+
+  // 文件夹「打开所有书签(N)」：空文件夹 → 禁用
+  const ctxFolder = async () => evaluate(`(() => {
+    const el = Array.from(document.querySelectorAll('[data-testid="wb-bm-folder"]')).find((e) => e.getAttribute('title') === 'P117夹')
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
+    return true
+  })()`)
+  check('文件夹右键可打开菜单', (await ctxFolder()) === true)
+  await sleep(300)
+  const openAllText = await q('[data-testid="wb-bm-ctx-open-all"]')
+  const openAllDisabled = await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-bm-ctx-open-all"]'); return b ? b.disabled : null })()`)
+  check('文件夹菜单有「打开所有书签(0)」', openAllText === '打开所有书签(0)', String(openAllText))
+  check('空文件夹时「打开所有书签」禁用', openAllDisabled === true, String(openAllDisabled))
+  await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`)
+  await sleep(200)
+
+  // 往文件夹里放一条书签 → N=1 → 可点 → 开新标签
+  const bmNext2 = [...(Array.isArray(saveBm) ? saveBm : []), { title: 'P117甲', url: BM_URL2 }, { title: 'P117夹内', url: BM_URL3, folderId: 'p117f1' }]
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(bmNext2)}, browserBookmarkFolders: ${JSON.stringify(foldersNext)} }); return true })()`)
+  await remount()
+  check('文件夹右键可打开菜单（含书签后）', (await ctxFolder()) === true)
+  await sleep(300)
+  const openAllText2 = await q('[data-testid="wb-bm-ctx-open-all"]')
+  const openAllDisabled2 = await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-bm-ctx-open-all"]'); return b ? b.disabled : null })()`)
+  check('文件夹菜单显示「打开所有书签(1)」', openAllText2 === '打开所有书签(1)', String(openAllText2))
+  check('有书签时「打开所有书签」可点', openAllDisabled2 === false, String(openAllDisabled2))
+  const tabsC = (await tabs()).length
+  await click('wb-bm-ctx-open-all')
+  const allTabId = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.url === ${JSON.stringify(BM_URL3)}); return t ? t.tabId : null })()`, 8000)
+  check('「打开所有书签」开了新标签', (await tabs()).length === tabsC + 1, `n=${(await tabs()).length} expect=${tabsC + 1}`)
+  check('新标签 URL = 文件夹内书签', allTabId !== null, String(allTabId))
+  await closeTabByUrl(BM_URL3)
+
+  // 还原书签与文件夹
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserBookmarks: ${JSON.stringify(Array.isArray(saveBm) ? saveBm : [])}, browserBookmarkFolders: ${JSON.stringify(Array.isArray(saveFolders) ? saveFolders : [])} }); return true })()`)
+  await remount()
+  const restoredTitles = await qa('[data-testid="wb-bm-item"]')
+  check('书签操作测试后书签已还原', !restoredTitles.some((t) => t.includes('P117')), JSON.stringify(restoredTitles))
+  const restoredBm = (await settingsGet()).browserBookmarks
+  check('还原后无 P117 测试书签', Array.isArray(restoredBm) && !restoredBm.some((b) => String(b.url).includes('p117')), JSON.stringify(restoredBm))
+
+  /* ---------- 删除浏览数据（第一百一十八阶段，对齐达笔 clear-data 弹窗） ---------- */
+  // 第一百一十九阶段前置：把偏好文件复位成缺省 → 「默认勾选」断言不受上一轮跑批残留影响
+  const PREFS_FILE = path.join(require('../lib/suite-paths.cjs').USERDATA, 'openclaw', '.openclaw', 'host-clear-data-prefs.json')
+  const writePrefs = (obj) => {
+    fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true })
+    fs.writeFileSync(PREFS_FILE, `${JSON.stringify(obj, null, 2)}\n`, 'utf8')
+  }
+  writePrefs({ cache: true, cookies: false, history: true, timeRange: 'all', cookieScope: 'all' })
+  // 前提：活动页必须是 http(s) → 弹窗才有「当前网站」范围（达笔同款条件）
+  await evaluate(`(async () => { await window.ecclaw.host.navigate(${JSON.stringify(URL_A)}); return true })()`)
+  const navToA = await waitFor(`(() => { const i = document.querySelector('[data-testid="wb-url"]'); return i && i.value === ${JSON.stringify(URL_A)} })()`, 8000)
+  check('活动页导航到 http 页（为「当前网站」范围铺路）', navToA === true, String(navToA))
+
+  const isChecked = (id) => evaluate(`(() => { const e = document.querySelector('[data-testid="${id}"]'); return e ? e.checked : null })()`)
+  const isDisabled = (id) => evaluate(`(() => { const e = document.querySelector('[data-testid="${id}"]'); return e ? e.disabled : null })()`)
+
+  // ① 菜单入口
+  await click('wb-more')
+  await sleep(400)
+  check('工具条菜单出现「删除浏览数据…」入口',
+    (await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-menu-clear-data"]'); return b ? b.textContent.includes('删除浏览数据') : false })()`)) === true)
+  await click('wb-menu-clear-data')
+  await sleep(400)
+  check('「删除浏览数据…」打开弹窗', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-data"]')`)) === true)
+  check('弹窗标题 = 「删除浏览数据」', (await q('.wb-clear-head')) === '删除浏览数据')
+
+  // ② 时间范围三档（达笔同款 all / 过去 7 天 / 过去 4 周）
+  const rangeOpts = await qa('[data-testid="wb-clear-range"] option')
+  check('时间范围下拉三档（时间不限 / 过去 7 天 / 过去 4 周）',
+    rangeOpts.length === 3 && rangeOpts[0].includes('时间不限') && rangeOpts[1].includes('过去 7 天') && rangeOpts[2].includes('过去 4 周'),
+    JSON.stringify(rangeOpts))
+  check('时间范围默认 = 时间不限', (await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-clear-range"]'); return s ? s.value : null })()`)) === 'all')
+
+  // ③ 默认勾选（达笔主进程同款：缓存开 / Cookie 关 / 记录开 / 范围不限）
+  check('默认勾选「缓存的图片和文件」', (await isChecked('wb-clear-cache')) === true)
+  check('默认不勾「Cookie 及其他网站数据」', (await isChecked('wb-clear-cookies')) === false)
+  check('默认勾选「浏览记录」', (await isChecked('wb-clear-history')) === true)
+  check('默认「删除数据」可点', (await isDisabled('wb-clear-ok')) === false)
+
+  // ④ 全不勾选 → 「删除数据」禁用（达笔同款）
+  await click('wb-clear-cache')
+  await sleep(250)
+  await click('wb-clear-history')
+  await sleep(250)
+  check('全不勾选 → 「删除数据」禁用', (await isDisabled('wb-clear-ok')) === true)
+
+  // ⑤ 勾 Cookie → 出「所有网站 / 当前网站」范围（达笔同款）
+  await click('wb-clear-cookies')
+  await sleep(300)
+  check('勾 Cookie → 出现「所有网站」范围', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-scope-all"]')`)) === true)
+  check('勾 Cookie → 出现「当前网站」范围', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-scope-site"]')`)) === true)
+  const scopeSiteText = await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-clear-scope-site"]'); if (!e) return null; const lb = e.closest('label'); return lb ? lb.textContent.trim() : null })()`)
+  check('「当前网站」带出站点名', typeof scopeSiteText === 'string' && scopeSiteText.includes('仅清除') && scopeSiteText.includes('127.0.0.1'), String(scopeSiteText))
+  await click('wb-clear-scope-site')
+  await sleep(250)
+  check('「当前网站」可选中', (await isChecked('wb-clear-scope-site')) === true)
+  await click('wb-clear-cookies')
+  await sleep(300)
+  check('取消勾 Cookie → 范围选项收起', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-scope-all"]')`)) === false)
+
+  // ⑥ 取消 → 弹窗关闭
+  await click('wb-clear-cancel')
+  await sleep(300)
+  check('「取消」关闭弹窗', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-data"]')`)) === false)
+
+  // ⑦ 快捷键 Ctrl+Shift+Delete 重开（达笔同族键）
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', ctrlKey: true, shiftKey: true, bubbles: true }))`)
+  await sleep(400)
+  check('Ctrl+Shift+Delete 打开弹窗', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-data"]')`)) === true)
+  check('重开后恢复默认勾选',
+    (await isChecked('wb-clear-cache')) === true && (await isChecked('wb-clear-history')) === true && (await isChecked('wb-clear-cookies')) === false)
+
+  // ⑧ IPC 契约通（全不勾选 = 无事可做 → 不动任何真实数据）
+  const noop = await evaluate(`(async () => { const r = await window.ecclaw.host.clearData({ cache: false, cookies: false, history: false, passwords: false, cookieScope: 'all', cookieSite: null, timeRange: 'all' }); return r })()`)
+  check('clearData IPC 通（渲染 → preload → 主进程 全链）',
+    !!noop && noop.ok === true && !!noop.cleared && noop.cleared.cache === 0 && noop.cleared.cookies === 0 && noop.cleared.history === 0,
+    JSON.stringify(noop))
+  check('非法 timeRange 被归一（不抛）',
+    (await evaluate(`(async () => { try { const r = await window.ecclaw.host.clearData({ cache: false, cookies: false, history: false, passwords: false, cookieScope: 'all', cookieSite: null, timeRange: 'evil' }); return !!(r && r.ok) } catch (e) { return false } })()`)) === true)
+  // fail-closed：勾了「当前网站」却拿不到站点 → 报错，**绝不退化成「清所有网站」**（此处不真清任何 Cookie）
+  const siteScopeBroken = await evaluate(`(async () => { try { await window.ecclaw.host.clearData({ cache: false, cookies: true, history: false, passwords: false, cookieScope: 'current-site', cookieSite: null, timeRange: 'all' }); return 'resolved' } catch (e) { return 'rejected:' + String((e && e.message) || e) } })()`)
+  check('「当前网站」缺站点 → fail-closed 报错（不清所有 Cookie）',
+    typeof siteScopeBroken === 'string' && siteScopeBroken.startsWith('rejected:'), String(siteScopeBroken))
+
+  // ⑨ 真提交一次：只清「缓存的图片和文件」（缓存可再生；**Cookie / 浏览记录一律不碰**，避免踢登录态 / 删用户历史）
+  await click('wb-clear-history')
+  await sleep(250)
+  check('只勾缓存时「删除数据」可点', (await isDisabled('wb-clear-ok')) === false)
+  await click('wb-clear-ok')
+  const closed = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-clear-data"]'); return e ? false : true })()`, 15000)
+  check('清完缓存 → 弹窗关闭', closed === true, String(closed))
+  check('清缓存无报错', (await evaluate(`!!document.querySelector('[data-testid="wb-clear-error"]')`)) === false)
+
+  /* ---------- 清理数据偏好持久化（第一百一十九阶段，对齐达笔 browser-clear-data-prefs.json） ---------- */
+  const openClearByKey = async () => {
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', ctrlKey: true, shiftKey: true, bubbles: true }))`)
+    await waitFor(`!!document.querySelector('[data-testid="wb-clear-data"]')`, 8000)
+  }
+  const rangeValue = () => evaluate(`(() => { const s = document.querySelector('[data-testid="wb-clear-range"]'); return s ? s.value : null })()`)
+
+  // ① 写路径：⑨ 那次「只清缓存」应已把偏好落盘（达笔 clearDataPrefs.set 同款：执行前落盘）
+  let savedPrefs = null
+  try { savedPrefs = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8')) } catch (e) { savedPrefs = null }
+  check('清理后偏好已落盘（缓存开 / Cookie 关 / 记录关 / 时间不限 / 所有网站）',
+    !!savedPrefs && savedPrefs.cache === true && savedPrefs.cookies === false && savedPrefs.history === false && savedPrefs.timeRange === 'all' && savedPrefs.cookieScope === 'all',
+    JSON.stringify(savedPrefs))
+  check('偏好只落五个字段（不落 passwords / cookieSite）',
+    !!savedPrefs && savedPrefs.passwords === undefined && savedPrefs.cookieSite === undefined,
+    JSON.stringify(savedPrefs))
+
+  // ② 读路径：重开弹窗 → 预填上次的选择（浏览记录未勾选 ≠ 缺省 → 证明来自偏好文件）
+  await openClearByKey()
+  const restoredHistory = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-clear-history"]'); return e ? (e.checked === false) : false })()`, 6000)
+  check('重开弹窗按偏好预填：浏览记录未勾选', restoredHistory === true, String(restoredHistory))
+  check('重开弹窗按偏好预填：缓存仍勾选', (await isChecked('wb-clear-cache')) === true)
+  await click('wb-clear-cancel')
+  await sleep(300)
+
+  // ③ 取消不写偏好（达笔同款：只有点「删除数据」才落盘）
+  writePrefs({ cache: true, cookies: false, history: false, timeRange: 'last-7d', cookieScope: 'all' })
+  await openClearByKey()
+  const restoredRange = await waitFor(`(() => { const s = document.querySelector('[data-testid="wb-clear-range"]'); return s ? (s.value === 'last-7d') : false })()`, 6000)
+  check('重开弹窗按偏好预填：时间范围 = 过去 7 天', restoredRange === true, String(restoredRange))
+  await click('wb-clear-cancel')
+  await sleep(300)
+  let afterCancel = null
+  try { afterCancel = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8')) } catch (e) { afterCancel = null }
+  check('取消弹窗不写偏好文件（达笔同款）',
+    !!afterCancel && afterCancel.timeRange === 'last-7d', JSON.stringify(afterCancel))
+
+  // ④ 偏好文件坏了 → 回落缺省（达笔 isValidPrefs 同款：不抛、回缺省）
+  fs.writeFileSync(PREFS_FILE, '{ not json at all', 'utf8')
+  await openClearByKey()
+  const fallbackRange = await waitFor(`(() => { const s = document.querySelector('[data-testid="wb-clear-range"]'); return s ? (s.value === 'all') : false })()`, 6000)
+  check('偏好文件坏了 → 回落缺省（时间范围 = 时间不限）', fallbackRange === true, String(fallbackRange))
+  check('偏好文件坏了 → 回落缺省（浏览记录勾选）', (await isChecked('wb-clear-history')) === true)
+  await click('wb-clear-cancel')
+  await sleep(300)
+
+  // ⑤ 复原：偏好文件写回缺省（下一轮跑批从干净状态开始）
+  writePrefs({ cache: true, cookies: false, history: true, timeRange: 'all', cookieScope: 'all' })
+  await openClearByKey()
+  const finalDefaults = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-clear-history"]'); return e ? (e.checked === true) : false })()`, 6000)
+  check('复原后重开弹窗 = 缺省勾选', finalDefaults === true && (await rangeValue()) === 'all')
+  await click('wb-clear-cancel')
+  await sleep(300)
+
+  /* ---------- 标签页右键菜单（第一百二十阶段，对齐达笔 browser-ctx-menu） ---------- */
+  // 准备：两个标签页（用真实地址，about:blank 无「复制」语义）
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:8898/'); await window.ecclaw.host.openTab('http://127.0.0.1:8898/'); })()`)
+  await sleep(600)
+  const p120List = await tabs()
+  const p120A = p120List[p120List.length - 2]
+  const p120B = p120List[p120List.length - 1]
+  check('准备出两个待测标签页', !!p120A && !!p120B, JSON.stringify([p120A && p120A.tabId, p120B && p120B.tabId]))
+
+  // ① 右键某个标签页 → 菜单出现，动作位与达笔一致
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p120A.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  const p120Menu = await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+  check('右键标签页弹出右键菜单', p120Menu === true, String(p120Menu))
+  const p120Items = await qa('[data-testid^="wb-tab-ctx-"]')
+  check('右键菜单动作位齐备（重新加载/复制/固定标签页/静音标签页/关闭标签页/关闭其他标签页/关闭右侧标签页）',
+    p120Items.length === 7 && p120Items[0] === '重新加载' && p120Items[1] === '复制' && p120Items[2] === '固定标签页' && p120Items[3] === '静音标签页' && p120Items[4] === '关闭标签页' && p120Items[5] === '关闭其他标签页' && p120Items[6] === '关闭右侧标签页',
+    JSON.stringify(p120Items))
+
+  // ② 固定标签页（达笔 setPinned：只打标记，不改顺序）
+  await click('wb-tab-ctx-pin')
+  await sleep(400)
+  const p120Pinned = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find(x => x.tabId === ${p120A.tabId}); return t ? t.pinned === true : false })()`, 5000)
+  check('固定标签页：主进程状态 pinned = true', p120Pinned === true, String(p120Pinned))
+  check('固定标签页：标签条出现固定标记', (await evaluate(`!!document.querySelector('[data-testid="wb-tab-pinned-${p120A.tabId}"]')`)) === true)
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p120A.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await sleep(300)
+  check('已固定的标签页菜单文案 = 取消固定', (await q('[data-testid="wb-tab-ctx-pin"]')) === '取消固定')
+
+  // ③ 静音标签页（达笔 setMuted）
+  await click('wb-tab-ctx-mute')
+  await sleep(400)
+  const p120Muted = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find(x => x.tabId === ${p120A.tabId}); return t ? t.muted === true : false })()`, 5000)
+  check('静音标签页：主进程状态 muted = true', p120Muted === true, String(p120Muted))
+  check('静音标签页：标签条出现静音标记', (await evaluate(`!!document.querySelector('[data-testid="wb-tab-muted-${p120A.tabId}"]')`)) === true)
+
+  // ④ 复制标签页（同地址新开一页）
+  const p120BeforeList = await tabs()
+  const p120Before = p120BeforeList.length
+  const p120BeforeSame = p120BeforeList.filter((t) => t.url === p120A.url).length
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p120A.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await sleep(300)
+  await click('wb-tab-ctx-duplicate')
+  await sleep(600)
+  const p120After = await tabs()
+  const p120AfterSame = p120After.filter((t) => t.url === p120A.url).length
+  check('复制标签页：标签数 +1 且同地址页 +1',
+    p120After.length === p120Before + 1 && p120AfterSame === p120BeforeSame + 1,
+    JSON.stringify({ before: p120Before, after: p120After.length, sameBefore: p120BeforeSame, sameAfter: p120AfterSame }))
+
+  // ⑤ 关闭其他标签页（达笔口径：除目标页外全关）
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p120A.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await sleep(300)
+  await click('wb-tab-ctx-close-others')
+  await sleep(900)
+  const p120Left = await tabs()
+  check('关闭其他标签页：只剩目标页', p120Left.length === 1 && p120Left[0].tabId === p120A.tabId, JSON.stringify(p120Left.map((t) => t.tabId)))
+
+  // ⑥ 标签条空白处右键 → 新建 / 恢复关闭的标签页
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tabs"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 60 })); return true })()`)
+  const p120BarMenu = await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-new"]')`, 4000)
+  check('标签条空白处右键 → 弹出「新建标签页 / 重新打开关闭的标签页」', p120BarMenu === true, String(p120BarMenu))
+  check('空白处菜单项齐备', JSON.stringify(await qa('[data-testid^="wb-tab-ctx-"]')) === JSON.stringify(['新建标签页', '重新打开关闭的标签页']))
+
+  /* ---------- 历史记录面板（第一百二十一阶段，对齐达笔 browser-history 页） ---------- */
+  // 准备：开一个真实地址的标签页 → 导航会记一条历史
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:8898/') })()`)
+  await sleep(1500)
+
+  // ① Ctrl+H 打开面板
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', ctrlKey: true, bubbles: true }))`)
+  const p121Open = await waitFor(`!!document.querySelector('[data-testid="wb-history"]')`, 6000)
+  check('Ctrl+H 打开历史记录面板', p121Open === true, String(p121Open))
+  check('面板标题 = 历史记录', (await q('[data-testid="wb-history"] .wb-history-title')) === '历史记录')
+  check('搜索框 placeholder = 搜索历史记录',
+    (await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-history-search"]'); return i ? i.placeholder : null })()`)) === '搜索历史记录')
+  check('左栏两项（历史记录 / 删除浏览数据）',
+    JSON.stringify(await qa('.wb-history-rail-item')) === JSON.stringify(['历史记录', '删除浏览数据']),
+    JSON.stringify(await qa('.wb-history-rail-item')))
+
+  // ② 行内容：时间 HH:mm + 域名 + AI 标记数与契约一致
+  await waitFor(`document.querySelectorAll('[data-testid="wb-history-row"]').length > 0`, 8000)
+  const p121Rows = await qa('[data-testid="wb-history-row"]')
+  check('有历史行', p121Rows.length > 0, String(p121Rows.length))
+  const p121Times = await qa('[data-testid="wb-history-time"]')
+  check('行时间格式 HH:mm', p121Times.length > 0 && p121Times.every((t) => /^\d{2}:\d{2}$/.test(t)), JSON.stringify(p121Times.slice(0, 3)))
+  const p121Domains = await qa('[data-testid="wb-history-domain"]')
+  check('行有域名', p121Domains.length > 0 && p121Domains.every((d) => d.length > 0), JSON.stringify(p121Domains.slice(0, 3)))
+  const p121AiShown = (await evaluate(`Array.from(document.querySelectorAll('[data-testid="wb-history-ai"]')).length`))
+  const p121AiExpect = (await evaluate(`(async () => { const l = await window.ecclaw.host.historyList(); return l.filter((x) => x.hasAgentVisit).length })()`))
+  check('AI 标记数与契约一致', p121AiShown === p121AiExpect, `${p121AiShown} vs ${p121AiExpect}`)
+
+  // ③ 搜索无命中 → 空态
+  const setHistorySearch = (v) => evaluate(`(() => {
+    const i = document.querySelector('[data-testid="wb-history-search"]')
+    if (!i) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(i, ${JSON.stringify(v)})
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  await setHistorySearch('zzz-查不到的关键词-zzz')
+  await sleep(700)
+  const p121Empty = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-history-empty"]'); return e ? e.textContent : null })()`, 6000)
+  check('搜索无命中 → 空态「没有匹配的历史记录」', p121Empty === '没有匹配的历史记录', String(p121Empty))
+
+  // ④ 清空搜索 → 行回来
+  await setHistorySearch('')
+  await sleep(700)
+  check('清空搜索 → 历史行回来', (await qa('[data-testid="wb-history-row"]')).length > 0)
+
+  // ⑤ 勾选一行 → 出现「删除（1）」
+  await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-history-check"]'); if (!c) return false; c.click(); return true })()`)
+  await sleep(400)
+  const p121DelBtn = await q('[data-testid="wb-history-del-selected"]')
+  check('勾选一行 → 出现「删除（1）」', p121DelBtn === '删除（1）', String(p121DelBtn))
+
+  // ⑥ 批量删除确认框（达笔文案）+ 取消不删
+  await click('wb-history-del-selected')
+  const p121Confirm = await waitFor(`!!document.querySelector('[data-testid="wb-history-confirm"]')`, 4000)
+  check('批量删除弹出确认框', p121Confirm === true, String(p121Confirm))
+  const p121ConfirmText = await q('[data-testid="wb-history-confirm"] .wb-history-dialog-desc')
+  check('确认框文案 = 确定要删除选中的 1 条历史记录吗？此操作无法撤销。',
+    p121ConfirmText === '确定要删除选中的 1 条历史记录吗？此操作无法撤销。', String(p121ConfirmText))
+  await click('wb-history-confirm-cancel')
+  await sleep(400)
+  check('取消 → 确认框关闭', (await evaluate(`!!document.querySelector('[data-testid="wb-history-confirm"]')`)) === false)
+
+  // ⑦ 行尾删除按钮 → 该地址从历史里消失
+  const p121FirstUrl = await evaluate(`(() => { const r = document.querySelector('[data-testid="wb-history-row"]'); return r ? r.getAttribute('data-url') : null })()`)
+  await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-history-del-row"]'); if (!b) return false; b.click(); return true })()`)
+  await sleep(1000)
+  const p121Gone = await evaluate(`(async () => { const l = await window.ecclaw.host.historyList(); return !l.some((x) => x.url === ${JSON.stringify(p121FirstUrl)}) })()`)
+  check('行删除 → 该地址从历史里消失', p121Gone === true, String(p121FirstUrl))
+
+  // ⑧ 勾选两行 → 批量删除 → 确认 → 条目 -2
+  await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-history-check"]'); if (!c) return false; c.click(); return true })()`)
+  await sleep(400)
+  await evaluate(`(() => { const cs = document.querySelectorAll('[data-testid="wb-history-check"]'); if (cs.length < 2) return false; cs[1].click(); return true })()`)
+  await sleep(400)
+  check('勾选两行 → 「删除（2）」', (await q('[data-testid="wb-history-del-selected"]')) === '删除（2）', String(await q('[data-testid="wb-history-del-selected"]')))
+  const p121Before = (await evaluate(`(async () => (await window.ecclaw.host.historyList()).length)()`))
+  await click('wb-history-del-selected')
+  await sleep(300)
+  await click('wb-history-confirm-ok')
+  await sleep(1000)
+  const p121After = (await evaluate(`(async () => (await window.ecclaw.host.historyList()).length)()`))
+  check('批量删除 → 历史条目 -2', p121After === p121Before - 2, `${p121Before} → ${p121After}`)
+
+  // ⑨ 点标题 → 面板关闭 + 当前页导航到该地址
+  const p121TitleUrl = await evaluate(`(() => { const r = document.querySelector('[data-testid="wb-history-row"]'); return r ? r.getAttribute('data-url') : null })()`)
+  await evaluate(`(() => { const t = document.querySelector('[data-testid="wb-history-title"]'); if (!t) return false; t.click(); return true })()`)
+  await sleep(1500)
+  check('点标题 → 面板关闭', (await evaluate(`!!document.querySelector('[data-testid="wb-history"]')`)) === false)
+  const p121Active = await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find((x) => x.active); return a ? a.url : null })()`, 8000)
+  check('点标题 → 当前页导航到该地址', p121Active === p121TitleUrl, `${p121Active} vs ${p121TitleUrl}`)
+
+  // ⑩ 菜单入口 + 关闭按钮
+  await click('wb-more')
+  await sleep(400)
+  check('菜单里有「历史记录…（Ctrl+H）」', (await q('[data-testid="wb-menu-history"]')) === '历史记录…（Ctrl+H）', String(await q('[data-testid="wb-menu-history"]')))
+  await click('wb-menu-history')
+  const p121Open2 = await waitFor(`!!document.querySelector('[data-testid="wb-history"]')`, 5000)
+  check('菜单点「历史记录…」→ 面板打开', p121Open2 === true, String(p121Open2))
+  await click('wb-history-close')
+  await sleep(400)
+  check('关闭按钮 → 面板关闭', (await evaluate(`!!document.querySelector('[data-testid="wb-history"]')`)) === false)
+
+  /* ---------- 下载内容页（第一百二十二阶段，对齐达笔 browser-downloads 页） ---------- */
+  const DL_DIR = process.env.ECCLAW_DOWNLOADS_DIR || ''
+  // 文件名带运行戳：下载目录里可能留着上一轮的文件 → 同名去重会递增成 (2)/(3)，
+  // 那样文件名搜索/高亮断言与「(1) 递增」断言都会假红。每轮用独立基名，断言可钉死。
+  const DL_NAME = `phase122-dl-${Date.now()}.bin`
+  const DL_BASE = DL_NAME.replace(/\.bin$/, '')
+  const dlIpc = () => evaluate(`(async () => (await window.ecclaw.host.downloadsList()))()`)
+  // 基线清零：面板断言从空态起算
+  await evaluate(`(async () => { const l = await window.ecclaw.host.downloadsList(); const ids = l.map((r) => r.id); if (ids.length) await window.ecclaw.host.downloadsRemove(ids); return ids.length })()`)
+
+  // ① 菜单入口打开面板（沙箱 OS 级真按键测不到 → 走菜单点击；Ctrl+J 由自测 C 段静态 grep 兜底）
+  await click('wb-more')
+  await sleep(400)
+  await click('wb-menu-downloads')
+  const p122Open = await waitFor(`!!document.querySelector('[data-testid="wb-dl"]')`, 5000)
+  check('菜单「下载内容…」打开面板', p122Open === true, String(p122Open))
+  check('面板标题 = 下载内容', (await q('[data-testid="wb-dl"] .wb-dl-title')) === '下载内容')
+  check('搜索 placeholder', (await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-dl-search"]'); return i ? i.placeholder : null })()`)) === '搜索下载内容')
+  const p122Empty0 = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-dl-empty"]'); return e ? e.textContent : null })()`, 5000)
+  check('清零后空态 = 暂无下载内容', p122Empty0 === '暂无下载内容', String(p122Empty0))
+
+  // ② 触发真实下载（页面内 attachment 链接 → will-download），面板开着走实时事件路径
+  await evaluate(`(async () => { await window.ecclaw.host.navigate(${JSON.stringify(`http://127.0.0.1:${PORT}/dlpage?name=${DL_NAME}`)}) })()`)
+  const p122Row = await waitFor(`!!document.querySelector('[data-testid="wb-dl-row"]')`, 10000)
+  check('下载行实时出现（事件路径）', p122Row === true, String(p122Row))
+  const p122Done = await waitFor(`!!document.querySelector('[data-testid="wb-dl-row"][data-dl-state="completed"]')`, 15000)
+  check('行进入 completed', p122Done === true, String(p122Done))
+  const p122Status = await q('[data-testid="wb-dl-status"]')
+  check('状态文案含「已完成」+ 大小', p122Status && p122Status.includes('已完成') && p122Status.includes('200 KB'), String(p122Status))
+  const p122Domain = await q('[data-testid="wb-dl-domain"]')
+  check('「来自 127.0.0.1」域名行', p122Domain && p122Domain.includes('来自 127.0.0.1'), String(p122Domain))
+  const dlList1 = await dlIpc()
+  const dlRec1 = (dlList1 || [])[0] || {}
+  check('savePath 指向下载目录', DL_DIR ? String(dlRec1.savePath).replace(/\\/g, '/').toLowerCase().startsWith(DL_DIR.replace(/\\/g, '/').toLowerCase()) : String(dlRec1.savePath).length > 0, dlRec1.savePath)
+  check('文件真实落盘', DL_DIR ? fs.existsSync(dlRec1.savePath) : fs.existsSync(String(dlRec1.savePath || '')))
+  check('completed 行有「在文件夹中显示」钮（不点）', (await evaluate(`!!document.querySelector('[data-testid="wb-dl-reveal"]')`)) === true)
+  check('completed 行文件名可打开锚点（不点）', (await evaluate(`!!document.querySelector('[data-testid="wb-dl-open"]')`)) === true)
+  const p122Time = await q('[data-testid="wb-dl-time"]')
+  check('行时间 HH:mm', /^\d{2}:\d{2}$/.test(String(p122Time)), String(p122Time))
+
+  // ③ 搜索过滤 + 高亮
+  await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-dl-search"]'); if (!i) return false; const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(i, ${JSON.stringify(DL_NAME)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(600)
+  check('搜索命中行', (await qa('[data-testid="wb-dl-row"]')).length >= 1)
+  check('命中片段有 <mark>', (await evaluate(`(() => { const n = document.querySelector('[data-testid="wb-dl-name"]'); return n ? n.querySelectorAll('mark').length : 0 })()`)) >= 1)
+  await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-dl-search"]'); if (!i) return false; const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(i, 'zzz-nomatch'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(600)
+  const p122NoHit = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-dl-empty"]'); return e ? e.textContent : null })()`, 5000)
+  check('未命中空态文案', p122NoHit === '没有匹配的下载内容', String(p122NoHit))
+  await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-dl-search"]'); if (!i) return false; const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(600)
+
+  // ④ 同名去重：再下一发 → (1) 递增文件名（重新载入发起页 → 重置「多次自动下载」限额）
+  await evaluate(`(async () => { await window.ecclaw.host.navigate(${JSON.stringify(`http://127.0.0.1:${PORT}/dlpage?name=${DL_NAME}&n=2`)}); await new Promise((r) => setTimeout(r, 300)); })()`)
+  const p122Dup = await waitFor(`(async () => { const l = await window.ecclaw.host.downloadsList(); return l.length === 2 && l.some((r) => r.filename === ${JSON.stringify(DL_BASE + ' (1).bin')}) })()`, 15000)
+  check('同名去重 (1) 递增', p122Dup === true, String(p122Dup))
+
+  // ⑤ 行移除（不删文件）
+  const p122Rem = await evaluate(`(async () => { const b = document.querySelector('[data-testid="wb-dl-remove"]'); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 700)); const l = await window.ecclaw.host.downloadsList(); return l.length === 1 })()`)
+  check('✕ 行移除 → 记录减一', p122Rem === true, String(p122Rem))
+
+  // ⑥ 全部清除（确认弹窗；文件保留）
+  await click('wb-dl-clear-all')
+  const p122Confirm = await waitFor(`!!document.querySelector('[data-testid="wb-dl-confirm"]')`, 4000)
+  check('全部清除弹确认框', p122Confirm === true)
+  const p122ConfirmText = await q('[data-testid="wb-dl-confirm"] .wb-dl-dialog-desc')
+  check('确认文案「不会删除已下载的文件」', p122ConfirmText && p122ConfirmText.includes('不会删除已下载的文件'), String(p122ConfirmText))
+  const keepPath = (await dlIpc())[0]?.savePath || ''
+  await click('wb-dl-confirm-ok')
+  const p122Cleared = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-dl-empty"]'); return e && e.textContent === '暂无下载内容' })()`, 5000)
+  check('清除后空态复位', p122Cleared === true)
+  check('清除不删文件（文件仍在）', keepPath ? fs.existsSync(keepPath) : !!DL_DIR === false)
+
+  // ⑦ Esc 关面板（渲染层 window keydown，同 phase121 打法）
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true }))`)
+  const p122Reopen = await waitFor(`!!document.querySelector('[data-testid="wb-dl"]')`, 5000)
+  check('Ctrl+J 键位挂窗可用', p122Reopen === true, String(p122Reopen))
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await sleep(500)
+  check('Esc 关闭下载面板', (await evaluate(`!!document.querySelector('[data-testid="wb-dl"]')`)) === false)
+
+  console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
+  server.close()
+  ws.close()
+  process.exit(fail > 0 ? 1 : 0)
+})().catch((e) => { console.error('E2E ERROR:', e.message); process.exit(2) })

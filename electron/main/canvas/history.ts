@@ -36,7 +36,8 @@ const OPERATION_TYPES = new Set([
   'patchNodes',
   'removeNodes',
   'upsertEdges',
-  'removeEdges'
+  'removeEdges',
+  'reorderNodes'
 ])
 
 const NODE_TYPES = new Set(['text', 'image', 'group'])
@@ -111,6 +112,13 @@ function normalizeItem(raw: unknown): CanvasOperationItem | null {
     const edgeIds = obj.edgeIds.filter(isNonEmptyString)
     if (edgeIds.length === 0) return null
     return { type, edgeIds }
+  }
+  if (type === 'reorderNodes') {
+    // 第一百三十阶段：调层操作的载荷 = 节点 id 的新顺序
+    if (!Array.isArray(obj.order)) return null
+    const order = obj.order.filter(isNonEmptyString)
+    if (order.length === 0) return null
+    return { type, order }
   }
   return null
 }

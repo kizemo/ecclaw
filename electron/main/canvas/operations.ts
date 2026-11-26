@@ -271,6 +271,24 @@ function applyItem(doc: CanvasDocument, item: CanvasOperationItem): void {
     return
   }
 
+  if (item.type === 'reorderNodes') {
+    // 第一百三十阶段：调层（置顶/上移/下移/置底）。
+    // 载荷 = 节点 id 的**新顺序**（自底向上）；必须是现有节点的一个全排列。
+    const order = item.order ?? []
+    if (order.length !== doc.nodes.length) {
+      throw new CanvasOpError('invalid', `节点顺序长度不匹配：${order.length} ≠ ${doc.nodes.length}`)
+    }
+    const byIdLocal = new Map(doc.nodes.map((n) => [n.id, n]))
+    const seen = new Set<string>()
+    for (const id of order) {
+      if (!byIdLocal.has(id)) throw new CanvasOpError('invalid', `节点不存在：${id}`)
+      if (seen.has(id)) throw new CanvasOpError('invalid', `节点顺序里有重复：${id}`)
+      seen.add(id)
+    }
+    doc.nodes = order.map((id) => byIdLocal.get(id) as CanvasNode)
+    return
+  }
+
   throw new CanvasOpError('invalid', `未知操作类型：${String((item as CanvasOperationItem).type)}`)
 }
 

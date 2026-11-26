@@ -37,7 +37,7 @@ function check(name, ok, detail = '') {
 /** 造一张左红右蓝的源图 PNG（@napi-rs/canvas，既有依赖） */
 function makeSeedPng(target) {
   const cv = require(path.join(
-    'F:/soft/00selfmade/ecclaw',
+    path.join(__dirname, '..', '..'),
     'node_modules',
     '@napi-rs',
     'canvas'

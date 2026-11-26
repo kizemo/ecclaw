@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { app } from 'electron'
 import { resolveMediaPath } from './media'
+import { computeDrawOrder } from '../../shared/canvas-layer'
 import type { CanvasDocument, CanvasNode } from '../../shared/types'
 
 /**
@@ -320,13 +321,10 @@ export async function renderCanvasPng(
   }
   ctx.restore()
 
-  // ---- 节点（按文档顺序，group 先画，子节点后画，压在 group 上）----
-  const ordered = [...doc.nodes].sort((a, b) => {
-    const ga = a.type === 'group' ? 0 : 1
-    const gb = b.type === 'group' ? 0 : 1
-    if (ga !== gb) return ga - gb
-    return 0
-  })
+  // ---- 节点（按文档顺序画；父节点一定先于子节点）----
+  // 第一百三十阶段：图层顺序 = 文档 nodes 数组顺序（屏幕 zIndex 同源），
+  // 不再把 group 一律压到底 —— 那样导出跟屏幕看到的层叠对不上。
+  const ordered = computeDrawOrder(doc.nodes)
 
   for (const node of ordered) {
     const r = rects.get(node.id)

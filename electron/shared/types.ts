@@ -877,6 +877,7 @@ export type CanvasOperationType =
   | 'removeNodes'
   | 'upsertEdges'
   | 'removeEdges'
+  | 'reorderNodes'
 
 /** 节点局部修改（patchNodes 用） */
 export interface CanvasNodePatch {
@@ -914,6 +915,13 @@ export interface CanvasOperationItem {
   edges?: CanvasEdge[]
   /** removeEdges 的载荷 */
   edgeIds?: string[]
+  /**
+   * reorderNodes 的载荷（第一百三十阶段）：**节点 id 的新顺序**（自底向上 = 数组下标小 = 压在下面）。
+   *
+   * 必须是文档现有节点 id 的一个**全排列**（不多不少、每个 id 恰好一次），
+   * 否则主进程报 invalid。渲染侧算好顺序后整份下发 → 逆操作就是把旧顺序再发一遍。
+   */
+  order?: string[]
 }
 
 /**

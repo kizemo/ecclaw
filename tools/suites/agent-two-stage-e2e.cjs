@@ -1,0 +1,156 @@
+// agent 真调用写操作（两段式）：openclaw agent --local 通过 MCP 工具 ecclaw_click 点页面，
+// 工具立即返回 pending 票据 → 脚本在渲染进程点「允许」→ agent 用 ecclaw_approval_status 轮询 → 拿到结果。
+// 用法: node agent-two-stage-e2e.cjs
+const { spawn } = require('node:child_process')
+const path = require('node:path')
+
+const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
+const STATE = require('node:path').join(require('../lib/suite-paths.cjs').USERDATA, 'openclaw', '.openclaw')
+const ROOT = require('node:path').join(require('../lib/suite-paths.cjs').USERDATA, 'openclaw')
+const REPO = path.join(__dirname, '..', '..')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const MESSAGE =
+  '用 MCP 工具 ecclaw-host__ecclaw_click 点击验证页上的按钮，selector 参数填 #btn-increment。' +
+  '（页面在 http://127.0.0.1:8897/，如果还没打开就用 ecclaw_open_page 打开它。）' +
+  '重要：ecclaw_click 会返回 {status:"pending", approvalId}，这是两段式确认 —— ' +
+  '请用 ecclaw-host__ecclaw_approval_status 传入该 approvalId，每隔 2 秒轮询一次，' +
+  '直到 status 变成 executed / failed / rejected / timeout 为止，再据实汇报最终状态。' +
+  '完成后只回复一句话说明最终结果。'
+
+async function findAppTarget() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const list = await (await fetch(`${CDP}/json/list`)).json()
+      const t = list.find((x) => x.type === 'page' && x.url.includes('out/renderer/index.html'))
+      if (t) return t
+    } catch {}
+    await sleep(500)
+  }
+  throw new Error('CDP 主应用目标未就绪')
+}
+
+function connect(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url)
+    ws.onopen = () => resolve(ws)
+    ws.onerror = (e) => reject(new Error(`ws error: ${e.message ?? 'unknown'}`))
+  })
+}
+
+function client(ws) {
+  let seq = 0
+  const pending = new Map()
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data)
+    if (pending.has(m.id)) {
+      pending.get(m.id)(m)
+      pending.delete(m.id)
+    }
+  }
+  // 第一百三十阶段迁入仓内：目标重建 / 渲染进程卡死时 send 永不回 → 必须有超时，
+  // 否则整套挂死会连带把整批跑批卡住（实测卡了 15 分钟才被跑批器超时杀掉）。
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = ++seq
+      const to = setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id)
+          resolve({ __timeout: true })
+        }
+      }, 10000)
+      pending.set(id, (m) => {
+        clearTimeout(to)
+        resolve(m)
+      })
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  const evaluate = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (r && r.__timeout) return undefined
+    if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 300))
+    return r.result?.result?.value
+  }
+  return { evaluate }
+}
+
+async function main() {
+  const app = client(await connect((await findAppTarget()).webSocketDebuggerUrl))
+
+  const mode = await app.evaluate('window.ecclaw.host.writeGuardMode()')
+  if (mode !== 'ask') {
+    await app.evaluate("window.ecclaw.host.setWriteGuardMode('ask')")
+  }
+  const before = await (await fetch('http://127.0.0.1:8897/api/writer/stats')).json()
+
+  const child = spawn(
+    process.execPath,
+    [`${REPO}/node_modules/openclaw/openclaw.mjs`, 'agent', '--local', '--json', '--message', MESSAGE,
+     '--session-id', 'ecclaw-two-stage-e2e'],
+    {
+      cwd: REPO,
+      env: {
+        ...process.env,
+        HOME: ROOT,
+        USERPROFILE: ROOT,
+        OPENCLAW_STATE_DIR: STATE,
+        OPENCLAW_CONFIG_PATH: `${STATE}/openclaw.json`,
+        ECCLAW_DESKTOP: '1'
+      }
+    }
+  )
+  let stdout = ''
+  let stderr = ''
+  child.stdout.setEncoding('utf8')
+  child.stderr.setEncoding('utf8')
+  child.stdout.on('data', (c) => (stdout += c))
+  child.stderr.on('data', (c) => (stderr += c))
+
+  const out = { mode, before, cardSeen: null, cardText: null, approved: false }
+
+  // 轮询：出现「还带按钮」的卡片就点「允许」
+  const watcher = (async () => {
+    const deadline = Date.now() + 240000
+    for (let i = 0; i < 200; i++) {
+      if (Date.now() > deadline) break
+      await sleep(1000)
+      const card = await app.evaluate(
+        "(() => { const cards=[...document.querySelectorAll('.approval-card')]; const c=cards.find(c=>[...c.querySelectorAll('button')].some(b=>b.textContent.trim()==='允许')); return c ? c.textContent.trim() : null })()"
+      )
+      if (card) {
+        out.cardSeen = true
+        out.cardText = card
+        const r = await app.evaluate(
+          "(() => { const cards=[...document.querySelectorAll('.approval-card')]; const c=cards.find(c=>[...c.querySelectorAll('button')].some(b=>b.textContent.trim()==='允许')); if(!c) return 'NOT_FOUND'; const b=[...c.querySelectorAll('button')].find(b=>b.textContent.trim()==='允许'); b.click(); return 'CLICKED' })()"
+        )
+        out.approved = r === 'CLICKED'
+        return
+      }
+    }
+  })()
+
+  // agent 子进程必须有上限：openclaw agent --local 可能一直不退出 → 同样会挂死整批
+  const AGENT_TIMEOUT_MS = 240000
+  const exit = await new Promise((resolve) => {
+    const killer = setTimeout(() => {
+      out.agentTimeout = true
+      try { child.kill() } catch { /* 已退出 */ }
+      resolve('TIMEOUT')
+    }, AGENT_TIMEOUT_MS)
+    child.on('exit', (code) => { clearTimeout(killer); resolve(code) })
+    child.on('error', (e) => { clearTimeout(killer); resolve('ERROR:' + e.message) })
+  })
+  await watcher
+  out.exitCode = exit
+  out.stdout = stdout.slice(-6000)
+  out.stderr = stderr.slice(-2500)
+  out.mcpErrorCount = (stderr.match(/MCP error/g) || []).length
+  out.after = await (await fetch('http://127.0.0.1:8897/api/writer/stats')).json()
+  out.pendingLeft = await app.evaluate('window.ecclaw.host.pendingApprovals().then(a=>a.length)')
+  console.log(JSON.stringify(out, null, 2))
+}
+
+main().catch((e) => {
+  console.error('验证失败：', e.stack ?? e.message)
+  process.exit(1)
+})

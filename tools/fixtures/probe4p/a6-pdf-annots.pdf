@@ -1,0 +1,52 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R] >>
+endobj
+4 0 obj
+<< /Length 44 >>
+stream
+BT /F1 14 Tf 20 120 Td (PDF Body Text) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [20 120 120 140] /Border [0 0 0] /A << /Type /Action /S /URI /URI (https://example.com/pdf) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [20 80 120 100] /Border [0 0 0] /A << /Type /Action /S /GoTo /D [3 0 R /Fit] >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Text /Rect [200 160 220 180] /Contents <FEFF8FD9662F002000500044004600206CE891CA51855BB9> /T <FEFF00500044004600206CE891CA4F5C8005> /Name /Comment >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T <FEFF5BA162794EBA> /V <FEFF5F204E095DF25BA16279> /Rect [50 40 200 60] >>
+endobj
+10 0 obj
+<< /Title <FEFF00500044004600206587686368079898> /Author <FEFF00500044004600204F5C8005540D> /Subject <FEFF00500044004600204E3B9898> /Keywords <FEFF5173952E8BCD4E00002C5173952E8BCD4E8C> /Creator <FEFF6D4B8BD55DE55177> /Producer <FEFF6D4B8BD5005000440046751F62105668> /CreationDate (D:20260101120000Z) >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000090 00000 n 
+0000000147 00000 n 
+0000000307 00000 n 
+0000000401 00000 n 
+0000000471 00000 n 
+0000000621 00000 n 
+0000000756 00000 n 
+0000000947 00000 n 
+0000001079 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R /Info 10 0 R >>
+startxref
+1398
+%%EOF
