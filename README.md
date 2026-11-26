@@ -3540,7 +3540,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （唯一红 = phase89「窗口取到图标位图」长期噪声，非本阶段回归）。
 - **前置基线**：L1 全量 `run175`（106 套）与 phase134 推定 **2920/4/2** **逐项命中** → 采纳新基线
   **106 套 2920 PASS / 4 FAIL / 2 SKIP**（红 = phase89 1 + phase3r 2 + phase4s 1，三套长期已知噪声）。
-- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `90bbb36`。
 
 ## 6. 技能与文件库` 之前。
 
