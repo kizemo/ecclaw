@@ -42,15 +42,25 @@ function cdpClient(ws) {
     const m = JSON.parse(ev.data)
     if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) }
   }
-  const evaluate = (expression) => new Promise((resolve) => {
+  // 通用 CDP 命令（带超时：目标被关掉时 onmessage 永远不来）
+  const raw = (method, params = {}) => new Promise((resolve) => {
     const mid = ++id
-    pending.set(mid, resolve)
-    ws.send(JSON.stringify({ id: mid, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
-  }).then((r) => {
+    const to = setTimeout(() => {
+      if (pending.has(mid)) { pending.delete(mid); resolve({ __timeout: true }) }
+    }, 8000)
+    pending.set(mid, (m) => { clearTimeout(to); resolve(m) })
+    try {
+      ws.send(JSON.stringify({ id: mid, method, params }))
+    } catch {
+      clearTimeout(to)
+      resolve({ __timeout: true })
+    }
+  })
+  const evaluate = (expression) => raw('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }).then((r) => {
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 300))
     return r.result?.result?.value
   })
-  return { evaluate }
+  return { evaluate, send: raw }
 }
 
 /* ---------------- MCP 客户端 ---------------- */
@@ -120,10 +130,20 @@ const results = []
 const record = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name} · ${detail}`) }
 
 /* 正常关闭 + 重启 Electron（保住 persist 分区 cookie）；返回新的桥接端点 */
-function restartElectron(oldPort) {
+async function restartElectron(oldPort, app) {
   // 第一百三十阶段：重启改走仓内沙箱启动器（独立虚拟桌面 → 不抢前台；铁律 15/18）
   const REPO_ROOT = path.join(__dirname, '..', '..')
   const cdpPort = process.env.ECCLAW_CDP_PORT || '9223'
+  // 第一百三十阶段补：**先优雅退出（Browser.close）再兜底强杀**。
+  // 旧实现直接 `Stop-Process -Force` → Chromium 来不及把 persist partition 的 cookie 落盘
+  // → 「重启后 A 店的登录态仍在（persist partition 生效）」假红（run169 / run170 都复现 44/1）。
+  try { await app.send('Browser.close', {}) } catch { /* 已退出 */ }
+  for (let i = 0; i < 20; i++) {
+    let alive = true
+    try { await fetch(`http://127.0.0.1:${cdpPort}/json/version`) } catch { alive = false }
+    if (!alive) break
+    await sleep(500)
+  }
   spawnSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', path.join(REPO_ROOT, 'tools', 'stop-sandbox-electron.ps1'), String(cdpPort)],
     { stdio: 'ignore', timeout: 120000 })
   spawnSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', path.join(REPO_ROOT, 'tools', 'start-sandbox-electron.ps1'),
@@ -253,7 +273,7 @@ async function cookieEcho(url) {
   /* ============ F. 重启后仍然持久 ============ */
   await call('ecclaw_profile_use', { id: 'default' })
   const oldPort = JSON.parse(fs.readFileSync(bridgeFile, 'utf8')).port
-  await restartElectron(oldPort)
+  await restartElectron(oldPort, app)
   const t2 = await findAppTarget()
   app = cdpClient(await connect(t2.webSocketDebuggerUrl))
   record('重启后 Electron 重新就绪（CDP 可连）', !!t2?.webSocketDebuggerUrl, String(t2?.id ?? ''))

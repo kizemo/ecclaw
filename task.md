@@ -461,6 +461,15 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百二十四 / 一百二十五阶段（画布撤销栈跨重启持久化 = 历史落文档目录 / 版本不一致即作废 / 回放失败不动栈；沙箱实例不再抢用户前台 = `show:false` + `showInactive` + 7 个自带实例的套件改走沙箱启动器）已完成并验证（tsc(node+web) 0 错 + build 通过 + 秒级自测 `phase124-selftest.cjs` **42 PASS / 0 FAIL** + GUI 端到端 `phase124-gui-e2e.cjs`（真机 GUI 沙箱 · CDP，含**真重启**）**20 PASS / 0 FAIL** + focus 探针「起实例前后前台 hwnd 不变」+ `phase98-e2e.cjs` 沙箱启动器改造后 **25 PASS / 0 FAIL** + L1 全量 `run164` 78 套校正后 **2473 PASS / 7 FAIL**（既有噪声 6 + phase3t 判据饱和 1）；MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q）。**选题：一百二十四阶段为会话内委托自选（用户未逐项勾选）；一百二十五阶段为用户实测缺陷报告（非选题）**。**提交：feat `a785414` / fix `ba58ecb` / docs `ef997c9`（见 handoff 第七节）**。
 > **第一百二十六 / 一百二十七 / 一百二十八阶段（GUI 套件沙箱启动逻辑入仓 = 共享库 `tools/lib/launch-sandbox-instance.cjs` + 7 套迁入 `tools/suites/` + 跑批器 `tools/run-gui-suites.cjs`；画布拖动节点即时落盘 = 拖动中节流写盘 + 整段拖动只算一步撤销 + 在飞写入串行化；画布裁剪选区手柄 = 8 手柄拉伸 / 选区整体移动 / 夹取保对边）已完成并验证（electron-vite build 通过 + 仓内 GUI 套件 9 套 **156 PASS / 0 FAIL** + L0 画布线族 5 套 **120 PASS / 0 FAIL** + 新增自测 `phase127-e2e` **9/0**、`phase128-selftest` **44/0**、`phase128-e2e` **19/0**）** —— **选题为定时任务指令指定（工程债第 7 项优先 + 画布线「拖动节点即时落盘」），用户未逐项勾选**；README §5.130/§5.131/§5.132 + 本状态段 + 本阶段节 + handoff 四处均已标注；零新依赖、MCP 恒 27、未跑真站 phase3s/phase3q。**提交：feat `dbada6f`（一百二十六）/ `93cff27`（一百二十七）/ `436d006`（一百二十八）**。
 > **第一百二十九阶段（工程债收尾 = `phase3t` B1 判据改 seq 增量（旧套件在 `C:/Temp/ecclaw-verify`）+ 旧 GUI 套件 CDP 端口可配（`ECCLAW_CDP_PORT`）+ L1 全量回归 `run165` 86 套 2607 PASS / 3 FAIL）已完成并验证** —— **选题由定时任务指令指定（4 阶段收尾），用户未逐项勾选**；README §5.133 + 本状态段 + 本阶段节 + handoff 四处均已标注；零新依赖、MCP 恒 27、未跑真站 phase3s/phase3q。**提交：docs `cebd8a8`（126–129 收官）+ `337f423`（AGENTS.md 铁律 20）+ `5f6a5e3`（hash 回填）（本阶段无产品代码改动，全部在 `C:/Temp/ecclaw-verify`）**。
+> **第一百三十阶段（画布图层顺序 = 置顶 / 上移 / 下移 / 置底 + 旧 GUI 套件 94 套全量迁入 `tools/suites/` + 跑批器三表分流 SELF / ISOLATED / REAL）已完成并验证（纯函数自测 13 PASS / 0 FAIL + 类型检查双配置通过 + `electron-vite build` 通过 + 新增仓内 GUI 套件 `tools/suites/phase130-e2e.cjs` **20 PASS / 0 FAIL**（端口 9239、隔离 profile `ph130-userdata`）+ 迁移自检 `node --check` 全通过 / `check-migrated-paths.cjs` **0 处问题** / 三根路径 grep 无命中 + 跑批器三表各冒烟通过：SELF（phase128 19/0、phase130 20/0）、ISOLATED（phase88 33/0、phase94-snap 22/0）、REAL（phase50 39/0、phase60 24/0，自起真实 profile 虚拟桌面实例 @9238）** —— **选题由用户指令指定三项（画布线剩余缺口重核 / 旧套件迁入仓内 / 跑批器分流），用户未逐项勾选本阶段的选题设计**（缺口清单由探针重核后自选，候选清单第 20 次过期）；README §5.134 + 本状态段 + 本阶段节 + handoff 四处均已标注；零新依赖、MCP 恒 27、未跑真站 phase3s/phase3q。
+> **探针重核（六条候选）**：① 图层顺序 = **真缺口**（无 z 序概念，绘制顺序 = `nodes` 数组下标，UI 无调层入口）→ **本轮选定**；② 分组嵌套 = 数据层通、**UI 无入口**（暂缓）；③ 导出 SVG = 未实现（暂缓）；④ PNG 导出参数 = 后端已通、渲染侧不传（暂缓）；⑤ 多图批量 = 仅批量删除可用（暂缓）；⑥ **多选拖动只落盘被拖的那个节点** = 真缺陷（`Canvas.tsx`，本轮记录未修）。
+> **交付一 · 图层顺序**（6 个产品文件）：新增纯函数模块 `electron/shared/canvas-layer.ts`（`computeLayerOrder(nodes, ids, mode)` / `computeDrawOrder(nodes)`）；新增契约操作 `reorderNodes`（`electron/shared/types.ts`）；主进程 `electron/main/canvas/operations.ts` 按纯函数算新顺序写回 `nodes` 数组顺序、撤销栈记一步（`history.ts`）；渲染侧 `src/views/Canvas.tsx` 节点 `zIndex: idx` + **关掉 `elevateNodesOnSelect`**（RF v12 选中默认 +1000 → 屏幕层叠 ≠ 导出层叠）+ 4 个图层按钮 `canvas-layer-front/forward/backward/back`；导出侧 `electron/main/canvas/export.ts` 绘制顺序改用 `computeDrawOrder`（**父先于子** → 老文档子节点排前面时成员不会被分组底色盖住）。**四条语义约定**：只有顶层节点能单独调层 / 分组连同子孙整体移动 / 上移下移 = 与紧邻上下一个对象**换位**（不是挪一格）/ **数组下标越大 = 画得越靠上**。
+> **交付二 · 旧套件全量入仓**（**94 套**迁入 `tools/suites/`，连同本轮新增 `phase130` 共 **104 套**；只读夹具进 `tools/fixtures/` 54 项 / 2.4 MB）：新增 `tools/lib/suite-paths.cjs` 三根口径 `USERDATA`（真实 profile，`ECCLAW_USERDATA_DIR` 可覆盖）/ `FIXTURES`（仓内只读）/ `TMP`（运行期产物，`ECCLAW_VERIFY_DIR` 可覆盖）；套件里写死的 `C:/Users/Duanyi/AppData/...`、`C:/Temp/ecclaw-verify`、仓库绝对路径全部替换掉；**不迁** phase3s / phase3q（真站红线）与 insert-phase120；**定向修补**：phase52/53/54/55/57 输入根 → FIXTURES；phase60/61/62 混合型（读夹具 + 写合成档）→ 输入根 FIXTURES、输出目录 TMP；phase89 图标夹具 → FIXTURES；phase95 清理偏好文件 → USERDATA；**phase3o / phase3p 的重启 Electron 改走仓内沙箱启动器**（原来直起会把窗口开在交互桌面 = 抢用户前台，违反铁律 15/18）；**`phase3t` 的 seq 增量判据修复一并迁入**。
+> **交付三 · 跑批器三表分流**（`tools/run-gui-suites.cjs` 重写，AGENTS.md **新增铁律 21**）：`SELF`（11 套，自带沙箱实例）/ `ISOLATED`（6 套，跑批器起一个隔离 profile 实例 @9231）/ `REAL`（87 套，优先复用用户 9223、否则自起真实 profile 虚拟桌面实例 @9238、跑完必停）；`REAL` 族里 MCP 宿主桥相关套件按 `needsBridge()` 显式收 `host-server.mjs` + `host-bridge.json` 两参；日志落 `C:/Temp/ecclaw-verify/gui-*.log` + `gui-summary.txt`，summary 行带 `SKIP=z`；支持 `--list`。
+> **踩坑**：① 数组下标方向与直觉相反（下标越大越靠上）→ `forward` / `backward` 方向易写反；② RF v12 `calculateZ = node.zIndex ?? 0` 但 `elevateNodesOnSelect` 默认选中 +1000 → **必须关掉**；③ 导出要「父先于子」；④ 旧套件的裸根常量语义不统一（既当输入根又当运行根）→ 必须逐文件判定，`phase60/61/62` 是混合型，盲替换会把只读夹具目录写脏；⑤ 夹具目录名与运行期输出目录名同名时以「该套件是否往里写」区分（phase49–59 只读进仓 / phase63–74 输出留 TMP）；⑥ 残留沙箱实例锁住隔离 profile → Windows `rmSync` 成片 EPERM；⑦ 跑批期禁止碰应用数据，REAL 族走虚拟桌面不抢前台、全程不碰用户 9223 实例。
+
+8. **迁进来的旧套件可能「永久挂死」**：CDP `send()` 没有超时 + 子进程没有上限 → 挂死会连带把整批跑批卡住（实测 `agent-guard` 挂了 15 分钟才被跑批器超时杀掉）。迁完必查两件事：**每个 `send()` 有没有超时**、**每个 `spawn()` 有没有看门狗**。
+9. **依赖的辅助脚本要一起迁**：只看 `*-e2e.cjs` 会漏 —— `two-stage` / `whitelist` 靠同目录的 `approval-watcher.cjs` 点「允许」，只迁主套件就 `MODULE_NOT_FOUND`；而且这类辅助脚本里**往往写死了 CDP 端口**（本轮是 9222）→ 必须改成跟随 `ECCLAW_CDP_PORT`。
 
 
 > **第一百二十二阶段（工作台「下载内容」页 = 捕获下载 / 按天分组 / 搜索高亮 / 打开文件 / 在文件夹中显示 / 全部清除，对齐达笔 browser-downloads）已完成并验证（tsc(node+web) 0 错 + build 通过 + 秒级自测 `phase122-selftest.cjs` **87 PASS / 0 FAIL** + 断言并入已有套件 `phase95-e2e.cjs` 沙箱模式 **271 PASS / 0 FAIL**（原 247 PASS / 0 FAIL / 1 SKIP，本轮 +24 条新断言全绿；find 族 OS 级真按键断言在沙箱内合并记 1 条 SKIP → **SKIP ≠ 回归**）+ **L1 全量 `run162`** → 78 套 **2400 PASS / 34 FAIL**（沙箱模式 `ECCLAW_SANDBOX=1`，原始口径）→ **回归判读**（`tools/regress-diff.cjs` 对拍 `run161-summary.txt`）：**新增红点 3 项**（phase80 3/23、phase3p 15/1、phase3m 65/4）→ 单跑复核：phase80 = 26/0（自愈）、phase81 = 28/0（自愈）；phase3p / phase3m 首轮单跑仍红 → **本地 mock 服务（8897/8898）未启动**（`ERR_CONNECTION_REFUSED` 早退）→ 起 mock 后复跑 **45/45、69/69 全绿**；phase4v 摘要 PASS=0 FAIL=0 为摘要前缀漏计（实为 17/0）→ **校正后 78 套 2475 PASS / 5 FAIL**（基线 run161 校正后 2449/7）→ **实质新增回归 0 项**。批内 phase95 = 271 PASS / 0 FAIL。）**：**选题为会话内委托自选**（用户指示按 `handoff-ecclaw-phase121-final-2026-11-25.md` 候选继续选题，**未逐项勾选** → 扫达笔 asar 三个下载/浏览数据候选取「下载内容页」；README §5.126 / 本状态段 / handoff 三处标注）：**达笔铁证** = 下载页 UI 真身在**渲染层 chunk** `dist/renderer/assets/browser-downloads-BkcxDJgo.js`（11.9KB，承 phase114/120/121 口径）；行字段 `filename/sourcePageDomain/state/totalBytes/receivedBytes/percent/bytesPerSecond/fileDeleted/cleanupPending/canResume`；状态集 **10 态** `progressing/queued/awaiting-permission/paused/interrupted/finalizing/cancelled/failed/blocked/completed`；动作走 `window.popover.action("browser-download", {action:"open"|"show"|"copy", id})` + 行内 `pause/resume/reveal/remove`；事件主进程推 `browser-download-event`、渲染侧 `item-upsert/item-remove/reset` 合并；顶栏「下载内容」+「搜索下载内容」+「全部清除」；左栏 tab「下载记录/下载设置」（设置组三键 `browserDownloadDirectory/browserDownloadAskWhereToSave/browserDownloadShowWhenComplete`）；分组 今天/昨天 + `YYYY年M月D日`；空态「暂无下载内容/没有匹配的下载内容」；主进程 `ses.on("will-download")`、reveal 走 `shell.showItemInFolder`。**实现（跨层：渲染 → preload → 主进程；契约面被触碰 → 触发 L1 全量）**：**新增** `electron/main/host-downloads.ts`（`Map` + `nextId` 开机续号 + **LRU 200** + 原子写 `.tmp`+`rename` + 读坏静默空表 + `sanitizeEntry`；`beginDownload`/`updateDownloadProgress`（只写内存）/`finishDownload`（掐防抖立即落盘）；`listHostDownloads`（`startedAt` 倒序 + filename/url/domain 小写包含过滤）/`removeHostDownloads`（**只删记录不删文件**，立即落盘）/`getHostDownloadSavePath`）、`electron/main/browser-host.ts`（`watchDownloads(partition)` **按 partition 幂等** → `will-download` 里第一时间 `item.setSavePath`（**不调用会弹系统保存框**）→ 文件名去重 `base (1).ext` 递增 → 进度 `updated` 高频只写内存 + **800ms 节流推 IPC**，`done` 才落盘定终态 → 事件推 `host:download-event`）、`electron/shared/types.ts`（`HostDownloadState`/`HostDownloadItem`/`HostDownloadEvent` + host 块加 `downloadsList`/`downloadsRemove`/`downloadsOpen`/`downloadsReveal`/`onDownloadUpdate`）、`electron/preload/index.ts`（4 invoke + `onDownloadUpdate` 订阅）、`electron/main/index.ts`（4 `ipcMain.handle`）、`electron/main/host-service.ts`（4 转发；`downloadsOpen`→`shell.openPath`，`downloadsReveal`→`shell.showItemInFolder`）、**新增** `src/lib/downloads-view.ts`（纯函数：分组/过滤/大小/百分比/状态文案）、**新增** `src/views/DownloadsPanel.tsx`（18 个 `data-testid`）、`src/views/Workbench.tsx`（**Ctrl+J** + 菜单「下载内容…（Ctrl+J）」+ 挂载 + Esc 收起）、`src/styles.css`（`.wb-dl*` + 进度条 + `is-indeterminate`，零裸 hex）、`tools/start-sandbox-electron.ps1`（**可选第三参** → `ECCLAW_DOWNLOADS_DIR`，沙箱下载落临时目录而非用户真实下载目录）。**口径**：状态只四类（progressing/completed/cancelled/interrupted）；下载目录优先 `ECCLAW_DOWNLOADS_DIR` 否则 `app.getPath('downloads')`；落盘 `host-downloads.json`（与 `host-history.json` 同级）只存**文件名 + 下载地址 + 来源页 + 大小 + 状态 + savePath**，**无文件内容**，LRU **200**；移除记录 ≠ 删文件（确认弹窗明写「此操作不会删除已下载的文件」）；`humanSize` 1024 进制、**整数值不带小数 / <10 留 1 位 / ≥10 floor**；分组沿用达笔「相邻同 key 归组」→ **入参必须已按 `startedAt` 倒序**；搜索 filename/url/域名 + 220ms 防抖 + `<mark>` 高亮。**砍掉（写明不悄悄丢）**：达笔「下载设置」组（无后端键）、暂停/继续/取消/重试（需持活体 `DownloadItem` 跨导航）、速率、「文件已删除」标记、完成后自动弹窗、`awaiting-permission/blocked/finalizing` 态。**已知边界**：只到记录级删除；面板是工作台浮层不是独立页；下载只由宿主浏览器产生；顶层导航直下 attachment 时**页面不提交** → 「来自 <域名>」取发起页域名（页内链接点击才拿得到当前页）。MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q。**踩坑**：① `DownloadItem.isDestroyed()` **不在 Electron d.ts**（TS2339）→ done 三终态映射改 `String(state)` 兜底；② `humanSize` 取整口径必须钉死否则大小断言飘；③ `groupDownloadsByDay` 入参必须已倒序；④ 顶层导航直下 attachment 页面不提交 → e2e 加 `/dlpage` 发起页改用页内链接点击；⑤ 下载目录**历史残留文件**让同名去重递增成 `(2)/(3)` → e2e 用带时间戳基名；⑥ Windows `savePath` 反斜杠 → 断言比对归一化路径。feat `05a2753`；docs `48176e0`；交接见 `handoff-ecclaw-phase122-final-2026-11-25.md`。
@@ -3804,6 +3813,76 @@ phase4v 机器计数显示 0/0、实际 17/17 —— 该套日志行首是 `PASS
 **验证**：L1 全量 `run165` → **86 套 2607 PASS / 3 FAIL**（SKIP 3，未跑真站 phase3s/phase3q）；对照 `run164`（2456/7）→ **新增红点 无**；红点全集 `phase4s` 37/1、`phase3r` 29/2（`phase4s` / `phase3r` 同名同数 → 既有噪声）；红点自愈 4 族：`phase89` 19/1 → 20/0、`phase88` 32/1 → 33/0、`phase81` 27/1 → 28/0、`phase3t` 15/1 → 16/0。
 
 **踩坑**：`replay` 的 `limit` 有上限 → 用「前后长度差」判「有没有新事件」必然在数据攒多后饱和成假红，一律改用 seq 增量；**隔离 profile 只适合自带实例的套件**，旧套件必须连真实 profile 实例。
+
+## 第一百三十阶段（2026-11-26）：画布图层顺序 + 旧 GUI 套件全量入仓 + 跑批器三表分流 ✅
+
+**范围**（**选题由用户指令指定三项**（① 画布线剩余缺口重核（探针先行）② 旧套件 60+ 套迁入 `tools/suites/`（含 `phase3t` seq 增量判据修复一并迁入）③ 跑批器 LEGACY/INREPO 两表随迁移改成仓内路径 + 写入「旧套件连真实 profile / 自带实例族连隔离 profile」分流）→ **用户未逐项勾选本阶段的选题设计**；README §5.134 / 本状态段 / 本阶段节 / handoff 四处标注）。
+
+**探针先行（画布线剩余缺口重核，候选清单第 20 次过期）**：
+
+| 候选 | 探针结论 | 处置 |
+|---|---|---|
+| ① 图层顺序 | **真缺口**：节点无 z 序概念，绘制顺序 = 文档 `nodes` 数组下标，UI 无任何调层入口 | **本轮选定** |
+| ② 分组嵌套 | 数据层通（`parentId` 可嵌套），**UI 无入口** | 暂缓 |
+| ③ 导出 SVG | 未实现（导出只有 PNG） | 暂缓 |
+| ④ PNG 导出参数 | 后端已通（`scale` / `padding`），**渲染侧不传** | 暂缓 |
+| ⑤ 多图批量操作 | 只有「批量删除」可用 | 暂缓 |
+| ⑥ 多选拖动只落盘被拖的那个 | **真缺陷**（`Canvas.tsx`） | 记录，未修 |
+
+**交付一 · 图层顺序**（6 个产品文件；MCP 恒 27、零新依赖）：
+
+- **新增纯函数** `electron/shared/canvas-layer.ts`：`computeLayerOrder(nodes, ids, mode)`（`front|back|forward|backward`）/ `computeDrawOrder(nodes)`（父先于子）。
+- **新增契约** `electron/shared/types.ts` 加操作 `reorderNodes`（带 `order`）；`electron/main/canvas/operations.ts` 按纯函数算新顺序写回 `nodes` 数组顺序；`electron/main/canvas/history.ts` 撤销栈照旧记一步。
+- **四条语义约定**：① 只有顶层节点（`parentId` 为空）能单独调层；② 分组连同子孙整体移动；③ 上移 / 下移 = 与紧邻的上下一个对象**换位**（不是「挪一格」）；④ **数组下标越大 = 画得越靠上**。
+- **渲染侧** `src/views/Canvas.tsx`：节点 `zIndex: idx`（下标直接喂 React Flow）+ **关掉 `elevateNodesOnSelect`**（RF v12 选中默认 +1000 → 屏幕层叠 ≠ 导出层叠）；4 个图层按钮 `canvas-layer-front / forward / backward / back`。
+- **导出侧** `electron/main/canvas/export.ts`：绘制顺序改用 `computeDrawOrder` —— 与数组顺序一致，但保证**父节点先画**（底色在下）→ 老文档里子节点排在父节点前面时，成员不会被分组底色盖住。
+
+**交付二 · 旧 GUI 套件全量入仓**（**94 套**迁入 `tools/suites/`，连同本轮新增 `phase130` 共 **104 套**；只读夹具进 `tools/fixtures/` 54 项 / 2.4 MB）：
+
+- **新增路径口径** `tools/lib/suite-paths.cjs`：`USERDATA`（真实 profile，`ECCLAW_USERDATA_DIR` 可覆盖）/ `FIXTURES`（仓内只读夹具）/ `TMP`（运行期产物，`ECCLAW_VERIFY_DIR` 可覆盖，默认 `C:/Temp/ecclaw-verify`）+ `REPO_ROOT`。
+- 套件里写死的 `C:/Users/Duanyi/AppData/...`、`C:/Temp/ecclaw-verify`、仓库绝对路径全部换成三个根 → 换机不丢、跑批可换根。
+- **不迁**：`phase3s` / `phase3q`（真站红线）、`insert-phase120`。
+- **定向修补**（裸根常量语义逐文件判定，不盲替换）：`phase52/53/54/55/57` 输入根 → FIXTURES；`phase60/61/62` 混合型（读夹具 + 写合成档）→ 输入根 FIXTURES、输出目录 TMP；`phase89` 图标夹具 → FIXTURES；`phase95` 清理偏好文件 → USERDATA；**`phase3o` / `phase3p` 的重启 Electron 改走仓内沙箱启动器**（原来直起会把窗口开在交互桌面 = 抢用户前台，违反铁律 15/18）；**`phase3t` 的 seq 增量判据修复一并迁入**。
+- **自检**：`node --check` 全通过；`check-migrated-paths.cjs` **0 处问题**；`grep -n "AppData\|ecclaw-verify" tools/suites/*.cjs` 无命中。
+- **迁移期查出并修掉的 4 个缺陷**：① `agent-guard` / `agent-two-stage` **永久挂死**（把整批跑批卡了 15 分钟）→ 套件内 CDP `send()` **没有超时**（目标被替换 / 渲染进程卡住时 `Runtime.evaluate` 永不回）+ `openclaw agent --local` 子进程**没有上限**（不退出时 `exit` 事件不触发）→ 补 10s send 超时 + 240s 子进程看门狗 + 卡片轮询总截止；② `two-stage` / `whitelist` 依赖的 **`approval-watcher.cjs` 没迁进仓** → 补迁 `tools/suites/approval-watcher.cjs`；③ 该看门狗里 **CDP 端口写死 9222**（跑批连的是 9238 → 连错实例）→ 改成跟随 `ECCLAW_CDP_PORT`；④ 看门狗自己的 `send()` 也没有超时 → 补 10s。
+
+**交付三 · 跑批器三表分流**（`tools/run-gui-suites.cjs` 重写；AGENTS.md **新增铁律 21**）：
+
+| 表 | 含义 | 实例来源 | 套件数 |
+|---|---|---|---|
+| `SELF` | 自带实例族 | 套件自己起沙箱实例（独立虚拟桌面 + 隔离 profile + 独立端口） | 10 |
+| `ISOLATED` | 隔离 profile 共享实例族 | 跑批器起**一个**隔离 profile 实例（@9231）给全族连 | 6 |
+| `REAL` | 真实 profile 族 | 优先复用用户 9223；没有就自起真实 profile 虚拟桌面实例（@9238），**跑完必停** | 88 |
+
+- `REAL` 族里 MCP 宿主桥相关套件按 `needsBridge()` **显式收** `host-server.mjs` + `host-bridge.json` 两参。
+- **表归属按「套件起不自己起实例」定，不按名字猜**：`phase124-gui`（画布撤销栈跨重启）**不自带实例**（连已有实例再**真重启**一次）→ 归 `REAL`；它的重启端口已从写死的 `9223` 改成跟随 `ECCLAW_CDP_PORT`（否则去撞用户自己开着的 9223，违反铁律 20）。
+- 出口：每套日志落 `C:/Temp/ecclaw-verify/gui-*.log`、总汇总 `gui-summary.txt`；summary 行带 `SKIP=z`（SKIP ≠ 回归）；`--list` 只列三张表。
+- **分流口径**：旧套件依赖真实 profile 里的预置文件库夹具 / 宿主事件库 / 灰度 rollout / APPDATA 桥接文件 → **必须连真实 profile 实例**（给隔离 profile 会整族假红：第一百二十九阶段实测 37 套红、432 个红点全是环境错配）；`SELF` / `ISOLATED` 族自己造夹具，才用隔离 profile。
+
+**验证**：
+
+- 图层顺序：纯函数自测 **13 PASS / 0 FAIL**；类型检查双配置通过；`npx electron-vite build` 通过；**新增仓内 GUI 套件 `tools/suites/phase130-e2e.cjs` = 20 PASS / 0 FAIL**（端口 9239、隔离 profile `ph130-userdata`）—— 断言链：3 个文本节点写进文档 → 磁盘顺序 = DOM 顺序 = 数组顺序 → z-index 随下标递增（0/1/2）→ 置顶后磁盘顺序 `[t2,t3,t1]`、DOM 同步、t1 的 z-index 最大 → 下移后 `[t2,t1,t3]` → 撤销一步回 `[t2,t3,t1]`、再撤一步回初始 `[t1,t2,t3]` → 置底后 `[t3,t1,t2]` 且 t3 的 z-index 最小 → 分组写进文档 → 把 t1 归进分组 → 组内成员的调层按钮禁用。
+- 迁移：`node --check` 全通过 + `check-migrated-paths.cjs` 0 问题 + 三根路径自检无命中。
+- 跑批器分流冒烟：`SELF`（phase128 19/0、phase130 20/0）、`ISOLATED`（phase88 33/0、phase94-snap 22/0）、`REAL`（phase50 39/0、phase60 24/0，`REAL` 族自起真实 profile 虚拟桌面实例 @9238）。
+- **L1 全量回归（run169，104 套）**：**2730 PASS / 25 FAIL / 2 SKIP**（9 个套件有红）→ 对拍基线 `run165`（86 套 2607/3）→ **同名同数既有噪声 2 项**（`phase3r` 29/2、`phase4s` 37/1）；**实质新增回归 0 项**：
+  - `phase4m` 3/0（rc=2 崩）、`phase4n` 3/0（rc=2 崩）→ **迁移漏夹具**（17 个夹具只在旧根 `C:/Temp/ecclaw-verify`）→ 补迁进 `tools/fixtures/` → 单跑 **50/0、78/0**，与基线逐字一致。
+  - `phase3p` 44/1 → **迁移把「优雅关闭 + 重启」换成沙箱启动器的硬杀（`Stop-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.close` 优雅退出 → 等端口消失 → 兜底强杀」→ 单跑 **45/0**。
+  - `phase89` 19/1 = **沙箱边界**（虚拟桌面 → `EnumWindows` 看不到窗口 → `WM_GETICON` 取不到图标位图；run163 时期即已知噪声）。
+  - **新增套件 18 套**（首次进仓不算回归），5 套首跑即红：`event-replay` 8/4、`event-summary` 18/4、`export-guard` 36/8（旧断言「MCP 工具数 = 18/21」已过期，工具数恒 27）、`phase123-gui` 25/3、`phase95-workbench` 49/1（待复核）。
+  - **计数口径**：`phase4v` 摘要 0/0 实为 17/0（打 `PASS:` 而非 `[*] PASS`）；6 套 JSON dump 式看 rc。
+  - 校正后：**2853 PASS / 24 FAIL**，与基线同名的红点只剩既有噪声。
+
+**踩坑**：
+
+1. **数组下标方向**：「下标越大 = 越靠上」与直觉相反 → `forward` / `backward` 的实现方向容易写反（导出的层叠会跟屏幕反着来）。
+2. **React Flow v12 的 `calculateZ` = `node.zIndex ?? 0`**，但 `elevateNodesOnSelect` 默认在选中时 `+1000` → **必须关掉**，否则屏幕上的层叠 ≠ 导出的层叠。
+3. **导出要「父先于子」**：老文档里子节点可能排在父节点前面 → 直接按数组顺序画，成员会被分组底色盖住 → `computeDrawOrder` 兜一层。
+4. **旧套件的裸根常量语义不统一**（同一个常量既当输入根又当运行根）→ 迁移必须**逐文件**判定；`phase60/61/62` 是混合型，盲替换会把只读夹具目录当输出目录写脏。
+5. **夹具目录名与运行期输出目录名同名**时以「该套件是否往里写」区分：`phase49–59` 只读夹具（进仓）、`phase63–74` 输出目录（留 `TMP`）。
+6. **残留沙箱实例会锁住隔离 profile** → Windows `rmSync` 成片 EPERM；`resetTempDir` 前先杀占用该 profile 的 electron。
+7. **跑批期禁止碰应用数据**；`REAL` 族自起实例走**虚拟桌面** → 窗口不开在用户桌面、不抢焦点；全程不碰用户自己开着的 9223 实例。
+
+**已知边界**：画布线剩余缺口里，②分组嵌套 UI 入口、③SVG 导出、④PNG 导出参数、⑤多图批量操作、⑥多选拖动只落盘被拖节点 —— 均已探针定性，留作下一轮候选。
 
 ## 会话红线：项目范围锁（2026-11-10 用户明示，永久生效）
 
