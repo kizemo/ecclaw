@@ -468,6 +468,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百三十三阶段（画布导出 SVG · 矢量导出）已完成并验证（tsc(node+web) 0 错 + build 通过 + 新套件 `tools/suites/phase133-e2e.cjs` **20 PASS / 0 FAIL** + 画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0 + phase133 20/0）**：选题来自 `handoff-ecclaw-phase132-final-2026-11-26.md` §4 候选第 1 组 ③「导出 SVG」（用户指示按该清单执行，未逐项勾选子项）。缺口：`export.ts` 只有位图路径 → 电商/设计链路要矢量。实现六文件（新 `electron/main/canvas/export-svg.ts` 直出 `<svg viewBox>`、图片走 `mediaDataUrl()` 内嵌 data URI + 嵌套 `<svg viewBox>` 裁剪、`electron/main/canvas/index.ts` 新增 `canvas:export-svg` handler + 复用 `ECCLAW_CANVAS_EXPORT_DIR` 钩子、契约 `CanvasSvgExportOptions/Result` + `exportSvg(documentId, options?)`、`electron/preload/index.ts` 透传、`src/api.ts` 类型再导出、`src/views/Canvas.tsx` 新增独立 SVG 导出面板）。口径与 phase132 一致：透明底=只导作品本身、留白夹紧 0~200、**无倍率**（矢量放大不糊）。feat `99ff9d5`。回归：L1 全量 106 套 2897 PASS / 24 FAIL / 3 SKIP（8 个套件有红）→ 与 phase132 基线逐套同名同数（新增 phase133 一套 22/0；phase96 一条断言 PASS→SKIP 属 OS 级抖动，非回归）→ 实质新增回归 0（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 > **第一百三十四阶段（裁剪「重新框选」回归修复 · 整图预设选区让位拉新框）已完成并真机验证（tsc --noEmit 0 错 + build 通过 + run174 套件复验 **phase123-gui 28/0（3 红消除）** + 画布族零回归 phase128 19/0 · phase132 14/0 · phase133 22/0**：选题=断言刷新轮 handoff §4 候选 1（run173 全量对拍命中采纳新基线 106 套 2917/7/2 后执行）。根因=phase128 给预设整图选区加 onSelDown(move) → 按下全被截走、整图 move 夹紧为 no-op → 「空白处拉新框」不可达（落盘 {x:0.1,y:0,w:0.9,h:1} 为 clamp+normalize 算术指纹，非手势无效）。修复=新纯函数 `isFullSel` + `onSelDown` 遇整图选区让位 `onDown`；手柄 resize / 半区 move 不受影响。修复后推定 L1 2920/4/2，待下轮对拍。feat `20f28df`；交接见 `handoff-ecclaw-phase134-final-2026-11-26.md`。
 > **第一百三十五阶段（画布「编组 / 解组」：多选成组 + 解散回顶层）已完成并真机验证（tsc --noEmit 0 错 + build 通过 + 秒级自测 17/0 + 新套件 `tools/suites/phase135-e2e.cjs` **19 PASS / 0 FAIL** + 画布族 L0 run176 279/1（唯一红=phase89 长期噪声）**：选题=phase134 handoff §二 候选 ②「分组嵌套 UI 入口」族中真正有用户价值的一项（先按用户指令完成全量 L1 对拍）。前置基线=run175 全量 106 套 **2920/4/2** 与 phase134 推定逐项命中 → 采纳为新基线。缺口=画布只能建空分组（`newGroupNode` 恒 `parentId:null`），无「选中节点装进组」入口。达笔铁证（asar 渲染层 chunk `CanvasPanel-BUNuSzgr.js`）：编组=选中的旧组先解散+新组 `unshift` 最前（组在图层最底）+成员改父改相对坐标；解组=成员提到顶层+坐标转绝对+组删除；<2 节点拒绝。实现=新纯函数 `src/lib/canvas-group.ts`（`absolutePosition`/`computeGroupBounds`/`planGroup`/`planUngroup`）+ `src/views/Canvas.tsx`（两按钮 + 两 handler + 编完自动选中新组）。踩坑=RF v12 **平铺渲染**（父节点不包子节点 DOM）→「成员嵌在组里」断言不成立 → 改几何包含断言。解组序必须先 patch 后 remove（主进程 `removeNodes` 级联删子孙）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `90bbb36`；交接见 `handoff-ecclaw-phase135-final-2026-11-26.md`。
+> **第一百三十六阶段（画布统一导出面板：PNG / SVG 一个面板 + 格式选择 + 两格式共享参数）已完成并真机验证（tsc --noEmit 0 错 + build 通过 + phase132 **19 PASS / 0 FAIL** + phase133 **24 PASS / 0 FAIL** + 画布族 L0 run177 243/1（唯一红=phase89 长期噪声）**：选题=phase135 handoff §二 候选「SVG/PNG 导出面板合并」。缺口=ecclaw 两个按钮 + 两套独立参数面板（改 PNG 不影响 SVG）；达笔铁证（asar 渲染层 chunk `CanvasPanel-BUNuSzgr.js`）：画布导出=一个入口 + 「请选择导出格式」radio（png/jpg），图片级=右键「导出图片」子菜单。实现=`src/views/Canvas.tsx` 单文件（导出参数合并成一份 `exportOpts`：底色 / 留白共享、倍率仅 PNG；两个按钮变同一面板的两个入口 + 面板内格式 radio；**保留两套 testid** 不回退 phase132/133 断言）。未碰 shared/types.ts / preload / main IPC → 契约未变 → 不触发 L1（基线沿用 run175 106 套 2920/4/2）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `b3d5b47`；交接见 `handoff-ecclaw-phase136-final-2026-11-26.md`。
 
 
 
@@ -3926,6 +3927,16 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 
 **避坑**：React Flow v12 平铺渲染 → 子节点不在父节点 DOM 内，嵌套断言不成立（改几何包含）；主进程 `removeNodes` 级联删子孙 → 解组必须先 patch 后 remove。
 
+
+## 第一百三十六阶段（2026-11-26）：画布统一导出面板（PNG / SVG 一个面板 + 格式选择 + 两格式共享参数）✅
+
+**范围**：画布线导出族收口。一文件：`src/views/Canvas.tsx`（导出参数合并成一份、两个按钮变同一面板的两个入口、面板内格式 radio、保留两套 testid）。
+
+**达笔口径**：画布级导出 = 一个入口 + 「请选择导出格式」选择器（radio png/jpg）；图片级导出 = 右键「导出图片」子菜单；达笔无「留白 / 倍率」。
+
+**验证**：tsc --noEmit 0 错 + pnpm build 通过 + phase132 **19/0**（+4 断言）+ phase133 **24/0**（+2 断言）+ 画布族 L0 run177 **243/1**（唯一红 = phase89 长期噪声）。未碰共享契约 → 不触发 L1，基线沿用 run175 **2920/4/2**。
+
+**避坑**：两套导出套件在跑 → 合并面板必须**保留两套 testid**（PNG 分支 `canvas-export-panel` 等 / SVG 分支 `canvas-export-svg-panel` 等），且面板按格式条件渲染分支（否则 `querySelector` 命中隐藏控件）。
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 

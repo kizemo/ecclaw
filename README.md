@@ -3542,6 +3542,25 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   **106 套 2920 PASS / 4 FAIL / 2 SKIP**（红 = phase89 1 + phase3r 2 + phase4s 1，三套长期已知噪声）。
 - 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `90bbb36`。
 
+## 5.140 画布统一导出面板（PNG / SVG 合并为一个面板 + 格式选择 + 两格式共享参数）（第一百三十六阶段）
+
+- **缺口**：ecclaw 画布导出是**两个按钮 + 两套独立参数面板**（「导出 PNG」面板：底色 / 留白 / 倍率；「导出 SVG」面板：底色 / 留白），
+  两套参数**各存一份状态** → 改 PNG 底色不影响 SVG、用户要记两个面板；达笔画布导出是**一个入口 + 一个格式选择器**。
+- **达笔口径（铁证 · asar 快照 `C:/Temp/ecclaw-verify/asar/`，渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：
+  画布级导出 = 一个导出入口 → 弹「**请选择导出格式**」选择器（radio：**png / jpg**）→ 导出；
+  图片级导出 = 右键「**导出图片**」子菜单（「导出PNG」/「导出JPG」）；
+  全仓无「留白 / 倍率」字样（达笔只给「选择背景颜色」+ 背景不透明度）。
+  另达笔有「**导出选中内容** / 导出全部图片 / 导出全部视频 / 导出全部 PSD」批量导出 → ecclaw 仍缺（见 handoff §下一步）。
+- **实现（一文件）** `src/views/Canvas.tsx`：
+  1. 导出参数**合并成一份** `exportOpts`（底色 / 留白 / 倍率）→ PNG 与 SVG **共享底色与留白**（矢量放大不糊 → 倍率只在 PNG 分支出现）。
+  2. 工具栏「导出 PNG」「导出 SVG」改为**同一个面板的两个入口**（点击 = 打开并预设格式；再点同一按钮 = 收起）→ 面板内加**格式选择** radio（`canvas-export-format-png` / `canvas-export-format-svg`）。
+  3. **保留两套 testid**（phase132 / phase133 套件在跑，不得回退断言）：PNG 分支 `canvas-export-panel` / `canvas-export-bg` / `canvas-export-padding` / `canvas-export-scale` / `canvas-export-confirm` / `canvas-export-cancel`；SVG 分支 `canvas-export-svg-panel` / `canvas-export-svg-bg` / `canvas-export-svg-padding` / `canvas-export-svg-confirm` / `canvas-export-svg-cancel`（参数快照属性：PNG `data-export-opts`、SVG `data-export-svg-opts`）。
+  4. 未碰 `electron/shared/types.ts` / preload / main IPC → **契约未变 → 不触发 L1 全量**（L1 基线沿用 run175 的 106 套 2920/4/2）。
+- **验证**：`npx tsc -p tsconfig.web.json --noEmit` **0 错** + `pnpm build` 通过 +
+  `phase132` **19/0**（新增 4 条断言）+ `phase133` **24/0**（新增 2 条断言，**并入已有相关套件**，不另起套件）+
+  画布族 L0 `run177` **243 PASS / 1 FAIL**（唯一红 = phase89「窗口取到图标位图」长期噪声，非本阶段回归）。
+- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `b3d5b47`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
