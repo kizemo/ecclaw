@@ -137,12 +137,17 @@ function restoreWindow() {
   check('首页时不占用主进程 viewport', (await evaluate(`!document.querySelector('[data-testid="wb-viewport"]')`)) === true)
 
   /* ---------- ② 问候语 + 时钟 ---------- */
-  const hello = await q('[data-testid="wb-hello"]')
-  const expectHello = await evaluate(`(() => {
+  // 第一百零二阶段：问候名 = 登录态 active 账号名，否则「卖家朋友」（达笔 newtab 同款；同 phase95-e2e 口径）
+  const expectHello = await evaluate(`(async () => {
     const h = new Date().getHours()
     const g = h < 6 ? '凌晨好' : h < 11 ? '上午好' : h < 13 ? '中午好' : h < 18 ? '下午好' : '晚上好'
-    return g + '，卖家朋友'
+    const list = await window.ecclaw.host.accounts().catch(() => [])
+    const act = list.find((a) => a.active)
+    const name = act && act.loginState === 'logged-in' && act.name.trim() ? act.name.trim() : '卖家朋友'
+    return g + '，' + name
   })()`)
+  let hello = await q('[data-testid="wb-hello"]')
+  for (let i = 0; i < 20 && hello !== expectHello; i++) { await sleep(150); hello = await q('[data-testid="wb-hello"]') }
   check('问候语按时段', hello === expectHello, `got=${hello} expect=${expectHello}`)
   const clockTime = await q('[data-testid="wb-clock-time"]')
   const clockDate = await q('[data-testid="wb-clock-date"]')

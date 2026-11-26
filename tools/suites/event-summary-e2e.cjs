@@ -116,7 +116,7 @@ async function bridge(op, params = {}) {
     clientInfo: { name: 'ecclaw-event-summary-e2e', version: '0.1.0' }
   })
   const tools = (await send('tools/list', {})).result?.tools ?? []
-  record('MCP 工具数 = 18', tools.length === 18, `工具数=${tools.length}`)
+  record('MCP 工具数 = 27', tools.length === 27, `工具数=${tools.length}`)
   record('ecclaw_event_summary 工具存在', tools.some((t) => t.name === 'ecclaw_event_summary'), tools.map((t) => t.name).join(','))
 
   /* ---- 造事件 ---- */
@@ -168,15 +168,17 @@ async function bridge(op, params = {}) {
   record('event-log-info 覆盖多天含当天', (info?.days ?? []).includes(TODAY), JSON.stringify(info?.days))
 
   /* ---- 界面 ---- */
-  await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='宿主事件'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
+  // 宿主事件页现在从活动栏进入（phase76 起 VS Code 式外壳）
+  await app.evaluate("(() => { const b=document.querySelector('[data-testid=\"act-host\"]'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1200)
   const hasPanel = await app.evaluate("(() => { const h=[...document.querySelectorAll('h3')].some(h=>h.textContent.includes('事件汇总')); return h })()")
   record('界面存在「事件汇总」面板', hasPanel === true, `hasPanel=${hasPanel}`)
   const clicked = await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='汇总'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1500)
-  const uiText = await app.evaluate("(() => { const ps=[...document.querySelectorAll('.editor p, .editor li, .editor h3')].map(e=>e.textContent.trim()); return ps.join(' | ').slice(0,600) })()")
+  // 宿主事件页现在是多面板同页 → 只取「事件汇总」面板自己，别混进回放/导出面板的文本
+  const uiText = await app.evaluate("(() => { const h=[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('事件汇总')); if(!h) return 'NO_PANEL'; const box=h.closest('.editor'); const ps=[...box.querySelectorAll('p, li, h3')].map(e=>e.textContent.trim()); return ps.join(' | ').slice(0,1200) })()")
   record('界面「事件汇总」渲染聚合结果', clicked === 'clicked' && typeof uiText === 'string' && uiText.includes('ecclaw-observer-demo') && uiText.includes('按平台包'), `click=${clicked} · ${String(uiText).slice(0, 240)}`)
-  const replayHint = await app.evaluate("(() => { const ps=[...document.querySelectorAll('.editor .hint')].map(e=>e.textContent.trim()); return ps.join(' | ').slice(0,400) })()")
+  const replayHint = await app.evaluate("(() => { const h=[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('历史回放')); if(!h) return 'NO_PANEL'; const box=h.closest('.editor'); const ps=[...box.querySelectorAll('.hint')].map(e=>e.textContent.trim()); return ps.join(' | ').slice(0,400) })()")
   record('「历史回放」提示含保留策略', typeof replayHint === 'string' && replayHint.includes('保留 14 天'), String(replayHint).slice(0, 200))
 
   /* ---- 单文件滚动（8MB 分片） ---- */

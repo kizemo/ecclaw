@@ -218,7 +218,7 @@ const log = (step, msg) => console.log(`[${step}] ${msg}`)
   const names = tools.map((t) => t.name)
 
   /* ============ A. 工具面 ============ */
-  record('MCP 工具数 = 21', tools.length === 21, `工具数=${tools.length}`)
+  record('MCP 工具数 = 27', tools.length === 27, `工具数=${tools.length}`)
   record('ecclaw_event_export 存在', names.includes('ecclaw_event_export'), '')
   record('ecclaw_guard_rules 存在', names.includes('ecclaw_guard_rules'), '')
   record('ecclaw_guard_clear_session 存在', names.includes('ecclaw_guard_clear_session'), '')
@@ -350,7 +350,8 @@ const log = (step, msg) => console.log(`[${step}] ${msg}`)
   record('路径规则不因换路径而消失', (groups4?.persistent ?? []).some((r) => r.path === '/foo'), JSON.stringify(groups4?.persistent))
 
   /* ============ F. 界面 ============ */
-  await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='宿主事件'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
+  // 宿主事件页现在从活动栏进入（phase76 起 VS Code 式外壳）
+  await app.evaluate("(() => { const b=document.querySelector('[data-testid=\"act-host\"]'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1200)
   const hasExportPanel = await app.evaluate("(() => { const h=[...document.querySelectorAll('h3')].some(h=>h.textContent.includes('导出')); return h })()")
   record('界面存在「导出」面板', hasExportPanel === true, `hasPanel=${hasExportPanel}`)
@@ -358,13 +359,15 @@ const log = (step, msg) => console.log(`[${step}] ${msg}`)
   record('导出格式下拉含 jsonl / csv', hasFormatSel === 'jsonl,csv', String(hasFormatSel))
   const expClicked = await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='导出'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1800)
-  const expUi = await app.evaluate("(() => { const t=[...document.querySelectorAll('.editor .tag,.editor .hint')].map(e=>e.textContent.trim()); return t.join(' | ').slice(0,600) })()")
+  // 多面板同页 → 只取「导出」面板自己的 tag/hint
+  const expUi = await app.evaluate("(() => { const h=[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('把观察记录拿走')); if(!h) return 'NO_PANEL'; const box=h.closest('.editor'); const t=[...box.querySelectorAll('.tag,.hint')].map(e=>e.textContent.trim()); return t.join(' | ').slice(0,600) })()")
   record('界面点「导出」后显示条数与文件路径', expClicked === 'clicked' && /条/.test(String(expUi)) && /\.jsonl|\.csv/.test(String(expUi)), `click=${expClicked} · ${String(expUi).slice(0, 240)}`)
   const hasShowBtn = await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='在文件夹中显示'); return !!b })()")
   record('导出结果带「在文件夹中显示」按钮', hasShowBtn === true, `has=${hasShowBtn}`)
 
   // 信任规则分组界面（平台包页）：先造一条 session 规则，批准后界面应自动出现「本次会话信任」行
-  await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='平台包'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
+  // 平台包页现在从活动栏进入（同 phase3m 的 [data-testid="act-packages"]）
+  await app.evaluate("(() => { const b=document.querySelector('[data-testid=\"act-packages\"]'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1200)
   await call('ecclaw_open_page', { url: 'http://127.0.0.1:8897/sess-test' })
   await sleep(900)

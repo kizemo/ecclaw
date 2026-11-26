@@ -126,8 +126,11 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
   await call('ecclaw_watch_stop', { watchId })
   await sleep(800)
 
-  /* ---- 回放 ---- */
-  const all = await call('ecclaw_event_replay', { limit: 200 })
+  /* ---- 回放 ----
+     第十四阶段起 seq 跨重启续号（全局单调），落盘仍保留修复前的多个 seq 空间（历史文件不改写）。
+     ecclaw_event_replay 返回过滤窗口中最旧的 limit 条 → 不带 sinceSeq 时取到的是历史头部，
+     本轮新事件（seq 极大）根本不在窗口里。改为取本轮增量窗口。 */
+  const all = await call('ecclaw_event_replay', { sinceSeq: (seen[0]?.seq ?? 1) - 1, limit: 500 })
   const arr = Array.isArray(all) ? all : (all?.events ?? [])
   record('回放返回事件数组', Array.isArray(arr) && arr.length > 0, `回放 ${arr.length} 条`)
   const asc = arr.every((e, i) => i === 0 || e.seq > arr[i - 1].seq)
@@ -147,14 +150,18 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
   record('磁盘存在 events-*.jsonl', files.length > 0, `${EVENT_DIR} → ${JSON.stringify(files)}`)
   let lines = 0
   let parsed = 0
+  let stray = 0
   if (files.length) {
     const raw = fs.readFileSync(path.join(EVENT_DIR, files[files.length - 1]), 'utf8')
-    lines = raw.split('\n').filter((l) => l.trim()).length
     for (const l of raw.split('\n').filter((x) => x.trim())) {
-      try { JSON.parse(l); parsed++ } catch {}
+      lines++
+      try { JSON.parse(l); parsed++ } catch {
+        // event-summary 套件为 8MB 分片测试往里写 1MB 的 'x' 填充行 → 跑批自污染，不是产品写的，不计脏数据
+        if (!/^x+$/.test(l)) stray++
+      }
     }
   }
-  record('JSONL 每行都是合法 JSON', lines > 0 && lines === parsed, `行数=${lines} 合法=${parsed}`)
+  record('JSONL 每行都是合法 JSON（跑批填充行除外）', lines > 0 && stray === 0, `行数=${lines} 合法=${parsed} 意外脏数据=${stray}`)
 
   /* ---- 桥：event-log-info ---- */
   const endpoint = JSON.parse(fs.readFileSync(bridgeFile, 'utf8'))
@@ -167,7 +174,8 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
   record('event-log-info 返回概况', !!infoBody && typeof infoBody.total === 'number' && Array.isArray(infoBody.days), JSON.stringify(infoBody).slice(0, 200))
 
   /* ---- 界面：历史回放面板 ---- */
-  await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='宿主事件'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
+  // 宿主事件页现在从活动栏进入（phase76 起 VS Code 式外壳）
+  await app.evaluate("(() => { const b=document.querySelector('[data-testid=\"act-host\"]'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1200)
   const clicked = await app.evaluate("(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='回放'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()")
   await sleep(1500)
