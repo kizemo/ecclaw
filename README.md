@@ -3561,6 +3561,26 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   画布族 L0 `run177` **243 PASS / 1 FAIL**（唯一红 = phase89「窗口取到图标位图」长期噪声，非本阶段回归）。
 - 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `b3d5b47`。
 
+## 5.141 画布导出「选中内容」+ JPG 格式（第一百三十七阶段）
+
+- **缺口**：phase136 的导出面板只能**整张画布**导出（`canvas:export-png` / `canvas:export-svg` 只接 documentId + 参数），
+  格式只有 PNG / SVG；达笔画布导出面板的格式 radio 是 **png / jpg**，另有「**导出选中内容**」范围项。
+- **达笔口径（铁证 · asar 快照渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：
+  导出范围枚举 `[{all:导出全部内容},{images:导出全部图片},{psd},{videos},{selected:导出选中内容}]`；
+  格式选择器 = radio `["png","jpg"].map(...)`（`请选择导出格式`）。本轮对齐 **selected + jpg** 两项，`images/psd/videos` 批量多文件导出留作候选。
+- **契约（共享层，触发 L1 全量）**：
+  - `electron/shared/types.ts`：`CanvasPngExportOptions` 加 `format?: 'png' | 'jpg'` 与 `nodeIds?: string[]`；`CanvasSvgExportOptions` 加 `nodeIds?: string[]`。
+  - `electron/main/canvas/export.ts`：`normalizeNodeIds()`（去重 / 上限 5000）、`resolveExportSubset()`（选中分组 = 分组 + 全部后代；给了 id 但一个都不在文档 → 抛错，不静默退回全量）、`contentBBox(doc, allowed)`；
+    JPG **强制白底**（无 alpha 通道）+ `toBuffer('image/jpeg', 92)`；IPC 通道名沿用 `canvas:export-png`（老调用不破），扩展名 / 另存为过滤器按 `format` 走。
+  - `electron/main/canvas/export-svg.ts`：同一 `nodeIds` 子集口径（bbox / 连线 / 节点都过滤，只连两端都在子集内的边）。
+- **渲染侧** `src/views/Canvas.tsx`：`exportOpts` 加 `scope: 'all' | 'selected'`；面板加 JPG radio（`canvas-export-format-jpg`）与范围 radio（`canvas-export-scope-all` / `canvas-export-scope-selected`，无选中时后者 disabled）；
+  JPG 分支独立 testid（`canvas-export-jpg-panel/-bg/-padding/-scale/-confirm/-cancel`），底色锁白底且 disabled；PNG / JPG 共用 `exportRaster(format)`。
+- **验证**：`npx tsc -p tsconfig.node.json --noEmit` + `tsconfig.web.json` **均 0 错**、`pnpm build` 通过；
+  `phase132` **34 PASS / 0 FAIL**（+15 条：JPG 面板 / 白底锁定 / FFD8 文件头 / 尺寸与 PNG 一致 / 无选中禁用 / 真点选后只导 260px 单节点）、
+  `phase133` **30 PASS / 0 FAIL**（+6 条：SVG 只导选中，sel=260 < all=562）。
+  契约变 → 全量 L1 `run178` = **2966 PASS / 4 FAIL / 3 SKIP**（红点与 run175 逐套同名同数：phase89 19/1、phase3r 29/2、phase4s 37/1；whitelist 0/0 rc=1 两端一致）→ **采纳为新基线**；摘要 `C:/Temp/ecclaw-verify/run178-full.log`。
+- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
