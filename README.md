@@ -3492,6 +3492,22 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （留白 24 → 308×188，留白 10 → 280×160）→ 透明底不含白底板 / 灰色分组脚手架但作品本身（`<text>`）还在 → 取消可关面板。
 - 回归：L1 全量 106 套 2897 PASS / 24 FAIL / 3 SKIP（8 个套件有红）→ 与 phase132 基线逐套同名同数（新增 phase133 一套 22/0；phase96 一条断言 PASS→SKIP 属 OS 级抖动，非回归）→ 实质新增回归 0（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）；画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0 + phase133 20/0。
 
+## 5.138 裁剪「重新框选」回归修复（整图预设选区让位拉新框）（第一百三十四阶段）
+
+- **缺口（承接断言刷新轮定性）**：phase123-gui 套件 3 红（裁剪框落左半失败 / 派生图 180×120 / 派生图含蓝）。
+  定性 = **产品回归**：第一百二十八阶段给裁剪选区加 `onSelDown`（整体移动）后，**未裁剪图片进裁剪态时
+  预设选区 = 整图**，铺满整个遮罩 → 任何按下都被选区截走进 move；整图 move 夹紧后是 no-op
+  （仅 letterbox 位移）→ `「空白处按下拉新框」` 不可达，apply 落盘 `{x:0.1,y:0,w:0.9,h:1}`
+  （clamp + normalizeCrop 截宽的算术指纹，非「手势无效」——后者会落 {0,0,1,1}）。
+- **修复（两文件）**：`src/lib/canvas-crop.ts` 新增纯函数 `isFullSel`（选区是否仍为整图预设，±0.5px）；
+  `src/views/canvas/nodes.tsx` 的 `onSelDown` 遇整图选区**让位给 `onDown` 重新框选**。
+  依据：整图谈不上「整体移动」，转换零损失；手柄 resize（子元素 stopPropagation）与半区 move 路径不受影响。
+- **验证**：`run174`（`node tools/run-gui-suites.cjs phase123 phase128 phase132 phase133`）
+  **phase123-gui 28/0 · phase128 19/0 · phase132 14/0 · phase133 22/0 = 83/0/0 零回归**。
+- **前置基线**：L1 全量 `run173` 与断言刷新轮推定对拍命中 → **新基线 106 套 2917/7/2**
+  （红点集合同名同数；修复后推定 **2920/4/2**，红=phase89 1 + phase3r 2 + phase4s 1，下轮 L1 复核）。
+- feat `20f28df`。铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

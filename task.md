@@ -466,6 +466,8 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 
 > **第一百三十二阶段（画布 PNG 导出参数：底色 / 留白 / 倍率 + 透明底只导出「作品本身」）已完成并验证（tsc(node+web) 0 错 + build 通过 + 新套件 `tools/suites/phase132-e2e.cjs` **14 PASS / 0 FAIL** + 画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0）**：选题来自 `handoff-ecclaw-phase131-2026-11-26.md` §4 候选清单第 1 组「画布线剩余缺口 ④」（用户指定按该清单执行，未逐项勾选子项）。缺口：主进程早支持 background/padding，但渲染侧只传背景且从不传 → 底色恒白、留白恒 24、无倍率；电商主图要透明底 + 2 倍像素。实现五文件（`electron/shared/types.ts` 契约 `CanvasPngExportOptions` + `exportPng(documentId, options?)`、`electron/main/canvas/export.ts` `normalizePngExportOptions` + `scale` + 透明底不画节点底板/分组脚手架、`electron/main/canvas/index.ts` 收 options + 自动化钩子 `ECCLAW_CANVAS_EXPORT_DIR`、`electron/preload/index.ts` 透传、`src/views/Canvas.tsx` 导出参数面板）。契约改动 → 触发 L1 全量。回归：L1 全量 105 套 2876 PASS / 24 FAIL / 2 SKIP（8 个套件有红 → 与 run169 基线逐套同名同数 → 新增红点 0 项）（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 > **第一百三十三阶段（画布导出 SVG · 矢量导出）已完成并验证（tsc(node+web) 0 错 + build 通过 + 新套件 `tools/suites/phase133-e2e.cjs` **20 PASS / 0 FAIL** + 画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0 + phase133 20/0）**：选题来自 `handoff-ecclaw-phase132-final-2026-11-26.md` §4 候选第 1 组 ③「导出 SVG」（用户指示按该清单执行，未逐项勾选子项）。缺口：`export.ts` 只有位图路径 → 电商/设计链路要矢量。实现六文件（新 `electron/main/canvas/export-svg.ts` 直出 `<svg viewBox>`、图片走 `mediaDataUrl()` 内嵌 data URI + 嵌套 `<svg viewBox>` 裁剪、`electron/main/canvas/index.ts` 新增 `canvas:export-svg` handler + 复用 `ECCLAW_CANVAS_EXPORT_DIR` 钩子、契约 `CanvasSvgExportOptions/Result` + `exportSvg(documentId, options?)`、`electron/preload/index.ts` 透传、`src/api.ts` 类型再导出、`src/views/Canvas.tsx` 新增独立 SVG 导出面板）。口径与 phase132 一致：透明底=只导作品本身、留白夹紧 0~200、**无倍率**（矢量放大不糊）。feat `99ff9d5`。回归：L1 全量 106 套 2897 PASS / 24 FAIL / 3 SKIP（8 个套件有红）→ 与 phase132 基线逐套同名同数（新增 phase133 一套 22/0；phase96 一条断言 PASS→SKIP 属 OS 级抖动，非回归）→ 实质新增回归 0（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+> **第一百三十四阶段（裁剪「重新框选」回归修复 · 整图预设选区让位拉新框）已完成并真机验证（tsc --noEmit 0 错 + build 通过 + run174 套件复验 **phase123-gui 28/0（3 红消除）** + 画布族零回归 phase128 19/0 · phase132 14/0 · phase133 22/0**：选题=断言刷新轮 handoff §4 候选 1（run173 全量对拍命中采纳新基线 106 套 2917/7/2 后执行）。根因=phase128 给预设整图选区加 onSelDown(move) → 按下全被截走、整图 move 夹紧为 no-op → 「空白处拉新框」不可达（落盘 {x:0.1,y:0,w:0.9,h:1} 为 clamp+normalize 算术指纹，非手势无效）。修复=新纯函数 `isFullSel` + `onSelDown` 遇整图选区让位 `onDown`；手柄 resize / 半区 move 不受影响。修复后推定 L1 2920/4/2，待下轮对拍。feat `20f28df`；交接见 `handoff-ecclaw-phase134-final-2026-11-26.md`。
+
 
 
 > **探针重核（六条候选）**：① 图层顺序 = **真缺口**（无 z 序概念，绘制顺序 = `nodes` 数组下标，UI 无调层入口）→ **本轮选定**；② 分组嵌套 = 数据层通、**UI 无入口**（暂缓）；③ 导出 SVG = 未实现（暂缓）；④ PNG 导出参数 = 后端已通、渲染侧不传（暂缓）；⑤ 多图批量 = 仅批量删除可用（暂缓）；⑥ **多选拖动只落盘被拖的那个节点** = 真缺陷（`Canvas.tsx`，本轮记录未修）。
@@ -3904,6 +3906,13 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 7. **跑批期禁止碰应用数据**；`REAL` 族自起实例走**虚拟桌面** → 窗口不开在用户桌面、不抢焦点；全程不碰用户自己开着的 9223 实例。
 
 **已知边界**：画布线剩余缺口里，②分组嵌套 UI 入口、③SVG 导出、④PNG 导出参数、⑤多图批量操作、⑥多选拖动只落盘被拖节点 —— 均已探针定性，留作下一轮候选。
+
+## 第一百三十四阶段（2026-11-26）：裁剪「重新框选」回归修复 ✅
+
+**范围**：修 phase128 引入的产品回归（未裁剪图片进裁剪态后画不出新框）。两文件：`src/lib/canvas-crop.ts`（+`isFullSel` 判据纯函数）、`src/views/canvas/nodes.tsx`（`onSelDown` 整图选区让位重新框选）。
+
+**验证**：tsc --noEmit 0 错 + pnpm build 通过 + run174 phase123-gui **28/0**（3 红消除）+ phase128 19/0 · phase132 14/0 · phase133 22/0 零回归。前置 run173 L1 全量对拍命中 → 采纳新基线 106 套 2917/7/2。
+
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
