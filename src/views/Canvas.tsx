@@ -37,6 +37,7 @@ import {
   type CanvasNodePatchApi
 } from './canvas/nodes'
 import { type CropBox } from '../lib/canvas-crop'
+import { GROUP_DEFAULT_TITLE, planGroup, planUngroup } from '../lib/canvas-group'
 import { computeLayerOrder, type LayerMode } from '../../electron/shared/canvas-layer'
 
 /**
@@ -797,6 +798,95 @@ function CanvasInner({
     void applyOps([{ type: 'upsertNodes', nodes: [node] }])
   }, [applyOps, placeFreeSlot])
 
+  /**
+   * 编组（第一百三十五阶段）：把选中的节点装进一个新分组容器。
+   *
+   * 口径对齐达笔画布的「编组」：≥2 个节点才编组；选中的分组先解散（成员一起进新组）；
+   * 新组压在**最底层**（图层顺序 = 文档 nodes 数组下标，下标小 = 压下面），
+   * 否则分组底色会把成员盖住。
+   *
+   * 操作顺序有讲究（主进程 `removeNodes` 会连带删子孙）：
+   * 建组 → 改父（成员摘到新组下）→ 删被解散的旧组 → 调层。
+   */
+  const groupSelected = useCallback(async (): Promise<void> => {
+    const cur = docRef.current
+    if (!cur) return
+    const groupId = newNodeId()
+    const plan = planGroup(cur.nodes, selected, groupId)
+    if (!plan.group) {
+      setStatus(plan.warning ?? '无法编组')
+      return
+    }
+    const ops: CanvasOperationItem[] = [
+      {
+        type: 'upsertNodes',
+        nodes: [
+          {
+            id: groupId,
+            type: 'group',
+            position: plan.group.position,
+            width: plan.group.width,
+            height: plan.group.height,
+            data: { title: GROUP_DEFAULT_TITLE },
+            parentId: null
+          }
+        ]
+      },
+      { type: 'patchNodes', patches: plan.patches }
+    ]
+    if (plan.removeNodeIds.length > 0) {
+      ops.push({ type: 'removeNodes', nodeIds: plan.removeNodeIds })
+    }
+    ops.push({ type: 'reorderNodes', order: plan.order })
+    const ok = await applyOps(ops)
+    if (!ok) return
+    // 编完选中新组（达笔同一口径）
+    const next = docRef.current
+    setSelected([groupId])
+    if (next) setNodes(toFlowNodes(next, new Set([groupId])))
+    setStatus('已编组')
+  }, [applyOps, selected])
+
+  /**
+   * 解组：把分组里的成员提到顶层（`parentId` 清空、坐标转绝对），分组本身删除。
+   *
+   * 顺序有讲究：先 `patchNodes` 把成员摘出来，再 `removeNodes` 删分组 ——
+   * 主进程删节点会**连带删掉子孙**，顺序反了成员会跟着一起没了。
+   */
+  const ungroupSelected = useCallback(async (): Promise<void> => {
+    const cur = docRef.current
+    if (!cur) return
+    const groupIds = cur.nodes
+      .filter((n) => n.type === 'group' && selected.includes(n.id))
+      .map((n) => n.id)
+    if (groupIds.length === 0) {
+      setStatus('请先选中一个分组')
+      return
+    }
+    const plan = planUngroup(cur.nodes, groupIds)
+    const ops: CanvasOperationItem[] = []
+    if (plan.patches.length > 0) ops.push({ type: 'patchNodes', patches: plan.patches })
+    if (plan.removeNodeIds.length > 0) {
+      ops.push({ type: 'removeNodes', nodeIds: plan.removeNodeIds })
+    }
+    const ok = await applyOps(ops)
+    if (!ok) return
+    const next = docRef.current
+    const keep = selected.filter((id) => !plan.removeNodeIds.includes(id))
+    setSelected(keep)
+    if (next) setNodes(toFlowNodes(next, new Set(keep)))
+    setStatus('已解组')
+  }, [applyOps, selected])
+
+  /** 能不能编组：至少选中两个节点 */
+  const groupable = useMemo(() => selected.length >= 2, [selected])
+
+  /** 选中的分组节点（解组入口） */
+  const selectedGroups = useMemo(
+    () => (doc?.nodes ?? []).filter((n) => n.type === 'group' && selected.includes(n.id)),
+    [doc, selected]
+  )
+
   /** 导入图片（主进程弹对话框 → 复制进 appData → 节点只存引用） */
   const importImage = useCallback((): void => {
     const cur = docRef.current
@@ -1327,6 +1417,22 @@ function CanvasInner({
         </button>
         <button className="tool" data-testid="canvas-new-group" onClick={() => void newGroupNode()}>
           新建分组
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-group-selected"
+          disabled={busy || !doc || !groupable}
+          onClick={() => void groupSelected()}
+        >
+          编组
+        </button>
+        <button
+          className="tool"
+          data-testid="canvas-ungroup"
+          disabled={busy || !doc || selectedGroups.length === 0}
+          onClick={() => void ungroupSelected()}
+        >
+          解组
         </button>
         <button
           className="tool"

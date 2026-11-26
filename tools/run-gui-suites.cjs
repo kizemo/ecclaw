@@ -45,7 +45,7 @@ const REAL_STATE = path.join(
 /** 自带实例族（套件自己起沙箱实例） */
 const SELF = [
   'phase98', 'phase99', 'phase100', 'phase102', 'phase103', 'phase105', 'phase106',
-  'phase127', 'phase128', 'phase130', 'phase132', 'phase133'
+  'phase127', 'phase128', 'phase130', 'phase132', 'phase133', 'phase135'
 ]
 
 /** 隔离 profile 共享实例族（自己造夹具；跑批器起一个隔离实例给全族连） */
