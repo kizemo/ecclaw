@@ -238,6 +238,13 @@ function CanvasInner({
   }>({ background: 'white', padding: 24, scale: 1 })
   /** 导出参数面板是否展开（第一百三十二阶段） */
   const [showExportPanel, setShowExportPanel] = useState(false)
+  /** SVG 导出参数（第一百三十三阶段）：底色 / 留白（矢量 → 无倍率） */
+  const [svgOpts, setSvgOpts] = useState<{
+    background: 'white' | 'transparent'
+    padding: number
+  }>({ background: 'white', padding: 24 })
+  /** SVG 导出参数面板是否展开（第一百三十三阶段） */
+  const [showSvgPanel, setShowSvgPanel] = useState(false)
   /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
   const [agentCapabilityEnabled, setAgentCapabilityEnabled] = useState(false)
   /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
@@ -974,6 +981,28 @@ function CanvasInner({
     })()
   }, [exportOpts])
 
+  /** 导出画布 SVG（第一百三十三阶段：矢量导出；底色 / 留白与 PNG 同口径，无倍率） */
+  const exportSvg = useCallback((): void => {
+    const cur = docRef.current
+    if (!cur) return
+    const opts = svgOpts
+    void (async () => {
+      try {
+        const res = await api.canvas.exportSvg(cur.documentId, {
+          background: opts.background,
+          padding: opts.padding
+        })
+        if (!res) {
+          setStatus('已取消导出')
+          return
+        }
+        setStatus(`已导出 SVG：${res.filePath}（${res.width}×${res.height}）`)
+      } catch (err) {
+        setStatus(`导出 SVG 失败：${(err as Error).message}`)
+      }
+    })()
+  }, [svgOpts])
+
   /** 新建一份空文档 */
   const newDocument = useCallback((): void => {
     void (async () => {
@@ -1466,6 +1495,64 @@ function CanvasInner({
               确认导出
             </button>
             <button className="tool" data-testid="canvas-export-cancel" onClick={() => setShowExportPanel(false)}>
+              取消
+            </button>
+          </div>
+        )}
+        <button
+          className="tool"
+          data-testid="canvas-export-svg"
+          disabled={!doc}
+          onClick={() => setShowSvgPanel((v) => !v)}
+        >
+          导出 SVG
+        </button>
+        {showSvgPanel && (
+          <div
+            className="canvas-export-panel"
+            data-testid="canvas-export-svg-panel"
+            data-export-svg-opts={JSON.stringify(svgOpts)}
+          >
+            <select
+              className="canvas-select"
+              data-testid="canvas-export-svg-bg"
+              value={svgOpts.background}
+              onChange={(e) =>
+                setSvgOpts((o) => ({
+                  ...o,
+                  background: e.target.value === 'transparent' ? 'transparent' : 'white'
+                }))
+              }
+            >
+              <option value="white">白底</option>
+              <option value="transparent">透明底</option>
+            </select>
+            <input
+              className="canvas-select"
+              type="number"
+              data-testid="canvas-export-svg-padding"
+              value={svgOpts.padding}
+              min={0}
+              max={200}
+              onChange={(e) =>
+                setSvgOpts((o) => ({
+                  ...o,
+                  padding: Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0)))
+                }))
+              }
+            />
+            <button
+              className="tool"
+              data-testid="canvas-export-svg-confirm"
+              onClick={() => void exportSvg()}
+            >
+              确认导出
+            </button>
+            <button
+              className="tool"
+              data-testid="canvas-export-svg-cancel"
+              onClick={() => setShowSvgPanel(false)}
+            >
               取消
             </button>
           </div>

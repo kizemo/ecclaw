@@ -1,0 +1,199 @@
+// 第一百三十三阶段 CDP 端到端（真机 GUI · 沙箱）：画布 **SVG 导出**（矢量）
+// 跑法：node tools/suites/phase133-e2e.cjs（自带独立沙箱实例：独立虚拟桌面 + 不激活窗口 → 不抢用户前台）
+// 口径：
+//   ① SVG 导出面板能开、能改底色 / 留白（data-export-svg-opts 反映当前值）
+//   ② 参数真的传到主进程：落盘 SVG 的 viewBox 尺寸 = 内容 bbox + 2×留白
+//   ③ 透明底 → 只导「作品本身」（不含节点底板 / 分组脚手架）；白底 → 含
+//   ④ 文本内容真的落在 <text> 里；取消可关面板
+// 自动化钩子：主进程读 ECCLAW_CANVAS_EXPORT_DIR → 指定目录时不弹「另存为」对话框（与 PNG 导出同族）
+const fs = require('node:fs')
+const path = require('node:path')
+const {
+  REPO_ROOT: REPO,
+  TEMP_ROOT,
+  launchSandboxInstance,
+  waitForCdpTarget,
+  stopSandboxInstance,
+  resetTempDir
+} = require('../lib/launch-sandbox-instance.cjs')
+const { connect, client } = require('../lib/cdp-client.cjs')
+
+const CDP_PORT = 9241
+const USER_DATA_NAME = 'ph133-userdata'
+const USER_DATA = path.join(TEMP_ROOT, USER_DATA_NAME)
+const EXPORT_DIR = path.join(TEMP_ROOT, 'ph133-export')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+let pass = 0
+let fail = 0
+function check(name, ok, detail = '') {
+  if (ok) { pass++; console.log(`[*] PASS ${name}${detail ? ' · ' + detail : ''}`) }
+  else { fail++; console.log(`[*] FAIL ${name}${detail ? ' · ' + detail : ''}`) }
+}
+
+/** 导出目录里的 SVG 文件（正常只有一个） */
+function exportedSvg() {
+  if (!fs.existsSync(EXPORT_DIR)) return null
+  const files = fs.readdirSync(EXPORT_DIR).filter((f) => f.toLowerCase().endsWith('.svg'))
+  return files.length ? path.join(EXPORT_DIR, files[0]) : null
+}
+
+/** 等 SVG 文件出现（超时返回最后一次读到的） */
+async function waitForSvg() {
+  const deadline = Date.now() + 20000
+  let last = null
+  for (;;) {
+    const file = exportedSvg()
+    if (file) {
+      const text = fs.readFileSync(file, 'utf8')
+      last = { file, text }
+      return last
+    }
+    if (Date.now() > deadline) return last
+    await sleep(300)
+  }
+}
+
+/** 从 SVG 头里取 viewBox 尺寸（width/height 属性优先，其次 viewBox） */
+function svgSize(text) {
+  const head = String(text ?? '').slice(0, 800)
+  const m = /<svg[^>]*\swidth="(\d+(?:\.\d+)?)"[^>]*\sheight="(\d+(?:\.\d+)?)"/.exec(head)
+  if (m) return { w: Math.round(Number(m[1])), h: Math.round(Number(m[2])) }
+  const vb = /viewBox="0\s+0\s+([\d.]+)\s+([\d.]+)"/.exec(head)
+  if (vb) return { w: Math.round(Number(vb[1])), h: Math.round(Number(vb[2])) }
+  return null
+}
+
+const findTarget = (matcher) => waitForCdpTarget(CDP_PORT, matcher)
+
+/** 提到模块作用域：崩溃路径也能杀掉实例（否则残留进程锁住 userData → 下一个套件 EPERM） */
+let inst = null
+
+;(async () => {
+  resetTempDir(USER_DATA)
+  resetTempDir(EXPORT_DIR)
+  // 主进程继承本进程环境 → 导出时不弹对话框，直接落 EXPORT_DIR
+  process.env.ECCLAW_CANVAS_EXPORT_DIR = EXPORT_DIR
+  inst = launchSandboxInstance({
+    port: CDP_PORT,
+    desktopName: 'ecclaw-t' + CDP_PORT,
+    downloadsDir: '',
+    userDataDir: USER_DATA
+  })
+  const main = await findTarget((x) => x.url.includes('out/renderer/index.html'))
+  const ws = await connect(main.webSocketDebuggerUrl)
+  const cdp = client(ws)
+  const { evaluate } = cdp
+  await sleep(1200)
+
+  const click = (testid) =>
+    evaluate(`(() => { const b = document.querySelector('[data-testid="${testid}"]'); if (!b) return false; b.click(); return true })()`)
+
+  /** 设置 <select> 的值并触发 change（React 受控组件：要走原生 setter） */
+  const setSelect = (testid, value) =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="${testid}"]');
+      if (!el) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(el, ${JSON.stringify(value)});
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value;
+    })()`)
+
+  /** 设置 <input type=number> 的值并触发 change（同上，走原生 setter） */
+  const setNumber = (testid, value) =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="${testid}"]');
+      if (!el) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(el, ${JSON.stringify(String(value))});
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return el.value;
+    })()`)
+
+  const readSvgOpts = () =>
+    evaluate(`(() => {
+      const el = document.querySelector('[data-testid="canvas-export-svg-panel"]');
+      return el ? el.getAttribute('data-export-svg-opts') : null;
+    })()`)
+
+  /* ---------- 建文档 + 文本节点 ---------- */
+  check('侧栏有「画布」入口', (await click('act-canvas')) === true)
+  await sleep(1500)
+  await click('canvas-new-doc')
+  await sleep(1800)
+  await click('canvas-new-text')
+  await sleep(1500)
+
+  /* ---------- SVG 导出面板 ---------- */
+  check('点「导出 SVG」弹出参数面板', (await click('canvas-export-svg')) === true)
+  await sleep(500)
+  const panelExists = await evaluate(`!!document.querySelector('[data-testid="canvas-export-svg-panel"]')`)
+  check('SVG 导出面板已渲染', panelExists === true)
+
+  const opts0 = JSON.parse((await readSvgOpts()) || '{}')
+  check('默认参数 = 白底 / 留白 24',
+    opts0.background === 'white' && opts0.padding === 24,
+    JSON.stringify(opts0))
+
+  /* ---------- 导出：默认（白底 / 留白 24）---------- */
+  await click('canvas-export-svg-confirm')
+  const out1 = await waitForSvg()
+  check('导出 SVG 落盘', Boolean(out1), out1 ? `${out1.text.length} 字节` : '没等到文件')
+  const size1 = out1 ? svgSize(out1.text) : null
+  check('SVG 有可读尺寸', Boolean(size1) && size1.w > 0 && size1.h > 0,
+    size1 ? `${size1.w}×${size1.h}` : '没解析出尺寸')
+  check('SVG 含 <svg> 根标签', out1 ? /<svg[\s>]/.test(out1.text) : false)
+  check('SVG 含 <text> 文本节点', out1 ? /<text[\s>]/.test(out1.text) : false)
+  check('SVG 含 viewBox', out1 ? /viewBox="0 0 \d+ \d+"/.test(out1.text) : false)
+  check('白底导出：含白底矩形', out1 ? /fill="#ffffff"/.test(out1.text) : false)
+
+  /* ---------- 留白 10 → 宽高各少 28（24→10，每边 14）---------- */
+  if (out1 && out1.file) fs.rmSync(out1.file, { force: true })
+  await setNumber('canvas-export-svg-padding', 10)
+  await sleep(400)
+  const opts1 = JSON.parse((await readSvgOpts()) || '{}')
+  check('改完留白后面板反映新值', opts1.padding === 10, JSON.stringify(opts1))
+  await click('canvas-export-svg-confirm')
+  const out2 = await waitForSvg()
+  const size2 = out2 ? svgSize(out2.text) : null
+  check('留白 10：宽 = 留白 24 的宽 - 28',
+    Boolean(size1) && Boolean(size2) && size2.w === size1.w - 28,
+    size1 && size2 ? `${size2.w}（基准 ${size1.w}）` : '没解析出尺寸')
+  check('留白 10：高 = 留白 24 的高 - 28',
+    Boolean(size1) && Boolean(size2) && size2.h === size1.h - 28,
+    size1 && size2 ? `${size2.h}（基准 ${size1.h}）` : '没解析出尺寸')
+
+  /* ---------- 透明底 → 只导作品本身（无节点底板 / 无分组脚手架）---------- */
+  if (out2 && out2.file) fs.rmSync(out2.file, { force: true })
+  await setSelect('canvas-export-svg-bg', 'transparent')
+  await sleep(400)
+  const opts2 = JSON.parse((await readSvgOpts()) || '{}')
+  check('面板底色 = transparent', opts2.background === 'transparent', JSON.stringify(opts2))
+  await click('canvas-export-svg-confirm')
+  const out3 = await waitForSvg()
+  check('透明底导出落盘', Boolean(out3), out3 ? `${out3.text.length} 字节` : '没等到文件')
+  check('透明底：不含白色节点底板', out3 ? !/fill="#ffffff"/.test(out3.text) : false)
+  check('透明底：不含灰色分组脚手架', out3 ? !/fill="#f3f3f3"/.test(out3.text) : false)
+  check('透明底：作品本身还在（含 <text>）', out3 ? /<text[\s>]/.test(out3.text) : false)
+  const size3 = out3 ? svgSize(out3.text) : null
+  check('透明底与白底同尺寸（只改底色不改布局）',
+    Boolean(size2) && Boolean(size3) && size3.w === size2.w && size3.h === size2.h,
+    size2 && size3 ? `${size3.w}×${size3.h}` : '没解析出尺寸')
+
+  /* ---------- 取消按钮能关面板 ---------- */
+  await click('canvas-export-svg-cancel')
+  await sleep(300)
+  const closed = await evaluate(`!document.querySelector('[data-testid="canvas-export-svg-panel"]')`)
+  check('取消可关闭 SVG 导出面板', closed === true)
+
+  console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
+  stopSandboxInstance(inst.pid)
+  process.exit(fail ? 1 : 0)
+})().catch((e) => {
+  console.error('FATAL', e && e.stack ? e.stack : e)
+  if (inst) stopSandboxInstance(inst.pid)
+  console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
+  process.exit(2)
+})

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { cropMediaFile, importMediaFile, isImageFile, mediaDataUrl } from './media'
 import { exportCanvasPng, normalizePngExportOptions, safeFileName } from './export'
+import { exportCanvasSvg, normalizeSvgExportOptions } from './export-svg'
 import { readCanvasHistory, writeCanvasHistory } from './history'
 import { deleteDocument, isSafeId, readDocument } from './store'
 import {
@@ -155,11 +156,36 @@ export function registerCanvasIpc(): void {
     }
   )
 
+  // 导出画布 SVG（第一百三十三阶段：矢量导出；底色 / 留白与 PNG 同口径，无倍率）
+  ipcMain.handle(
+    'canvas:export-svg',
+    async (_e, documentId: string, options?: unknown) => {
+      const doc = readDocument(String(documentId ?? ''))
+      if (!doc) throw new Error('画布文档不存在')
+      const opts = normalizeSvgExportOptions(options)
+      // 自动化钩子（同 ECCLAW_CANVAS_EXPORT_DIR 族）：指定目录就不弹对话框，直接落盘
+      const autoDir = String(process.env.ECCLAW_CANVAS_EXPORT_DIR ?? '').trim()
+      let filePath = ''
+      if (autoDir) {
+        fs.mkdirSync(autoDir, { recursive: true })
+        filePath = path.join(autoDir, `${safeFileName(doc.title)}.svg`)
+      } else {
+        const res = await dialog.showSaveDialog({
+          title: '导出画布 SVG',
+          defaultPath: `${safeFileName(doc.title)}.svg`,
+          filters: [{ name: 'SVG', extensions: ['svg'] }]
+        })
+        if (res.canceled || !res.filePath) return null
+        filePath = res.filePath
+      }
+      return await exportCanvasSvg(doc, filePath, opts)
+    }
+  )
+
   // 改标题
   ipcMain.handle('canvas:rename', (_e, documentId: string, title: string) =>
     renameCanvasDocument(String(documentId ?? ''), title)
   )
-
   // 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器）
   ipcMain.handle('canvas:get-agent-capability-enabled', () => canvasAgentCapabilityEnabled())
 

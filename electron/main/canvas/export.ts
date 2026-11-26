@@ -26,7 +26,7 @@ import type { CanvasDocument, CanvasNode, CanvasPngExportOptions } from '../../s
  * 主进程不引渲染侧模块（`src/lib/*` 只给渲染侧用）→ 这里放一份**同语义**的最小实现：
  * 归一化比例（0..1）、夹紧、w/h > 0。
  */
-function normalizeCrop(crop: { x: number; y: number; w: number; h: number } | null | undefined): {
+export function normalizeCrop(crop: { x: number; y: number; w: number; h: number } | null | undefined): {
   x: number
   y: number
   w: number
@@ -41,7 +41,7 @@ function normalizeCrop(crop: { x: number; y: number; w: number; h: number } | nu
   return { x, y, w: Math.max(w, 0.0001), h: Math.max(h, 0.0001) }
 }
 
-interface Canvas2D {
+export interface Canvas2D {
   fillStyle: string
   strokeStyle: string
   lineWidth: number
@@ -128,7 +128,7 @@ const CJK_FAMILY_PREF = [
 ]
 
 /** 导出配色（主进程侧；渲染侧零裸 hex 不变量只约束 src/） */
-const PALETTE = {
+export const PALETTE = {
   nodeFill: '#ffffff',
   nodeBorder: '#cecece',
   groupFill: '#f3f3f3',
@@ -139,7 +139,7 @@ const PALETTE = {
   white: '#ffffff'
 }
 
-const DEFAULT_PADDING = 24
+export const DEFAULT_PADDING = 24
 const TEXT_NODE_DEFAULT_W = 260
 const TEXT_NODE_DEFAULT_H = 140
 const TITLE_SIZE = 13
@@ -150,7 +150,7 @@ let cachedModule: CanvasModule | null = null
 let cachedFamily: string | null = null
 
 /** 取 @napi-rs/canvas（沿用 media.ts 的 createRequire 写法，打包后也能解析） */
-function canvasModule(): CanvasModule {
+export function canvasModule(): CanvasModule {
   if (cachedModule) return cachedModule
   const req = createRequire(path.join(app.getAppPath(), 'ecclaw-canvas-anchor.cjs'))
   cachedModule = req('@napi-rs/canvas') as CanvasModule
@@ -163,7 +163,7 @@ function canvasModule(): CanvasModule {
  * 泛型 `sans-serif` 在本机画中文是豆腐块（探针实证），所以必须显式族名。
  * 先注册候选系统字体，再在 GlobalFonts.families 里按偏好列表找一个中文字族。
  */
-function resolveCjkFamily(): string {
+export function resolveCjkFamily(): string {
   if (cachedFamily) return cachedFamily
   const mod = canvasModule()
   const fonts = mod.GlobalFonts
@@ -221,7 +221,7 @@ function absolutePosition(doc: CanvasDocument, node: CanvasNode): { x: number; y
 }
 
 /** 节点矩形（绝对坐标） */
-function nodeRect(doc: CanvasDocument, node: CanvasNode): { x: number; y: number; w: number; h: number } {
+export function nodeRect(doc: CanvasDocument, node: CanvasNode): { x: number; y: number; w: number; h: number } {
   const pos = absolutePosition(doc, node)
   const w = node.width ?? (node.type === 'text' ? TEXT_NODE_DEFAULT_W : 0)
   const h = node.height ?? (node.type === 'text' ? TEXT_NODE_DEFAULT_H : 0)
@@ -229,7 +229,7 @@ function nodeRect(doc: CanvasDocument, node: CanvasNode): { x: number; y: number
 }
 
 /** 内容包围盒（含分组子节点自身包围盒与 group 自身尺寸） */
-function contentBBox(doc: CanvasDocument): { x: number; y: number; w: number; h: number } | null {
+export function contentBBox(doc: CanvasDocument): { x: number; y: number; w: number; h: number } | null {
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -274,7 +274,7 @@ function wrapText(ctx: Canvas2D, text: string, maxWidth: number): string[] {
 }
 
 /** 倍率夹紧（外来值不可信：非正数 = 1；上限 8 倍，避免一张图把内存撑爆） */
-function clampScale(value: number | undefined): number {
+export function clampScale(value: number | undefined): number {
   const n = Number(value)
   if (!Number.isFinite(n) || n <= 0) return 1
   return Math.min(8, Math.max(0.1, n))

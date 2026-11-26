@@ -1027,6 +1027,30 @@ export interface CanvasPngExportResult {
   bytes: number
 }
 
+/**
+ * SVG 导出参数（第一百三十三阶段：矢量导出）。
+ *
+ * 与 PNG 的差别：**没有倍率** —— SVG 是矢量，尺寸由 `width`/`height` + `viewBox` 决定，
+ * 放大不糊；倍率语义在 SVG 里没有意义，故不提供。
+ */
+export interface CanvasSvgExportOptions {
+  /** 底色：默认白色不透明；'transparent' = 透明底（只导作品本身，不画节点底板/分组脚手架） */
+  background?: 'white' | 'transparent'
+  /** 内容外留白（px，逻辑单位），默认 24 */
+  padding?: number
+}
+
+export interface CanvasSvgExportResult {
+  /** 落盘绝对路径 */
+  filePath: string
+  /** 输出逻辑宽（viewBox 宽） */
+  width: number
+  /** 输出逻辑高 */
+  height: number
+  /** 文件字节数 */
+  bytes: number
+}
+
 /** 导入图片的结果（节点只拿 mediaCode，dataUrl 只在渲染时用） */
 export interface CanvasMediaInfo {
   /** 媒体引用码（`<docId>/<fileName>`） */
@@ -1320,6 +1344,15 @@ export interface EcclawApi {
       documentId: string,
       options?: CanvasPngExportOptions
     ): Promise<CanvasPngExportResult | null>
+    /**
+     * 导出画布 SVG（矢量；主进程生成 SVG 文本 → 落盘）。
+     *
+     * @param options 导出参数（底色 / 留白）；不传 = 白底 + 24px 留白
+     */
+    exportSvg(
+      documentId: string,
+      options?: CanvasSvgExportOptions
+    ): Promise<CanvasSvgExportResult | null>
     /** 改文档标题 */
     rename(documentId: string, title: string): Promise<CanvasDocumentMeta[]>
     /** 内置画布 Agent 能力当前是否已启用（默认关） */

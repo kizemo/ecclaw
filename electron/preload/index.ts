@@ -8,6 +8,8 @@ import type {
   CanvasOperationResult,
   CanvasPngExportOptions,
   CanvasPngExportResult,
+  CanvasSvgExportOptions,
+  CanvasSvgExportResult,
   CanvasSnapshot,
   ChatMessage,
   DomSnapshot,
@@ -357,6 +359,12 @@ const api: EcclawApi = {
       options?: CanvasPngExportOptions
     ): Promise<CanvasPngExportResult | null> =>
       ipcRenderer.invoke('canvas:export-png', documentId, options ?? null),
+    // 导出画布 SVG（第一百三十三阶段：矢量；底色 / 留白，无倍率）
+    exportSvg: (
+      documentId: string,
+      options?: CanvasSvgExportOptions
+    ): Promise<CanvasSvgExportResult | null> =>
+      ipcRenderer.invoke('canvas:export-svg', documentId, options ?? null),
     rename: (documentId: string, title: string): Promise<CanvasDocumentMeta[]> =>
       ipcRenderer.invoke('canvas:rename', documentId, title),
     // 内置画布 Agent 能力开关（第九十一阶段：内置能力，不是 MCP 服务器，默认关闭）
