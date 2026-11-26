@@ -3581,6 +3581,27 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   契约变 → 全量 L1 `run178` = **2966 PASS / 4 FAIL / 3 SKIP**（红点与 run175 逐套同名同数：phase89 19/1、phase3r 29/2、phase4s 37/1；whitelist 0/0 rc=1 两端一致）→ **采纳为新基线**；摘要 `C:/Temp/ecclaw-verify/run178-full.log`。
 - 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 
+## 5.142 画布批量导出「全部图片」+ 跨组连线口径固化（第一百三十八阶段）
+
+- **缺口**：phase137 只对齐了达笔导出范围枚举里的 `selected`；`images`（导出全部图片）仍是候选 —— ecclaw 只能整张画布导出一张图，不能一节点一文件。
+- **达笔口径（铁证 · asar 快照渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：范围枚举 `all/images/psd/videos/selected`；
+  `collectItems`（`xa`）：分组跳过、图片项标题取「节点标题 → 媒体名 → 未命名素材」、文本/无媒体记 skipped；
+  导出任务相位含 `packing`（正在打包…）、成功后只有一个 `filePath` +「打开文件位置」→ 达笔是**打包成单文件**交付。
+  **跨组连线**：达笔导出面板只导素材文件（另一处 `domToCanvas` 是区域截图），**没有「选中子集合成导出」口径可对拍**。
+- **本轮设计（用户逐项确认）**：批量导出=**选目录、一节点一文件**（不打包）；跨组连线=保持「两端都在子集内才画」并补断言固化。
+- **契约（共享层，触发 L1 全量）**：`electron/shared/types.ts` 新增 `CanvasImagesExportOptions` / `CanvasImagesExportItem` / `CanvasImagesExportSkip` / `CanvasImagesExportResult`
+  + `canvas.exportImages(documentId, options?)`；`electron/preload/index.ts` 透传 `canvas:export-images`。
+- **主进程** `electron/main/canvas/export.ts`：`exportCanvasImages(doc, dir, opts)` —— 文档顺序遍历**所有图片节点**（含分组内），
+  每个节点复用 `renderCanvasPng(doc, { ...opts, nodeIds: [id] })`（裁剪 / 底色 / 留白 / 倍率 / 格式同单张）；
+  文件名 = 节点标题（→ 媒体文件名 → 「未命名素材」），重名自动 `-2`；缺媒体节点进 `skipped` 不中断整批；零图片节点抛错。
+  `electron/main/canvas/index.ts`：`canvas:export-images` handler（`showOpenDialog` 选目录；`ECCLAW_CANVAS_EXPORT_DIR` 钩子直落该目录）。
+- **渲染侧** `src/views/Canvas.tsx`：范围 radio 加「全部图片」（`canvas-export-scope-images`，无图片节点时 disabled，SVG 模式不显示且自动回落「全部内容」）；
+  光栅确认按钮按 `scope` 分派 `exportImages()` / `exportRaster()`。
+- **验证**：两套 tsconfig 0 错 + `pnpm build` 通过；`phase132` **41 PASS / 0 FAIL**（+7：范围 radio 禁用态 / 两文件 / skipped / 重名 `-2` / 尺寸 200×150 / JPG FFD8）、
+  `phase133` **33 PASS / 0 FAIL**（+3：全量 2 条线 / 选中分组只留 1 条 / 跨组两节点保留 1 条）。
+  全量 L1 `run179` = **2976 PASS / 4 FAIL / 3 SKIP（3 个套件有红）**，与 run178（2966/4/3）逐套对拍：新增 10 条断言全绿，红点集合完全一致（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同 run178）。已采纳为新基线。
+- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

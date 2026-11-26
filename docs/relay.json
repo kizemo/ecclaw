@@ -1,0 +1,67 @@
+{
+  "goal": "第一百三十九阶段起（run179 对拍回填 → 画布/浏览器线候选）",
+  "plan_doc": "docs\\plan-relay.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "status": "running",
+  "auto_relay": true,
+  "max_stages": 6,
+  "next_session_id": null,
+  "started_at": "2026-11-27T00:08:41.5746735+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "第一百三十九阶段起（run179 对拍回填 → 画布/浏览器线候选）",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "run179 L1 diff backfill",
+      "session_id": "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
+      "started_at": "2026-11-27T00:08:41+08:00",
+      "evidence": "docs/relay/stage-1-l1-diff.md",
+      "result": "run179 = 2976 PASS / 4 FAIL / 3 SKIP; red sets identical to run178 (phase89 19/1, phase3r 29/2, phase4s 37/1); adopted as new baseline",
+      "docs_backfill": "README 5.142, task.md status+phase138 section, handoff-phase138 1.5/1.6/2.1/3",
+      "status": "done",
+      "finished_at": "2026-11-27T00:25:28.3020376+08:00"
+    }
+  ],
+  "sessions": [
+    "133d8cc8-b2a0-462f-86ef-ac67932c0d74"
+  ],
+  "notes": [
+    "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-l1-diff.md"
+  ],
+  "current_stage": 2,
+  "updated_at": "2026-11-27T00:25:28.3299330+08:00"
+}
