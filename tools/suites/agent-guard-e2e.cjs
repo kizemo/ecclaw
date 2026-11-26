@@ -72,7 +72,8 @@ function client(ws) {
 }
 
 async function main() {
-  const app = client(await connect((await findAppTarget()).webSocketDebuggerUrl))
+  const ws = await connect((await findAppTarget()).webSocketDebuggerUrl)
+  const app = client(ws)
 
   // 确认护栏处于 ask 档
   const mode = await app.evaluate('window.ecclaw.host.writeGuardMode()')
@@ -145,6 +146,9 @@ async function main() {
   out.after = await (await fetch('http://127.0.0.1:8897/api/writer/stats')).json()
   out.pendingLeft = await app.evaluate('window.ecclaw.host.pendingApprovals().then(a=>a.length)')
   console.log(JSON.stringify(out, null, 2))
+  // WebSocket 不关 + 成功路径不 exit → Node 事件循环不退出 → 套件永久挂死（实测卡了 15 分钟）
+  try { ws.close() } catch { /* 已断开 */ }
+  process.exit(0)
 }
 
 main().catch((e) => {

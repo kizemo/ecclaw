@@ -59,6 +59,14 @@
     - 旧套件跑批口径 = 连真实 profile 实例 + 真实 APPDATA 桥接文件 + `ECCLAW_SANDBOX=1`（抢前台动作跳过）+ 下载目录指向该实例启动时的那个；**端口仍要避让用户实例**（旧套件的 CDP 常量已改读 `ECCLAW_CDP_PORT`，不设则默认 9223）。
     - **判读铁律**：`PASS` 数突然从几十掉到 2~3 且 `rc=2`（日志 FATAL 于第 2~3 条断言）= **环境缺夹具**，不是产品缺陷；先看日志首条 FATAL 的报错文案，再决定是补夹具还是改产品。
 
+21. **旧套件全量入仓 + 三表分流（第一百三十阶段）**：旧套件（原先只在 `C:/Temp/ecclaw-verify/*-e2e.cjs`）已全部迁进 `tools/suites/`，只读夹具进 `tools/fixtures/`；套件里**不再写死路径** —— 统一用 `tools/lib/suite-paths.cjs` 的三个根：`USERDATA`（真实 profile，可被 `ECCLAW_USERDATA_DIR` 覆盖）、`FIXTURES`（仓内只读夹具）、`TMP`（运行期产物，铁律 5，可被 `ECCLAW_VERIFY_DIR` 覆盖）。
+    - 跑批器 `tools/run-gui-suites.cjs` 按**三张表**分流：`SELF`（自带实例，直接跑）/ `ISOLATED`（跑批器起**一个**隔离 profile 沙箱实例给全族连）/ `REAL`（连**真实 profile** 实例：优先复用用户已开着的 9223，没有就自起一个真实 profile 的虚拟桌面实例、跑完必停；MCP 宿主桥的套件还要显式收 `host-server.mjs` + `host-bridge.json` 两个参）。
+    - 新增/改写套件一律照这三个根写，**别再写死** `C:/Users/...` 与 `C:/Temp/ecclaw-verify`（自检：`grep -n "AppData\|ecclaw-verify" tools/suites/*.cjs` 应无命中）。
+
+22. **画布图层顺序 = 文档 `nodes` 数组下标（第一百三十阶段）**：**数组下标越大 = 画得越靠上**（后画的压前面）→ 渲染侧 `zIndex: idx`、导出侧 `computeDrawOrder`（**父节点一定先于子节点**，否则老文档里排在父前的子节点会被分组底色盖住）。
+    - React Flow v12 的 `calculateZ` = `node.zIndex ?? 0`，但 `elevateNodesOnSelect` 选中时 **+1000** → **必须关掉**，否则屏幕层叠 ≠ 导出层叠（"看着对的图导出就错"）。
+    - 调层语义四条：只有**顶层节点**能单独调层 / 分组**连同子孙整体**移动 / 上移下移 = 与紧邻上下一个对象**换位**（不是数一格）/ 方向别写反（`forward` 往后挪、`backward` 往前挪）。
+
 ### 收尾自检清单（每轮最后一件事）
 - [ ] handoff 已落盘（含改动清单 / 测试证据 / 下一步 / 避坑）
 - [ ] 会话内已给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么）—— 见铁律 14

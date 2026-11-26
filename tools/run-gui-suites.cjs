@@ -223,7 +223,9 @@ async function main() {
     try {
       out = execFileSync(process.execPath, [p, ...(extraArgs || [])], {
         encoding: 'utf8',
-        timeout: 15 * 60000,
+        // 单套上限 10 分钟：第一百三十阶段实测旧套件可能永久挂死（WebSocket 不关 → 事件循环不退出），
+        // 上限太大会把整批拖死；太短会误杀慢套件。
+        timeout: 10 * 60000,
         maxBuffer: 64 * 1024 * 1024,
         env,
         windowsHide: true
