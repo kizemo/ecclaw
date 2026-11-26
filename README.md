@@ -3441,6 +3441,36 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 
 **已知边界**：画布线剩余缺口里，②分组嵌套 UI 入口、③SVG 导出、④PNG 导出参数、⑤多图批量操作、⑥多选拖动只落盘被拖节点 —— 均已探针定性，留作下一轮候选。
 
+## 5.135 画布多选拖动整组落盘（多选后拖动 → 组内每个节点都写盘）（第一百三十一阶段）
+
+- **缺陷**：多选（Ctrl+单击）后拖动任意一个节点，React Flow 整组一起移动，但拖动回调只认「被按住的那一个」→
+  其余被拖节点只在内存里动过，**磁盘上仍是旧位置**，重开文档即回退。
+- **修法**（`src/views/Canvas.tsx`）：用 RF v12 拖动回调的第三个参数 `nodes`（已按 `isParentSelected` 过滤）→
+  `onNodeDragStart` 记下整组起始位置，`onNodeDrag` 把整组落位攒进 pending（节流写盘一次 patch 多个节点），
+  `onNodeDragStop` 整组拼成**一条** `patchNodes`（多个 patches）→ 整段拖动仍只算**一步撤销**，逆操作一次还原整组。
+- 顺带修正逆操作判据：`startParentId !== self.parentId` → `start.parentId !== place.parentId`
+  （原判据恒为 false → 拖进/拖出分组后撤销只回位置不回归属，位置语义就错了）。
+- 验证：`tools/suites/phase127-e2e.cjs` 新增 9 条多选拖动断言 → **18 PASS / 0 FAIL**（原 9 条无回归）。
+
+## 5.136 画布 PNG 导出参数（底色 / 留白 / 倍率）+ 透明底只导出「作品本身」（第一百三十二阶段）
+
+- **缺口**：主进程光栅化早就支持 `background` / `padding`，但渲染侧只传了背景、且**从不传** →
+  底色永远是白底、留白恒为 24px、没有倍率（电商主图要 2 倍像素、要透明底）。
+- **实现**（五文件，契约同步）：
+  - `electron/shared/types.ts`：新增 `CanvasPngExportOptions`（background / padding / scale）→ 契约 `exportPng(documentId, options?)`；
+  - `electron/main/canvas/export.ts`：`normalizePngExportOptions()`（IPC 边界一律夹紧，非法值回落缺省）+ 新增 `scale`
+    （内容按 1 倍坐标绘制、`ctx.scale` 整体放大 → 输出像素 = (内容 bbox + 2×留白) × 倍率）；
+  - `electron/main/canvas/index.ts`：handler 收 options；新增自动化钩子 `ECCLAW_CANVAS_EXPORT_DIR`（同 `ECCLAW_DOWNLOADS_DIR` 族）→
+    指定目录时不弹「另存为」，直接落盘（e2e 可断言落盘像素）；
+  - `electron/preload/index.ts` / `src/views/Canvas.tsx`：透传参数 + 工具条「导出 PNG」改为弹出**导出参数面板**
+    （底色 / 留白 / 倍率，面板把当前参数写在 `data-export-opts` 上）；
+- **透明底语义**：透明底 = **只导出作品本身**（不画节点底板 / 边框 / 分组脚手架）→ 商品图能拿到真正透明的 PNG；
+  白底口径不变（仍画节点底板与边框）。
+- 验证：新套件 `tools/suites/phase132-e2e.cjs`（SELF 族，独立沙箱实例 @9240）**14 PASS / 0 FAIL**：
+  面板三项参数可改且反映在 `data-export-opts`、落盘像素 = (bbox + 2×留白) × 倍率（1 倍 260×140 → 2 倍 520×280 →
+  留白 10px 宽 280）、透明底角落 alpha = 0 / 白底 alpha = 255、取消可关面板。
+- 回归：L1 全量 105 套 2876 PASS / 24 FAIL / 2 SKIP（8 个套件有红 → 与 run169 基线逐套同名同数 → 新增红点 0 项）（明细见 C:/Temp/ecclaw-verify/gui-summary.txt）；画布族 L0 = phase127 18/0 + phase128 19/0 + phase130 20/0 + phase132 14/0。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
