@@ -182,6 +182,63 @@ let inst = null
     Boolean(size2) && Boolean(size3) && size3.w === size2.w && size3.h === size2.h,
     size2 && size3 ? `${size3.w}×${size3.h}` : '没解析出尺寸')
 
+  /* ---------- 图片节点：内嵌 data URI + 裁剪 viewBox ----------
+   * UI 插图要走系统文件对话框（自动化点不了）→ 改成直接改**磁盘上的文档 JSON**：
+   * 主进程导出时按 documentId 重新读盘（readDocument），所以落盘后再点导出即可覆盖到新节点。
+   */
+  const canvasDir = path.join(USER_DATA, 'openclaw', '.openclaw', 'canvas')
+  const docFiles = fs.existsSync(canvasDir)
+    ? fs.readdirSync(canvasDir).filter((f) => f.toLowerCase().endsWith('.json'))
+    : []
+  check('画布文档已落盘（<appData>/canvas/<id>.json）', docFiles.length > 0, docFiles.join(','))
+  const docId = docFiles.length ? docFiles[0].slice(0, -5) : ''
+  let imgOk = false
+  let imgDetail = ''
+  if (docId) {
+    const docFile = path.join(canvasDir, `${docId}.json`)
+    const doc = JSON.parse(fs.readFileSync(docFile, 'utf8'))
+    // 造一张 100×100 的真 PNG 放进该文档的媒体目录
+    const mediaDir = path.join(canvasDir, docId, 'media')
+    fs.mkdirSync(mediaDir, { recursive: true })
+    const cv = require(path.join(REPO, 'node_modules', '@napi-rs', 'canvas'))
+    const surface = cv.createCanvas(100, 100)
+    const ctx = surface.getContext('2d')
+    ctx.fillStyle = '#ff0000'
+    ctx.fillRect(0, 0, 100, 100)
+    fs.writeFileSync(path.join(mediaDir, 'probe.png'), surface.toBuffer('image/png'))
+    doc.nodes = (doc.nodes || []).concat([
+      {
+        id: 'probe-img',
+        type: 'image',
+        position: { x: 400, y: 0 },
+        width: 200,
+        height: 150,
+        data: {
+          mediaCode: `${docId}/probe.png`,
+          crop: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 },
+          title: '探针图'
+        }
+      }
+    ])
+    fs.writeFileSync(docFile, JSON.stringify(doc, null, 2), 'utf8')
+    // 清掉旧导出 → 白底 / 留白 0 再导一次
+    for (const f of fs.readdirSync(EXPORT_DIR)) fs.rmSync(path.join(EXPORT_DIR, f), { force: true })
+    await setSelect('canvas-export-svg-bg', 'white')
+    await setNumber('canvas-export-svg-padding', 0)
+    await sleep(400)
+    await click('canvas-export-svg-confirm')
+    const out4 = await waitForSvg()
+    if (out4) {
+      const hasDataUri = /<image href="data:image\/png;base64,/.test(out4.text)
+      const hasCrop = /viewBox="25 25 50 50"/.test(out4.text)
+      imgOk = hasDataUri && hasCrop
+      imgDetail = `dataURI=${hasDataUri} cropViewBox=${hasCrop}`
+    } else {
+      imgDetail = '没等到文件'
+    }
+  }
+  check('图片节点：内嵌 data URI + 裁剪 viewBox 正确', imgOk, imgDetail)
+
   /* ---------- 取消按钮能关面板 ---------- */
   await click('canvas-export-svg-cancel')
   await sleep(300)
