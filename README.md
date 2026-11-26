@@ -3508,6 +3508,40 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （红点集合同名同数；修复后推定 **2920/4/2**，红=phase89 1 + phase3r 2 + phase4s 1，下轮 L1 复核）。
 - feat `20f28df`。铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 
+## 5.139 画布「编组 / 解组」（多选成组 + 解散回顶层）（第一百三十五阶段）
+
+- **缺口**：ecclaw 画布此前只能建**空分组**（`newGroupNode` 恒 `parentId: null`），
+  没有「把选中的节点装进组」的入口 → 用户最高优先的画布线在「分组」这一族上只有骨架没有能力。
+- **达笔口径（铁证 · asar 快照 `C:/Temp/ecclaw-verify/asar/`，渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：
+  「**编组**」= 选中的分组**先解散**（它的成员一起进新组）+ 新组 `unshift` 到数组最前
+  （数组下标 = 图层顺序 → **组压在最底层**）+ 成员改 `parentId` + 坐标转成**相对组**；
+  「**解组**」= 成员提到**顶层**（`parentId` 清空、坐标转绝对）、组本身删除。
+  选不够两个节点 → 拒绝并提示「请选择至少两个节点进行编组」。
+  达笔全仓无「组合 / 批量 / 嵌套」字样（其「对齐」是文本对齐、「锁定」是宽高比锁定）。
+- **实现（两文件）**：
+  1. 新 `src/lib/canvas-group.ts`（纯函数、无 DOM 依赖、可秒级自测）：
+     `absolutePosition()`（沿父链累加出画布绝对坐标）、`nodeSize()`、`childrenOf()`、
+     `computeGroupBounds()`（绝对包围盒 + 留白：左右 20 / 上 28 / 下 20）、
+     `planGroup()`（≥2 成员才编组、选中的旧组先解散、成员 patch 改父改相对坐标、
+     `order = [groupId, ...原顺序去被解散组]`）、`planUngroup()`（成员 patch 提到顶层 + 组进 `removeNodeIds`）。
+  2. `src/views/Canvas.tsx`：工具栏「新建分组」后新增「**编组**」「**解组**」两按钮
+     （`data-testid="canvas-group-selected"` / `canvas-ungroup`，编组在选中 <2 时 disabled），
+     新增 `groupSelected()` / `ungroupSelected()` handler：
+     编组序 = 建组 → 改父改坐标 → 删被解散的旧组 → `reorderNodes`（组在最底），
+     编完**自动选中新组**；解组序 = 先 `patchNodes` 把成员摘到顶层 → 再 `removeNodes` 删组
+     （主进程 `removeNodes` **级联删子孙** → 反序会连成员一起没了）→ 清理已删分组的选中。
+- **踩坑（React Flow v12 平铺渲染）**：RF 的 `NodeRendererComponent` 是 `nodeIds.map(...)` **平铺**渲染，
+  父节点**不会**把子节点包进自己的 DOM（子节点位置由 RF 按父链算成绝对坐标）→
+  「成员 DOM 嵌在组节点里 / children=0」这类嵌套断言**不成立**；
+  改成**几何包含**断言（量组框与成员框，成员必须落在组框内且宽高 > 0）。
+- **验证**：`npx tsc -p tsconfig.web.json --noEmit` **0 错** + `pnpm build` 通过 +
+  秒级自测（纯函数 17 断言）**17/0** + 新套件 `tools/suites/phase135-e2e.cjs`
+  （CDP 真机 GUI · 沙箱独立实例 @9242）**19/0** + 画布族 L0 `run176` **279 PASS / 1 FAIL**
+  （唯一红 = phase89「窗口取到图标位图」长期噪声，非本阶段回归）。
+- **前置基线**：L1 全量 `run175`（106 套）与 phase134 推定 **2920/4/2** **逐项命中** → 采纳新基线
+  **106 套 2920 PASS / 4 FAIL / 2 SKIP**（红 = phase89 1 + phase3r 2 + phase4s 1，三套长期已知噪声）。
+- 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
