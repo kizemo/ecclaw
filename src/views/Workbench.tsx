@@ -16,12 +16,19 @@ import {
   assignTab,
   buildSegments,
   createGroup,
+  groupEntryId,
   groupLabel,
   groupMembers,
+  groupStateSignature,
+  mergeGroupState,
+  parseGroupState,
   pruneAssignment,
   pruneEmptyGroups,
   rectHit,
   resolveGroupDrop,
+  restoreGroupAssignment,
+  serializeGroupState,
+  tabGroupKey,
   unionRects,
   unassignTab,
   type DropRect,
@@ -29,6 +36,7 @@ import {
   type GroupColor,
   type GroupDropResult,
   type GroupDropZone,
+  type PersistedGroupState,
   type TabGroup
 } from '../lib/tab-groups'
 import {
@@ -136,6 +144,16 @@ const BOOKMARK_BAR_KEY = 'browserBookmarkBarVisible'
  * 用「书签条目上的 folderId + 单独一张文件夹表」拼出同一棵树。
  */
 const BOOKMARK_FOLDER_KEY = 'browserBookmarkFolders'
+
+/**
+ * 第一百四十四阶段：标签分组的跨重启持久化（settings 顶层扁平键）。
+ *
+ * 落盘口径：主进程 `<userData>/ecclaw-settings.json` 的顶层扁平键 `browserTabGroups`，
+ * 经**既有通用** settings:get / settings:set 通道写回 —— 故 IPC 契约不变
+ * （electron/shared/types.ts / preload / main/index.ts 全不动 → 不触发全量 L1）。
+ * 分组定义（名称 / 颜色 / 折叠）+ 归属条目一起落。
+ */
+const TAB_GROUPS_KEY = 'browserTabGroups'
 
 /** 达笔同款默认文件夹名（`createFolder` 的缺省标题） */
 const DEFAULT_FOLDER_TITLE = '新建文件夹'
@@ -324,6 +342,14 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /* 第一百四十二阶段：标签分组（达笔 browser-group-panel / 渲染层 group 模型） */
   const [groups, setGroups] = useState<TabGroup[]>([])
   const [tabGroupOf, setTabGroupOf] = useState<GroupAssignment>({})
+  /**
+   * 用户明确删掉的分组 id（关闭分组 / 取消分组 / 删除分组）→ 落盘时不再写回这些组的条目。
+   * 第一百四十四阶段跨重启持久化用：分组的「消失」有两种原因 —— 用户删的（要丢）
+   * 与组内标签全关了（要留住，等标签回来）→ 必须显式区分，否则空组会被误删。
+   */
+  const groupDeletedRef = useRef<Set<string>>(new Set())
+  /** 用户把标签移出分组时的派生键（partition+url）→ 盘上旧条目作废（否则重启后分组又回来了） */
+  const groupRemovedRef = useRef<Set<string>>(new Set())
   const [groupPanel, setGroupPanel] = useState<{ groupId: string; x: number; y: number } | null>(null)
   const [groupConfirm, setGroupConfirm] = useState<'ungroup' | 'delete' | null>(null)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
@@ -907,6 +933,9 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       const next = unassignTab(tabGroupOf, tabId)
       setTabGroupOf(next)
       setGroups((prev) => pruneEmptyGroups(prev, tabs, next))
+      // 记下「用户移出」→ 盘上旧条目作废
+      const t = tabs.find((x) => x.tabId === tabId)
+      if (t) groupRemovedRef.current.add(tabGroupKey(t.partition, t.url))
     },
     [tabGroupOf, tabs]
   )
@@ -957,7 +986,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             ...prev.filter((c) => c.group?.id !== g.id)
           ].slice(0, CLOSED_TAB_LIMIT)
         )
-        setGroups((prev) => prev.filter((x) => x.id !== groupId))
+        groupDeletedRef.current.add(groupId)
         setTabGroupOf((prev) => {
           const next = { ...prev }
           for (const m of members) delete next[m.tabId]
@@ -977,7 +1006,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       for (const [tabId, gid] of Object.entries(next)) if (gid === groupId) delete next[Number(tabId)]
       return next
     })
-    setGroups((prev) => prev.filter((x) => x.id !== groupId))
+    groupDeletedRef.current.add(groupId)
     setGroupPanel(null)
     setGroupConfirm(null)
   }, [])
@@ -998,6 +1027,104 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     const kept = pruneEmptyGroups(groups, tabs, pruned)
     if (kept.length !== groups.length) setGroups(kept)
   }, [groups, tabGroupOf, tabs])
+
+  /* ------------------------------------------------------------------
+   * 分组跨重启持久化（第一百四十四阶段 · 对齐达笔 tab.groupId 序列化）
+   *
+   * 落盘口径：settings 顶层扁平键 browserTabGroups（主进程 ecclaw-settings.json）。
+   *   - 不改 IPC 契约：settings:get / settings:set 本就是通用键值通道，新键顶层扁平即可
+   *     → electron/shared/types.ts / preload / main/index.ts 全不动（不触发全量 L1）。
+   *   - 不放渲染侧 localStorage：prod 走 file:// origin（localStorage 不可靠），且仓内零先例。
+   * 键口径：标签 id 由主进程 tabSeq 顺延分配、重启后重排 → 不能当键；
+   *   改用 partition + url 派生键（同一 partition 同一 URL 多开 → 按出现顺序配对）。
+   * ------------------------------------------------------------------ */
+  /** 盘上的落盘状态（启动读回；写回后更新） */
+  const groupStateRef = useRef<PersistedGroupState | null>(null)
+  /** 已认领的落盘条目（key|groupId）—— 同一条目只认领一次 */
+  const groupUsedRef = useRef<Set<string>>(new Set())
+  /** 运行时镜像（effect 里读最新值，避免闭包过期） */
+  const groupsRef = useRef<TabGroup[]>([])
+  const tabGroupOfRef = useRef<GroupAssignment>({})
+  const tabsRef = useRef<HostTabInfo[]>([])
+  /** 盘上状态是否已读回来（没读回来之前一律不许写回，否则会抹掉盘上的状态） */
+  const [groupsLoaded, setGroupsLoaded] = useState(false)
+
+  // 启动：读回落盘状态
+  useEffect(() => {
+    let alive = true
+    void api.settings.get().then((settings) => {
+      if (!alive) return
+      groupStateRef.current = parseGroupState(settings[TAB_GROUPS_KEY])
+      setGroupsLoaded(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 运行时镜像（声明在还原/写回之前 → 它们读到的是最新值）
+  useEffect(() => {
+    groupsRef.current = groups
+    tabGroupOfRef.current = tabGroupOf
+    tabsRef.current = tabs
+  }, [groups, tabGroupOf, tabs])
+
+  // 还原：盘上条目按派生键（partition+url）配对当前标签 —— tabId 重排也不影响对上
+  useEffect(() => {
+    if (!groupsLoaded) return
+    const state = groupStateRef.current
+    if (!state) return
+    const current = tabGroupOfRef.current
+    const candidates = tabs.filter((t) => !current[t.tabId])
+    if (candidates.length === 0) return
+    // 用户已移出 / 已删掉的组不再复活
+    const usable = state.entries.filter(
+      (e) => !groupRemovedRef.current.has(e.key) && !groupDeletedRef.current.has(e.groupId)
+    )
+    const { assignment, used } = restoreGroupAssignment(usable, candidates, groupUsedRef.current)
+    groupUsedRef.current = used
+    const valid = Object.keys(assignment).filter((id) =>
+      state.groups.some((g) => g.id === assignment[Number(id)])
+    )
+    if (valid.length === 0) return
+    const nextAssign = { ...current }
+    for (const id of valid) nextAssign[Number(id)] = assignment[Number(id)]
+    tabGroupOfRef.current = nextAssign
+    setTabGroupOf(nextAssign)
+    // 命中的分组要进 UI（没命中的空组不进 —— 与既有 pruneEmptyGroups 口径一致）
+    setGroups((prev) => {
+      const defs = valid
+        .map((id) => state.groups.find((g) => g.id === assignment[Number(id)]))
+        .filter((g): g is TabGroup => !!g)
+        .filter((g) => !prev.some((p) => p.id === g.id))
+        .filter((g) => !groupDeletedRef.current.has(g.id))
+      if (defs.length === 0) return prev
+      return [...prev, ...defs]
+    })
+  }, [tabs, groupsLoaded])
+
+  // 写回：分组定义/归属变了（改名改色入组出组关组）或分组标签的键变了（导航过）→ 落盘
+  useEffect(() => {
+    if (!groupsLoaded) return
+    const live = serializeGroupState(groupsRef.current, tabGroupOfRef.current, tabsRef.current)
+    const disk = groupStateRef.current
+    // 用户移出分组时记下的键：只有该标签现在确实没有归属时才算数
+    const liveKeys = new Set(live.entries.map((e) => e.key))
+    const removedKeys = [...groupRemovedRef.current].filter((k) => !liveKeys.has(k))
+    // 用户删掉的组：从「已删」集合里剔除仍活着的 id（新建分组可能复用同一个 id）
+    const deletedGroups = [...groupDeletedRef.current].filter(
+      (id) => !groupsRef.current.some((g) => g.id === id)
+    )
+    const merged = mergeGroupState(live, disk, deletedGroups, removedKeys)
+    if (groupStateSignature(merged) === groupStateSignature(disk)) return
+    groupStateRef.current = merged
+    groupUsedRef.current = new Set(
+      merged.entries
+        .filter((e) => live.entries.some((l) => l.key === e.key && l.groupId === e.groupId))
+        .map((e) => groupEntryId(e))
+    )
+    void api.settings.set({ [TAB_GROUPS_KEY]: merged })
+  }, [groups, tabGroupOf, tabs, groupsLoaded])
 
   /* ------------------------------------------------------------------
    * 标签拖拽入组（第一百四十三阶段 · 对齐达笔渲染层 gs()）

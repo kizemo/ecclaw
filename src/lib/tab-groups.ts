@@ -214,3 +214,173 @@ export function resolveGroupDrop(
   }
   return { groupId: null, zone: 'outside' }
 }
+
+/* ------------------------------------------------------------------
+ * 分组跨重启持久化（第一百四十四阶段 · 对齐达笔 tab.groupId 序列化）
+ *
+ * 达笔铁证：主进程 asar/dist-electron/electron/browser/session/serialization/utility.js
+ *   序列化 tab.groupId → 分组归属随会话跨重启恢复。
+ *
+ * ecclaw 的键口径：**不能用 tabId**（主进程 tabSeq 顺延分配，重启后重排）；
+ *   改用「partition + \0 + url」派生键（同一 partition 同一 URL 多开 → 按出现顺序配对）。
+ * ------------------------------------------------------------------ */
+
+/** 落盘条目：一个标签的分组归属（按派生键索引） */
+export interface GroupEntry {
+  /** 派生键 = partition + '\0' + url */
+  key: string
+  /** 归属的分组 id */
+  groupId: string
+}
+
+/** 落盘的分组状态（整体存 settings 顶层扁平键 browserTabGroups） */
+export interface PersistedGroupState {
+  version: number
+  groups: TabGroup[]
+  entries: GroupEntry[]
+}
+
+/** 需要参与键派生的标签最小信息 */
+export interface GroupKeyedTab {
+  tabId: number
+  partition?: string
+  url?: string
+}
+
+/** 派生键（partition + \0 + url）—— 跨重启能对上标签的原因：tabId 每次启动都重排 */
+export function tabGroupKey(partition?: string, url?: string): string {
+  return `${partition || ''} ${url || ''}`
+}
+
+/** 从运行时状态算出落盘状态（只收「分组还在 + 标签还在」的归属） */
+export function serializeGroupState(
+  groups: TabGroup[],
+  assignment: GroupAssignment,
+  tabs: GroupKeyedTab[]
+): PersistedGroupState {
+  const alive = new Set(groups.map((g) => g.id))
+  const entries: GroupEntry[] = []
+  for (const tab of tabs) {
+    const gid = assignment[tab.tabId]
+    if (!gid || !alive.has(gid)) continue
+    entries.push({ key: tabGroupKey(tab.partition, tab.url), groupId: gid })
+  }
+  return {
+    version: 1,
+    groups: groups.map((g) => ({ id: g.id, name: g.name, color: g.color, collapsed: g.collapsed })),
+    entries
+  }
+}
+
+/** 解析落盘状态（坏数据 → null；fail-closed：宁可不分组也不能起不来） */
+export function parseGroupState(raw: unknown): PersistedGroupState | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as { groups?: unknown; entries?: unknown }
+  const groups: TabGroup[] = []
+  if (Array.isArray(obj.groups)) {
+    for (const g of obj.groups) {
+      if (!g || typeof g !== 'object') continue
+      const gg = g as { id?: unknown; name?: unknown; color?: unknown; collapsed?: unknown }
+      if (typeof gg.id !== 'string' || !gg.id) continue
+      groups.push({
+        id: gg.id,
+        name: typeof gg.name === 'string' ? gg.name : '',
+        color: isGroupColor(gg.color) ? gg.color : 'grey',
+        collapsed: gg.collapsed === true
+      })
+    }
+  }
+  const entries: GroupEntry[] = []
+  if (Array.isArray(obj.entries)) {
+    for (const e of obj.entries) {
+      if (!e || typeof e !== 'object') continue
+      const ee = e as { key?: unknown; groupId?: unknown }
+      if (typeof ee.key !== 'string' || !ee.key) continue
+      if (typeof ee.groupId !== 'string' || !ee.groupId) continue
+      entries.push({ key: ee.key, groupId: ee.groupId })
+    }
+  }
+  if (groups.length === 0 && entries.length === 0) return null
+  return { version: 1, groups, entries }
+}
+
+/** 条目唯一 id（同一个 key 允许配多个组 → 用 key+groupId 区分） */
+export function groupEntryId(entry: GroupEntry): string {
+  return `${entry.key}${entry.groupId}`
+}
+
+/**
+ * 按落盘条目把分组归属还原到当前标签上。
+ *
+ * 条目有序、标签有序 → 同一 partition 同一 URL 开了多个标签时按出现顺序一一配对。
+ * `used` 里的条目视为已被认领（跨多次调用不重复认领）。
+ */
+export function restoreGroupAssignment(
+  entries: GroupEntry[],
+  tabs: GroupKeyedTab[],
+  used: Set<string> = new Set()
+): { assignment: GroupAssignment; used: Set<string> } {
+  const assignment: GroupAssignment = {}
+  const taken = new Set(used)
+  for (const tab of tabs) {
+    const key = tabGroupKey(tab.partition, tab.url)
+    for (const entry of entries) {
+      if (entry.key !== key) continue
+      const id = groupEntryId(entry)
+      if (taken.has(id)) continue
+      taken.add(id)
+      assignment[tab.tabId] = entry.groupId
+      break
+    }
+  }
+  return { assignment, used: taken }
+}
+
+/**
+ * 合并「当前运行时状态」与「盘上状态」。
+ *
+ * 盘上那些**当前标签里还没有**的条目要保留（标签刚回来 / 还没回来时写回不能把归属抹了）；
+ * 但用户在本会话里明确删掉的组（关闭分组 / 取消分组 / 删除分组）与明确移出分组的标签不再写回。
+ *
+ * 注意：不能用「键在当前标签里」当作「以运行时为准」的判据 —— 启动时归属还没还原，
+ * 那样会在还原前把盘上状态抹平。故以「运行时已有同键归属」为准。
+ */
+export function mergeGroupState(
+  live: PersistedGroupState,
+  disk: PersistedGroupState | null,
+  deletedGroupIds: string[] = [],
+  removedKeys: string[] = []
+): PersistedGroupState {
+  if (!disk) return live
+  const deleted = new Set(deletedGroupIds)
+  const removed = new Set(removedKeys)
+  const liveKeys = new Set(live.entries.map((e) => e.key))
+  // 盘上条目：
+  //   - 运行时已有同键归属 → 以运行时为准（用户改过分组 / 已移出 / 归属还没还原）
+  //   - 用户把标签移出了分组 → 旧条目作废
+  //   - 用户删掉了组 → 该组条目作废
+  //   - 其余（标签当前没开）→ 保留，等它回来时归属还在
+  const pending = disk.entries.filter(
+    (e) => !liveKeys.has(e.key) && !removed.has(e.key) && !deleted.has(e.groupId)
+  )
+  const pendingIds = new Set(pending.map((e) => e.groupId))
+  const pendingGroups = disk.groups.filter(
+    (g) => !live.groups.some((x) => x.id === g.id) && !deleted.has(g.id) && pendingIds.has(g.id)
+  )
+  return {
+    version: 1,
+    groups: [...live.groups, ...pendingGroups],
+    entries: [...live.entries, ...pending]
+  }
+}
+
+/** 状态指纹（顺序无关）—— 用于判断「要不要写回」 */
+export function groupStateSignature(state: PersistedGroupState | null): string {
+  if (!state) return ''
+  const gs = state.groups
+    .map((g) => `${g.id}${g.name}${g.color}${g.collapsed ? 1 : 0}`)
+    .sort()
+    .join('')
+  const es = state.entries.map((e) => groupEntryId(e)).sort().join('')
+  return `${gs}${es}`
+}

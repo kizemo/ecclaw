@@ -14,6 +14,15 @@ const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
+const os = require('node:os')
+// 第一百四十四阶段：跨重启持久化验证用的隔离实例（独立 user-data-dir + 独立 CDP 端口）
+const {
+  TEMP_ROOT,
+  launchSandboxInstance,
+  waitForCdpTarget,
+  stopSandboxInstance,
+  resetTempDir
+} = require('../lib/launch-sandbox-instance.cjs')
 const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -1791,6 +1800,9 @@ function restoreWindow() {
     return await evaluate(`!!document.querySelector('[data-testid="wb-menu-search"]')`)
   }
 
+  // 第一百四十四阶段：先记下用户原有的分组设置
+  // （settings 是浅合并 → 键删不掉 → 套件收尾只能原样写回原值）
+  const p144OrigGroups = (await settingsGet()).browserTabGroups
   // ① 右键标签 → 无分组时菜单出现「添加到新分组」
   await p142Ctx(p142A.tabId)
   check('右键标签页弹出右键菜单（分组用例）',
@@ -1831,6 +1843,34 @@ function restoreWindow() {
   await sleep(500)
   check('选色后徽标 class 含 group-blue',
     (await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-group-chip-${p142Gid}"]'); return c ? c.className.includes('group-blue') : false })()`)) === true)
+
+  /* ---------- 分组跨重启持久化（第一百四十四阶段）：写回 settings ---------- */
+  // 口径：分组定义 + 归属条目落到 settings 顶层扁平键 browserTabGroups（不改 IPC 契约）
+  const p144Saved = await waitFor(`(async () => {
+    const s = await window.ecclaw.settings.get()
+    const g = s.browserTabGroups
+    if (!g || !Array.isArray(g.groups) || !Array.isArray(g.entries)) return null
+    const hit = g.groups.find((x) => x.id === ${JSON.stringify(p142Gid)})
+    if (!hit || hit.name !== '工作' || hit.color !== 'blue') return null
+    return g
+  })()`, 12000)
+  check('分组状态写进 settings（顶层扁平键 browserTabGroups）', !!p144Saved,
+    p144Saved ? `groups=${p144Saved.groups.length} entries=${p144Saved.entries.length}` : '未落盘')
+  if (p144Saved) {
+    const p144G = p144Saved.groups.find((g) => g.id === p142Gid)
+    check('落盘分组定义保留名称与颜色', !!p144G && p144G.name === '工作' && p144G.color === 'blue',
+      JSON.stringify(p144G))
+    check('落盘条目用「partition+url」派生键（含分隔符）',
+      p144Saved.entries.every((e) => typeof e.key === 'string' && e.key.includes('\u0000')),
+      JSON.stringify(p144Saved.entries))
+    check('落盘条目指向存在的分组',
+      p144Saved.entries.every((e) => p144Saved.groups.some((g) => g.id === e.groupId)),
+      JSON.stringify(p144Saved.entries))
+    check('落盘含本组归属条目', p144Saved.entries.some((e) => e.groupId === p142Gid),
+      JSON.stringify(p144Saved.entries.filter((e) => e.groupId === p142Gid)))
+    check('落盘版本号 = 1', p144Saved.version === 1, String(p144Saved.version))
+  }
+
   check('选中的颜色按钮 aria-pressed=true',
     (await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-group-color-blue"]'); return b ? b.getAttribute('aria-pressed') : null })()`)) === 'true')
 
@@ -2034,6 +2074,94 @@ function restoreWindow() {
   await p143Drag(p143Rect2, { x: p143Rect2.x + 2, y: p143Rect2.y })
   await sleep(600)
   check('位移不足 4px → 不触发拖拽（归属不变）', (await p143InGroup(p143B.tabId)) === p143Before)
+
+
+  /* ---------- 分组跨重启持久化（第一百四十四阶段）：重启后分组还在 ---------- */
+  // 口径：同一 user-data-dir 重启 → 分组徽标 + 组内归属都还在（对齐达笔 tab.groupId 序列化）
+  // 用隔离 profile（不碰用户真实 profile）+ 独立 CDP 端口 9244
+  const p144Port = 9244
+  const p144UserData = path.join(TEMP_ROOT, 'ph144-userdata')
+  const p144LocalPackages =
+    process.env.ECCLAW_LOCAL_PACKAGES_DIR ||
+    path.join(os.homedir(), 'AppData', 'Roaming', 'ecclaw', 'platform-packages')
+  const p144Url = `http://127.0.0.1:${PORT}/p144`
+  let p144Inst = null
+  try {
+    const p144Launch = () =>
+      launchSandboxInstance({
+        port: p144Port,
+        desktopName: 'ecclaw-t' + p144Port,
+        userDataDir: p144UserData,
+        localPackagesDir: p144LocalPackages
+      })
+    resetTempDir(p144UserData)
+    p144Inst = p144Launch()
+    let tgt = await waitForCdpTarget(p144Port, 'out/renderer/index.html')
+    let p144Ws = await connect(tgt.webSocketDebuggerUrl)
+    let p144Eval = client(p144Ws).evaluate
+    const p144WaitFor = async (expr, timeoutMs = 12000) => {
+      const end = Date.now() + timeoutMs
+      for (;;) {
+        const v = await p144Eval(expr)
+        if (v) return v
+        if (Date.now() > end) return null
+        await sleep(300)
+      }
+    }
+    await sleep(2500)
+    await p144Eval(`(async () => { await window.ecclaw.host.openTab(${JSON.stringify(p144Url)}); return true })()`)
+    await sleep(1500)
+    await p144Eval(`(() => { const b = document.querySelector('[data-testid="act-desktop"]'); if (!b) return false; b.click(); return true })()`)
+    await sleep(1500)
+    const p144Tabs = await p144Eval(`(async () => (await window.ecclaw.host.tabs()))()`)
+    const p144Tab = (p144Tabs || []).find((x) => String(x.url || '').includes('/p144'))
+    check('隔离实例：标签页已开', !!p144Tab, JSON.stringify(p144Tab && p144Tab.url))
+    const p144Dom = await p144WaitFor(`(() => !!document.querySelector('[data-testid="wb-tab-${p144Tab && p144Tab.tabId}"]'))()`, 10000)
+    check('隔离实例：标签条渲染出该标签页', p144Dom === true)
+    await p144Eval(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p144Tab && p144Tab.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+    const p144Menu = await p144WaitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 6000)
+    check('隔离实例：右键菜单弹出', p144Menu === true)
+    await p144Eval(`(() => { const b = document.querySelector('[data-testid="wb-tab-ctx-group-create"]'); if (!b) return false; b.click(); return true })()`)
+    await sleep(900)
+    const p144Chip = await p144Eval(`(() => { const c = document.querySelector('[data-group-chip]'); return c ? c.getAttribute('data-group-chip') : null })()`)
+    check('隔离实例：分组徽标出现', !!p144Chip, String(p144Chip))
+    const p144Disk = await p144WaitFor(`(async () => { const s = await window.ecclaw.settings.get(); const g = s.browserTabGroups; return (g && Array.isArray(g.entries) && g.entries.length >= 1) ? g : null })()`, 12000)
+    check('隔离实例：分组状态已落盘', !!p144Disk, p144Disk ? `entries=${p144Disk.entries.length}` : '未落盘')
+
+    // 杀掉实例 → 用同一个 user-data-dir 重启 → 分组应还在
+    stopSandboxInstance(p144Inst.pid)
+    p144Inst = null
+    await sleep(2500)
+    p144Inst = p144Launch()
+    tgt = await waitForCdpTarget(p144Port, 'out/renderer/index.html')
+    p144Ws = await connect(tgt.webSocketDebuggerUrl)
+    p144Eval = client(p144Ws).evaluate
+    await sleep(3000)
+    await p144Eval(`(() => { const b = document.querySelector('[data-testid="act-desktop"]'); if (!b) return false; b.click(); return true })()`)
+    await sleep(2000)
+    const p144After = await p144WaitFor(`(() => {
+      const chip = document.querySelector('[data-group-chip]')
+      const cnt = chip ? chip.querySelector('.wb-group-count') : null
+      return { chip: chip ? chip.getAttribute('data-group-chip') : null, count: cnt ? cnt.textContent : null, inGroup: document.querySelectorAll('.in-group').length }
+    })()`, 20000)
+    check('重启后分组徽标还在', !!p144After && !!p144After.chip, JSON.stringify(p144After))
+    if (p144After && p144After.chip) {
+      check('重启后分组 id 与重启前一致', p144After.chip === p144Chip, `${p144Chip} → ${p144After.chip}`)
+      check('重启后组内标签恢复（带 in-group）', p144After.inGroup >= 1, String(p144After.inGroup))
+      check('重启后徽标计数 = 1', p144After.count === '1', String(p144After.count))
+    }
+    try { p144Ws.close() } catch { /* noop */ }
+  } catch (e) {
+    check('隔离实例跨重启验证', false, String((e && e.message) || e))
+  } finally {
+    if (p144Inst) stopSandboxInstance(p144Inst.pid)
+  }
+
+  // 还原用户真实 profile 的分组设置（浅合并 → 键删不掉 → 原样写回原值；原本没有则写回 null）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabGroups: ${JSON.stringify(p144OrigGroups === undefined ? null : p144OrigGroups)} }); return true })()`)
+  const p144Back = (await settingsGet()).browserTabGroups
+  check('还原用户原有分组设置', JSON.stringify(p144Back) === JSON.stringify(p144OrigGroups === undefined ? null : p144OrigGroups),
+    `orig=${JSON.stringify(p144OrigGroups)} now=${JSON.stringify(p144Back)}`)
 
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
