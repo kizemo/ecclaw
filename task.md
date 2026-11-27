@@ -475,6 +475,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **接力链收尾轮（stage 6 · 收尾与接力）已完成**：接力链（relay-port）6 环走完，**台账终态 `status=done`**（`docs/relay.json`，只经 `docs\relay\relay-ledger.ps1` 两段式写回）。交付 = `handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行）+ `docs/relay/stage-6-closeout.md` + README §5.147。本轮**产品代码零改动、零新增依赖、零套件运行**；采纳基线不变：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套）。**链路偏离（已验证）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出待人工审批的模型分配卡（`state=review`），无人值守链里建不出该会话且禁编造 session id → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` 吸收执行（写集仅文档 + 台账），台账 notes 留痕。
 > **第一百四十二阶段（工作台「标签分组」：分组徽标 / 分组面板 / 9 色 / 折叠展开 / 整组关闭与恢复）已交付**：选题=phase141 handoff §四 候选**头号候选**「浏览器标签分组（达笔 `browser-group-panel`）」——**用户未显式勾选**（按八步法自选；README §5.148 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `browser-group-panel-*.js`（面板=名称输入「为分组命名」+ 9 色 + 折叠/展开 + 组内加页 + 关闭/取消/删除分组 + `group-confirm-overlay` 确认层）、`browser-ctx-menu-*.js`（无分组→「添加到新分组」；有分组→「添加到分组 ›」子菜单 +「新建分组」；已在组里→「从分组中移除」；动作位排在「关闭右侧标签页」之后、标签页位置项之前）、`mermaid-*.js`（标签条分段：未分组单独成段、已分组并入紧邻上一段同组 → 组内连续；`.tab-group-chip` + `tab in-group group-<color>`）。实现=新纯函数 `src/lib/tab-groups.ts`（`GROUP_COLORS`/`groupLabel`/`buildSegments`/`createGroup`/`pruneEmptyGroups`/`pruneAssignment` 等，秒级自测 12/0）+ `src/views/Workbench.tsx`（分段渲染 + 右键菜单分组动作位 + 分组面板 + 两个确认弹层 + 最近关闭整组记录与整组恢复）+ `src/styles.css`（9 色变量 + 徽标/色点/面板/弹层样式）。有意偏差=面板用渲染侧弹层（达笔是独立窗口）、分组不跨重启持久化、组内连续显式收敛、垂直态未做固定页单独分段。口径坑=右键菜单项数 8→9（已在组里 10）→ phase120 逐字断言改宽松判据（只改断言不回退产品）；「添加到分组」按钮内含箭头 span → `textContent` 为「添加到分组›」只能 `startsWith` 判；颜色容器 `wb-group-colors` 与按钮前缀相近 → 选择器须带尾随连字符。门禁=typecheck 0 / build 0 / 纯函数自测 **12/0** / `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**，新断言并入已有套件、未新建套件文件）/ 受影响族 L0 全绿。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。feat `3e79685`；交接见 `handoff-ecclaw-phase142-final-2026-11-27.md`。
 > **第一百四十三阶段（工作台「标签拖拽入组」：拖标签到分组徽标 / 组内标签即入组；拖到空白即移出分组）已交付**：选题=phase142 handoff 候选第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」——**用户未显式勾选**（按八步法自选；README §5.149 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`（真身在**渲染层 chunk** 不是 `browser-*`；函数 `gs()` 判落点，提交载荷 `{kind:'tab',tabId,beforeId,groupId}`；落在别的分组徽标或该组成员标签 → 入组；落在自己组内 → 保持原组；落在空白 → `groupId=null` 移出分组；徽标边缘有容差常量 `rT`；达笔 ctx menu / group panel **无拖拽**）；主进程 `session/serialization/utility.js` 有 `tab.groupId` 序列化 → 分组跨重启持久化（留待下一阶段）。实现=`src/lib/tab-groups.ts` 追加落点纯函数（`rectHit`/`unionRects`/`resolveGroupDrop`，秒级自测 **16/0**）+ `src/views/Workbench.tsx`（标签条 pointer 拖拽基建：pointerdown→pointermove（4px 阈值）→pointerup 挂 window；落点区域 DOM 实测徽标 + 组内标签包围盒；成立则 `addTabToGroup`/`removeTabFromGroup`；命中徽标 `.drop-target` 高亮；拖完 400ms 抑制误触 click）+ `src/styles.css`（`.drop-target`/`.dragging`/`user-select:none`）。踩坑=**浏览器原生文本拖拽打断指针序列**（拖标题 → Chromium 选中文本 → 原生 `dragstart` → 紧跟 `pointercancel` → `pointerup` 前掐断 → **落点判定根本没执行**，表现为「拖完没反应」）→ 修法 `user-select:none` + `draggable={false}` + `onDragStart` 阻止默认；「添加到新分组」菜单项**只在无分组时出现**（有分组是「添加到分组 ›」两级）→ 脚本直接点 `wb-tab-ctx-group-create` 静默落空；已有别的组时 `querySelector('[data-group-chip]')` 取到的是第一个徽标 → 徽标 id 要用新建前后差集；拖拽起点不能用标签几何中心（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 按设计不启动拖拽）→ 脚本改用 `elementFromPoint` 校验落点。有意偏差=达笔的拖拽排序 / 整组拖动 / 组内插入位置本轮不做（只做 groupId 归属）；标签条原本无任何拖拽，本轮新建 pointer 拖拽基建；徽标边缘容差取 6px。门禁=typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入已有套件、未新建套件文件）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。交接见 `handoff-ecclaw-phase143-final-2026-11-27.md`。
+> **第一百四十四阶段（工作台「标签分组」跨重启持久化：分组定义 + 标签归属随应用重启恢复）已交付**：选题=phase142/143 handoff 候选「分组跨重启持久化」——**用户未显式勾选**（按八步法自选；README §5.150 / 本状态段 / handoff 三处已显著标注）。达笔铁证=主进程 asar `dist-electron/electron/browser/session/serialization/utility.js` 序列化 `tab.groupId` → 分组归属随会话跨重启恢复。键口径=**不能用 tabId**（主进程 tabSeq 顺延分配、重启后重排）→ 改用 `partition + '\0' + url` 派生键（同 partition 同 URL 多开按出现顺序配对）。落盘=settings 顶层扁平键 `browserTabGroups`（`ecclaw-settings.json`）→ **零 IPC 契约改动**（shared/types / preload / main 全不动）；**不放渲染侧 localStorage**（prod 走 file:// origin 不可靠 + 仓内零先例）。实现=`src/lib/tab-groups.ts` 追加持久化纯函数（`tabGroupKey`/`serializeGroupState`/`parseGroupState`(坏数据→null fail-closed)/`groupEntryId`/`restoreGroupAssignment`(按键配对 + used 防重复认领)/`mergeGroupState`/`groupStateSignature`，秒级自测 **26/0**）+ `src/views/Workbench.tsx`（启动读回 settings → 按派生键还原归属 → 改名/改色/入组/出组/关组后指纹变了才写回；用户显式移出分组 / 删组分别记 `groupRemovedRef` / `groupDeletedRef` → 盘上旧条目作废）。踩坑=① **`mergeGroupState` 判据不能用「键在当前标签里」**（启动时归属还没还原 → 会在还原前把盘上状态抹平）→ 改用「运行时已有同键归属」+ 显式已删/已移出集合；② **settings 浅合并 → 键删不掉** → 套件收尾只能原样写回原值（原本没有则写回 null）；③ **跨重启验证必须用隔离 profile**（独立 user-data-dir + 独立 CDP 9244，重启用**同一个** user-data-dir，换目录 = 丢会话 = 假红）；④ **tabId 跨重启重排** → 跨重启断言要比派生键与分组 id 不能比 tabId。有意偏差=达笔把 groupId 挂在 tab 序列化体上，ecclaw 用派生键旁路。门禁=typecheck 0 / build 0 / 纯函数自测 **26/0** / `phase95-e2e` **350 PASS / 0 FAIL / 1 SKIP**（基线 334/0/1 → **+16**，新断言并入已有套件、未新建套件文件；跨重启实测 `g1 → g1`、组内标签恢复 `in-group`、徽标计数 = 1）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**（与上轮同值）。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。阶段记录 `docs/relay/stage-2-group-persist.md`；交接见 `handoff-ecclaw-phase144-final-2026-11-27.md`。
 
 
 
@@ -4155,6 +4156,38 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
 
 
+## 第一百四十四阶段（2026-11-27）：工作台「标签分组」跨重启持久化（对齐达笔 `tab.groupId` 序列化）✅
+
+- **性质**：探针 + 实施（产品代码有改动：`src/lib/tab-groups.ts` 追加持久化纯函数 + `src/views/Workbench.tsx`
+  持久化块；零新增依赖；**未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase142 / phase143 handoff 候选清单「分组跨重启持久化」——**用户未显式勾选**
+  （按八步法第 2 步自选；README §5.150 / 状态段 / handoff 三处已显著标注）。
+- **达笔铁证**：主进程 asar `dist-electron/electron/browser/session/serialization/utility.js`
+  序列化 `tab.groupId` → **分组归属随会话跨重启恢复**。
+- **实施**：
+  - **`src/lib/tab-groups.ts` 追加纯函数**（秒级自测 26/0）：
+    `tabGroupKey(partition,url)`（派生键 `partition + '\0' + url`）、`serializeGroupState(groups,assignment,tabs)`、
+    `parseGroupState(raw)`（坏数据 → `null`，fail-closed）、`groupEntryId(entry)`、
+    `restoreGroupAssignment(entries,tabs,used)`（按键配对 + `used` 集合防重复认领）、
+    `mergeGroupState(live,disk,deletedGroupIds,removedKeys)`、`groupStateSignature(state)`（顺序无关指纹）。
+  - **`src/views/Workbench.tsx`**：启动读回 settings → 按派生键还原归属（标签没回来就不还原）→
+    改名/改色/入组/出组/关组 → 指纹变了才写回；用户**显式移出分组 / 删组**分别记
+    `groupRemovedRef` / `groupDeletedRef` → 盘上旧条目作废。
+  - **落盘**：settings 顶层扁平键 `browserTabGroups`（零 IPC 契约改动；不放 localStorage）。
+- **本轮踩坑（真机取证）**：
+  - **`mergeGroupState` 判据不能用「键在当前标签里」**：启动时归属**还没还原**，那样会在还原前把盘上状态抹平
+    → 改用「运行时已有同键归属」+ 显式已删 / 已移出两个集合。
+  - **settings 是浅合并 → 键删不掉**：套件收尾只能把 `browserTabGroups` **原样写回原值**（原本没有则写回 `null`）。
+  - **跨重启验证必须用隔离 profile**：独立 user-data-dir + 独立 CDP 端口（9244），
+    重启时**用同一个 user-data-dir**（换目录 = 丢会话 = 假红）。
+  - **`tabId` 跨重启重排**：跨重启断言要比**派生键与分组 id**，不能比 tabId。
+- **有意偏差**：达笔把 `groupId` 挂在 tab 序列化体上；ecclaw 用派生键旁路（tabId 不稳定）。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 /
+  持久化纯函数自测 **26/0**（`C:/Temp/ecclaw-verify/tg144-selftest.cjs`）/
+  `phase95-e2e` **350 PASS / 0 FAIL / 1 SKIP**（基线 334/0/1 → **+16**，新断言并入
+  `tools/suites/phase95-e2e.cjs`，**未新建套件文件**；跨重启实测 `g1 → g1`、组内标签恢复 `in-group`、徽标计数 = 1）/
+  受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**（与上轮同值）。
+- **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

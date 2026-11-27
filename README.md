@@ -3824,6 +3824,51 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。
 - **阶段记录**：`docs/relay/stage-1-tab-drag-group.md`。
 
+## 5.150 工作台「标签分组」跨重启持久化（分组定义 + 标签归属随应用重启恢复，对齐达笔 `tab.groupId` 序列化）（第一百四十四阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase143 handoff，按候选清单选题并先探针后落码」，
+> 未逐项确认具体选题；按八步法第 2 步 + 前序阶段先例自选，
+> **README §5.150 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+- **性质**：探针 + 实施（产品代码有改动：`src/lib/tab-groups.ts` 追加持久化纯函数 + `src/views/Workbench.tsx`
+  持久化块；零新增依赖；**未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase142 / phase143 handoff 候选清单「分组跨重启持久化」——
+  phase143 探针已定位到达笔主进程 `asar/dist-electron/electron/browser/session/serialization/utility.js`
+  序列化 `tab.groupId`（铁证）。
+- **键口径（本轮核心坑）**：**不能用 `tabId` 当键** —— 主进程 tabSeq 顺延分配，重启后重排
+  → 改用 `partition + '\0' + url` 派生键（同一 partition 同一 URL 多开 → 按出现顺序配对）。
+- **落盘位置**：settings 顶层扁平键 `browserTabGroups`（`ecclaw-settings.json`）——
+  `settings:get` / `settings:set` 本就是通用键值通道 → **零 IPC 契约改动**；
+  **不放渲染侧 localStorage**（prod 走 file:// origin 不可靠 + 仓内零先例）。
+- **实施**：
+  - **`src/lib/tab-groups.ts` 追加纯函数**（秒级自测 26/0）：
+    `tabGroupKey(partition,url)`、`serializeGroupState(groups,assignment,tabs)`、
+    `parseGroupState(raw)`（坏数据 → `null`，fail-closed）、`groupEntryId(entry)`、
+    `restoreGroupAssignment(entries,tabs,used)`（按键配对 + `used` 集合防重复认领）、
+    `mergeGroupState(live,disk,deletedGroupIds,removedKeys)`、
+    `groupStateSignature(state)`（顺序无关指纹 → 判断要不要写回）。
+  - **`src/views/Workbench.tsx`**：启动读回 settings → 按派生键把盘上归属还原到当前标签
+    （标签还没回来就不还原，等它回来）；改名 / 改色 / 入组 / 出组 / 关组 → 指纹变了才写回；
+    用户**显式移出分组 / 删除分组**分别记 `groupRemovedRef` / `groupDeletedRef`
+    → 盘上旧条目作废（否则重启后分组又回来，与用户操作矛盾）。
+- **本轮踩坑（真机取证）**：
+  - **`mergeGroupState` 的判据不能用「键在当前标签里」**：启动时归属**还没还原**，
+    那样会在还原前把盘上状态抹平 → 改用「运行时已有同键归属」+ 显式已删 / 已移出两个集合。
+  - **settings 是浅合并 → 键删不掉**：套件收尾只能把 `browserTabGroups` **原样写回原值**
+    （原本没有则写回 `null`），不能"删键"。
+  - **跨重启验证必须用隔离 profile**：用 `tools/lib/launch-sandbox-instance.cjs` 起
+    独立 user-data-dir + 独立 CDP 端口（9244），重启时**用同一个 user-data-dir**
+    （换目录 = 丢会话 = 假红）。
+  - **`tabId` 跨重启重排**：跨重启断言要比**派生键与分组 id**，不能比 tabId。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 /
+  持久化纯函数自测 **26 PASS / 0 FAIL**（`C:/Temp/ecclaw-verify/tg144-selftest.cjs`）/
+  `phase95-e2e` **350 PASS / 0 FAIL / 1 SKIP**（基线 334/0/1 → **+16**，新断言并入
+  `tools/suites/phase95-e2e.cjs`，**未新建套件文件**）/
+  受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106`
+  **187 PASS / 0 FAIL / 2 SKIP**（与 stage 1 同值 → 无回归）。
+  跨重启实测：`g1 → g1`（分组 id 跨重启一致）、组内标签恢复 `in-group`、徽标计数 = 1。
+- **阶段记录**：`docs/relay/stage-2-group-persist.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
