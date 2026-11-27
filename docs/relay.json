@@ -72,6 +72,7 @@
     "docs/relay/stage-2-export-progress.md"
   ],
   "current_stage": 3,
+  "next_session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
   "notes": [
     "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted",
     "2026-11-27 controller session 133d8cc8-b2a0-462f-86ef-ac67932c0d74 executed stage 1 directly (run179 diff backfill, commit 0ed4eed); ledger current_stage=2. The pending desktop proposal titled relay-01of06-stage1-l1-diff is STALE (stage 1 already done) and must not be approved/run; the continuation is relay-02of06 (stage 2: batch-export progress UI).",
@@ -79,8 +80,9 @@
     "2026-11-27 controller session 9a405849-66a6-43e1-8364-e9de8133829f executed stage 2 directly (batch export summary card, commit 60c97d1); ledger current_stage=3. Next stage is 3 (dabi psd/video export probe, product code zero change expected).",
     "2026-11-27 next link started: relay-03of06-stage3-psd-video-probe = session 7d20641c-3298-49ce-83eb-86437e6d0c48; lock adopted (LOCK_ADOPTED prev=9a405849-...).",
     "2026-11-27 harness pitfall: CreateSession launch reported 'Timed out waiting for enqueue_session_message response' twice (sessions c811803d / 7d20641c both state=failed). Workaround that worked: keep the created session id and wake it with SendSessionMessage - the session then reaches state=running and consumes the brief. Retry with a shorter prompt pointed at docs\\relay\\next-relay-prompt.txt also failed the same way, so it is a first-message delivery timeout, not a payload-size limit.",
-    "2026-11-27 ledger gate pitfall: stage_done REFUSES a stage id that is not yet in the ledger (exit 3 reason=stage_not_found). Correct order is two commits: (1) append_stage with status=in_progress, (2) stage_done + stage_fields + bump_current_stage + sessions_append + notes_append + ledger_docs_append."
+    "2026-11-27 ledger gate pitfall: stage_done REFUSES a stage id that is not yet in the ledger (exit 3 reason=stage_not_found). Correct order is two commits: (1) append_stage with status=in_progress, (2) stage_done + stage_fields + bump_current_stage + sessions_append + notes_append + ledger_docs_append.",
+    "2026-11-27 stage3 duplicate dispatch: TWO stage-3 links were dispatched (7d20641c = copy A, c811803d = copy B) with the same write set. Lock first-come-first-served resolved it: copy A adopted docs\\relay\\.relay.lock first (prev_holder=9a405849), copy B handed the lock back (LOCK_ADOPTED holder=7d20641c prev_holder=c811803d) and STOPPED - no stage-3 doc, no ledger writes, no relay-04, no git writes. Copy B left read-only cross-check evidence untracked in the main repo: docs\\relay\\crosscheck-stage3-psd-video-c811803d.md (9127 bytes); copy A must re-probe every claim before using it and commit that file.",
+    "2026-11-27 chain rule reinforced: never dispatch two links for the same stage (stage 1 and stage 3 both hit it). Before starting relay-0Nof06 confirm relay-lock.ps1 -Action status holder is the current stage's session id."
   ],
-  "next_session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
-  "updated_at": "2026-11-27T10:18:23.8963481+08:00"
+  "updated_at": "2026-11-27T10:21:34.4133430+08:00"
 }
