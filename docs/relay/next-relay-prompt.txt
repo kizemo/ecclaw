@@ -1,4 +1,4 @@
-You are relay stage 4 of an unattended relay chain in this repository.
+You are relay stage 5 of an unattended relay chain in this repository.
 
 WORKSPACE: F:\soft\00selfmade\ecclaw (absolute path, backslashes). Work only inside it.
 IMPORTANT: this harness may give you a cwd that is a git worktree under
@@ -13,46 +13,56 @@ READ FIRST (full paths, read in this order):
 2. F:\soft\00selfmade\ecclaw\docs\relay\next-relay-prompt.txt (authoritative brief)
 3. F:\soft\00selfmade\ecclaw\docs\AGENT-RELAY.md        (protocol)
 4. F:\soft\00selfmade\ecclaw\docs\RELAY-ADAPTATION.md   (project adjudication, §6 and §9 win over generic rules)
-5. F:\soft\00selfmade\ecclaw\docs\plan-relay.md         (read the "Stage 4" section verbatim)
-6. F:\soft\00selfmade\ecclaw\docs\relay\stage-3-psd-video-probe.md (previous stage result + pitfalls)
-7. F:\soft\00selfmade\ecclaw\docs\relay\relay-lock.ps1  (lock protocol)
-8. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
+5. F:\soft\00selfmade\ecclaw\docs\plan-relay.md         (read the "Stage 5" section verbatim)
+6. F:\soft\00selfmade\ecclaw\docs\relay\stage-4-browser-line-probe.md (previous stage result + pitfalls)
+7. F:\soft\00selfmade\ecclaw\docs\relay\stage-1-l1-diff.md (the baseline diff format to follow)
+8. F:\soft\00selfmade\ecclaw\docs\relay\relay-lock.ps1  (lock protocol)
+9. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
 
-TARGET: 第一百三十九阶段起（run179 对拍回填 → 画布/浏览器线候选）
+TARGET: 全量 L1 对拍（run18x）—— stage 5，验证 stages 1-4 的累计改动没有引入新红点
 
-STAGE PLAN (Stage 4 — 浏览器线候选探针与实施):
-1. Read the candidate pool in the project memory file
-   E:\Users\Duanyi\.claude\projects\F--soft-00selfmade-ecclaw\memory\dabi_browser_line_reference.md
-   (and E:\Users\Duanyi\.claude\projects\F--soft-00selfmade-ecclaw\memory\MEMORY.md for the index).
-   The pool is KNOWN TO GO STALE — probe first, never trust the pool text.
-2. Pick ONE candidate. Probe the dabi renderer chunks
-   (C:/Temp/ecclaw-verify/asar/dist/renderer/assets/*.js — read as plain text with node -e token
-   scanning; NO need to launch dabi) to learn the real dabi semantics, AND check the current ecclaw
-   state (electron/main/browser/*, electron/preload/index.ts, src/views/Workbench*).
-   If the candidate is falsified, record the reason and move to the next candidate
-   (probe AT MOST 3 candidates).
-3. If a candidate is confirmed, implement it following the existing browser-line patterns
-   (electron/main/browser/* + preload + src/views/Workbench*), and put the new assertions into an
-   EXISTING related suite (tools/suites/phase95-e2e.cjs / phase96-e2e.cjs / ...);
-   do NOT start a new suite file. Any write-operation / login-state work must obey the existing
-   guard rails (two-stage ticket, whitelist, fail-closed).
-4. Acceptance: probe evidence exists; L0 green (pnpm typecheck && pnpm build); the touched suite has
-   0 FAIL; if ALL probed candidates are falsified, the stage conclusion is an updated candidate list
-   with the falsification reasons recorded.
+STAGE PLAN (Stage 5 — 全量 L1 对拍 run18x):
+1. PRE-FLIGHT (do this before starting the runner, it is the difference between a real
+   baseline and a wall of false reds):
+   - Confirm the mock servers the suites expect are actually listening on 8897 and 8898
+     (they are NOT started by the runner itself). Start them if they are down.
+   - Check there is NO already-running runner with the same name (a second instance is a
+     guaranteed false red: port drift, window focus theft, profile fights).
+   - Confirm no stale worktree copy of the repo is being used for the run.
+2. Run the full L1 batch once:
+       set ECCLAW_SANDBOX=1 && node tools/run-gui-suites.cjs
+   from F:\soft\00selfmade\ecclaw. It takes a long time — run it in the background, redirect
+   the whole output to a log file under C:\Temp\ecclaw-verify\ (e.g. stage5-l1-run18x.log)
+   and read only the tail / summary from there. NEVER paste the whole log into the conversation.
+3. Diff the result against the Stage 1 adopted baseline, suite by suite:
+       Stage 1 baseline run179 = 2976 PASS / 4 FAIL / 3 SKIP
+       (known red suites: phase89 19/1, phase3r 29/2, phase4s 37/1)
+   Stages 2-4 changed: canvas export contract + summary card (phase132/139), canvas PSD/video
+   probe (no product change), and the browser vertical tab strip
+   (src/views/Workbench.tsx, src/styles.css, tools/suites/phase95-e2e.cjs — phase95-e2e was
+   already re-run green at 288 PASS / 0 FAIL / 1 SKIP).
+4. Any NEW red point must be re-run individually to tell a real regression from a flake
+   (focus jitter / timing) before it is called a regression. Do not "fix" a red by rolling the
+   product back; refresh the assertion if the assertion is what got stale, and record why.
+5. Adopt the new baseline, backfill README / task.md, and write the stage result to
+   docs\relay\stage-5-l1-diff.md (follow the format of docs\relay\stage-1-l1-diff.md:
+   baseline vs new numbers, per-suite diff, explanation for every red point, adopted baseline).
+6. Acceptance: the summary and the diff conclusion are on disk, the baseline numbers are
+   updated, and there is no unexplained new red point.
 
 RULES:
 - Validate docs\relay.json before touching anything: status must be running, current_stage must equal
-  your stage (4), current_stage must not exceed max_stages. If any check fails, commit status=blocked
+  your stage (5), current_stage must not exceed max_stages. If any check fails, commit status=blocked
   through the ledger gate (see RULES), explain what is missing, and stop.
-- Exactly one stage per session. This stage's write set: docs\relay\stage-4-*.md, README.md / task.md
+- Exactly one stage per session. This stage's write set: docs\relay\stage-5-*.md, README.md / task.md
   append, the ledger patch file, plus product code ONLY under src\ electron\ tools\ docs\ README.md
   task.md (see RELAY-ADAPTATION §3). Never use `git add -A` or `git add .` — add exact files.
-- Session naming: this link is relay-04of06, the next one is relay-05of06-<short stage name>. Keep the
+- Session naming: this link is relay-05of06, the next one is relay-06of06-<short stage name>. Keep the
   relay- prefix, the zero padded ordinal and the chain length intact.
 - Never pass an effort field to session_create / CreateSession (the schema has no such field).
 - Concurrency: the lock file docs\relay\.relay.lock is owned by you. Call relay-lock.ps1 -Action renew
   every few turns. Do not create a second chain while the ledger has an in_progress stage.
-- IMPORTANT: do NOT dispatch two links for the same stage. Stage 1 and Stage 3 both suffered a
+- IMPORTANT: do NOT dispatch two links for the same stage. Stages 1 and 3 both suffered a
   duplicate dispatch; the lock is first-come-first-served and the second copy must yield.
 - Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe:
   (1) run `pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status` and read sha256 from its
@@ -61,7 +71,7 @@ RULES:
   blocked_on_append, set_status, bump_current_stage, next_session_id. (3) Validate it with -DryRun on the
   same command. (4) Commit it with -Action commit -ExpectSha256 <sha>. A stale sha means the ledger moved
   under you: re-read status, rebuild the patch, retry once.
-  IMPORTANT (learned in stages 1-3): stage_done REFUSES a stage id that is not in the ledger yet
+  IMPORTANT (learned in stages 1-4): stage_done REFUSES a stage id that is not in the ledger yet
   (exit 3 stage_not_found) — commit append_stage (status in_progress) FIRST, then a SECOND patch with
   stage_done + stage_fields + bump_current_stage + sessions_append + notes_append + ledger_docs_append.
   Exit codes: 0 committed, 2 bad argument, 3 refused (CAS conflict or rule violation), 4 lock timeout,
@@ -69,10 +79,11 @@ RULES:
   and you cannot satisfy it, stop and report rather than editing the ledger directly.
 - Git write operations: local `git add <exact files>` + `git commit` (Conventional Commits) ARE allowed
   in this repo. push / tag / stash / checkout / reset / clean stay FORBIDDEN (human checkpoint).
-- Do NOT start a full L1 runner (Stage 5 does that).
-- Write intermediate artifacts to files. Keep the conversation to pointers and conclusions.
-  Do not fabricate acceptance evidence.
-- On completion: write docs\relay\stage-4-*.md, commit the hand-off through the ledger gate (two-phase
+- Do NOT start Stage 6 (收尾与接力) yourself — that is the next link's job; you only start the
+  relay-06of06 session when you are done.
+- Write intermediate artifacts to files (C:\Temp\ for logs). Keep the conversation to pointers and
+  conclusions. Do not fabricate acceptance evidence.
+- On completion: write docs\relay\stage-5-*.md, commit the hand-off through the ledger gate (two-phase
   recipe above), then start the next stage with CreateSession using the same recipe, then call
   relay-lock.ps1 -Action adopt -SessionId <new session id>.
 - If the chain must stop: commit status=blocked with what is missing through the ledger gate
@@ -89,15 +100,21 @@ PROJECT OVERRIDES (read docs\RELAY-ADAPTATION.md §6 and §9; they win over the 
   userInstruction.quote="默认使用 Minimax-M3.1-flash 模型". Never pass effortLevel. After creating, use
   ListSessions to get the session id, then relay-lock.ps1 -Action adopt -SessionId <id>. Use
   ReadSession/WaitSessions to check liveness; never invent a session id.
-- Probe technique that worked in stages 2-3: read the dabi renderer chunk as plain text with node -e
+- Probe technique that worked in stages 2-4: read the dabi renderer chunk as plain text with node -e
   token scanning (no need to launch dabi); cite ORIGINAL SNIPPETS, not bare byte offsets. The chunk
-  CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS chars (multibyte CJK) — the stage-2 doc
-  recorded the char count as bytes; that pitfall is already fixed in stage 3.
+  CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS chars (multibyte CJK).
 
-PITFALLS FROM STAGES 1-3 (do not repeat them):
+PITFALLS FROM STAGES 1-4 (do not repeat them):
 - Do not `require("./package.json")` on the dabi asar snapshot (ERR_INVALID_PACKAGE_CONFIG); use
   fs.readFileSync and slice the text.
 - When writing into README.md / task.md, note the files are UTF-8 with CRLF/LF mix; preserve encoding by
   using the Edit tool rather than shell redirection.
-- Phase 1 baseline adopted: L1 run179 = 2976 PASS / 4 FAIL / 3 SKIP (red suites: phase89 19/1,
-  phase3r 29/2, phase4s 37/1). Stage 5 will diff against it.
+- The L1 runner needs the 8897/8898 mock servers up and NO duplicate runner; a missing mock or a
+  second instance produces walls of false reds, not findings.
+- Stage 4 assertion pitfalls that also apply to any L1 re-run: the workbench left edge is at viewport
+  x=48 (.shell.wb-mode grid is 48px 0 1fr) so position assertions must be relative to the .wb
+  container; the tab context menu now has 8 items (strip blank-area menu 3) after the vertical tab
+  strip was added; a suite case that consumed every real tab makes the tab context menu never open.
+- Stage 1 baseline adopted: L1 run179 = 2976 PASS / 4 FAIL / 3 SKIP (red suites: phase89 19/1,
+  phase3r 29/2, phase4s 37/1). Stage 5 diffs against it.
+- Phase 4 baseline adopted after the canvas export work: run178 = 2966 PASS / 4 FAIL / 3 SKIP.

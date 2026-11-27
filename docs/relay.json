@@ -38,6 +38,7 @@
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
   "blocked_on": [],
+  "next_session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
   "stages": [
     {
       "id": 1,
@@ -71,21 +72,25 @@
       "docs_backfill": "README 5.144, task.md phase140 section, docs/relay/stage-3-psd-video-probe.md, docs/relay/crosscheck-stage3-psd-video-c811803d.md, commit cd6a674",
       "status": "done",
       "finished_at": "2026-11-27T10:24:41.8698271+08:00"
+    },
+    {
+      "id": 4,
+      "title": "browser line candidate probe and implementation (vertical tab strip)",
+      "session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+      "started_at": "2026-11-27T11:00:00+08:00",
+      "evidence": "docs/relay/stage-4-browser-line-probe.md",
+      "result": "vertical tab strip implemented (aligning with dabi browserTabPosition). Three flat top-level settings keys: browserTabPosition (horizontal default | vertical), browserVerticalTabsCollapsed, browserVerticalTabsWidth (160-400, default 220, dirty values clamped). Vertical state: tab strip absolutely positioned as a full-height left column, collapse/expand button (aria-expanded, label switches), width resizer (role=separator, aria-valuemin 160 / aria-valuemax 400 / aria-valuenow, pointer drag 160-400, persisted on pointerup); browser menu item wb-menu-tab-position; tab context menu item wb-tab-ctx-tab-position present in BOTH branches; 'close tabs to the right' text switches to 'close tabs below' in vertical state. Candidate pool: 5 falsified (dabi 'other' root context menu / clear-data 'saved passwords' item / browser-passwords-*.js password page / browser-downloads-*.js already done in phase122 / browser-history-*.js already done in phase121); tab grouping deferred to a later stage. Gates: pnpm typecheck 0 errors, pnpm build exit 0, tools/suites/phase95-e2e.cjs 288 PASS / 0 FAIL / 1 SKIP (17 new assertions merged into the existing suite 12 section, no new suite file).",
+      "docs_backfill": "README 5.145, task.md phase141 section, docs/relay/stage-4-browser-line-probe.md, commit 4d38e0a",
+      "status": "done",
+      "finished_at": "2026-11-27T15:38:50.1634176+08:00"
     }
   ],
   "sessions": [
     "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
     "9a405849-66a6-43e1-8364-e9de8133829f",
-    "7d20641c-3298-49ce-83eb-86437e6d0c48"
+    "7d20641c-3298-49ce-83eb-86437e6d0c48",
+    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750"
   ],
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md",
-    "docs/relay/stage-1-l1-diff.md",
-    "docs/relay/stage-2-export-progress.md",
-    "docs/relay/stage-3-psd-video-probe.md",
-    "docs/relay/crosscheck-stage3-psd-video-c811803d.md"
-  ],
-  "current_stage": 4,
   "notes": [
     "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted",
     "2026-11-27 controller session 133d8cc8-b2a0-462f-86ef-ac67932c0d74 executed stage 1 directly (run179 diff backfill, commit 0ed4eed); ledger current_stage=2. The pending desktop proposal titled relay-01of06-stage1-l1-diff is STALE (stage 1 already done) and must not be approved/run; the continuation is relay-02of06 (stage 2: batch-export progress UI).",
@@ -101,8 +106,20 @@
     "byte-vs-char pitfall for dabi chunk: CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS chars (multibyte CJK). stage-2 doc recorded the char count as bytes. Always cite original snippets, never bare offsets.",
     "2026-11-27 stage 4 link started by the controller session 9a405849 (not by stage 3): stage 3 finished its ledger two-phase commit (current_stage 3->4, commits cd6a674 stage-3 doc + crosscheck + README + task.md, and b34b241 stage-4 brief + patch files) but its own CreateSession for relay-04of06 silently timed out and left NO session behind, so the chain was stalled with the lock still on the finished stage-3 session 7d20641c.",
     "2026-11-27 controller dispatched exactly ONE relay-04of06 session (f69c0d69-e1ba-4ff9-b67f-32ee8b127750, title relay-04of06-browser-line-probe). It also reported the enqueue timeout on the first message, and was woken with SendSessionMessage (same workaround as stage 3). Lock adopted: LOCK_ADOPTED holder=f69c0d69 prev_holder=7d20641c.",
-    "2026-11-27 lesson: a link's final CreateSession can fail silently at the moment the link session terminates - the chain controller MUST verify the next session actually exists (ListSessions) after the link reports completion, and create it itself if not. Do not let the chain sit on current_stage=N with no live session."
+    "2026-11-27 lesson: a link's final CreateSession can fail silently at the moment the link session terminates - the chain controller MUST verify the next session actually exists (ListSessions) after the link reports completion, and create it itself if not. Do not let the chain sit on current_stage=N with no live session.",
+    "stage4 done 2026-11-27: vertical tab strip implemented (aligning with dabi browserTabPosition). 3 flat top-level settings keys browserTabPosition / browserVerticalTabsCollapsed / browserVerticalTabsWidth (160-400, default 220). Vertical state: tab strip absolutely positioned as a full-height left column + collapse/expand button + width resizer (role=separator, aria 160/400/now); browser menu item wb-menu-tab-position; tab ctx menu item wb-tab-ctx-tab-position in both branches; 'close tabs to the right' becomes 'close tabs below'. 5 candidates falsified (dabi other root ctx / saved-passwords item / browser-passwords-* / browser-downloads-* phase122 / browser-history-* phase121); tab grouping deferred. typecheck 0, build ok, phase95-e2e 288/0/1. docs/relay/stage-4-browser-line-probe.md, commit 4d38e0a.",
+    "2026-11-27 stage 4 assertion pitfalls: (a) .shell.wb-mode grid is 48px 0 1fr so the workbench left edge sits at viewport x=48 - position assertions must be measured RELATIVE to the .wb container, a viewport 'left === 0' assertion is a guaranteed false red; (b) adding a tab context menu action grew the menu from 7 to 8 items and the strip blank-area menu from 2 to 3 - the stale literal assertions were updated, the product code was NOT rolled back; (c) an earlier case in the same suite had consumed every real tab, so the tab context menu never opened - ensure at least one tab before any right-click assertion.",
+    "2026-11-27 dabi renderer-chunk locations for the vertical tab strip: browser-ctx-menu-CJWIQ-ow.js (action id 'toggle-tab-position', text switches on tabPosition; the 'close-right' text switches too), browser-popover-De8vLMx_.js (action 'set-tab-position'), mermaid-GHXKKRXX-BVo0TXde.js (predicate t?.browserTabPosition === 'vertical'; three preferences.set calls browserTabPosition / browserVerticalTabsCollapsed / browserVerticalTabsWidth; classes vertical-tabs / vertical-collapse / vertical-tabs-resizer with aria-valuemin 160 and aria-valuemax 400). dabi's separate pinned segment vertical-pinned-viewport was deliberately NOT implemented in ecclaw (single ordered tabs array).",
+    "2026-11-27 chain ops: the relay-04of06 session f69c0d69-e1ba-4ff9-b67f-32ee8b127750 was dispatched by the controller session because stage 3's own CreateSession had silently timed out; the controller verified existence via ListSessions and woke the session with SendSessionMessage (do not retry CreateSession after that timeout - it double-dispatches). The next link writes next_session_id in its own separate patch (p-stage5next.json)."
   ],
-  "next_session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
-  "updated_at": "2026-11-27T10:48:50.5094819+08:00"
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-l1-diff.md",
+    "docs/relay/stage-2-export-progress.md",
+    "docs/relay/stage-3-psd-video-probe.md",
+    "docs/relay/crosscheck-stage3-psd-video-c811803d.md",
+    "docs/relay/stage-4-browser-line-probe.md"
+  ],
+  "current_stage": 5,
+  "updated_at": "2026-11-27T15:38:50.1999248+08:00"
 }
