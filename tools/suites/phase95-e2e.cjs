@@ -819,6 +819,98 @@ function restoreWindow() {
     (await settingsGet()).browserDoubleClickClosesTab === (origDbl === true),
     `orig=${JSON.stringify(origDbl)} now=${JSON.stringify((await settingsGet()).browserDoubleClickClosesTab)}`)
 
+  /* ---------- ⑫ 垂直标签栏（第一百四十一阶段 · 对齐达笔 browserTabPosition） ---------- */
+  // 达笔同款（渲染层 mermaid-*.js）：偏好键 browserTabPosition = horizontal|vertical（缺省 horizontal）；
+  // 浏览器菜单动作 set-tab-position / 标签页右键菜单动作 toggle-tab-position，
+  // 文案「垂直显示标签页」/「水平显示标签页」；垂直态另有收起按钮 + 宽度分隔条（160~400）。
+  const origPos = (await settingsGet()).browserTabPosition
+  const posOf = () => evaluate(`(() => { const e = document.querySelector('[data-testid="wb"]'); return e ? e.getAttribute('data-tab-position') : null })()`)
+  const tabsDir = () => evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tabs"]'); return e ? getComputedStyle(e).flexDirection : null })()`)
+  const stripBox = () => evaluate(`(() => {
+    const s = document.querySelector('[data-testid="wb-tabs"]')
+    const p = document.querySelector('[data-testid="wb-page"]')
+    const r0 = document.querySelector('[data-testid="wb"]')
+    if (!s || !p || !r0) return null
+    const sr = s.getBoundingClientRect()
+    const pr = p.getBoundingClientRect()
+    const rr = r0.getBoundingClientRect()
+    // left 相对 .wb 容器（工作台自身左侧可能被外壳栅格偏移，不能拿视口 0 当基准）
+    return { w: Math.round(sr.width), left: Math.round(sr.left - rr.left), absLeft: Math.round(sr.left), pageLeft: Math.round(pr.left - rr.left), wbLeft: Math.round(rr.left) }
+  })()`)
+  const collapseLabel = () => evaluate(`(() => { const b = document.querySelector('[data-testid="wb-vert-collapse"]'); return b ? b.getAttribute('aria-label') : null })()`)
+  const menuPosText = () => evaluate(`(() => { const b = document.querySelector('[data-testid="wb-menu-tab-position"]'); return b ? b.textContent.trim() : null })()`)
+
+  // 起点：显式水平（同时验证「重启后从 settings 读回」这条链路）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabPosition: 'horizontal', browserVerticalTabsCollapsed: false }); return true })()`)
+  await click('act-chat'); await sleep(900); await click('act-desktop'); await sleep(1400)
+  check('显式水平态：工作台 data-tab-position=horizontal', (await posOf()) === 'horizontal', String(await posOf()))
+  check('水平态：标签条是横排（flex-direction=row）', (await tabsDir()) === 'row', String(await tabsDir()))
+
+  // ① 浏览器菜单 → 垂直显示标签页
+  await ensureMenuOpen()
+  check('浏览器菜单出现「垂直显示标签页」', (await menuPosText()) === '垂直显示标签页', String(await menuPosText()))
+  await click('wb-menu-tab-position')
+  await sleep(1400)
+  check('切换后写入 settings（顶层扁平键 browserTabPosition=vertical）',
+    (await settingsGet()).browserTabPosition === 'vertical', JSON.stringify((await settingsGet()).browserTabPosition))
+  check('垂直态：工作台 data-tab-position=vertical', (await posOf()) === 'vertical', String(await posOf()))
+  check('垂直态：标签条改成竖排（flex-direction=column）', (await tabsDir()) === 'column', String(await tabsDir()))
+  const vBox = await stripBox()
+  check('垂直态：标签条贴左侧且不是整行宽度', vBox !== null && vBox.left === 0 && vBox.w < 400, JSON.stringify(vBox))
+  check('垂直态：页面区让出左侧标签栏宽度', vBox !== null && vBox.pageLeft >= vBox.w - 2, JSON.stringify(vBox))
+  check('垂直态：出现收起按钮（aria-label=收起标签栏）', (await collapseLabel()) === '收起标签栏', String(await collapseLabel()))
+  check('垂直态：出现宽度分隔条（调整标签栏宽度 / 160~400）', await evaluate(`(() => {
+    const b = document.querySelector('[data-testid="wb-vert-resizer"]')
+    if (!b) return false
+    return b.getAttribute('aria-label') === '调整标签栏宽度' &&
+      b.getAttribute('aria-valuemin') === '160' && b.getAttribute('aria-valuemax') === '400'
+  })()`) === true)
+
+  // ② 收起 / 展开垂直标签栏
+  await click('wb-vert-collapse')
+  await sleep(1000)
+  check('收起后写入 settings（browserVerticalTabsCollapsed=true）',
+    (await settingsGet()).browserVerticalTabsCollapsed === true, JSON.stringify((await settingsGet()).browserVerticalTabsCollapsed))
+  check('收起后按钮文案变「展开标签栏」', (await collapseLabel()) === '展开标签栏', String(await collapseLabel()))
+  await click('wb-vert-collapse')
+  await sleep(1000)
+  check('展开后 browserVerticalTabsCollapsed=false',
+    (await settingsGet()).browserVerticalTabsCollapsed === false, JSON.stringify((await settingsGet()).browserVerticalTabsCollapsed))
+
+  // ③ 标签页右键菜单同款动作位 → 切回水平
+  // 前置：本段之前的前置用例可能已把真实标签用光 → 先保证至少有一个可右击的标签
+  await ensureTabs(1)
+  await sleep(600)
+  const p141Dispatch = await evaluate(`(() => {
+    const all = Array.from(document.querySelectorAll('[data-testid^="wb-tab-"]'))
+    const el = all.find((e) => /^wb-tab-[0-9]+$/.test(e.getAttribute('data-testid')))
+    if (!el) return { ok: false, all: all.map((e) => e.getAttribute('data-testid')) }
+    const r = el.getBoundingClientRect()
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(r.left + 8), clientY: Math.round(r.top + 8) }))
+    return { ok: true, id: el.getAttribute('data-testid'), rect: { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } }
+  })()`)
+  await sleep(700)
+  const p141MenuState = await evaluate(`(() => {
+    const m = document.querySelector('[data-testid="wb-tab-ctx"]')
+    const b = document.querySelector('[data-testid="wb-tab-ctx-tab-position"]')
+    return { menu: !!m, text: b ? b.textContent.trim() : null, items: Array.from(document.querySelectorAll('[data-testid^="wb-tab-ctx-"]')).map((e) => e.textContent.trim()) }
+  })()`)
+  check('标签页右键菜单出现「水平显示标签页」',
+    p141MenuState.text === '水平显示标签页',
+    JSON.stringify({ dispatch: p141Dispatch, menu: p141MenuState }))
+  await click('wb-tab-ctx-tab-position')
+  await sleep(1400)
+  check('右键菜单切换后写入 settings（browserTabPosition=horizontal）',
+    (await settingsGet()).browserTabPosition === 'horizontal', JSON.stringify((await settingsGet()).browserTabPosition))
+  check('切回水平：标签条恢复横排', (await tabsDir()) === 'row', String(await tabsDir()))
+
+  // ④ 还原原值
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabPosition: ${JSON.stringify(origPos === 'vertical' ? 'vertical' : 'horizontal')}, browserVerticalTabsCollapsed: false }); return true })()`)
+  await sleep(900)
+  check('标签页位置已还原到原值',
+    (await settingsGet()).browserTabPosition === (origPos === 'vertical' ? 'vertical' : 'horizontal'),
+    `orig=${JSON.stringify(origPos)} now=${JSON.stringify((await settingsGet()).browserTabPosition)}`)
+
   /* ---------- ⑫ 标签条顺序稳定（第一百一十阶段） ---------- */
   // 达笔：snapshot() = { tabs: this.order.flatMap(...), activeTabId: this.activeId }
   //      → 顺序与活动页是两个独立字段，**切标签不改 tabs 顺序**。
@@ -1423,8 +1515,9 @@ function restoreWindow() {
   const p120Menu = await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
   check('右键标签页弹出右键菜单', p120Menu === true, String(p120Menu))
   const p120Items = await qa('[data-testid^="wb-tab-ctx-"]')
-  check('右键菜单动作位齐备（重新加载/复制/固定标签页/静音标签页/关闭标签页/关闭其他标签页/关闭右侧标签页）',
-    p120Items.length === 7 && p120Items[0] === '重新加载' && p120Items[1] === '复制' && p120Items[2] === '固定标签页' && p120Items[3] === '静音标签页' && p120Items[4] === '关闭标签页' && p120Items[5] === '关闭其他标签页' && p120Items[6] === '关闭右侧标签页',
+  // 第一百四十一阶段：达笔 browser-ctx-menu 末尾固定带 toggle-tab-position 项（两种右键分支都出现）
+  check('右键菜单动作位齐备（重新加载/复制/固定标签页/静音标签页/关闭标签页/关闭其他标签页/关闭右侧标签页 + 标签页位置）',
+    p120Items.length === 8 && p120Items[0] === '重新加载' && p120Items[1] === '复制' && p120Items[2] === '固定标签页' && p120Items[3] === '静音标签页' && p120Items[4] === '关闭标签页' && p120Items[5] === '关闭其他标签页' && p120Items[6] === '关闭右侧标签页' && /^(垂直|水平)显示标签页$/.test(p120Items[7]),
     JSON.stringify(p120Items))
 
   // ② 固定标签页（达笔 setPinned：只打标记，不改顺序）
@@ -1470,7 +1563,11 @@ function restoreWindow() {
   await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tabs"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 60 })); return true })()`)
   const p120BarMenu = await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-new"]')`, 4000)
   check('标签条空白处右键 → 弹出「新建标签页 / 重新打开关闭的标签页」', p120BarMenu === true, String(p120BarMenu))
-  check('空白处菜单项齐备', JSON.stringify(await qa('[data-testid^="wb-tab-ctx-"]')) === JSON.stringify(['新建标签页', '重新打开关闭的标签页']))
+  const p120BarItems = await qa('[data-testid^="wb-tab-ctx-"]')
+  // 达笔 browser-ctx-menu：toggle-tab-position 项在「标签条空白处」分支同样出现
+  check('空白处菜单项齐备（新建标签页/重新打开关闭的标签页 + 标签页位置）',
+    p120BarItems.length === 3 && p120BarItems[0] === '新建标签页' && p120BarItems[1] === '重新打开关闭的标签页' && /^(垂直|水平)显示标签页$/.test(p120BarItems[2]),
+    JSON.stringify(p120BarItems))
 
   /* ---------- 历史记录面板（第一百二十一阶段，对齐达笔 browser-history 页） ---------- */
   // 准备：开一个真实地址的标签页 → 导航会记一条历史

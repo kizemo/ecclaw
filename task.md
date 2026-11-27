@@ -4005,6 +4005,32 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **口径坑**：达笔 chunk 磁盘 763788 字节 / 758673 字符（多字节中文），stage-2 文档把字符数写成字节数 → 引用一律引原文片段、不引裸偏移。
 - **阶段记录**：`docs/relay/stage-3-psd-video-probe.md`。
 
+## 第一百四十一阶段（2026-11-27 · 接力 Stage 4）：工作台垂直标签栏（对齐达笔 `browserTabPosition`）✅
+
+- **性质**：探针 + 实施（产品代码有改动：`src/views/Workbench.tsx` + `src/styles.css`；零新增依赖）。
+- **选题来源**：接力链 Stage 4「浏览器线候选探针与实施」——候选池逐条判读后自选，**用户未逐项勾选**。
+- **候选池判读（证伪 5 条）**：达笔 `other` 根右键（仅存储层无 UI）/ 清理数据「已保存的密码」（ecclaw 无密码管理器，
+  按「有后端才给真控件」铁律）/ `browser-passwords-*` 密码页（明文密码存储，安全红线）/
+  `browser-downloads-*`（phase122 已做）/ `browser-history-*`（phase121 已做）；
+  **标签分组**留后续阶段 → 本轮做**垂直标签栏**。
+- **达笔铁证（asar 渲染层 chunk 原文）**：
+  - `browser-ctx-menu-CJWIQ-ow.js`：`onClick:()=>s("toggle-tab-position")` +
+    `o.tabPosition==="vertical"?"水平显示标签页":"垂直显示标签页"`；`close-right` 文案随位置变（vertical → 「关闭下方标签页」）；
+  - `browser-popover-De8vLMx_.js`：`m("set-tab-position",{position: t.tabPosition==="vertical"?"horizontal":"vertical"})`；
+  - `mermaid-GHXKKRXX-BVo0TXde.js`：`T = !v && t?.browserTabPosition === "vertical"`；
+    落盘 `preferences.set("browserTabPosition"/"browserVerticalTabsCollapsed"/"browserVerticalTabsWidth")`；
+    `.vertical-collapse` / `.vertical-tabs-resizer`（`aria-valuemin=160` `aria-valuemax=400`）/ `.vertical-pinned-viewport`。
+- **实施**：偏好键 3 个（顶层扁平）`browserTabPosition`（缺省 horizontal）/ `browserVerticalTabsCollapsed` /
+  `browserVerticalTabsWidth`（160~400，缺省 220，脏值夹紧）；
+  垂直态标签条绝对定位贴左侧整列（工具条与页面区让出等宽左边距）+ 收起/展开按钮 + 宽度分隔条（pointer 拖 160~400，pointerup 落盘）；
+  浏览器菜单项 `wb-menu-tab-position` 与标签页右键菜单项 `wb-tab-ctx-tab-position`（两个分支都出现，对齐达笔末尾无条件项）。
+- **有意偏差**：未做达笔垂直态「固定标签页」单独分段（ecclaw 沿用单一 tabs 顺序渲染）；缺省宽度 220（达笔无硬编码缺省）。
+- **口径坑**：① `.shell.wb-mode` 栅格 `48px 0 1fr` → 工作台左边界不是视口 0，位置断言必须相对 `.wb` 容器测；
+  ② 右键菜单新增项后旧逐字断言过期（7→8 项 / 2→3 项，只改断言不回退产品）；③ 前置用例可能把真实标签用光 → 右键类断言前先 `ensureTabs(1)`。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 / `phase95-e2e` **288 PASS / 0 FAIL / 1 SKIP**
+  （新断言 17 条并入 `tools/suites/phase95-e2e.cjs` ⑫ 段，未新建套件文件）。
+- **阶段记录**：`docs/relay/stage-4-browser-line-probe.md`。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

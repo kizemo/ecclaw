@@ -5,8 +5,10 @@ import {
   useRef,
   useState,
   type ChangeEvent as ReactChangeEvent,
+  type CSSProperties,
   type JSX,
-  type MouseEvent as ReactMouseEvent
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent
 } from 'react'
 import { api, type HostAccount, type HostFindResult, type HostTabInfo } from '../api'
 import {
@@ -125,6 +127,28 @@ const DEFAULT_FOLDER_TITLE = '新建文件夹'
  * 关闭手势在达笔浏览器菜单里可切换（`set-double-click-close-tab` 动作）。
  */
 const DOUBLE_CLICK_CLOSE_KEY = 'browserDoubleClickClosesTab'
+
+/**
+ * 第一百四十一阶段：标签页位置（垂直 / 水平标签栏），对齐达笔 `browserTabPosition`。
+ *
+ * 达笔渲染层原文（`asar/dist/renderer/assets/mermaid-*.js` 工作台组件）：
+ *   `T = !v && t?.browserTabPosition === "vertical"`（只有 user 变体才生效）
+ *   浏览器菜单动作 `set-tab-position` → `window.dabiai.preferences.set("browserTabPosition", position)`
+ *   标签页右键菜单动作 `toggle-tab-position` → 文案「垂直显示标签页」/「水平显示标签页」
+ *   折叠态 `browserVerticalTabsCollapsed`；宽度 `browserVerticalTabsWidth`
+ *   （resizer 的 `aria-valuemin=160` / `aria-valuemax=400`）
+ *
+ * ecclaw 走 settings 顶层扁平键（与 `browserDoubleClickClosesTab` 同族），
+ * **缺省水平**（达笔缺省同样是 horizontal → 不动既有布局与断言）。
+ */
+const TAB_POSITION_KEY = 'browserTabPosition'
+const VERT_COLLAPSED_KEY = 'browserVerticalTabsCollapsed'
+const VERT_WIDTH_KEY = 'browserVerticalTabsWidth'
+const VERT_WIDTH_MIN = 160
+const VERT_WIDTH_MAX = 400
+const VERT_WIDTH_DEFAULT = 220
+/** 折叠态标签栏只留一枚展开按钮时的宽度 */
+const VERT_COLLAPSED_WIDTH = 44
 
 interface Bookmark {
   title: string
@@ -397,6 +421,16 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
    */
   const dblTabRef = useRef<{ id: number; t: number } | null>(null)
 
+  /* ---------- 第一百四十一阶段：标签页位置（垂直 / 水平） ---------- */
+  /** 标签栏位置：缺省水平（达笔 browserTabPosition 缺省 horizontal） */
+  const [tabPosition, setTabPosition] = useState<'horizontal' | 'vertical'>('horizontal')
+  /** 垂直标签栏折叠态（达笔 browserVerticalTabsCollapsed） */
+  const [vertCollapsed, setVertCollapsed] = useState(false)
+  /** 垂直标签栏宽度（达笔 browserVerticalTabsWidth，160~400） */
+  const [vertWidth, setVertWidth] = useState(VERT_WIDTH_DEFAULT)
+  /** 拖动过程中宽度会连续变，用 ref 让 pointerup 能读到最新值 */
+  const vertWidthRef = useRef(VERT_WIDTH_DEFAULT)
+
   const activeTab = useMemo(() => tabs.find((t) => t.active) ?? null, [tabs])
   const activeTabId = activeTab ? activeTab.tabId : null
   /** 第一百阶段：活动页是空白新标签（about:blank / 尚未出 URL）→ 页面区照常显示快捷入口 */
@@ -433,6 +467,51 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
   }, [applyTabs])
 
+  /* ---------- 第一百四十一阶段：标签页位置动作 ---------- */
+
+  /** 当前是否垂直标签栏 */
+  const vertical = tabPosition === 'vertical'
+
+  /** 垂直 / 水平切换（达笔 `toggle-tab-position`；菜单动作 `set-tab-position`） */
+  const toggleTabPosition = useCallback((): void => {
+    const next = tabPosition === 'vertical' ? 'horizontal' : 'vertical'
+    setTabPosition(next)
+    void api.settings.set({ [TAB_POSITION_KEY]: next })
+  }, [tabPosition])
+
+  /** 折叠 / 展开垂直标签栏（达笔 `browserVerticalTabsCollapsed`） */
+  const toggleVertCollapsed = useCallback((): void => {
+    setVertCollapsed((cur) => {
+      const next = !cur
+      void api.settings.set({ [VERT_COLLAPSED_KEY]: next })
+      return next
+    })
+  }, [])
+
+  /** 拖动分隔条改垂直标签栏宽度（达笔 `browserVerticalTabsWidth`，160~400） */
+  const startVertResize = useCallback((e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startW = vertWidthRef.current
+    const move = (ev: PointerEvent): void => {
+      const w = Math.min(
+        VERT_WIDTH_MAX,
+        Math.max(VERT_WIDTH_MIN, Math.round(startW + (ev.clientX - startX)))
+      )
+      vertWidthRef.current = w
+      setVertWidth(w)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      void api.settings.set({ [VERT_WIDTH_KEY]: vertWidthRef.current })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }, [])
+
   /* ---------- 书签（settings 顶层扁平键） ---------- */
   useEffect(() => {
     void api.settings.get().then((settings) => {
@@ -442,6 +521,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       // 双击关标签页：脏值一律回落 false（与达笔 browserDoubleClickClosesTab 缺省 false 同口径）
       const dblRaw = settings[DOUBLE_CLICK_CLOSE_KEY]
       setDblCloseTab(dblRaw === true)
+      // 第一百四十一阶段：标签页位置 / 垂直标签栏折叠与宽度（脏值一律回落缺省）
+      const posRaw = settings[TAB_POSITION_KEY]
+      setTabPosition(posRaw === 'vertical' ? 'vertical' : 'horizontal')
+      const colRaw = settings[VERT_COLLAPSED_KEY]
+      setVertCollapsed(colRaw === true)
+      const wRaw = settings[VERT_WIDTH_KEY]
+      const w =
+        typeof wRaw === 'number' && Number.isFinite(wRaw)
+          ? Math.min(VERT_WIDTH_MAX, Math.max(VERT_WIDTH_MIN, Math.round(wRaw)))
+          : VERT_WIDTH_DEFAULT
+      setVertWidth(w)
+      vertWidthRef.current = w
       const raw = settings[BOOKMARK_KEY]
       if (Array.isArray(raw)) {
         const list = raw
@@ -1896,11 +1987,21 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   }
 
   return (
-    <div className="wb" data-testid="wb">
+    <div
+      className={vertical ? `wb wb-vertical${vertCollapsed ? ' wb-vert-collapsed' : ''}` : 'wb'}
+      data-testid="wb"
+      data-tab-position={tabPosition}
+      style={
+        vertical
+          ? ({ '--wb-vert-w': `${vertCollapsed ? VERT_COLLAPSED_WIDTH : vertWidth}px` } as CSSProperties)
+          : undefined
+      }
+    >
       {/* 标签条 */}
       <div
-        className="wb-tabs"
+        className={vertical ? 'wb-tabs wb-tabs-vertical' : 'wb-tabs'}
         data-testid="wb-tabs"
+        data-tab-position={tabPosition}
         onContextMenu={(e) => {
           // 标签条空白处 → 达笔同款「新建标签页 / 重新打开关闭的标签页」
           if ((e.target as HTMLElement).closest('.wb-tab')) return
@@ -1917,6 +2018,20 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           <IconHome width={13} height={13} />
           <span>首页</span>
         </button>
+        {/* 第一百四十一阶段：垂直标签栏的收起 / 展开按钮（达笔 `.vertical-collapse`） */}
+        {vertical ? (
+          <button
+            type="button"
+            className="wb-vert-collapse"
+            data-testid="wb-vert-collapse"
+            aria-label={vertCollapsed ? '展开标签栏' : '收起标签栏'}
+            aria-expanded={!vertCollapsed}
+            title={vertCollapsed ? '展开标签栏' : '收起标签栏'}
+            onClick={toggleVertCollapsed}
+          >
+            {vertCollapsed ? '»' : '«'}
+          </button>
+        ) : null}
         {tabs.map((t) => (
           <div
             key={t.tabId}
@@ -2001,6 +2116,20 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           <IconPlus width={14} height={14} />
         </button>
       </div>
+      {/* 第一百四十一阶段：垂直标签栏宽度分隔条（达笔 `.vertical-tabs-resizer`） */}
+      {vertical && !vertCollapsed ? (
+        <div
+          className="wb-vert-resizer"
+          data-testid="wb-vert-resizer"
+          role="separator"
+          aria-label="调整标签栏宽度"
+          aria-orientation="vertical"
+          aria-valuemin={VERT_WIDTH_MIN}
+          aria-valuemax={VERT_WIDTH_MAX}
+          aria-valuenow={vertWidth}
+          onPointerDown={startVertResize}
+        />
+      ) : null}
 
       {/* 第一百零六阶段：标签页搜索面板（Ctrl+Shift=A）+ 最近关闭的标签页 */}
       {searchOpen ? (
@@ -2406,6 +2535,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 }}
               >
                 {dblCloseTab ? '✓ 双击标签页关闭' : '双击标签页关闭'}
+              </button>
+              {/* 第一百四十一阶段：标签页位置（达笔 browser-menu 的 set-tab-position） */}
+              <button
+                type="button"
+                data-testid="wb-menu-tab-position"
+                onClick={() => {
+                  setMenuOpen(false)
+                  toggleTabPosition()
+                }}
+              >
+                {vertical ? '水平显示标签页' : '垂直显示标签页'}
               </button>
               <button
                 type="button"
@@ -2853,7 +2993,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 data-testid="wb-tab-ctx-close-right"
                 onClick={() => closeRightTabs(ctxTab)}
               >
-                关闭右侧标签页
+                {vertical ? '关闭下方标签页' : '关闭右侧标签页'}
               </button>
             </>
           ) : (
@@ -2882,6 +3022,19 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </button>
             </>
           )}
+          {/* 第一百四十一阶段：标签页位置（达笔 browser-ctx-menu 的 toggle-tab-position，两种分支都出现） */}
+          <div className="wb-tab-ctx-sep" />
+          <button
+            type="button"
+            className="wb-tab-ctx-item"
+            data-testid="wb-tab-ctx-tab-position"
+            onClick={() => {
+              setTabCtx(null)
+              toggleTabPosition()
+            }}
+          >
+            {vertical ? '水平显示标签页' : '垂直显示标签页'}
+          </button>
         </div>
       ) : null}
 

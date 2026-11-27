@@ -814,6 +814,43 @@ button.link:hover { text-decoration: underline; }
 .wb-tab-ctx-item:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
 .wb-tab-ctx-sep { height: 1px; margin: 4px 2px; background: var(--wb-line); }
 
+/* ---------- 第一百四十一阶段：垂直标签栏（达笔 browserTabPosition） ---------- */
+/* 垂直态：标签条脱离文档流、贴左侧整列；工具条与页面区让出等宽的左边距 */
+.wb.wb-vertical > .wb-tabs {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: var(--wb-vert-w, 220px); height: auto;
+  flex-direction: column; align-items: stretch; justify-content: flex-start;
+  padding: 4px;
+  overflow-x: hidden; overflow-y: auto;
+  border-bottom: 0; border-right: 1px solid var(--wb-line);
+  z-index: 6;
+}
+.wb.wb-vertical > .wb-bar { padding-left: calc(var(--wb-vert-w, 220px) + 8px); }
+.wb.wb-vertical > .wb-page { margin-left: var(--wb-vert-w, 220px); }
+.wb.wb-vertical .wb-tab {
+  width: 100%; max-width: none; min-width: 0; height: 28px;
+  border-radius: 5px; justify-content: flex-start;
+}
+.wb.wb-vertical .wb-tab-title { flex: 1; min-width: 0; }
+.wb.wb-vertical .wb-tab-add { width: 100%; height: 26px; margin-bottom: 0; }
+/* 折叠态：只留一枚展开按钮 */
+.wb.wb-vert-collapsed .wb-tab,
+.wb.wb-vert-collapsed .wb-tab-add { display: none; }
+.wb-vert-collapse {
+  display: grid; place-items: center;
+  width: 100%; height: 24px; margin-bottom: 4px; padding: 0;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--wb-muted);
+  font-size: var(--fs-12); cursor: pointer;
+}
+.wb-vert-collapse:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+/* 宽度分隔条（达笔 .vertical-tabs-resizer：aria-valuemin 160 / max 400） */
+.wb-vert-resizer {
+  position: absolute; top: 0; bottom: 0;
+  left: calc(var(--wb-vert-w, 220px) - 3px);
+  width: 6px; cursor: col-resize; z-index: 7;
+}
+
 /* ---------- 工具条 ---------- */
 .wb-bar {
   display: flex; align-items: center; gap: 4px;

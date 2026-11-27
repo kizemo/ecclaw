@@ -3669,6 +3669,40 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   每条主张均已由 owner **独立复核**（唯 `writePsdUint` 计数实测 ×4 而非 ×3）。
 - 阶段记录：`docs/relay/stage-3-psd-video-probe.md`。
 
+## 5.145 工作台垂直标签栏（对齐达笔 `browserTabPosition`：垂直/水平 + 收起 + 宽度 160~400）（第一百四十一阶段 · 接力 Stage 4）
+
+**用户口径**：接力链 Stage 4「浏览器线候选探针与实施」——选题由**候选池逐条判读 + 达笔 asar 渲染层 chunk 探针**自选，
+**用户未逐项勾选**；README §5.145 / task.md 状态段 + 阶段节 / 阶段记录三处均已标注。
+
+- **候选池判读**：达笔 `other` 根右键（仅存储层无 UI）、清理数据「已保存的密码」（ecclaw 无密码管理器，
+  按「有后端才给真控件」铁律证伪）、`browser-passwords-*` 密码页（明文密码存储，安全红线）、
+  `browser-downloads-*`（phase122 已做）、`browser-history-*`（phase121 已做）→ 全部证伪；
+  **标签分组**留后续阶段，**本轮实施垂直标签栏**。
+- **达笔铁证（asar 渲染层 chunk 原文）**：
+  - `browser-ctx-menu-CJWIQ-ow.js` 末尾无条件项
+    `onClick:()=>s("toggle-tab-position")` + 文案 `o.tabPosition==="vertical"?"水平显示标签页":"垂直显示标签页"`；
+    另 `close-right` 文案随位置变（vertical → 「关闭下方标签页」）。
+  - `browser-popover-De8vLMx_.js`：`m("set-tab-position",{position: t.tabPosition==="vertical"?"horizontal":"vertical"})`。
+  - `mermaid-GHXKKRXX-BVo0TXde.js`：`T = !v && t?.browserTabPosition === "vertical"`；
+    落盘 `preferences.set("browserTabPosition"/"browserVerticalTabsCollapsed"/"browserVerticalTabsWidth")`；
+    类 `vertical-tabs*`、变量 `--vertical-tabs-width`、`.vertical-collapse`、`.vertical-tabs-resizer`
+    （`aria-valuemin=160` `aria-valuemax=400`）、`.vertical-pinned-viewport`（固定标签页分段）。
+- **实施（`src/views/Workbench.tsx` + `src/styles.css`）**：
+  - 偏好键 3 个（顶层扁平）：`browserTabPosition`（缺省 horizontal）/ `browserVerticalTabsCollapsed` /
+    `browserVerticalTabsWidth`（160~400，缺省 220；脏值回落夹紧）。
+  - 垂直态：标签条绝对定位贴左侧整列（列方向），工具条与页面区让出等宽左边距；
+    收起/展开按钮（aria-label 随状态切换 + `aria-expanded`）；宽度分隔条（pointer 拖 160~400，pointerup 落盘）。
+  - 浏览器菜单项 `wb-menu-tab-position` 与标签页右键菜单项 `wb-tab-ctx-tab-position`（**两个分支都出现**，
+    对齐达笔末尾无条件项）；「关闭右侧标签页」文案随垂直态切「关闭下方标签页」。
+- **有意偏差**：未做达笔垂直态「固定标签页」单独分段（`.vertical-pinned-viewport`）——ecclaw 沿用单一 tabs 顺序渲染；
+  缺省宽度 220（达笔无硬编码缺省）；resizer 未做键盘调节（aria 值齐）。
+- **口径坑**：① 工作台受 `.shell.wb-mode` 栅格（`48px 0 1fr`）影响，左边界不是视口 0 →
+  位置断言必须相对 `.wb` 容器测；② 右键菜单新增项后旧逐字断言过期（7→8 项 / 2→3 项，只改断言不回退产品）；
+  ③ 前置用例可能把真实标签用光 → 右键类断言前先 `ensureTabs(1)`。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 / `phase95-e2e` **288 PASS / 0 FAIL / 1 SKIP**
+  （新断言 17 条并入 `tools/suites/phase95-e2e.cjs` ⑫ 段，未新建套件文件）。
+- 阶段记录：`docs/relay/stage-4-browser-line-probe.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
