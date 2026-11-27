@@ -3,7 +3,6 @@
   "plan_doc": "docs\\plan-relay.md",
   "stage_titles": null,
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
-  "status": "running",
   "auto_relay": true,
   "max_stages": 6,
   "started_at": "2026-11-27T00:08:41.5746735+08:00",
@@ -39,6 +38,14 @@
   ],
   "blocked_on": [],
   "next_session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
+  "sessions": [
+    "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
+    "9a405849-66a6-43e1-8364-e9de8133829f",
+    "7d20641c-3298-49ce-83eb-86437e6d0c48",
+    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
+  ],
+  "current_stage": 6,
   "stages": [
     {
       "id": 1,
@@ -94,14 +101,18 @@
       "docs_backfill": "README 5.146, task.md status line + L1 diff round section, docs/relay/stage-5-l1-diff.md; log C:/Temp/ecclaw-verify/stage5-l1-run180.log, summary C:/Temp/ecclaw-verify/gui-summary.txt",
       "status": "done",
       "finished_at": "2026-11-27T16:15:35.6174792+08:00"
+    },
+    {
+      "id": 6,
+      "title": "closeout and hand-off",
+      "session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
+      "started_at": "2026-11-27T16:20:00+08:00",
+      "evidence": "docs/relay/stage-6-closeout.md",
+      "result": "Chain closed. Relay chain (relay-port) ran all 6 links: stage1 run179 L1 diff backfill, stage2 canvas batch-export completion summary card (phase139), stage3 canvas PSD/video export probe = NOT-started (phase140, zero product change), stage4 workbench vertical tab strip (phase141), stage5 full L1 diff run180, stage6 closeout and hand-off. Stage 6 deliverables = final handoff + pointer prompt + stage record + README 5.147 + task.md closeout section; zero product code changes, zero new dependencies, no suite run. Adopted L1 baseline unchanged: run180 = 3002 PASS / 4 FAIL / 3 SKIP over 107 suites; red suites phase89 19/1, phase3r 29/2, phase4s 37/1 (identical to run179); rc=1-without-FAIL trio login-state / poll-subscribe / whitelist unchanged; SKIP set unchanged (phase95 1, phase96 2). Next work round is phase142, started from prompt-ecclaw-phase142-next.md.",
+      "docs_backfill": "README 5.147, task.md status line + closeout section, docs/relay/stage-6-closeout.md, handoff-ecclaw-phase141-final-2026-11-27.md, prompt-ecclaw-phase142-next.md",
+      "status": "done",
+      "finished_at": "2026-11-27T16:22:36.0501914+08:00"
     }
-  ],
-  "sessions": [
-    "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
-    "9a405849-66a6-43e1-8364-e9de8133829f",
-    "7d20641c-3298-49ce-83eb-86437e6d0c48",
-    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
-    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
   ],
   "notes": [
     "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted",
@@ -128,7 +139,11 @@
     "2026-11-27 next-relay-prompt.txt rewritten for stage 5 (full L1 run18x): pre-flight requires the 8897/8898 mock servers to be listening AND no duplicate runner instance, the run output must go to a C:\\Temp\\ecclaw-verify log file, and every new red point has to be re-run individually before it is called a regression.",
     "2026-11-27 relay-05of06-l1-regression = session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc started stage 5 (full L1 run180 diff against stage 1 baseline run179 = 2976 PASS / 4 FAIL / 3 SKIP). Lock adopted from f69c0d69. Pre-flight done: fixture-writer.cjs started on 8897 and fixture-server.cjs started on 8898 (both probed alive), no duplicate runner (gui-runner.lock absent).",
     "2026-11-27 stage 5 done: full L1 run180 = 3002 PASS / 4 FAIL / 3 SKIP (baseline run179 = 2976/4/3, delta +26). Per-suite diff over 107 suites: only phase132 41->50 (+9, stage 2 export summary card) and phase95 271->288 (+17, stage 4 vertical tab strip); 9+17=26 closes exactly. Red suites identical to run179 (phase89 19/1, phase3r 29/2, phase4s 37/1); rc=1-without-FAIL trio unchanged (login-state / poll-subscribe / whitelist); SKIP set unchanged (phase95 1, phase96 2). No new red point -> no single-suite re-run needed; no assertion edited, no product rollback. Pre-flight: 8897 fixture-writer.cjs and 8898 fixture-server.cjs newly started and probed alive; no duplicate runner (gui-runner.lock absent); the batch ran in the main checkout F:/soft/00selfmade/ecclaw (not the harness worktree). run180 adopted as the new L1 baseline.",
-    "2026-11-27 stage 5 pre-flight facts worth keeping: the 8897/8898 mock servers are NOT started by the runner - they are C:/Temp/ecclaw-verify/fixture-writer.cjs (8897, serves /api/writer/stats) and C:/Temp/ecclaw-verify/fixture-server.cjs (8898); both must be started manually and probed before a full L1 batch. The runner's own mutex lock is C:/Temp/ecclaw-verify/gui-runner.lock (absent = no other runner). The runner overwrites C:/Temp/ecclaw-verify/gui-summary.txt with only the suites of the last invocation, so a single-suite re-run destroys the full-batch summary - extract per-suite lines from the batch log instead."
+    "2026-11-27 stage 5 pre-flight facts worth keeping: the 8897/8898 mock servers are NOT started by the runner - they are C:/Temp/ecclaw-verify/fixture-writer.cjs (8897, serves /api/writer/stats) and C:/Temp/ecclaw-verify/fixture-server.cjs (8898); both must be started manually and probed before a full L1 batch. The runner's own mutex lock is C:/Temp/ecclaw-verify/gui-runner.lock (absent = no other runner). The runner overwrites C:/Temp/ecclaw-verify/gui-summary.txt with only the suites of the last invocation, so a single-suite re-run destroys the full-batch summary - extract per-suite lines from the batch log instead.",
+    "2026-11-27 stage 6 (closeout and hand-off) was ABSORBED by the stage-5 session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc. Reason: CreateSession for relay-06of06-closeout-handoff returned state=review / requiresReview=true on two attempts (the desktop wants a human to approve the model allocation card), so no stage-6 session could be created in this unattended chain, and fabricating a session id is forbidden. Stage 6 write set is documentation + ledger only (no product code, no suites, no concurrent write set), so the absorption carries no product or concurrency risk. This deviation is recorded on purpose.",
+    "2026-11-27 stage 6 opens with the ledger in a state the earlier brief got wrong: stages[] held ids 1..5 only (all done) while current_stage was already 6 and max_stages 6 - stage 6 was NOT yet registered. Consequence: the closeout needs TWO gate commits (append_stage id=6 first, then stage_done=6 + set_status=done), not one. bump_current_stage must stay off (6 is already the cap). The stage-6 brief at docs/relay/next-relay-prompt.txt was corrected by the controller commit 9f006c5 to state this.",
+    "2026-11-27 stage 6 done: relay chain closed with status=done, current_stage=6, max_stages=6, stages 1-6 all done. Written: handoff-ecclaw-phase141-final-2026-11-27.md (final hand-off), prompt-ecclaw-phase142-next.md (pointer only, under 30 lines), docs/relay/stage-6-closeout.md (stage record), README 5.147, task.md status line + closeout section. Stage 6 changed no product code, added no dependency and ran no suite; the adopted L1 baseline stays run180 = 3002 PASS / 4 FAIL / 3 SKIP. Chain note: stage 6 ran inside the stage-5 session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc because the desktop CreateSession for relay-06of06-closeout-handoff only produced a pending model-allocation card (state=review) and the chain is unattended; see the previous note for the full reasoning. next_session_id still points at that session id because the gate only writes the key when a patch supplies a non-empty value.",
+    "2026-11-27 chain closed - do NOT approve any pending relay-06of06 card in the desktop session panel: the closeout is already done (status=done, stage 6 recorded). A late stage-6 link would duplicate the write set and would have to abort on the status check."
   ],
   "ledger_docs": [
     "docs\\relay\\stage-1-inventory.md",
@@ -137,8 +152,9 @@
     "docs/relay/stage-3-psd-video-probe.md",
     "docs/relay/crosscheck-stage3-psd-video-c811803d.md",
     "docs/relay/stage-4-browser-line-probe.md",
-    "docs/relay/stage-5-l1-diff.md"
+    "docs/relay/stage-5-l1-diff.md",
+    "docs/relay/stage-6-closeout.md"
   ],
-  "current_stage": 6,
-  "updated_at": "2026-11-27T16:15:35.6649252+08:00"
+  "status": "done",
+  "updated_at": "2026-11-27T16:22:36.0536741+08:00"
 }

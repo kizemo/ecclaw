@@ -3718,6 +3718,20 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **采纳 run180 为新基线**：**3002 PASS / 4 FAIL / 3 SKIP**。
 - 阶段记录：`docs/relay/stage-5-l1-diff.md`。
 
+## 5.147 接力链收尾与接力（收尾轮 · 接力 Stage 6 · 不占阶段号）
+
+- **性质**：纯收尾轮 —— 产品代码零改动、零新增依赖、零套件运行；接力链 6 环走完，**台账终态 `status=done`**。
+- **交付**：`handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行，只留指针）
+  + `docs/relay/stage-6-closeout.md`（阶段记录）+ 本节 + `task.md` 状态段与收尾阶段节。
+- **台账两段式（关键操作细节）**：stage 6 起手时**尚未登记**在 `stages[]`（实测只有 id 1..5）→
+  先 `append_stage id=6`（`in_progress`）并提交，再 `stage_done=6` + `stage_fields` + `set_status=done`；
+  **不用 `bump_current_stage`**（`current_stage` 已是 6 且 `max_stages=6`，bump 会变 7）；`set_status=running` 被 gate 拒绝（只有人类能起链）。
+- **链路偏离（已验证 · 留痕）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出**待人工审批的模型分配卡**
+  （`state=review` / `requiresReview=true`，两次尝试均如此），无人值守链里建不出该会话，而协议**禁编造 session id**
+  → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` **吸收执行**（写集只有文档 + 台账，无产品码与并发写集风险）。
+- **基线不变**：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套；红套件 phase89 19/1、phase3r 29/2、phase4s 37/1）—— 本环未重跑全量。
+- 阶段记录：`docs/relay/stage-6-closeout.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

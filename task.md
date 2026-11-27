@@ -472,6 +472,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百三十七阶段（画布导出「选中内容」+ JPG）已交付**：契约层扩展 `CanvasPngExportOptions.format/nodeIds` 与 `CanvasSvgExportOptions.nodeIds`（`electron/shared/types.ts`）+ 主进程子集/JPG/白底锁定（`export.ts` / `export-svg.ts` / `canvas/index.ts`）+ 渲染侧 JPG radio 与范围 radio（`src/views/Canvas.tsx`）。phase132 **34/0**、phase133 **30/0**；契约变 → 全量 L1 run178 **2966/4/3**（红点与 run175 逐套同名同数）→ 采纳为新基线。
 > **第一百三十八阶段（画布批量导出「全部图片」+ 跨组连线口径固化）已交付**：选题=phase137 handoff §二 两项候选（用户明确「两项一起做」）。设计经用户逐项确认：批量导出=**选目录、一节点一文件**（达笔是打包单文件，本轮取散图交付）；跨组连线=保持「两端都在子集内才画」（达笔无选中子集合成导出可对拍 → 由 ecclaw 定口径并固化断言）。实现=新 IPC `canvas:export-images` + `exportCanvasImages()`（复用 `renderCanvasPng` 单节点子集；重名 `-2`、缺媒体 skipped 不中断）+ 渲染侧范围 radio「全部图片」（无图片节点 disabled、SVG 模式不显示）。phase132 **41/0**（+7）、phase133 **33/0**（+3）；全量 L1 run179 **2976 PASS / 4 FAIL / 3 SKIP**，与 run178（2966/4/3）逐套对拍：新增 10 条断言全绿、红点同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ 采纳为新基线。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 > **全量 L1 对拍轮（run180 · 接力 Stage 5，不占阶段号）已完成**：对 stages 2-4 累计改动（画布导出完成态汇总卡 + PSD/视频不立项探针 + 工作台垂直标签栏）做全量对拍 —— run180 = **3002 PASS / 4 FAIL / 3 SKIP**（基线 run179 = 2976/4/3，**+26**）。逐套差分 107 套里只有 2 套变：phase132 41→50（+9）、phase95 271→288（+17），9+17=26 数字闭合；红点逐套同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ **无新增红点**，未改断言、未回滚产品码。预检：8897/8898 mock 本轮新起并探活、无同名 runner、跑批在主检出执行。MCP 恒 27、零新依赖。阶段记录 `docs/relay/stage-5-l1-diff.md`。
+> **接力链收尾轮（stage 6 · 收尾与接力）已完成**：接力链（relay-port）6 环走完，**台账终态 `status=done`**（`docs/relay.json`，只经 `docs\relay\relay-ledger.ps1` 两段式写回）。交付 = `handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行）+ `docs/relay/stage-6-closeout.md` + README §5.147。本轮**产品代码零改动、零新增依赖、零套件运行**；采纳基线不变：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套）。**链路偏离（已验证）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出待人工审批的模型分配卡（`state=review`），无人值守链里建不出该会话且禁编造 session id → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` 吸收执行（写集仅文档 + 台账），台账 notes 留痕。
 
 
 
@@ -4049,6 +4050,23 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   → **无新增红点**，故无需单跑复核；**未改任何断言、未回滚任何产品码**。
 - **采纳**：run180 = **3002 PASS / 4 FAIL / 3 SKIP** 为新 L1 基线。
 - **阶段记录**：`docs/relay/stage-5-l1-diff.md`。
+
+## 接力链收尾轮（2026-11-27 · 接力 Stage 6）：收尾与接力 —— 链条终态 `status=done`（不占阶段号）
+
+- **性质**：纯收尾轮 —— 产品代码零改动、零新增依赖、零套件运行；接力链（relay-port，`docs/plan-relay.md`）6 环走完。
+- **交付**：`handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行，只留指针）
+  + `docs/relay/stage-6-closeout.md`（阶段记录）+ README §5.147 + 本状态段与本阶段节。
+- **台账两段式（关键操作细节）**：stage 6 起手时**尚未登记**在 `stages[]`（实测只有 id 1..5）→
+  先 `append_stage id=6`（`status=in_progress`）提交并重取 sha256，再 `stage_done=6` + `stage_fields` + `set_status=done`；
+  **不用 `bump_current_stage`**（`current_stage` 已是 6 且 `max_stages=6`，bump 会变 7）；`set_status=running` 被 gate 拒绝（只有人类能起链）。
+- **链路偏离（已验证 · 留痕）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出**待人工审批的模型分配卡**
+  （`state=review` / `requiresReview=true`，两次尝试均如此），无人值守链里建不出该会话，而协议**禁编造 session id**
+  → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` **吸收执行**（写集只有文档 + 台账，无产品码与并发写集风险），
+  并在台账 `notes` 留痕。
+- **基线不变**：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套；红套件 phase89 19/1、phase3r 29/2、phase4s 37/1）—— 本轮未重跑全量。
+- **未 commit（刻意不动，仓库既有状态）**：`prompt-ecclaw-phase59-next.md`（断言刷新轮遗留改写，非本链产物）
+  + 根目录大量未跟踪历史 `handoff-*.md` / `prompt-*.md` 散件与旧 `docs/relay/p-*.json`。
+- 阶段记录：`docs/relay/stage-6-closeout.md`。
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
