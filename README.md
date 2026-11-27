@@ -3959,6 +3959,29 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （`state=review`）→ 收尾环由 stage 3 会话吸收执行（与上一链 stage 6 同款处置，见
   `docs/relay/stage-6-closeout.md` §2）。
 
+## 5.153 工作台「标签拖拽排序」（第一百四十八阶段 · 接力 Stage 1）
+
+> **接力链 stage 1**（`docs/relay.json`：status=running / current_stage=1 / max_stages=4）；计划 `docs/plan-relay-next.md` Stage 1；证据 `docs/relay/stage-1-tab-drag-sort.md`；范围 `docs/relay/stage-1-inventory.md`。
+
+- **本环做成**：工作台标签条**能改顺序了**（此前只能改分组）——
+  拖到**同组标签 / 同为未分组的标签**上 → 改顺序（中点法：落在标签靠前的一半 = 插到它前面）；
+  拖到**分组徽标 / 别的分组的标签**上 → 入组（第一百四十三阶段语义，未变）；拖到**空白**处 → 移出分组（未变）。
+- **定权威**：**顺序 = 主进程 `tabOrder`**（唯一权威，内存态）；**分组归属 = 渲染侧 settings 顶层扁平键 `browserTabGroups`**（键不动）。
+- **产品改动（7 文件 + 1 套件，零新增依赖）**：
+  - `src/lib/tab-groups.ts`：新增 `resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder` / `reorderWithinBucket`；`OrderRect` 加 `top` / `bottom`；
+  - `electron/main/browser-host.ts`：新增 `private tabOrder: number[]`；`tabs()` 按 `tabOrder` 排序（**空序 = 原 tabId 升序**，老口径不变）；新增 `reorderTabs(order)`；
+  - `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/host-service.ts` / `electron/main/index.ts`：`host:tabs-reorder` IPC 契约（**契约变更 ⇒ 必须跑全量 L1**）；
+  - `src/views/Workbench.tsx`：落点三路（新增排序一路）+ `collectOrderRects` / `tabIdAtPoint` / `reorderTab`；
+  - `tools/suites/phase95-e2e.cjs`：新增 **8 条**排序断言（并入已有套件，不新建套件文件）。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0；纯函数自测 **16/16 PASS**；
+  `phase95-e2e` **358 PASS / 0 FAIL / 1 SKIP**（新增 8 条排序断言全 PASS）；全量 L1 **run182** = **3072 PASS / 4 FAIL / 3 SKIP（107 套）**
+  （对拍基线 **run181 = 3065 PASS / 4 FAIL / 2 SKIP / 107 套** → 逐套对拍**零新红**）。
+- **口径要点**：`beforeId` = **after-anchor**（落位后紧跟在自己**后面**的那个标签 id）；中点法；
+  「桶」= 同一分组或都是未分组，桶内重排时别的组 / 别的标签的**槽位不动**；
+  顺序**只活在主进程内存 → 不跨重启**（分组跨重启是第一百四十四阶段的能力）；落点判定**必须先判同桶**。
+- **未做（留给下一轮）**：整组拖拽 UI（`moveGroupInOrder` 纯函数已就位、**未接 UI**）／跨组拖拽同时改顺序／
+  拖拽插入线预览／顺序跨重启持久化（需新一轮 asar 取证）／断言刷新轮（上一链遗留 4 条长期红）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

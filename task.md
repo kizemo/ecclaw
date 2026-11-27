@@ -494,6 +494,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > ② 标签条是断言最密处（phase95-e2e ⑫ 段 phase110 顺序稳定 7 条、phase120/phase142 逐字断言），
 > 同环「落码+全量对拍」会污染回归定位。门禁=`pnpm build` 0 / 全量 L1 run181 = **3065 PASS / 4 FAIL / 2 SKIP**（107 套；基线 run180 3002/4/3 → **零新红零回归**，3 个长期红 = 断言过期）/ 产品码零改动（typecheck 沿用 phase144 证据，IPC 契约未变）
 > 阶段记录 `docs/relay/stage-3-l1-diff.md`；交接见 `handoff-ecclaw-phase145-final-2026-11-27.md`。
+> **第一百四十八阶段（工作台「标签拖拽排序」：拖到同组 / 同未分组的标签上即改顺序）已交付**：选题=链计划既定 stage 1（`docs/plan-relay-next.md` Stage 1）——**用户未逐项勾选**（README §5.153 / 本状态段 / handoff 三处已显著标注）。达笔铁证=渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js` 的 `gs()`（落点判定 → `{beforeId,groupId,targetIndex}`，**beforeId = after-anchor**）/ `sT()`（组内连续重排）/ `Us()`（整组挪位，本轮只落纯函数未接 UI）。ecclaw 差距=顺序在主进程（`tabs()` 按 tabId 升序、**主进程无 order 数组**）→ 真排序必须加主进程 `tabOrder` + 新 IPC（**契约变更 ⇒ 触发全量 L1**）；分组归属在渲染侧（settings 顶层扁平键 `browserTabGroups`）→ 双源**先定权威**。实现=新纯函数 `src/lib/tab-groups.ts`（`resolveOrderDrop`/`moveTabInOrder`/`moveGroupInOrder`/`reorderWithinBucket`，秒级自测 **16/0**）+ `electron/main/browser-host.ts`（`private tabOrder` + `reorderTabs`；`tabs()` 空序时仍按 tabId 升序，老口径不变）+ `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/host-service.ts` / `electron/main/index.ts`（`host:tabs-reorder`）+ `src/views/Workbench.tsx`（落点三路：**先判同桶 → 排序**，否则落徽标 / 落他组标签 = 入组，落空白 = 移出分组）+ `tools/suites/phase95-e2e.cjs`（**+8 条**排序断言，并入已有套件、未新建套件文件）。口径=`beforeId` = **after-anchor**；中点法；「桶」= 同组或都未分组，桶内重排**别的组 / 别的标签的槽位不动**；顺序**只活在主进程内存 → 不跨重启**（分组跨重启是 phase144 的能力）。踩坑=标签条 `overflow-x:auto` 末尾标签被裁出视口 → e2e 先滚到最右再取点；窄标签中心可能是 `.wb-tab-x` → 取点跳过；`.wb-tabs` 必须 `user-select:none`（否则原生文本拖拽掐断指针序列、无报错、落点不执行）。门禁=typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **358 PASS / 0 FAIL / 1 SKIP**（基线 350/0/1 → **+8**）/ 全量 L1 run182 = **3072 PASS / 4 FAIL / 3 SKIP（107 套）**（基线 run181 3065/4/2 → **+7 PASS、零新红**；仅 phase95 +8、phase96 一条 PASS→SKIP 环境抖动）。零新依赖、未碰真站 phase3s/3q、`browserTabGroups` 键未动。阶段记录 `docs/relay/stage-1-tab-drag-sort.md`；交接见 `handoff-ecclaw-phase148-final-2026-11-27.md`。
 
 
 
@@ -4252,6 +4253,16 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   落同组标签 = 排序）；`beforeId` = after-anchor 语义。**改 IPC 契约 ⇒ 必须跑全量 L1（run182）与 run181 对拍。**
 - **链路偏离留痕**：本环原应由独立会话 phase147 承担，但桌面 `CreateSession` 只产出待审批模型分配卡
   （`state=review`）→ 收尾环由 stage 3 会话吸收执行（与上一链 stage 6 同款处置）。
+
+## 第一百四十八阶段（2026-11-27 · 接力 Stage 1）：工作台「标签拖拽排序」✅
+
+- **性质**：**实施轮**（改 IPC 契约 → 必须跑全量 L1）。选题=链计划既定 stage 1（`docs/plan-relay-next.md`）——**用户未逐项勾选**。
+- **做成**：标签条**能改顺序**（此前只能改分组）——落**同组标签 / 同为未分组的标签** = 排序（中点法）；落**徽标 / 别组标签** = 入组（phase143 语义不变）；落**空白** = 移出分组（不变）。
+- **定权威**：顺序 = 主进程 `tabOrder`（内存态）；分组归属 = settings 顶层扁平键 `browserTabGroups`（键不动）。
+- **改动（7 产品文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（`resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder` / `reorderWithinBucket`）· `electron/main/browser-host.ts`（`tabOrder` + `reorderTabs`）· `electron/shared/types.ts` · `electron/preload/index.ts` · `electron/main/host-service.ts` · `electron/main/index.ts`（`host:tabs-reorder`）· `src/views/Workbench.tsx`（落点三路）· `tools/suites/phase95-e2e.cjs`（+8 条断言）。
+- **口径**：`beforeId` = **after-anchor**；中点法；「桶」= 同组或都未分组，桶内重排**槽位不动**；顺序**不跨重启**；落点**先判同桶**。
+- **门禁**：typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **358 PASS / 0 FAIL / 1 SKIP**（基线 350/0/1 → **+8**）/ 全量 L1 **run182** = **3072 PASS / 4 FAIL / 3 SKIP（107 套）**（基线 run181 3065/4/2 → **+7 PASS、零新红**）。
+- **交付**：`docs/relay/stage-1-tab-drag-sort.md`、`docs/relay/stage-1-inventory.md`、`handoff-ecclaw-phase148-final-2026-11-27.md`、`prompt-ecclaw-phase149-next.md`、README §5.153。
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
