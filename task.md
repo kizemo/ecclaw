@@ -476,6 +476,23 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百四十二阶段（工作台「标签分组」：分组徽标 / 分组面板 / 9 色 / 折叠展开 / 整组关闭与恢复）已交付**：选题=phase141 handoff §四 候选**头号候选**「浏览器标签分组（达笔 `browser-group-panel`）」——**用户未显式勾选**（按八步法自选；README §5.148 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `browser-group-panel-*.js`（面板=名称输入「为分组命名」+ 9 色 + 折叠/展开 + 组内加页 + 关闭/取消/删除分组 + `group-confirm-overlay` 确认层）、`browser-ctx-menu-*.js`（无分组→「添加到新分组」；有分组→「添加到分组 ›」子菜单 +「新建分组」；已在组里→「从分组中移除」；动作位排在「关闭右侧标签页」之后、标签页位置项之前）、`mermaid-*.js`（标签条分段：未分组单独成段、已分组并入紧邻上一段同组 → 组内连续；`.tab-group-chip` + `tab in-group group-<color>`）。实现=新纯函数 `src/lib/tab-groups.ts`（`GROUP_COLORS`/`groupLabel`/`buildSegments`/`createGroup`/`pruneEmptyGroups`/`pruneAssignment` 等，秒级自测 12/0）+ `src/views/Workbench.tsx`（分段渲染 + 右键菜单分组动作位 + 分组面板 + 两个确认弹层 + 最近关闭整组记录与整组恢复）+ `src/styles.css`（9 色变量 + 徽标/色点/面板/弹层样式）。有意偏差=面板用渲染侧弹层（达笔是独立窗口）、分组不跨重启持久化、组内连续显式收敛、垂直态未做固定页单独分段。口径坑=右键菜单项数 8→9（已在组里 10）→ phase120 逐字断言改宽松判据（只改断言不回退产品）；「添加到分组」按钮内含箭头 span → `textContent` 为「添加到分组›」只能 `startsWith` 判；颜色容器 `wb-group-colors` 与按钮前缀相近 → 选择器须带尾随连字符。门禁=typecheck 0 / build 0 / 纯函数自测 **12/0** / `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**，新断言并入已有套件、未新建套件文件）/ 受影响族 L0 全绿。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。feat `3e79685`；交接见 `handoff-ecclaw-phase142-final-2026-11-27.md`。
 > **第一百四十三阶段（工作台「标签拖拽入组」：拖标签到分组徽标 / 组内标签即入组；拖到空白即移出分组）已交付**：选题=phase142 handoff 候选第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」——**用户未显式勾选**（按八步法自选；README §5.149 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`（真身在**渲染层 chunk** 不是 `browser-*`；函数 `gs()` 判落点，提交载荷 `{kind:'tab',tabId,beforeId,groupId}`；落在别的分组徽标或该组成员标签 → 入组；落在自己组内 → 保持原组；落在空白 → `groupId=null` 移出分组；徽标边缘有容差常量 `rT`；达笔 ctx menu / group panel **无拖拽**）；主进程 `session/serialization/utility.js` 有 `tab.groupId` 序列化 → 分组跨重启持久化（留待下一阶段）。实现=`src/lib/tab-groups.ts` 追加落点纯函数（`rectHit`/`unionRects`/`resolveGroupDrop`，秒级自测 **16/0**）+ `src/views/Workbench.tsx`（标签条 pointer 拖拽基建：pointerdown→pointermove（4px 阈值）→pointerup 挂 window；落点区域 DOM 实测徽标 + 组内标签包围盒；成立则 `addTabToGroup`/`removeTabFromGroup`；命中徽标 `.drop-target` 高亮；拖完 400ms 抑制误触 click）+ `src/styles.css`（`.drop-target`/`.dragging`/`user-select:none`）。踩坑=**浏览器原生文本拖拽打断指针序列**（拖标题 → Chromium 选中文本 → 原生 `dragstart` → 紧跟 `pointercancel` → `pointerup` 前掐断 → **落点判定根本没执行**，表现为「拖完没反应」）→ 修法 `user-select:none` + `draggable={false}` + `onDragStart` 阻止默认；「添加到新分组」菜单项**只在无分组时出现**（有分组是「添加到分组 ›」两级）→ 脚本直接点 `wb-tab-ctx-group-create` 静默落空；已有别的组时 `querySelector('[data-group-chip]')` 取到的是第一个徽标 → 徽标 id 要用新建前后差集；拖拽起点不能用标签几何中心（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 按设计不启动拖拽）→ 脚本改用 `elementFromPoint` 校验落点。有意偏差=达笔的拖拽排序 / 整组拖动 / 组内插入位置本轮不做（只做 groupId 归属）；标签条原本无任何拖拽，本轮新建 pointer 拖拽基建；徽标边缘容差取 6px。门禁=typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入已有套件、未新建套件文件）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。交接见 `handoff-ecclaw-phase143-final-2026-11-27.md`。
 > **第一百四十四阶段（工作台「标签分组」跨重启持久化：分组定义 + 标签归属随应用重启恢复）已交付**：选题=phase142/143 handoff 候选「分组跨重启持久化」——**用户未显式勾选**（按八步法自选；README §5.150 / 本状态段 / handoff 三处已显著标注）。达笔铁证=主进程 asar `dist-electron/electron/browser/session/serialization/utility.js` 序列化 `tab.groupId` → 分组归属随会话跨重启恢复。键口径=**不能用 tabId**（主进程 tabSeq 顺延分配、重启后重排）→ 改用 `partition + '\0' + url` 派生键（同 partition 同 URL 多开按出现顺序配对）。落盘=settings 顶层扁平键 `browserTabGroups`（`ecclaw-settings.json`）→ **零 IPC 契约改动**（shared/types / preload / main 全不动）；**不放渲染侧 localStorage**（prod 走 file:// origin 不可靠 + 仓内零先例）。实现=`src/lib/tab-groups.ts` 追加持久化纯函数（`tabGroupKey`/`serializeGroupState`/`parseGroupState`(坏数据→null fail-closed)/`groupEntryId`/`restoreGroupAssignment`(按键配对 + used 防重复认领)/`mergeGroupState`/`groupStateSignature`，秒级自测 **26/0**）+ `src/views/Workbench.tsx`（启动读回 settings → 按派生键还原归属 → 改名/改色/入组/出组/关组后指纹变了才写回；用户显式移出分组 / 删组分别记 `groupRemovedRef` / `groupDeletedRef` → 盘上旧条目作废）。踩坑=① **`mergeGroupState` 判据不能用「键在当前标签里」**（启动时归属还没还原 → 会在还原前把盘上状态抹平）→ 改用「运行时已有同键归属」+ 显式已删/已移出集合；② **settings 浅合并 → 键删不掉** → 套件收尾只能原样写回原值（原本没有则写回 null）；③ **跨重启验证必须用隔离 profile**（独立 user-data-dir + 独立 CDP 9244，重启用**同一个** user-data-dir，换目录 = 丢会话 = 假红）；④ **tabId 跨重启重排** → 跨重启断言要比派生键与分组 id 不能比 tabId。有意偏差=达笔把 groupId 挂在 tab 序列化体上，ecclaw 用派生键旁路。门禁=typecheck 0 / build 0 / 纯函数自测 **26/0** / `phase95-e2e` **350 PASS / 0 FAIL / 1 SKIP**（基线 334/0/1 → **+16**，新断言并入已有套件、未新建套件文件；跨重启实测 `g1 → g1`、组内标签恢复 `in-group`、徽标计数 = 1）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**（与上轮同值）。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。阶段记录 `docs/relay/stage-2-group-persist.md`；交接见 `handoff-ecclaw-phase144-final-2026-11-27.md`。
+> **第一百四十五阶段（L1 全量对拍 run181 + 达笔拖拽排序候选评估）已交付**：选题=phase144 handoff 候选
+> 「拖拽排序候选」——**用户未显式勾选**（按八步法自选；README §5.151 / 本状态段 / handoff 三处已显著标注）。
+> 性质=**探针 + 评估，产品代码零改动**（实施顺延下一链 stage 1）。本环两件事=① L1 全量对拍 run181
+> （对拍对象=phase143+phase144 交付态，基线 run180 = 3002 PASS / 4 FAIL / 3 SKIP；跑批前置 8897/8898 fixture
+> 在跑、无同名 runner、主检出执行、build rc=0）；② 达笔拖拽排序候选探针取证。达笔铁证=渲染层 chunk
+> `mermaid-GHXKKRXX-BVo0TXde.js` 的 `gs()`（`{beforeId,groupId,targetIndex}`，**beforeId = 落位后紧跟在自己
+> 后面的标签 id = after-anchor 插入点语义**）、`sT()`（组内连续重排）、`Us()`（整组挪位 → 后一段 `firstTabId`
+> 作 beforeId）、提交载荷 `{kind:'tab'|'group', tabId, beforeId, groupId}`。ecclaw 差距=顺序在主进程
+> （`tabs()` 按 tabId 升序、**主进程无 order 数组** → 真排序必须加主进程顺序状态 + 新 IPC → 契约变更 →
+> 下一环必须再跑全量 L1）、分组归属在渲染侧（settings 顶层键 `browserTabGroups`）→ 双源须先定权威。
+> 立项结论=**候选成立，下一链 stage 1 实施**（纯函数 `resolveOrderDrop`/`moveTabInOrder`/`moveGroupInOrder`
+> + 主进程 `tabOrder` + `host:tabs-reorder` + 渲染侧落点分三路：落徽标=入组 / 落他组标签=入组 /
+> 落同组标签=排序）。本环不落码理由=① run181 必须与基线严格可比（对拍对象锁定 phase143+144 交付态），
+> 同环落码 → 对拍对象变 phase145 → 须补 run182，拆两环才能拿到「排序前/排序后」两次可比全量数字；
+> ② 标签条是断言最密处（phase95-e2e ⑫ 段 phase110 顺序稳定 7 条、phase120/phase142 逐字断言），
+> 同环「落码+全量对拍」会污染回归定位。门禁=`pnpm build` 0 / 全量 L1 run181 = **3065 PASS / 4 FAIL / 2 SKIP**（107 套；基线 run180 3002/4/3 → **零新红零回归**，3 个长期红 = 断言过期）/ 产品码零改动（typecheck 沿用 phase144 证据，IPC 契约未变）
+> 阶段记录 `docs/relay/stage-3-l1-diff.md`；交接见 `handoff-ecclaw-phase145-final-2026-11-27.md`。
 
 
 
@@ -4188,6 +4205,34 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   `tools/suites/phase95-e2e.cjs`，**未新建套件文件**；跨重启实测 `g1 → g1`、组内标签恢复 `in-group`、徽标计数 = 1）/
   受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**（与上轮同值）。
 - **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
+
+## 第一百四十五阶段（2026-11-27）：L1 全量对拍 run181 + 达笔拖拽排序候选评估 ✅
+
+- **性质**：探针 + **评估**（**产品代码零改动**；实施顺延下一链 stage 1）。
+- **本环两件事**：① **L1 全量对拍 run181**（对拍对象 = phase143 + phase144 交付态，基线 run180 = 3002/4/3）；
+  ② **达笔拖拽排序候选**（`gs()` / `sT(e)` / `Us(k)` 同族）探针取证 + 立项结论。
+- **跑批前置**：8897 / 8898 fixture 在跑、无同名 runner（`gui-runner.lock` 不存在）、
+  主检出执行（worktree 只读）、`pnpm build` rc=0。
+- **探针铁证**：达笔渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`——
+  `gs()` 返回 `{beforeId, groupId, targetIndex}`，**`beforeId` = 落位后紧跟在自己后面的标签 id
+  （after-anchor 插入点语义）**；`sT()` 保证组内连续；`Us()` 整组挪位（后一段 `firstTabId` 作 beforeId）；
+  提交载荷 `{kind:'tab'|'group', tabId, beforeId, groupId}`。
+- **ecclaw 差距**：顺序在**主进程**（`tabs()` 按 tabId 升序，**主进程无 order 数组** → 真排序必须加主进程
+  顺序状态 + 新 IPC → 契约变更 → 下一环必须再跑全量 L1）；分组归属在**渲染侧**
+  （settings 顶层键 `browserTabGroups`）→ 双源须先定权威。
+- **立项结论**：**候选成立 → 下一链 stage 1 实施**（纯函数 `resolveOrderDrop` / `moveTabInOrder` /
+  `moveGroupInOrder` + 主进程 `tabOrder` + `host:tabs-reorder` + 渲染侧落点分三路）。
+- **本环不落码的理由**：① run181 必须与基线严格可比（对拍对象锁定 phase143+144 交付态），同环落码 →
+  对拍对象变 phase145 → 须补 run182，拆两环才能拿到「排序前 / 排序后」两次可比全量数字；
+  ② 标签条是断言最密处（phase95-e2e ⑫ 段 phase110 顺序稳定 7 条、phase120 / phase142 逐字断言），
+  同环「落码 + 全量对拍」会让自己引入的改动污染回归定位。
+- **门禁**：- `pnpm build` → **退出 0**（跑批前置，主检出实跑）。
+- **全量 L1 run181 = 3065 PASS / 4 FAIL / 2 SKIP（107 套）** → 与基线 run180 3002/4/3 对拍：
+  **零新红、零回归**；4 条失败断言逐条比对与基线同名（断言过期）。
+- **产品代码零改动**（`src\` / `electron\` / `tools\` 全未动）→ `pnpm typecheck` 沿用 phase144 证据（退出 0）；
+  IPC 契约未变。
+- 本环无新增纯函数（候选未落码）→ 无新增自测产物。
+- **阶段记录**：`docs/relay/stage-3-l1-diff.md`。
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

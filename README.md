@@ -3869,6 +3869,73 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   跨重启实测：`g1 → g1`（分组 id 跨重启一致）、组内标签恢复 `in-group`、徽标计数 = 1。
 - **阶段记录**：`docs/relay/stage-2-group-persist.md`。
 
+## 5.151 L1 全量对拍 run181 + 达笔拖拽排序候选评估（第一百四十五阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase144 handoff，按候选清单选题并先探针后落码」，
+> 未逐项确认具体选题；按八步法第 2 步 + 前序阶段先例自选，
+> **README §5.151 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+- **性质**：探针 + **评估**（**产品代码零改动**；本环不含实施，实施顺延下一链 stage 1）。
+- **本环两件事**：① **L1 全量对拍 run181**（对拍对象 = phase143 + phase144 交付态，
+  基线 run180 = 3002 PASS / 4 FAIL / 3 SKIP）；② **达笔拖拽排序候选**（`gs()` / `sT(e)` / `Us(k)` 同族）
+  探针取证 + 立项结论。
+- **跑批前置**（三个全绿才开跑）：fixture-writer / fixture-server（**8897 / 8898 均在 LISTENING**）、
+  **同名跑批器 `gui-runner.lock` 不存在**（并发跑批会互杀 REAL 实例 → 整族假红）、
+  **主检出执行**（worktree 只读；改动必须落主仓）；`pnpm build` rc=0。
+- **计数对拍**：| 项 | run180（基线） | run181（本环） | 差 |
+|---|---|---|---|
+| 套件数 | 107 | 107 | 0 |
+| **PASS** | 3002 | **3065** | **+63** |
+| **FAIL** | 4 | **4** | **0** |
+| **SKIP** | 3 | **2** | **-1** |
+| 有红套件 | 3（phase89 / phase3r / phase4s） | 3（同 3 个） | **0** |
+
+逐套差分（107 套逐条比对，只有 2 套不同，其余 105 套**逐套完全一致**）：
+
+| 套件 | run180 | run181 | 差 | 归因 |
+|---|---|---|---|---|
+| `phase95-e2e` | 288 PASS / 0 FAIL / 1 SKIP | 350 PASS / 0 FAIL / 1 SKIP | **+62 PASS** | phase141 垂直标签栏 / phase142 标签分组 / phase143 拖拽入组 / phase144 分组持久化 的新增断言（全部并入 phase95，**未新建套件文件**） |
+| `phase96-e2e` | 59 PASS / 0 FAIL / **2 SKIP** | 60 PASS / 0 FAIL / **1 SKIP** | **+1 PASS / -1 SKIP** | 一条原本 SKIP 的断言本轮跑通 |
+| 其余 105 套 | — | — | **0** | 零回归 |
+
+合计校验：3002 + 62 + 1 = **3065** ✓；SKIP 3 - 1 = **2** ✓
+- **红套件定性**：| 套件 | run180 | run181 | 失败断言数 | 定性 |
+|---|---|---|---|---|
+| `phase89-e2e` | 19 PASS / 1 FAIL | 19 PASS / 1 FAIL | 1 | **既有长期红**（断言过期），非本环回归 |
+| `phase3r-e2e` | 29 PASS / 2 FAIL | 29 PASS / 2 FAIL | 2 | 同上 |
+| `phase4s-e2e` | 37 PASS / 1 FAIL | 37 PASS / 1 FAIL | 1 | 同上 |
+
+失败断言逐条比对（run180 vs run181，共 4 条，**断言文本全部同名**）：
+
+- `B3 kinds=[observe,approval] = 两类之和`、`C3 summary 不带 kinds 时按全量聚合` —— 断言文本逐字相同，
+  只有**事件计数随会话时长漂移**（单类之和 3549 → 3577；observe/approval/page 4157/1549/2349 → 4196/1577/2379）
+  → 与本环改动无关（phase143/144 只碰工作台标签条与分组持久化，不碰事件汇总）。
+- 其余 2 条（phase89 / phase4s 各 1 条）同样逐字一致。
+
+→ **结论：4 个红全部是既有的长期红（断言过期），本环零新红、零回归。**
+按铁律「只改断言不回退产品」——本轮**不动**这些断言：它们是跨阶段历史问题，应在专门的断言刷新轮统一处理；
+混进本环对拍会让「本环是否引入回归」这条判据失去可比性。
+- **探针铁证（达笔渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`）**：
+  - `gs(k)` 返回 `{beforeId, groupId, targetIndex}`；
+    **`beforeId` = 落位后紧跟在自己后面的那个标签 id（after-anchor 插入点语义）**，不是「插到谁前面」。
+  - 垂直命中本组段（容差常量 `rT`）→ `groupId` 保持本组、目标下标夹到本组区间；
+    否则遍历顶层槽位 `k.top`（未分组 `kind:'tab'` / 分组段 `kind:'group'` 带 `firstTabId`）判落组。
+  - `sT(e)`：遍历标签序，遇某组**首个**标签 → 该组全部成员按原序整体 push → **保证组内连续**。
+  - `Us(k)`：顶层槽位里把**整组段**挪到新下标 → 返回后一段的 `firstTabId` 作 `beforeId`。
+  - 提交语义：`kind:'tab'` → `{beforeId, groupId} = gs(G)` → `sT(splice(beforeId 下标, 0, {...tab, groupId}))`；
+    `kind:'group'` → `beforeId = Us(G)`。
+- **ecclaw 差距**：顺序在**主进程**（`tabs()` 按 tabId 升序，主进程**没有 order 数组**）
+  → 真排序**必须**主进程加顺序状态 + 新 IPC（契约变更 → 下一环必须再跑一次全量 L1）；
+  分组归属在**渲染侧**（settings 顶层键 `browserTabGroups`）→ 顺序与分组**双源**，落码前必须先定权威。
+- **立项结论**：候选**成立**（三段语义全部落到具体函数与常量）→ **下一链 stage 1 实施**：
+  纯函数 `resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder` + 主进程 `tabOrder` +
+  `host:tabs-reorder` IPC + 渲染侧落点分三路（落徽标 = 入组 / 落他组标签 = 入组 / 落同组标签 = 排序）。
+- **本环不落码的理由**：① **run181 必须与基线 3002/4/3 严格可比** → 对拍对象锁定 phase143+144 交付态；
+  同环落码会改 IPC 契约 → 对拍对象变成 phase145 → 须再补一次 run182，**拆两环**才能拿到
+  「排序前 / 排序后」两次可比的全量数字；② 标签条是断言最密处（phase95-e2e ⑫ 段 phase110 顺序稳定 7 条、
+  phase120 / phase142 逐字断言），同环内「落码 + 全量对拍」会让自己引入的改动污染回归定位。
+- **阶段记录**：`docs/relay/stage-3-l1-diff.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
