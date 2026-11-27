@@ -477,6 +477,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百四十三阶段（工作台「标签拖拽入组」：拖标签到分组徽标 / 组内标签即入组；拖到空白即移出分组）已交付**：选题=phase142 handoff 候选第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」——**用户未显式勾选**（按八步法自选；README §5.149 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`（真身在**渲染层 chunk** 不是 `browser-*`；函数 `gs()` 判落点，提交载荷 `{kind:'tab',tabId,beforeId,groupId}`；落在别的分组徽标或该组成员标签 → 入组；落在自己组内 → 保持原组；落在空白 → `groupId=null` 移出分组；徽标边缘有容差常量 `rT`；达笔 ctx menu / group panel **无拖拽**）；主进程 `session/serialization/utility.js` 有 `tab.groupId` 序列化 → 分组跨重启持久化（留待下一阶段）。实现=`src/lib/tab-groups.ts` 追加落点纯函数（`rectHit`/`unionRects`/`resolveGroupDrop`，秒级自测 **16/0**）+ `src/views/Workbench.tsx`（标签条 pointer 拖拽基建：pointerdown→pointermove（4px 阈值）→pointerup 挂 window；落点区域 DOM 实测徽标 + 组内标签包围盒；成立则 `addTabToGroup`/`removeTabFromGroup`；命中徽标 `.drop-target` 高亮；拖完 400ms 抑制误触 click）+ `src/styles.css`（`.drop-target`/`.dragging`/`user-select:none`）。踩坑=**浏览器原生文本拖拽打断指针序列**（拖标题 → Chromium 选中文本 → 原生 `dragstart` → 紧跟 `pointercancel` → `pointerup` 前掐断 → **落点判定根本没执行**，表现为「拖完没反应」）→ 修法 `user-select:none` + `draggable={false}` + `onDragStart` 阻止默认；「添加到新分组」菜单项**只在无分组时出现**（有分组是「添加到分组 ›」两级）→ 脚本直接点 `wb-tab-ctx-group-create` 静默落空；已有别的组时 `querySelector('[data-group-chip]')` 取到的是第一个徽标 → 徽标 id 要用新建前后差集；拖拽起点不能用标签几何中心（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 按设计不启动拖拽）→ 脚本改用 `elementFromPoint` 校验落点。有意偏差=达笔的拖拽排序 / 整组拖动 / 组内插入位置本轮不做（只做 groupId 归属）；标签条原本无任何拖拽，本轮新建 pointer 拖拽基建；徽标边缘容差取 6px。门禁=typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入已有套件、未新建套件文件）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。交接见 `handoff-ecclaw-phase143-final-2026-11-27.md`。
 > **第一百四十四阶段（工作台「标签分组」跨重启持久化：分组定义 + 标签归属随应用重启恢复）已交付**：选题=phase142/143 handoff 候选「分组跨重启持久化」——**用户未显式勾选**（按八步法自选；README §5.150 / 本状态段 / handoff 三处已显著标注）。达笔铁证=主进程 asar `dist-electron/electron/browser/session/serialization/utility.js` 序列化 `tab.groupId` → 分组归属随会话跨重启恢复。键口径=**不能用 tabId**（主进程 tabSeq 顺延分配、重启后重排）→ 改用 `partition + '\0' + url` 派生键（同 partition 同 URL 多开按出现顺序配对）。落盘=settings 顶层扁平键 `browserTabGroups`（`ecclaw-settings.json`）→ **零 IPC 契约改动**（shared/types / preload / main 全不动）；**不放渲染侧 localStorage**（prod 走 file:// origin 不可靠 + 仓内零先例）。实现=`src/lib/tab-groups.ts` 追加持久化纯函数（`tabGroupKey`/`serializeGroupState`/`parseGroupState`(坏数据→null fail-closed)/`groupEntryId`/`restoreGroupAssignment`(按键配对 + used 防重复认领)/`mergeGroupState`/`groupStateSignature`，秒级自测 **26/0**）+ `src/views/Workbench.tsx`（启动读回 settings → 按派生键还原归属 → 改名/改色/入组/出组/关组后指纹变了才写回；用户显式移出分组 / 删组分别记 `groupRemovedRef` / `groupDeletedRef` → 盘上旧条目作废）。踩坑=① **`mergeGroupState` 判据不能用「键在当前标签里」**（启动时归属还没还原 → 会在还原前把盘上状态抹平）→ 改用「运行时已有同键归属」+ 显式已删/已移出集合；② **settings 浅合并 → 键删不掉** → 套件收尾只能原样写回原值（原本没有则写回 null）；③ **跨重启验证必须用隔离 profile**（独立 user-data-dir + 独立 CDP 9244，重启用**同一个** user-data-dir，换目录 = 丢会话 = 假红）；④ **tabId 跨重启重排** → 跨重启断言要比派生键与分组 id 不能比 tabId。有意偏差=达笔把 groupId 挂在 tab 序列化体上，ecclaw 用派生键旁路。门禁=typecheck 0 / build 0 / 纯函数自测 **26/0** / `phase95-e2e` **350 PASS / 0 FAIL / 1 SKIP**（基线 334/0/1 → **+16**，新断言并入已有套件、未新建套件文件；跨重启实测 `g1 → g1`、组内标签恢复 `in-group`、徽标计数 = 1）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**（与上轮同值）。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。阶段记录 `docs/relay/stage-2-group-persist.md`；交接见 `handoff-ecclaw-phase144-final-2026-11-27.md`。
 > **第一百四十五阶段（L1 全量对拍 run181 + 达笔拖拽排序候选评估）已交付**：选题=phase144 handoff 候选
+> **第一百四十六阶段（接力链收尾与交接：四阶段证据汇总 + 终版交接两件套 + 台账 status=done）已交付**：选题=链计划既定 stage 4（`docs/plan-relay.md`）——**产品代码零改动、零新增依赖、零套件运行**。采纳 L1 基线 = **run181 = 3065 PASS / 4 FAIL / 2 SKIP（107 套）**（对拍 run180 3002/4/3 → 零新红零回归；4 红为断言过期，留给断言刷新轮）；门禁 typecheck 0 / build 0（复跑，产物 `C:/Temp/ecclaw-verify/stage4-gates.log`）；台账四段 patch（只经 `docs\relay\relay-ledger.ps1`，CAS + 只追加）→ 终态 `status=done`、`current_stage=5 > max_stages=4`、`stages` 1–4 全 done；交付 `docs/relay/stage-4-closeout.md` + `handoff-ecclaw-phase146-final-2026-11-27.md` + `prompt-ecclaw-phase148-next.md` + README §5.152 + `docs/plan-relay-next.md`（下一链立项）。**下一链 stage 1 = 工作台「标签拖拽排序」**（主进程 `tabOrder` + `host:tabs-reorder` IPC + 纯函数 `resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder`；**改 IPC 契约 ⇒ 实施后必须跑全量 L1 run182 与 run181 对拍**）。
 > 「拖拽排序候选」——**用户未显式勾选**（按八步法自选；README §5.151 / 本状态段 / handoff 三处已显著标注）。
 > 性质=**探针 + 评估，产品代码零改动**（实施顺延下一链 stage 1）。本环两件事=① L1 全量对拍 run181
 > （对拍对象=phase143+phase144 交付态，基线 run180 = 3002 PASS / 4 FAIL / 3 SKIP；跑批前置 8897/8898 fixture
@@ -4233,6 +4234,25 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   IPC 契约未变。
 - 本环无新增纯函数（候选未落码）→ 无新增自测产物。
 - **阶段记录**：`docs/relay/stage-3-l1-diff.md`。
+## 第一百四十六阶段（2026-11-27 · 接力 Stage 4）：接力链收尾与交接 ✅
+
+- **性质**：**纯收尾轮** —— 产品代码零改动、零新增依赖、零套件运行（功能阶段号止于第一百四十五阶段）。
+- **本链四环**：stage1 第一百四十三阶段 标签拖拽入组 → stage2 第一百四十四阶段 分组跨重启持久化 →
+  stage3 第一百四十五阶段 L1 run181 对拍 + 达笔拖拽排序候选立项 → **stage4 本环 收尾交接**。
+- **采纳 L1 基线**：**run181 = 3065 PASS / 4 FAIL / 2 SKIP（107 套）**；对拍 run180（3002/4/3）→
+  **+63 PASS、零新红、零回归**；4 红（phase89 19/1 / phase3r 29/2 / phase4s 37/1）**断言过期**，留给断言刷新轮。
+- **门禁**：`pnpm typecheck` **退出 0** / `pnpm build` **退出 0**（主检出实跑，产物
+  `C:/Temp/ecclaw-verify/stage4-gates.log`）；本环**未重跑全量**（产品码零改动）。
+- **台账收官**：四段 patch（只经 `docs\relay\relay-ledger.ps1`，CAS + 只追加）→ 终态 `status=done`、
+  `current_stage=5 > max_stages=4`、`stages` 1–4 全 `done`。
+- **交付**：`docs/relay/stage-4-closeout.md`、`handoff-ecclaw-phase146-final-2026-11-27.md`、
+  `prompt-ecclaw-phase148-next.md`、README §5.152、`docs/plan-relay-next.md`（下一链立项）。
+- **下一链 stage 1 = 工作台「标签拖拽排序」**：纯函数 `resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder`
+  + 主进程 `tabOrder` + `host:tabs-reorder` IPC + 渲染侧落点三路（落徽标 = 入组 / 落他组标签 = 入组 /
+  落同组标签 = 排序）；`beforeId` = after-anchor 语义。**改 IPC 契约 ⇒ 必须跑全量 L1（run182）与 run181 对拍。**
+- **链路偏离留痕**：本环原应由独立会话 phase147 承担，但桌面 `CreateSession` 只产出待审批模型分配卡
+  （`state=review`）→ 收尾环由 stage 3 会话吸收执行（与上一链 stage 6 同款处置）。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

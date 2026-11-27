@@ -3936,6 +3936,29 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   phase120 / phase142 逐字断言），同环内「落码 + 全量对拍」会让自己引入的改动污染回归定位。
 - **阶段记录**：`docs/relay/stage-3-l1-diff.md`。
 
+## 5.152 接力链收尾与交接（第一百四十六阶段 · 接力 Stage 4）
+
+> **收尾轮 —— 产品代码零改动、零新增依赖、零套件运行**；选题为链计划既定（`docs/plan-relay.md` stage 4）。
+
+- **本链四环**：stage1 第一百四十三阶段 标签拖拽入组 → stage2 第一百四十四阶段 分组跨重启持久化 →
+  stage3 第一百四十五阶段 L1 run181 对拍 + 达笔拖拽排序候选立项 → **stage4 本环 收尾交接**。
+- **采纳 L1 基线**：**run181 = 3065 PASS / 4 FAIL / 2 SKIP（107 套）**；对拍 run180（3002/4/3）
+  → **+63 PASS、零新红、零回归**；4 红（phase89 19/1、phase3r 29/2、phase4s 37/1）**断言过期**，留给断言刷新轮。
+- **门禁**：`pnpm typecheck` **退出 0** / `pnpm build` **退出 0**（主检出实跑，产物
+  `C:/Temp/ecclaw-verify/stage4-gates.log`）；本环**未重跑全量**（产品码零改动）。
+- **台账收官**：四段 patch（只经 `docs\relay\relay-ledger.ps1`，CAS + 只追加）→ 终态
+  `status=done`、`current_stage=5 > max_stages=4`、`stages` 1–4 全 `done`。
+- **本环交付**：`docs/relay/stage-4-closeout.md`（四阶段证据表 + 台账收官 + 下一链立项）、
+  `handoff-ecclaw-phase146-final-2026-11-27.md`（终版交接）、`prompt-ecclaw-phase148-next.md`（指针 <30 行）、
+  `docs/plan-relay-next.md`（**下一链立项**）。
+- **下一链 stage 1 = 工作台「标签拖拽排序」**（达笔 `gs()` / `sT()` / `Us()` 同族）：纯函数
+  `resolveOrderDrop` / `moveTabInOrder` / `moveGroupInOrder` + 主进程 `tabOrder` + `host:tabs-reorder` IPC
+  + 渲染侧落点三路（**落徽标 = 入组 / 落他组标签 = 入组 / 落同组标签 = 排序**）；
+  `beforeId` = **after-anchor 语义**。**改 IPC 契约 ⇒ 实施后必须跑全量 L1（run182）与 run181 对拍。**
+- **链路偏离留痕**：本环原应由独立会话 phase147 承担，但桌面 `CreateSession` 只产出待审批模型分配卡
+  （`state=review`）→ 收尾环由 stage 3 会话吸收执行（与上一链 stage 6 同款处置，见
+  `docs/relay/stage-6-closeout.md` §2）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
