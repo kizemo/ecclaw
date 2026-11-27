@@ -60,19 +60,32 @@
       "docs_backfill": "README 5.143, task.md phase139 section, docs/relay/stage-2-export-progress.md, commit 60c97d1",
       "status": "done",
       "finished_at": "2026-11-27T10:16:12.9057695+08:00"
+    },
+    {
+      "id": 3,
+      "title": "canvas psd / video export立项探针",
+      "session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
+      "started_at": "2026-11-27T10:20:00+08:00",
+      "evidence": "docs/relay/stage-3-psd-video-probe.md",
+      "result": "verdict NOT-立项 for both PSD and video export. ecclaw node types are only text/image/group (electron/shared/types.ts:786); dabi PSD requires a distinct layered-image node + ag-psd ^31.0.2 + an independent export job system; dabi video is a media kind requiring ffmpeg (external binary, not bundled). Product code unchanged, zero new dependencies, no suites run.",
+      "docs_backfill": "README 5.144, task.md phase140 section, docs/relay/stage-3-psd-video-probe.md, docs/relay/crosscheck-stage3-psd-video-c811803d.md, commit cd6a674",
+      "status": "done",
+      "finished_at": "2026-11-27T10:24:41.8698271+08:00"
     }
   ],
   "sessions": [
     "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
-    "9a405849-66a6-43e1-8364-e9de8133829f"
+    "9a405849-66a6-43e1-8364-e9de8133829f",
+    "7d20641c-3298-49ce-83eb-86437e6d0c48"
   ],
   "ledger_docs": [
     "docs\\relay\\stage-1-inventory.md",
     "docs/relay/stage-1-l1-diff.md",
-    "docs/relay/stage-2-export-progress.md"
+    "docs/relay/stage-2-export-progress.md",
+    "docs/relay/stage-3-psd-video-probe.md",
+    "docs/relay/crosscheck-stage3-psd-video-c811803d.md"
   ],
-  "current_stage": 3,
-  "next_session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
+  "current_stage": 4,
   "notes": [
     "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted",
     "2026-11-27 controller session 133d8cc8-b2a0-462f-86ef-ac67932c0d74 executed stage 1 directly (run179 diff backfill, commit 0ed4eed); ledger current_stage=2. The pending desktop proposal titled relay-01of06-stage1-l1-diff is STALE (stage 1 already done) and must not be approved/run; the continuation is relay-02of06 (stage 2: batch-export progress UI).",
@@ -82,7 +95,14 @@
     "2026-11-27 harness pitfall: CreateSession launch reported 'Timed out waiting for enqueue_session_message response' twice (sessions c811803d / 7d20641c both state=failed). Workaround that worked: keep the created session id and wake it with SendSessionMessage - the session then reaches state=running and consumes the brief. Retry with a shorter prompt pointed at docs\\relay\\next-relay-prompt.txt also failed the same way, so it is a first-message delivery timeout, not a payload-size limit.",
     "2026-11-27 ledger gate pitfall: stage_done REFUSES a stage id that is not yet in the ledger (exit 3 reason=stage_not_found). Correct order is two commits: (1) append_stage with status=in_progress, (2) stage_done + stage_fields + bump_current_stage + sessions_append + notes_append + ledger_docs_append.",
     "2026-11-27 stage3 duplicate dispatch: TWO stage-3 links were dispatched (7d20641c = copy A, c811803d = copy B) with the same write set. Lock first-come-first-served resolved it: copy A adopted docs\\relay\\.relay.lock first (prev_holder=9a405849), copy B handed the lock back (LOCK_ADOPTED holder=7d20641c prev_holder=c811803d) and STOPPED - no stage-3 doc, no ledger writes, no relay-04, no git writes. Copy B left read-only cross-check evidence untracked in the main repo: docs\\relay\\crosscheck-stage3-psd-video-c811803d.md (9127 bytes); copy A must re-probe every claim before using it and commit that file.",
-    "2026-11-27 chain rule reinforced: never dispatch two links for the same stage (stage 1 and stage 3 both hit it). Before starting relay-0Nof06 confirm relay-lock.ps1 -Action status holder is the current stage's session id."
+    "2026-11-27 chain rule reinforced: never dispatch two links for the same stage (stage 1 and stage 3 both hit it). Before starting relay-0Nof06 confirm relay-lock.ps1 -Action status holder is the current stage's session id.",
+    "stage3 done 2026-11-27: PSD/video export立项 probe verdict = 不立项 (both). ecclaw node types = text/image/group only; dabi PSD = layered-image node + ag-psd dep + independent export job system; dabi video = media kind + external ffmpeg. Product code zero change, zero new deps, no suite run. docs/relay/stage-3-psd-video-probe.md (commit cd6a674).",
+    "2026-11-27 stage 3 had a DUPLICATE dispatch (owner 7d20641c / copy c811803d, identical briefs and write set). Lock first-come-first-served: owner = 7d20641c (the copy handed the lock back and stopped). Copy left only read-only material at docs/relay/crosscheck-stage3-psd-video-c811803d.md, committed alongside stage 3; every claim re-verified independently by the owner (only discrepancy: writePsdUint count is 4, not 3).",
+    "byte-vs-char pitfall for dabi chunk: CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS chars (multibyte CJK). stage-2 doc recorded the char count as bytes. Always cite original snippets, never bare offsets.",
+    "2026-11-27 stage 4 link started by the controller session 9a405849 (not by stage 3): stage 3 finished its ledger two-phase commit (current_stage 3->4, commits cd6a674 stage-3 doc + crosscheck + README + task.md, and b34b241 stage-4 brief + patch files) but its own CreateSession for relay-04of06 silently timed out and left NO session behind, so the chain was stalled with the lock still on the finished stage-3 session 7d20641c.",
+    "2026-11-27 controller dispatched exactly ONE relay-04of06 session (f69c0d69-e1ba-4ff9-b67f-32ee8b127750, title relay-04of06-browser-line-probe). It also reported the enqueue timeout on the first message, and was woken with SendSessionMessage (same workaround as stage 3). Lock adopted: LOCK_ADOPTED holder=f69c0d69 prev_holder=7d20641c.",
+    "2026-11-27 lesson: a link's final CreateSession can fail silently at the moment the link session terminates - the chain controller MUST verify the next session actually exists (ListSessions) after the link reports completion, and create it itself if not. Do not let the chain sit on current_stage=N with no live session."
   ],
-  "updated_at": "2026-11-27T10:21:34.4133430+08:00"
+  "next_session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+  "updated_at": "2026-11-27T10:48:50.5094819+08:00"
 }
