@@ -3602,6 +3602,29 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   全量 L1 `run179` = **2976 PASS / 4 FAIL / 3 SKIP（3 个套件有红）**，与 run178（2966/4/3）逐套对拍：新增 10 条断言全绿，红点集合完全一致（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同 run178）。已采纳为新基线。
 - 铁律：MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 
+## 5.143 画布批量导出「完成态汇总卡」（成功 / 失败 / 跳过）（第一百三十九阶段 · 接力 Stage 2）
+
+- **缺口**：phase138 的批量导出只把结果压成一行状态栏文字（`已导出 N 张图片，跳过 M 个`）→
+  **失败的项目和跳过的项目混在一个 `skipped` 数组里**，用户看不到「哪个节点没导出、为什么」。
+- **达笔口径（铁证 · asar 快照渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：
+  ① 汇总文案固定 `成功 ${t.succeeded} 项，失败 ${t.failed.length} 项，跳过 ${t.skipped.length} 项` —— **失败与跳过分两栏**；
+  ② 相位 `succeeded / partial / cancelled / failed`，partial 走 warn 提示；
+  ③ 进度卡 `section.oc-canvas-export-progress` 是**流式**的（`phase` + `completed/total` + `<progress>` + 取消按钮）。
+- **裁决**：ecclaw 的 `canvas.exportImages` 是**一次 `ipcRenderer.invoke`**（主进程跑完整批才回结果）→ **拿不到中间态**；
+  按计划 Stage 2 明文授权（「能只做完成态汇总就只做汇总」）→ 本轮**只落完成态汇总**，流式进度 + 取消留作候选（需另开事件通道）。
+- **契约**：`CanvasImagesExportResult` **增字段** `failed: CanvasImagesExportSkip[]`；`skipped` 收窄为「没开始」（缺媒体引用）→ **跳过 ≠ 失败**（达笔同口径）。
+  `electron/preload/index.ts` **零改动**（透传，返回类型随共享契约自动带上 `failed`）。
+- **主进程** `electron/main/canvas/export.ts`：渲染 / 写盘异常由 `skipped` 改记 `failed`，返回 `{ dir, files, skipped, failed }`。
+- **渲染侧** `src/views/Canvas.tsx`：新增 `exportReport`；批量导出完成 → 落成功 / 失败 / 跳过三张清单，
+  状态栏改达笔口径「导出完成：成功 N 项，失败 M 项，跳过 K 项」；工具条下渲染汇总卡
+  （`canvas-export-report` / `-summary` / `-files` / `-failed` / `-skipped` / `-close`）。样式见 `src/styles.css`（只用既有 CSS 变量，零裸 hex）。
+- **验证**：两套 tsconfig 0 错 + `pnpm build` 通过；`phase132` **50 PASS / 0 FAIL**（原 41，**+9**：渲染失败进 failed / 缺媒体仍在 skipped /
+  重载后「全部图片」可选 / 面板 scope=images / 汇总卡出现 / 文案「成功 2 项，失败 1 项，跳过 1 项」/ 失败清单 / 跳过清单 / 成功清单）。
+  MCP 恒 27、零新依赖、未跑全量 L1（接力 Stage 5 才跑；Stage 1 采纳基线 2976/4/3 不受影响）。
+- **踩坑**：图片节点只能磁盘改 `<userData>/openclaw/.openclaw/canvas/<docId>.json` 造；
+  **渲染侧要看到新节点必须重载视图**（切 `act-files` 再切回 `act-canvas`），否则「全部图片」radio 仍 disabled。
+- 阶段记录：`docs/relay/stage-2-export-progress.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

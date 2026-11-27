@@ -568,6 +568,7 @@ function uniqueImageName(base: string, ext: string, used: Set<string>): string {
  * （裁剪 / 底色 / 留白 / 倍率 / 格式）渲染成独立文件：
  *   - 文件名 = 节点标题（→ 媒体文件名 → 「未命名素材」），重名自动 `-2`；
  *   - 缺媒体的节点计入 skipped（不中断整批）；
+ *   - 渲染 / 写盘出错计入 failed（第一百三十九阶段：与 skipped 分开，对齐达笔口径）；
  *   - 一个图片节点都没有 → 抛错（不静默成功）。
  */
 export async function exportCanvasImages(
@@ -586,6 +587,8 @@ export async function exportCanvasImages(
   fs.mkdirSync(targetDir, { recursive: true })
   const files: CanvasImagesExportItem[] = []
   const skipped: CanvasImagesExportSkip[] = []
+  // 第一百三十九阶段：失败与跳过分开记（达笔同口径）—— 渲染 / 写盘出错 ≠ 没开始
+  const failed: CanvasImagesExportSkip[] = []
   const used = new Set<string>()
 
   for (const node of images) {
@@ -604,8 +607,8 @@ export async function exportCanvasImages(
       fs.writeFileSync(filePath, buffer)
       files.push({ nodeId: node.id, title, filePath, width, height, bytes: buffer.length })
     } catch (err) {
-      skipped.push({ nodeId: node.id, title, message: (err as Error).message })
+      failed.push({ nodeId: node.id, title, message: (err as Error).message })
     }
   }
-  return { dir: targetDir, files, skipped }
+  return { dir: targetDir, files, skipped, failed }
 }

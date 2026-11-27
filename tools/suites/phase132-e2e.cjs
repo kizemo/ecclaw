@@ -494,6 +494,110 @@ let inst = null
   const jpgSoi2 = jpgFiles.length ? fs.readFileSync(jpgFiles[0].filePath).slice(0, 2).toString('hex') : ''
   check('批量导出 JPG：产物是 JPEG（FFD8）', jpgFiles.length === 2 && jpgSoi2 === 'ffd8', jpgSoi2)
 
+  /* ---------- 第一百三十九阶段：批量导出的完成态汇总卡（成功 / 失败 / 跳过） ---------- */
+  // 造一个「渲染失败」的图片节点：mediaCode 指向不存在的文件 → 渲染时抛错 → 进 failed（与 skipped 分开）
+  let batchFailed = null
+  if (docId) {
+    const docFile = path.join(canvasDir, `${docId}.json`)
+    const doc = JSON.parse(fs.readFileSync(docFile, 'utf8'))
+    doc.nodes = (doc.nodes || []).concat([
+      {
+        id: 'batch-d',
+        type: 'image',
+        position: { x: 780, y: 400 },
+        width: 200,
+        height: 150,
+        data: { mediaCode: `${docId}/missing-media.png`, title: '坏图2' }
+      }
+    ])
+    fs.writeFileSync(docFile, JSON.stringify(doc, null, 2), 'utf8')
+    batchFailed = await evaluate(
+      `window.ecclaw.canvas.exportImages(${JSON.stringify(docId)}, {format:'png', background:'white', padding:0, scale:1})`
+    )
+  }
+  check('批量导出：渲染失败的项目进 failed（与 skipped 分开）',
+    Boolean(batchFailed && Array.isArray(batchFailed.failed) && batchFailed.failed.length === 1 &&
+      batchFailed.failed[0].nodeId === 'batch-d'),
+    batchFailed ? JSON.stringify(batchFailed.failed) : '无结果')
+  check('批量导出：缺媒体的节点仍在 skipped',
+    Boolean(batchFailed && batchFailed.skipped.length === 1 && batchFailed.skipped[0].nodeId === 'batch-c'),
+    batchFailed ? JSON.stringify(batchFailed.skipped) : '无结果')
+
+  // 渲染侧：切走再切回画布视图 → 文档从磁盘重载 → 「全部图片」范围可用 → 走 UI 触发批量导出
+  await click('act-files')
+  await sleep(1200)
+  await click('act-canvas')
+  await sleep(1500)
+  let pngBtn = null
+  const dBtn = Date.now() + 20000
+  for (;;) {
+    pngBtn = await evaluate(`(() => {
+      const b = document.querySelector('[data-testid="canvas-export-png"]');
+      return { exists: !!b, disabled: Boolean(b && b.disabled) };
+    })()`)
+    if (pngBtn && pngBtn.exists && !pngBtn.disabled) break
+    if (Date.now() > dBtn) break
+    await sleep(400)
+  }
+  await click('canvas-export-png')
+  await sleep(600)
+  let imgRadio = null
+  const dRadio = Date.now() + 20000
+  for (;;) {
+    imgRadio = await evaluate(`(() => {
+      const el = document.querySelector('[data-testid="canvas-export-scope-images"]');
+      return { exists: !!el, disabled: Boolean(el && el.disabled) };
+    })()`)
+    if (imgRadio && imgRadio.exists && !imgRadio.disabled) break
+    if (Date.now() > dRadio) break
+    await sleep(400)
+  }
+  check('重载后「全部图片」范围可选（文档里已有图片节点）',
+    imgRadio && imgRadio.exists === true && imgRadio.disabled === false, JSON.stringify(imgRadio))
+  await click('canvas-export-scope-images')
+  await sleep(400)
+  const imagesScopeAttr = JSON.parse((await evaluate(`(() => {
+    const el = document.querySelector('[data-testid="canvas-export-panel"]');
+    return el ? el.getAttribute('data-export-opts') : null;
+  })()`)) || '{}')
+  check('面板范围切到 images', imagesScopeAttr.scope === 'images', JSON.stringify(imagesScopeAttr))
+  await click('canvas-export-confirm')
+  let report = null
+  const dReport = Date.now() + 25000
+  for (;;) {
+    report = await evaluate(`(() => {
+      const el = document.querySelector('[data-testid="canvas-export-report"]');
+      if (!el) return null;
+      const q = (t) => { const n = el.querySelector('[data-testid="' + t + '"]'); return n ? n.textContent : null };
+      return {
+        summary: q('canvas-export-report-summary'),
+        files: q('canvas-export-report-files'),
+        failed: q('canvas-export-report-failed'),
+        skipped: q('canvas-export-report-skipped'),
+        succeeded: el.getAttribute('data-succeeded'),
+        failedCount: el.getAttribute('data-failed'),
+        skippedCount: el.getAttribute('data-skipped')
+      };
+    })()`)
+    if (report) break
+    if (Date.now() > dReport) break
+    await sleep(300)
+  }
+  check('批量导出后出现完成态汇总卡', Boolean(report), report ? '' : '没等到汇总卡')
+  check('汇总卡文案含 成功 2 项 / 失败 1 项 / 跳过 1 项',
+    Boolean(report && report.summary && report.summary.indexOf('成功 2 项') >= 0 &&
+      report.summary.indexOf('失败 1 项') >= 0 && report.summary.indexOf('跳过 1 项') >= 0),
+    report ? report.summary : '无')
+  check('汇总卡列出失败项（坏图2）',
+    Boolean(report && report.failed && report.failed.indexOf('坏图2') >= 0),
+    report ? report.failed : '无')
+  check('汇总卡列出跳过项（坏图）',
+    Boolean(report && report.skipped && report.skipped.indexOf('坏图') >= 0),
+    report ? report.skipped : '无')
+  check('汇总卡列出成功文件（批量图）',
+    Boolean(report && report.files && report.files.indexOf('批量图') >= 0),
+    report ? report.files : '无')
+
   console.log(`\nSUMMARY ${pass} PASS / ${fail} FAIL`)
   stopSandboxInstance(inst.pid)
   process.exit(fail ? 1 : 0)

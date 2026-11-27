@@ -649,6 +649,24 @@ button.link:hover { color: var(--accent); }
 .canvas-canvas .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); }
 .canvas-canvas .react-flow__connectionline { stroke: var(--accent); }
 
+/* 批量导出完成态汇总卡（第一百三十九阶段：对齐达笔 oc-canvas-export-progress 的终态） */
+.canvas-export-report {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+.canvas-export-report-head { display: flex; align-items: center; gap: 8px; }
+.canvas-export-report-list { margin: 0; padding-left: 18px; color: var(--muted); }
+.canvas-export-report-list.is-failed { color: var(--danger); }
+.canvas-export-report-list.is-skipped { color: var(--warn); }
+
 /* 连线把手（第九十二阶段：手动画线） */
 .cnode-handle {
   width: 10px;

@@ -3964,6 +3964,18 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 
 **避坑**：图片节点插不进 UI（系统文件对话框）→ 套件用「磁盘改 canvas JSON + 直调 `window.ecclaw.canvas.exportImages`」验证批量数据路径；UI radio 的禁用态用纯文本文档断言。
 
+## 第一百三十九阶段（2026-11-27 · 接力 Stage 2）：画布批量导出「完成态汇总卡」（成功 / 失败 / 跳过）✅
+
+- **缺口**：phase138 的批量导出把结果压成一行状态栏，且**失败与跳过混在一个 `skipped` 数组** → 用户看不到「哪个节点没导出、为什么」。
+- **达笔铁证**（asar 渲染层 chunk `CanvasPanel-BUNuSzgr.js`）：汇总文案固定 `成功 N 项，失败 M 项，跳过 K 项`（**失败 / 跳过分两栏**）；
+  进度卡 `oc-canvas-export-progress` 是**流式**的（phase + completed/total + `<progress>` + 取消）。
+- **裁决**：ecclaw 批量导出是**一次 IPC**（跑完整批才回结果）→ 拿不到中间态 → 按计划 Stage 2 授权只做**完成态汇总**。
+- **改动**：`electron/shared/types.ts`（`CanvasImagesExportResult` 增 `failed`，`skipped` 收窄为「没开始」）+
+  `electron/main/canvas/export.ts`（渲染 / 写盘异常改记 `failed`）+ `src/views/Canvas.tsx`（汇总卡 + 达笔口径状态文案）+
+  `src/styles.css`（只用既有变量，零裸 hex）+ `tools/suites/phase132-e2e.cjs`（+9 断言）。preload 零改动（透传）。
+- **验证**：两套 tsconfig 0 错 + `pnpm build` 通过；`phase132` **50 PASS / 0 FAIL**（原 41）。MCP 恒 27、零新依赖。
+- **阶段记录**：`docs/relay/stage-2-export-progress.md`。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

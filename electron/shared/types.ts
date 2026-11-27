@@ -1101,7 +1101,14 @@ export interface CanvasImagesExportResult {
   /** 落盘目录 */
   dir: string
   files: CanvasImagesExportItem[]
+  /**
+   * 「没开始」的项目（缺媒体引用等）。
+   *
+   * 第一百三十九阶段：与达笔口径对齐，**跳过 ≠ 失败** —— 渲染 / 写盘出错的项目进 `failed`。
+   */
   skipped: CanvasImagesExportSkip[]
+  /** 渲染 / 写盘失败的项目（达笔导出任务结果里同样有 `failed` 数组） */
+  failed: CanvasImagesExportSkip[]
 }
 
 /** 导入图片的结果（节点只拿 mediaCode，dataUrl 只在渲染时用） */

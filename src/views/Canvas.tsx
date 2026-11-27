@@ -248,6 +248,20 @@ function CanvasInner({
   const [exportFormat, setExportFormat] = useState<'png' | 'jpg' | 'svg'>('png')
   /** 导出参数面板是否展开（第一百三十六阶段：一个面板、两种格式） */
   const [showExportPanel, setShowExportPanel] = useState(false)
+  /**
+   * 批量导出的**完成态汇总**（第一百三十九阶段 · 对齐达笔导出进度卡的终态）。
+   *
+   * 达笔的进度卡有流式阶段（preparing / packing / processing，带 completed/total 与取消按钮），
+   * 但 ecclaw 的批量导出是**一次 IPC 调用**，主进程跑完才回结果 → 拿不到中间态。
+   * 计划文档 Stage 2 允许「能只做完成态汇总就只做汇总」→ 这里只落完成态：
+   * 成功（文件清单）/ 失败（渲染或写盘出错）/ 跳过（缺媒体引用，没开始）三张清单。
+   */
+  const [exportReport, setExportReport] = useState<{
+    dir: string
+    files: Array<{ nodeId: string; title: string; filePath: string }>
+    failed: Array<{ nodeId: string; title: string; message: string }>
+    skipped: Array<{ nodeId: string; title: string; message: string }>
+  } | null>(null)
   /** 内置画布 Agent 能力开关（第九十一阶段：内置技能 + 命令行入口，不是 MCP 服务器，默认关） */
   const [agentCapabilityEnabled, setAgentCapabilityEnabled] = useState(false)
   /** 选中集合的 ref（回调里要读最新值，不进依赖数组） */
@@ -1104,6 +1118,8 @@ function CanvasInner({
       const cur = docRef.current
       if (!cur) return
       const opts = exportOpts
+      // 重新导出前先清掉上一轮的汇总（别把旧清单和新结果混在一起）
+      setExportReport(null)
       void (async () => {
         try {
           const res = await api.canvas.exportImages(cur.documentId, {
@@ -1116,8 +1132,17 @@ function CanvasInner({
             setStatus('已取消导出')
             return
           }
-          const skipped = res.skipped.length ? `，跳过 ${res.skipped.length} 个` : ''
-          setStatus(`已导出 ${res.files.length} 张图片${skipped}：${res.dir}`)
+          // 第一百三十九阶段：成功 / 失败 / 跳过 三张清单（失败与跳过分开记）
+          const failed = res.failed ?? []
+          setExportReport({
+            dir: res.dir,
+            files: res.files.map((f) => ({ nodeId: f.nodeId, title: f.title, filePath: f.filePath })),
+            failed,
+            skipped: res.skipped ?? []
+          })
+          setStatus(
+            `导出完成：成功 ${res.files.length} 项，失败 ${failed.length} 项，跳过 ${(res.skipped ?? []).length} 项`
+          )
         } catch (err) {
           setStatus(`批量导出失败：${(err as Error).message}`)
         }
@@ -1847,6 +1872,63 @@ function CanvasInner({
               </div>
             )}
           </div>
+        )}
+        {/* 批量导出的完成态汇总卡（第一百三十九阶段 · 对齐达笔 oc-canvas-export-progress） */}
+        {exportReport && (
+          <section
+            className="canvas-export-report"
+            data-testid="canvas-export-report"
+            role="status"
+            aria-label="画布导出结果"
+            data-succeeded={exportReport.files.length}
+            data-failed={exportReport.failed.length}
+            data-skipped={exportReport.skipped.length}
+          >
+            <div className="canvas-export-report-head">
+              <span data-testid="canvas-export-report-summary">
+                成功 {exportReport.files.length} 项，失败 {exportReport.failed.length} 项，跳过{' '}
+                {exportReport.skipped.length} 项
+              </span>
+              <button
+                className="tool"
+                data-testid="canvas-export-report-close"
+                onClick={() => setExportReport(null)}
+              >
+                关闭
+              </button>
+            </div>
+            {exportReport.files.length > 0 && (
+              <ul className="canvas-export-report-list" data-testid="canvas-export-report-files">
+                {exportReport.files.map((f) => (
+                  <li key={f.nodeId}>{f.title}</li>
+                ))}
+              </ul>
+            )}
+            {exportReport.failed.length > 0 && (
+              <ul
+                className="canvas-export-report-list is-failed"
+                data-testid="canvas-export-report-failed"
+              >
+                {exportReport.failed.map((f) => (
+                  <li key={f.nodeId}>
+                    {f.title}：{f.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {exportReport.skipped.length > 0 && (
+              <ul
+                className="canvas-export-report-list is-skipped"
+                data-testid="canvas-export-report-skipped"
+              >
+                {exportReport.skipped.map((f) => (
+                  <li key={f.nodeId}>
+                    {f.title}：{f.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
         <button
           className="tool"
