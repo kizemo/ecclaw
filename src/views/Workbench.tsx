@@ -20,9 +20,15 @@ import {
   groupMembers,
   pruneAssignment,
   pruneEmptyGroups,
+  rectHit,
+  resolveGroupDrop,
+  unionRects,
   unassignTab,
+  type DropRect,
   type GroupAssignment,
   type GroupColor,
+  type GroupDropResult,
+  type GroupDropZone,
   type TabGroup
 } from '../lib/tab-groups'
 import {
@@ -321,6 +327,10 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [groupPanel, setGroupPanel] = useState<{ groupId: string; x: number; y: number } | null>(null)
   const [groupConfirm, setGroupConfirm] = useState<'ungroup' | 'delete' | null>(null)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
+  /* 第一百四十三阶段：标签拖拽入组（达笔渲染层 gs() 落点判定） */
+  const [tabDrag, setTabDrag] = useState<{ tabId: number; overGroupId: string | null } | null>(null)
+  const dragRef = useRef<{ tabId: number; startX: number; startY: number; active: boolean } | null>(null)
+  const dragSuppressRef = useRef(0)
   /** 首页伪标签是否在前台（true = 显示磁贴页，不占 viewport） */
   const [homeActive, setHomeActive] = useState(true)
   const [urlText, setUrlText] = useState('')
@@ -988,6 +998,99 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     const kept = pruneEmptyGroups(groups, tabs, pruned)
     if (kept.length !== groups.length) setGroups(kept)
   }, [groups, tabGroupOf, tabs])
+
+  /* ------------------------------------------------------------------
+   * 标签拖拽入组（第一百四十三阶段 · 对齐达笔渲染层 gs()）
+   * 落点判定是纯函数（src/lib/tab-groups.ts 的 resolveGroupDrop），
+   * 这里只负责取几何：徽标矩形 + 组内标签包围盒。
+   * ------------------------------------------------------------------ */
+
+  /** 拖拽落点区域（徽标矩形 + 组内标签整体包围盒） */
+  const collectDropZones = useCallback((): GroupDropZone[] => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]')
+    if (!strip) return []
+    const zones: GroupDropZone[] = []
+    for (const g of groups) {
+      const chipEl = strip.querySelector(`[data-group-chip="${g.id}"]`)
+      if (!chipEl) continue
+      const cr = chipEl.getBoundingClientRect()
+      const memberEls = Array.from(strip.querySelectorAll(`[data-group-id="${g.id}"]`))
+      const rects: DropRect[] = memberEls.map((el) => {
+        const r = el.getBoundingClientRect()
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      })
+      zones.push({
+        groupId: g.id,
+        chip: { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom },
+        members: unionRects(rects)
+      })
+    }
+    return zones
+  }, [groups])
+
+  /** 落点 → 目标分组（null = 落点不在任何分组 → 移出分组） */
+  const resolveDrop = useCallback(
+    (x: number, y: number, tabId: number): GroupDropResult =>
+      resolveGroupDrop(x, y, collectDropZones(), tabGroupOf[tabId] ?? null),
+    [collectDropZones, tabGroupOf]
+  )
+
+  /** 按下标签（可能开始拖拽；中键 / 关闭按钮不参与） */
+  const onTabPointerDown = useCallback((e: ReactPointerEvent, tabId: number): void => {
+    if (e.button !== 0) return
+    if ((e.target as HTMLElement).closest('.wb-tab-x')) return
+    dragRef.current = { tabId, startX: e.clientX, startY: e.clientY, active: false }
+  }, [])
+
+  const onDragPointerMove = useCallback(
+    (e: PointerEvent): void => {
+      const d = dragRef.current
+      if (!d) return
+      if (!d.active) {
+        if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
+        d.active = true
+        dragSuppressRef.current = Date.now()
+      }
+      const hit = resolveDrop(e.clientX, e.clientY, d.tabId)
+      setTabDrag((prev) =>
+        prev && prev.tabId === d.tabId && prev.overGroupId === hit.groupId
+          ? prev
+          : { tabId: d.tabId, overGroupId: hit.groupId }
+      )
+    },
+    [resolveDrop]
+  )
+
+  const onDragPointerUp = useCallback(
+    (e: PointerEvent): void => {
+      const d = dragRef.current
+      dragRef.current = null
+      setTabDrag(null)
+      if (!d || !d.active) return
+      const current = tabGroupOf[d.tabId] ?? null
+      const hit = resolveDrop(e.clientX, e.clientY, d.tabId)
+      if (hit.groupId && hit.groupId !== current) addTabToGroup(d.tabId, hit.groupId)
+      else if (!hit.groupId && current) removeTabFromGroup(d.tabId)
+    },
+    [addTabToGroup, removeTabFromGroup, resolveDrop, tabGroupOf]
+  )
+
+  const dragMoveRef = useRef(onDragPointerMove)
+  const dragUpRef = useRef(onDragPointerUp)
+  useEffect(() => {
+    dragMoveRef.current = onDragPointerMove
+    dragUpRef.current = onDragPointerUp
+  })
+  useEffect(() => {
+    const move = (e: PointerEvent): void => dragMoveRef.current(e)
+    const up = (e: PointerEvent): void => dragUpRef.current(e)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [])
 
   /* ------------------------------------------------------------------
    * 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
@@ -2255,9 +2358,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               <button
                 key={`chip-${g.id}`}
                 type="button"
-                className={`wb-group-chip group-${g.color}${g.collapsed ? ' collapsed' : ''}`}
+                className={`wb-group-chip group-${g.color}${g.collapsed ? ' collapsed' : ''}${tabDrag?.overGroupId === g.id ? ' drop-target' : ''}`}
                 data-testid={`wb-group-chip-${g.id}`}
                 data-group-chip={g.id}
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
                 aria-label={`分组 ${groupLabel(g)}`}
                 title={groupLabel(g)}
                 onClick={(e) => {
@@ -2276,17 +2381,27 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           <div
             key={t.tabId}
             className={
-              item.group
+              (item.group
                 ? `wb-tab in-group group-${item.group.color}${t.active ? ' active' : ''}`
                 : t.active
                   ? 'wb-tab active'
-                  : 'wb-tab'
+                  : 'wb-tab') + (tabDrag?.tabId === t.tabId ? ' dragging' : '')
             }
             data-testid={`wb-tab-${t.tabId}`}
+            data-tab-id={t.tabId}
+            data-group-id={item.group?.id}
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
             data-active={t.active ? 'on' : 'off'}
             title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
+            onPointerDown={(e) => onTabPointerDown(e, t.tabId)}
             onContextMenu={(e) => openTabCtx(e, t.tabId)}
             onClick={(e) => {
+              // 第一百四十三阶段：拖拽刚结束时抑制这次点击（否则拖完会误切标签）
+              if (Date.now() - dragSuppressRef.current < 400) {
+                dragSuppressRef.current = 0
+                return
+              }
               // 双击的第一击（detail===1）记录命中标签；第二击（detail===2）不覆盖
               if (e.detail === 1) dblTabRef.current = { id: t.tabId, t: Date.now() }
               switchTab(t.tabId)

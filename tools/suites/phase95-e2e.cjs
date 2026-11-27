@@ -1941,6 +1941,100 @@ function restoreWindow() {
   check('恢复整组 → 标签数回到关闭前', (await tabs()).length === p142CountBefore,
     `${p142CountBefore} → ${(await tabs()).length}`)
 
+  /* ---------- 标签拖拽入组（第一百四十三阶段，对齐达笔渲染层 gs() 落点判定） ---------- */
+  // 达笔口径（mermaid-*.js 函数 gs）：
+  //   拖中的标签落在**别的分组徽标**或**该组成员标签**上 → 加入该分组；
+  //   落在自己所在分组上 → 保持原分组；落在空白处 → 移出分组（groupId=null）
+  // 用 CDP 派发真实指针事件（Input.dispatchMouseEvent），走产品真实拖拽路径
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/a'); await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/b'); })()`)
+  await sleep(1200)
+  const p143List = await tabs()
+  const p143A = p143List[p143List.length - 2]
+  const p143B = p143List[p143List.length - 1]
+  check('准备出两个待拖拽标签页', !!p143A && !!p143B,
+    JSON.stringify([p143A && p143A.tabId, p143B && p143B.tabId]))
+
+  // 造一个分组：A 右键 →「添加到新分组」
+  // 徽标 id 必须取「新增的那个」：前面的阶段可能已留下别的组（第一个 [data-group-chip] 未必是本组的）
+  const p143ChipIds = () => evaluate(`Array.from(document.querySelectorAll('[data-group-chip]')).map((c) => c.getAttribute('data-group-chip'))`)
+  const p143OldChips = await p143ChipIds()
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p143A.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+  // 「添加到新分组」只在没有分组时出现；已有分组时菜单给的是「添加到分组 → 新建分组」（达笔同款两层）
+  await click('wb-tab-ctx-group-add')
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+  await click('wb-tab-ctx-group-new')
+  await sleep(900)
+  const p143NewChips = await p143ChipIds()
+  const p143Gid = p143NewChips.find((id) => !p143OldChips.includes(id)) || null
+  check('准备：分组徽标已建', !!p143Gid, JSON.stringify([p143OldChips, p143NewChips]))
+
+  /** CDP 指针拖拽（中途可插入断言） */
+  const p143Drag = async (from, to, mid) => {
+    const mouse = (type, x, y, extra) =>
+      send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', ...extra })
+    await mouse('mouseMoved', from.x, from.y)
+    await mouse('mousePressed', from.x, from.y, { buttons: 1, clickCount: 1 })
+    for (let i = 1; i <= 8; i++) {
+      await mouse('mouseMoved', from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8, { buttons: 1 })
+    }
+    if (mid) await mid()
+    await mouse('mouseReleased', to.x, to.y, { buttons: 0, clickCount: 1 })
+  }
+  /**
+   * 取「确实落在元素本体上」的坐标（视口坐标，与 CDP Input 同坐标系）。
+   * 不用几何中心：窄标签的中心可能被关闭按钮 .wb-tab-x 盖住 → 指针落在按钮上 → 产品按设计不启动拖拽。
+   */
+  const p143Point = async (sel) => evaluate(`(() => {
+    const e = document.querySelector('${sel}');
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    const cands = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 10, r.top + r.height / 2], [r.left + 5, r.top + 5], [r.left + 3, r.top + r.height / 2]];
+    for (const c of cands) {
+      const hit = document.elementFromPoint(c[0], c[1]);
+      if (hit && (hit === e || e.contains(hit))) return { x: c[0], y: c[1], w: Math.round(r.width), h: Math.round(r.height) };
+    }
+    return { x: r.left + 4, y: r.top + r.height / 2, w: Math.round(r.width), h: Math.round(r.height) };
+  })()`)
+  const p143InGroup = (tabId) => evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${tabId}"]'); return e ? e.className.includes('in-group') : false })()`)
+
+  // ① 拖 B 到分组徽标上 → B 入组
+  const p143TabBRect = await p143Point(`[data-testid="wb-tab-${p143B.tabId}"]`)
+  const p143ChipRect = await p143Point(`[data-testid="wb-group-chip-${p143Gid}"]`)
+  check('取到标签与徽标坐标', !!p143TabBRect && !!p143ChipRect,
+    JSON.stringify([p143TabBRect, p143ChipRect]))
+  await p143Drag(p143TabBRect, p143ChipRect, async () => {
+    const hot = await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-group-chip-${p143Gid}"]'); return c ? c.className.includes('drop-target') : false })()`)
+    check('拖到徽标上 → 徽标出现落点高亮', hot === true, String(hot))
+  })
+  await sleep(900)
+  check('拖到徽标 → 标签入组（in-group）', (await p143InGroup(p143B.tabId)) === true)
+  check('拖到徽标 → 徽标计数 = 2',
+    (await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)) === '2',
+    String(await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)))
+
+  // ② 拖 B 到空白处（首页伪标签不在任何分组）→ 移出分组
+  const p143HomeRect = await p143Point('[data-testid="wb-tab-home"]')
+  if (p143HomeRect) {
+    await p143Drag(await p143Point(`[data-testid="wb-tab-${p143B.tabId}"]`), p143HomeRect)
+    await sleep(900)
+    check('拖到空白处 → 没有徽标被标为落点',
+      (await evaluate(`document.querySelectorAll('[data-group-chip].drop-target').length`)) === 0)
+    check('拖到空白处 → 标签移出分组', (await p143InGroup(p143B.tabId)) === false)
+    check('移出后徽标计数 = 1',
+      (await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)) === '1',
+      String(await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)))
+  } else {
+    check('拖到空白处 → 标签移出分组（无首页伪标签，跳过）', false, 'no wb-tab-home')
+  }
+
+  // ③ 小位移（<4px）不算拖拽 → 不改变分组归属
+  const p143Before = await p143InGroup(p143B.tabId)
+  const p143Rect2 = await p143Point(`[data-testid="wb-tab-${p143B.tabId}"]`)
+  await p143Drag(p143Rect2, { x: p143Rect2.x + 2, y: p143Rect2.y })
+  await sleep(600)
+  check('位移不足 4px → 不触发拖拽（归属不变）', (await p143InGroup(p143B.tabId)) === p143Before)
+
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
   ws.close()

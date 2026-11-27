@@ -130,3 +130,87 @@ export function pruneAssignment<T extends GroupableTab>(
   }
   return next
 }
+
+/* ------------------------------------------------------------------
+ * 拖拽落点判定（第一百四十三阶段 · 对齐达笔渲染层 gs()）
+ *
+ * 达笔铁证（mermaid-*.js 渲染层 chunk，函数 gs）：
+ *   - 拖动中的标签落在**别的分组徽标**范围内 → 目标 groupId = 该分组
+ *   - 落在**别的分组的成员标签**范围内     → 目标 groupId = 该分组
+ *   - 落在**自己所在分组**范围内           → 保持原分组
+ *   - 落在其它空白处                      → groupId = null（移出分组）
+ *   - 徽标边缘有容差（达笔常量 rT），落点判定带一点容差
+ * ------------------------------------------------------------------ */
+
+/** 落点判定用矩形（视口坐标） */
+export interface DropRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** 一个分组的落点区域：徽标矩形 + 组内标签整体包围盒（组内无标签时 members 为 null） */
+export interface GroupDropZone {
+  groupId: string
+  chip: DropRect
+  members: DropRect | null
+}
+
+/** 落点判定结果 */
+export interface GroupDropResult {
+  /** 命中的目标分组；null = 落点不在任何分组 → 移出分组 */
+  groupId: string | null
+  /** 命中位置类型：徽标 / 组内标签 / 自己所在分组 / 空白 */
+  zone: 'chip' | 'members' | 'self' | 'outside'
+}
+
+/** 点是否落在矩形内（tol = 边缘容差，对齐达笔 rT） */
+export function rectHit(r: DropRect, x: number, y: number, tol = 0): boolean {
+  return x >= r.left - tol && x <= r.right + tol && y >= r.top - tol && y <= r.bottom + tol
+}
+
+/** 合并若干矩形为包围盒；空数组返回 null */
+export function unionRects(rects: DropRect[]): DropRect | null {
+  if (rects.length === 0) return null
+  let left = rects[0].left
+  let top = rects[0].top
+  let right = rects[0].right
+  let bottom = rects[0].bottom
+  for (const r of rects) {
+    if (r.left < left) left = r.left
+    if (r.top < top) top = r.top
+    if (r.right > right) right = r.right
+    if (r.bottom > bottom) bottom = r.bottom
+  }
+  return { left, top, right, bottom }
+}
+
+/**
+ * 拖拽落点判定（对齐达笔 gs()）。
+ *
+ * 优先级：别的分组徽标 → 别的分组成员 → 自己所在分组 → 空白（移出分组）。
+ */
+export function resolveGroupDrop(
+  x: number,
+  y: number,
+  zones: GroupDropZone[],
+  currentGroupId: string | null = null,
+  tol = 6
+): GroupDropResult {
+  for (const z of zones) {
+    if (z.groupId === currentGroupId) continue
+    if (rectHit(z.chip, x, y, tol)) return { groupId: z.groupId, zone: 'chip' }
+  }
+  for (const z of zones) {
+    if (z.groupId === currentGroupId) continue
+    if (z.members && rectHit(z.members, x, y, tol)) return { groupId: z.groupId, zone: 'members' }
+  }
+  if (currentGroupId) {
+    const own = zones.find((z) => z.groupId === currentGroupId)
+    if (own && (rectHit(own.chip, x, y, tol) || (own.members && rectHit(own.members, x, y, tol)))) {
+      return { groupId: currentGroupId, zone: 'self' }
+    }
+  }
+  return { groupId: null, zone: 'outside' }
+}
