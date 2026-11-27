@@ -12,6 +12,20 @@ import {
 } from 'react'
 import { api, type HostAccount, type HostFindResult, type HostTabInfo } from '../api'
 import {
+  GROUP_COLORS,
+  assignTab,
+  buildSegments,
+  createGroup,
+  groupLabel,
+  groupMembers,
+  pruneAssignment,
+  pruneEmptyGroups,
+  unassignTab,
+  type GroupAssignment,
+  type GroupColor,
+  type TabGroup
+} from '../lib/tab-groups'
+import {
   IconArrowLeft,
   IconArrowRight,
   IconClose,
@@ -210,10 +224,29 @@ interface ClosedTab {
   url: string
   title: string
   closedAt: number
+  /**
+   * 第一百四十二阶段：整组关闭时记录组内标签页（Ctrl+Shift+T 恢复时整组回来，
+   * 对齐达笔「关闭后可用 Ctrl/⌘+Shift+T 恢复整组」）。
+   */
+  group?: {
+    id: string
+    name: string
+    color: GroupColor
+    tabs: { url: string; title: string }[]
+  }
 }
 
 /** 关闭栈上限（达笔也只保留有限条；防止长时间使用把内存吃满） */
 const CLOSED_TAB_LIMIT = 20
+
+/**
+ * 第一百四十二阶段：标签条渲染项
+ * - chip = 分组徽标（达笔 `.tab-group-chip`，data-group-chip）
+ * - tab  = 标签本体（`group` 非空 → 组内标签，达笔同名类 `tab in-group group-<color>`）
+ */
+type RenderItem =
+  | { kind: 'chip'; group: TabGroup; count: number }
+  | { kind: 'tab'; tab: HostTabInfo; group?: TabGroup }
 
 /**
  * 第一百零八阶段：地址栏联想项（达笔 omnibox：历史 + 书签按分数合并）。
@@ -282,6 +315,12 @@ interface WorkbenchProps {
 
 export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [tabs, setTabs] = useState<HostTabInfo[]>([])
+  /* 第一百四十二阶段：标签分组（达笔 browser-group-panel / 渲染层 group 模型） */
+  const [groups, setGroups] = useState<TabGroup[]>([])
+  const [tabGroupOf, setTabGroupOf] = useState<GroupAssignment>({})
+  const [groupPanel, setGroupPanel] = useState<{ groupId: string; x: number; y: number } | null>(null)
+  const [groupConfirm, setGroupConfirm] = useState<'ungroup' | 'delete' | null>(null)
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false)
   /** 首页伪标签是否在前台（true = 显示磁贴页，不占 viewport） */
   const [homeActive, setHomeActive] = useState(true)
   const [urlText, setUrlText] = useState('')
@@ -798,10 +837,157 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       if (!item) return
       setClosedTabs((prev) => prev.filter((c) => c !== item))
       setHomeActive(false)
-      void api.host.openTab(item.url).then(applyTabs)
+      if (!item.group) {
+        void api.host.openTab(item.url).then(applyTabs)
+        return
+      }
+      // 第一百四十二阶段：整组恢复（达笔「关闭后可用 Ctrl/⌘+Shift+T 恢复整组」）
+      const src = item.group
+      const g = createGroup(groups, src.color)
+      void (async () => {
+        const opened: number[] = []
+        let list: HostTabInfo[] = []
+        for (const t of src.tabs) {
+          const before = new Set(list.map((x) => x.tabId))
+          list = await api.host.openTab(t.url)
+          const fresh = list.find((x) => !before.has(x.tabId))
+          if (fresh) opened.push(fresh.tabId)
+        }
+        applyTabs(list)
+        setGroups((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, { ...g, name: src.name }]))
+        setTabGroupOf((prev) => {
+          let next = prev
+          for (const id of opened) next = assignTab(next, id, g.id)
+          return next
+        })
+      })()
     },
-    [applyTabs, closedTabs]
+    [applyTabs, closedTabs, groups]
   )
+
+  /* ------------------------------------------------------------------
+   * 标签分组（第一百四十二阶段 · 对齐达笔 browser-group-panel）
+   * ------------------------------------------------------------------ */
+
+  /** 打开分组面板（锚在分组徽标下方；达笔是独立窗口，ecclaw 用渲染侧弹层） */
+  const openGroupPanel = useCallback((groupId: string, anchor: HTMLElement): void => {
+    const rect = anchor.getBoundingClientRect()
+    setGroupPanel({ groupId, x: rect.left, y: rect.bottom + 4 })
+    setGroupConfirm(null)
+  }, [])
+
+  /** 新建分组并把标签放进去（达笔「添加到新分组」/ 子菜单「新建分组」） */
+  const createGroupWithTab = useCallback(
+    (tabId: number): void => {
+      const g = createGroup(groups)
+      setGroups((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g]))
+      setTabGroupOf((prev) => assignTab(prev, tabId, g.id))
+    },
+    [groups]
+  )
+
+  /** 把标签加入已有分组（达笔子菜单里选一个分组） */
+  const addTabToGroup = useCallback((tabId: number, groupId: string): void => {
+    setTabGroupOf((prev) => assignTab(prev, tabId, groupId))
+  }, [])
+
+  /** 从分组移出（达笔「从分组中移除」；组空了则分组一并消失） */
+  const removeTabFromGroup = useCallback(
+    (tabId: number): void => {
+      const next = unassignTab(tabGroupOf, tabId)
+      setTabGroupOf(next)
+      setGroups((prev) => pruneEmptyGroups(prev, tabs, next))
+    },
+    [tabGroupOf, tabs]
+  )
+
+  /** 更新分组（名称 / 颜色 / 折叠） */
+  const updateGroup = useCallback((groupId: string, patch: Partial<Omit<TabGroup, 'id'>>): void => {
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, ...patch } : g)))
+  }, [])
+
+  /** 在分组内新增标签页（达笔「在分组内添加新标签页」） */
+  const addTabInGroup = useCallback(
+    (groupId: string): void => {
+      void api.host.openTab('about:blank').then((list) => {
+        applyTabs(list)
+        const fresh = list[list.length - 1]
+        if (fresh) setTabGroupOf((prev) => assignTab(prev, fresh.tabId, groupId))
+      })
+      setGroupPanel(null)
+    },
+    [applyTabs]
+  )
+
+  /** 关闭整组（达笔「关闭分组」：组内标签页全关，整组可从最近关闭恢复） */
+  const closeGroup = useCallback(
+    (groupId: string): void => {
+      const g = groups.find((x) => x.id === groupId)
+      const members = groupMembers(tabs, tabGroupOf, groupId)
+      if (!g || members.length === 0) {
+        setGroupPanel(null)
+        return
+      }
+      const urls = members.map((t) => ({
+        url: t.url,
+        title: t.title && t.title !== 'about:blank' ? t.title : t.url
+      }))
+      void (async () => {
+        let list: HostTabInfo[] = []
+        for (const m of members) list = await api.host.closeTab(m.tabId)
+        applyTabs(list)
+        setClosedTabs((prev) =>
+          [
+            {
+              url: urls[0].url,
+              title: groupLabel(g),
+              closedAt: Date.now(),
+              group: { id: g.id, name: g.name, color: g.color, tabs: urls }
+            },
+            ...prev.filter((c) => c.group?.id !== g.id)
+          ].slice(0, CLOSED_TAB_LIMIT)
+        )
+        setGroups((prev) => prev.filter((x) => x.id !== groupId))
+        setTabGroupOf((prev) => {
+          const next = { ...prev }
+          for (const m of members) delete next[m.tabId]
+          return next
+        })
+        setGroupPanel(null)
+        setGroupConfirm(null)
+      })()
+    },
+    [applyTabs, groups, tabGroupOf, tabs]
+  )
+
+  /** 取消分组（达笔「取消分组」：组内标签页仍保持打开） */
+  const ungroupGroup = useCallback((groupId: string): void => {
+    setTabGroupOf((prev) => {
+      const next = { ...prev }
+      for (const [tabId, gid] of Object.entries(next)) if (gid === groupId) delete next[Number(tabId)]
+      return next
+    })
+    setGroups((prev) => prev.filter((x) => x.id !== groupId))
+    setGroupPanel(null)
+    setGroupConfirm(null)
+  }, [])
+
+  /** 删除分组（达笔「删除分组」：组内标签页会关闭，可从最近关闭恢复整组） */
+  const deleteGroup = useCallback(
+    (groupId: string): void => {
+      closeGroup(groupId)
+      setGroupConfirm(null)
+    },
+    [closeGroup]
+  )
+
+  // 分组归属随标签增减清理（标签没了 → 归属清掉；组空了 → 组消失）
+  useEffect(() => {
+    const pruned = pruneAssignment(tabGroupOf, tabs)
+    if (Object.keys(pruned).length !== Object.keys(tabGroupOf).length) setTabGroupOf(pruned)
+    const kept = pruneEmptyGroups(groups, tabs, pruned)
+    if (kept.length !== groups.length) setGroups(kept)
+  }, [groups, tabGroupOf, tabs])
 
   /* ------------------------------------------------------------------
    * 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
@@ -880,6 +1066,35 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         : null,
     [tabCtx, tabs]
   )
+
+  /** 第一百四十二阶段：右键菜单指向的标签当前属于哪个分组（null = 未分组） */
+  const ctxTabGroupId = ctxTab ? (tabGroupOf[ctxTab.tabId] ?? null) : null
+
+  /** 第一百四十二阶段：标签条渲染项（分组徽标 + 分组内标签，未分组的标签各自成项） */
+  const renderItems = useMemo(() => {
+    const items: RenderItem[] = []
+    for (const seg of buildSegments(tabs, groups, tabGroupOf)) {
+      if (seg.type === 'tab') {
+        items.push({ kind: 'tab', tab: seg.tab })
+        continue
+      }
+      items.push({ kind: 'chip', group: seg.group, count: seg.tabs.length })
+      if (seg.group.collapsed) continue
+      for (const mt of seg.tabs) items.push({ kind: 'tab', tab: mt, group: seg.group })
+    }
+    return items
+  }, [groups, tabGroupOf, tabs])
+
+  /** 第一百四十二阶段：分组面板当前对应的分组 */
+  const panelGroup = useMemo(
+    () => (groupPanel ? (groups.find((g) => g.id === groupPanel.groupId) ?? null) : null),
+    [groupPanel, groups]
+  )
+
+  /** 右键菜单关掉时收起分组子菜单（第一百四十二阶段） */
+  useEffect(() => {
+    if (!tabCtx) setGroupMenuOpen(false)
+  }, [tabCtx])
 
   /** 右键菜单：点外面 / 按 Esc 关掉 */
   useEffect(() => {
@@ -2032,10 +2247,41 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             {vertCollapsed ? '»' : '«'}
           </button>
         ) : null}
-        {tabs.map((t) => (
+        {renderItems.map((item) => {
+          /* 第一百四十二阶段：分组徽标（达笔 `.tab-group-chip` / `[data-group-chip]`） */
+          if (item.kind === 'chip') {
+            const g = item.group
+            return (
+              <button
+                key={`chip-${g.id}`}
+                type="button"
+                className={`wb-group-chip group-${g.color}${g.collapsed ? ' collapsed' : ''}`}
+                data-testid={`wb-group-chip-${g.id}`}
+                data-group-chip={g.id}
+                aria-label={`分组 ${groupLabel(g)}`}
+                title={groupLabel(g)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openGroupPanel(g.id, e.currentTarget)
+                }}
+              >
+                <span className="wb-group-dot" aria-hidden="true" />
+                <span className="wb-group-name">{groupLabel(g)}</span>
+                <span className="wb-group-count">{item.count}</span>
+              </button>
+            )
+          }
+          const t = item.tab
+          return (
           <div
             key={t.tabId}
-            className={t.active ? 'wb-tab active' : 'wb-tab'}
+            className={
+              item.group
+                ? `wb-tab in-group group-${item.group.color}${t.active ? ' active' : ''}`
+                : t.active
+                  ? 'wb-tab active'
+                  : 'wb-tab'
+            }
             data-testid={`wb-tab-${t.tabId}`}
             data-active={t.active ? 'on' : 'off'}
             title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}
@@ -2105,7 +2351,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               <IconClose width={11} height={11} />
             </button>
           </div>
-        ))}
+          )
+        })}
         <button
           type="button"
           className="wb-tab-add"
@@ -2182,8 +2429,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                       closeSearch()
                     }}
                   >
-                    <span className="wb-search-title">{c.title}</span>
-                    <span className="wb-search-url">{c.url}</span>
+                    <span className="wb-search-title">
+                      {c.group ? (
+                        <span
+                          className={`wb-group-dot group-${c.group.color}`}
+                          data-testid="wb-search-closed-group"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {c.title}
+                      {c.group ? `（${c.group.tabs.length} 个标签页）` : ''}
+                    </span>
+                    <span className="wb-search-url">{c.group ? c.group.name || '未命名分组' : c.url}</span>
                   </button>
                 ))}
               </div>
@@ -2995,6 +3252,89 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               >
                 {vertical ? '关闭下方标签页' : '关闭右侧标签页'}
               </button>
+              {/* 第一百四十二阶段：标签分组（达笔 browser-ctx-menu 的分组动作位） */}
+              <div className="wb-tab-ctx-sep" />
+              {groups.length === 0 ? (
+                <button
+                  type="button"
+                  className="wb-tab-ctx-item"
+                  data-testid="wb-tab-ctx-group-create"
+                  onClick={() => {
+                    setTabCtx(null)
+                    createGroupWithTab(ctxTab.tabId)
+                  }}
+                >
+                  添加到新分组
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="wb-tab-ctx-item"
+                  data-testid="wb-tab-ctx-group-add"
+                  aria-haspopup="menu"
+                  aria-expanded={groupMenuOpen}
+                  onClick={() => setGroupMenuOpen((v) => !v)}
+                >
+                  添加到分组
+                  <span className="wb-tab-ctx-arrow" aria-hidden="true">
+                    ›
+                  </span>
+                </button>
+              )}
+              {ctxTabGroupId ? (
+                <button
+                  type="button"
+                  className="wb-tab-ctx-item"
+                  data-testid="wb-tab-ctx-group-remove"
+                  onClick={() => {
+                    setTabCtx(null)
+                    removeTabFromGroup(ctxTab.tabId)
+                  }}
+                >
+                  从分组中移除
+                </button>
+              ) : null}
+              {groupMenuOpen ? (
+                <div
+                  className="wb-tab-ctx-submenu"
+                  data-testid="wb-tab-ctx-group-submenu"
+                  role="menu"
+                  aria-label="添加到分组"
+                >
+                  <button
+                    type="button"
+                    className="wb-tab-ctx-item"
+                    role="menuitem"
+                    data-testid="wb-tab-ctx-group-new"
+                    onClick={() => {
+                      setTabCtx(null)
+                      setGroupMenuOpen(false)
+                      createGroupWithTab(ctxTab.tabId)
+                    }}
+                  >
+                    新建分组
+                  </button>
+                  {groups
+                    .filter((g) => g.id !== ctxTabGroupId)
+                    .map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className="wb-tab-ctx-item"
+                        role="menuitem"
+                        data-testid={`wb-tab-ctx-group-add-${g.id}`}
+                        onClick={() => {
+                          setTabCtx(null)
+                          setGroupMenuOpen(false)
+                          addTabToGroup(ctxTab.tabId, g.id)
+                        }}
+                      >
+                        <span className={`wb-group-dot group-${g.color}`} aria-hidden="true" />
+                        <span className="wb-tab-ctx-item-text">{groupLabel(g)}</span>
+                      </button>
+                    ))}
+                </div>
+              ) : null}
             </>
           ) : (
             <>
@@ -3035,6 +3375,142 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           >
             {vertical ? '水平显示标签页' : '垂直显示标签页'}
           </button>
+        </div>
+      ) : null}
+
+      {/* 第一百四十二阶段：分组面板（达笔 browser-group-panel 独立窗口 → ecclaw 渲染侧弹层） */}
+      {groupPanel && panelGroup ? (
+        <div
+          className={`wb-group-panel group-${panelGroup.color}`}
+          data-testid="wb-group-panel"
+          data-group-id={panelGroup.id}
+          role="dialog"
+          aria-label="分组"
+          style={{ left: groupPanel.x, top: groupPanel.y }}
+        >
+          <input
+            className="wb-group-name-input"
+            data-testid="wb-group-name"
+            placeholder="为分组命名"
+            aria-label="分组名称"
+            value={panelGroup.name}
+            spellCheck={false}
+            onChange={(e) => updateGroup(panelGroup.id, { name: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') setGroupPanel(null)
+            }}
+          />
+          <div className="wb-group-colors" data-testid="wb-group-colors">
+            {GROUP_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`wb-group-color group-${c}${panelGroup.color === c ? ' selected' : ''}`}
+                data-testid={`wb-group-color-${c}`}
+                aria-label={`颜色 ${c}`}
+                aria-pressed={panelGroup.color === c}
+                onClick={() => updateGroup(panelGroup.id, { color: c })}
+              />
+            ))}
+          </div>
+          <div className="wb-group-actions">
+            <button
+              type="button"
+              className="wb-group-action"
+              data-testid="wb-group-collapse"
+              onClick={() => {
+                updateGroup(panelGroup.id, { collapsed: !panelGroup.collapsed })
+                setGroupPanel(null)
+              }}
+            >
+              {panelGroup.collapsed ? '展开分组' : '折叠分组'}
+            </button>
+            <button
+              type="button"
+              className="wb-group-action"
+              data-testid="wb-group-new-tab"
+              onClick={() => addTabInGroup(panelGroup.id)}
+            >
+              在分组内添加新标签页
+            </button>
+            <div className="wb-tab-ctx-sep" />
+            <button
+              type="button"
+              className="wb-group-action"
+              data-testid="wb-group-close"
+              title="关闭后可用 Ctrl+Shift+T 恢复整组"
+              onClick={() => closeGroup(panelGroup.id)}
+            >
+              关闭分组
+            </button>
+            <button
+              type="button"
+              className="wb-group-action"
+              data-testid="wb-group-ungroup"
+              onClick={() => setGroupConfirm('ungroup')}
+            >
+              取消分组
+            </button>
+            <button
+              type="button"
+              className="wb-group-action danger"
+              data-testid="wb-group-delete"
+              onClick={() => setGroupConfirm('delete')}
+            >
+              删除分组
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 第一百四十二阶段：取消分组 / 删除分组 的确认弹层（达笔 group-confirm-overlay） */}
+      {groupConfirm && panelGroup ? (
+        <div className="wb-group-confirm-overlay" data-testid="wb-group-confirm">
+          <div
+            className="wb-group-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="wb-group-confirm-title"
+            aria-describedby="wb-group-confirm-desc"
+          >
+            <h2
+              id="wb-group-confirm-title"
+              className="wb-group-confirm-title"
+              data-testid="wb-group-confirm-title"
+            >
+              {groupConfirm === 'ungroup' ? '取消分组？' : '删除分组？'}
+            </h2>
+            <p
+              id="wb-group-confirm-desc"
+              className="wb-group-confirm-desc"
+              data-testid="wb-group-confirm-desc"
+            >
+              {groupConfirm === 'ungroup'
+                ? '取消分组后，组内标签页仍保持打开，可从最近关闭的标签页恢复分组。'
+                : '删除后组内标签页会关闭，可从最近关闭的标签页恢复整组。'}
+            </p>
+            <div className="wb-group-confirm-actions">
+              <button
+                type="button"
+                className="wb-group-action"
+                data-testid="wb-group-confirm-back"
+                onClick={() => setGroupConfirm(null)}
+              >
+                返回
+              </button>
+              <button
+                type="button"
+                className={`wb-group-action${groupConfirm === 'delete' ? ' danger' : ''}`}
+                data-testid="wb-group-confirm-ok"
+                onClick={() => {
+                  if (groupConfirm === 'ungroup') ungroupGroup(panelGroup.id)
+                  else deleteGroup(panelGroup.id)
+                }}
+              >
+                {groupConfirm === 'ungroup' ? '取消分组' : '删除分组'}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

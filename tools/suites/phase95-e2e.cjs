@@ -1516,8 +1516,15 @@ function restoreWindow() {
   check('右键标签页弹出右键菜单', p120Menu === true, String(p120Menu))
   const p120Items = await qa('[data-testid^="wb-tab-ctx-"]')
   // 第一百四十一阶段：达笔 browser-ctx-menu 末尾固定带 toggle-tab-position 项（两种右键分支都出现）
-  check('右键菜单动作位齐备（重新加载/复制/固定标签页/静音标签页/关闭标签页/关闭其他标签页/关闭右侧标签页 + 标签页位置）',
-    p120Items.length === 8 && p120Items[0] === '重新加载' && p120Items[1] === '复制' && p120Items[2] === '固定标签页' && p120Items[3] === '静音标签页' && p120Items[4] === '关闭标签页' && p120Items[5] === '关闭其他标签页' && p120Items[6] === '关闭右侧标签页' && /^(垂直|水平)显示标签页$/.test(p120Items[7]),
+  // 第一百四十二阶段：标签分组动作位插在「关闭右侧标签页」之后、「标签页位置」之前
+  //   → 标签分支变成 9 项（无分组：「添加到新分组」）/ 10 项（已在组里：多一项「从分组中移除」）
+  //   → 「添加到分组」按钮内含箭头 span，故用 startsWith 判，别用等值
+  const p120GroupItem = (p120Items[7] || '').trim()
+  check('右键菜单动作位齐备（重新加载/复制/固定标签页/静音标签页/关闭标签页/关闭其他标签页/关闭右侧标签页 + 分组动作位 + 标签页位置）',
+    (p120Items.length === 9 || p120Items.length === 10) &&
+    p120Items[0] === '重新加载' && p120Items[1] === '复制' && p120Items[2] === '固定标签页' && p120Items[3] === '静音标签页' && p120Items[4] === '关闭标签页' && p120Items[5] === '关闭其他标签页' && p120Items[6] === '关闭右侧标签页' &&
+    (p120GroupItem === '添加到新分组' || p120GroupItem.startsWith('添加到分组')) &&
+    /^(垂直|水平)显示标签页$/.test((p120Items[p120Items.length - 1] || '').trim()),
     JSON.stringify(p120Items))
 
   // ② 固定标签页（达笔 setPinned：只打标记，不改顺序）
@@ -1753,6 +1760,186 @@ function restoreWindow() {
   await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
   await sleep(500)
   check('Esc 关闭下载面板', (await evaluate(`!!document.querySelector('[data-testid="wb-dl"]')`)) === false)
+
+  /* ---------- 标签分组（第一百四十二阶段，对齐达笔 browser-group-panel / browser-group-chip） ---------- */
+  // 达笔口径：
+  //   - 右键标签：无分组 →「添加到新分组」；有分组 →「添加到分组 ›」子菜单；已在组里 →「从分组中移除」
+  //   - 标签条出现分组徽标（.tab-group-chip / [data-group-chip]），组内标签 class = tab in-group group-<color>
+  //   - 点徽标 → 分组面板：改名（缺省「未命名分组」）/ 9 色 / 折叠展开 / 组内加页 / 关闭分组 / 取消分组 / 删除分组
+  //   - 取消分组、删除分组走确认弹层（group-confirm-overlay）
+  //   - 关闭分组 → 组内标签全关，整组进「最近关闭」，可恢复整组
+  // 准备：开两个确定性标签页（套件自带本地小站 /a 与 /b）
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/a'); await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/b'); })()`)
+  await sleep(1000)
+  const p142List = await tabs()
+  const p142A = p142List[p142List.length - 2]
+  const p142B = p142List[p142List.length - 1]
+  check('准备出两个待分组标签页', !!p142A && !!p142B, JSON.stringify([p142A && p142A.tabId, p142B && p142B.tabId]))
+
+  /** 右键某个标签 → 等菜单出现 */
+  const p142Ctx = async (tabId) => {
+    await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+    return await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+  }
+  /** 打开「更多」菜单（wb-more 是开关，先看菜单在不在，不在再点） */
+  const p142OpenMore = async () => {
+    for (let i = 0; i < 3; i++) {
+      if (await evaluate(`!!document.querySelector('[data-testid="wb-menu-search"]')`)) return true
+      await click('wb-more')
+      await sleep(400)
+    }
+    return await evaluate(`!!document.querySelector('[data-testid="wb-menu-search"]')`)
+  }
+
+  // ① 右键标签 → 无分组时菜单出现「添加到新分组」
+  await p142Ctx(p142A.tabId)
+  check('右键标签页弹出右键菜单（分组用例）',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`)) === true)
+  check('无分组时菜单出现「添加到新分组」',
+    (await q('[data-testid="wb-tab-ctx-group-create"]')) === '添加到新分组',
+    String(await q('[data-testid="wb-tab-ctx-group-create"]')))
+
+  // ② 点它 → 标签条出现分组徽标，组内标签带 in-group
+  await click('wb-tab-ctx-group-create')
+  await sleep(700)
+  const p142Gid = await evaluate(`(() => { const c = document.querySelector('[data-group-chip]'); return c ? c.getAttribute('data-group-chip') : null })()`)
+  check('新建分组 → 标签条出现分组徽标', !!p142Gid, String(p142Gid))
+  check('组内标签带 in-group 类',
+    (await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p142A.tabId}"]'); return e ? e.className.includes('in-group') : false })()`)) === true)
+  check('徽标计数 = 1',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)) === '1',
+    String(await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)))
+
+  // ③ 点徽标 → 分组面板（名称输入 + 9 色）
+  await click(`wb-group-chip-${p142Gid}`)
+  const p142Panel = await waitFor(`!!document.querySelector('[data-testid="wb-group-panel"]')`, 4000)
+  check('点徽标 → 分组面板打开', p142Panel === true, String(p142Panel))
+  check('面板有名称输入（placeholder=为分组命名）',
+    (await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-group-name"]'); return i ? i.placeholder : null })()`)) === '为分组命名')
+  check('面板有 9 个颜色按钮（达笔 9 色）',
+    (await evaluate(`document.querySelectorAll('[data-testid^="wb-group-color-"]').length`)) === 9)
+
+  // ④ 改名 → 徽标文案更新
+  await evaluate(`(() => { const i = document.querySelector('[data-testid="wb-group-name"]'); if (!i) return false; const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; s.call(i, '工作'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(500)
+  check('改名后徽标显示新名',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-name`)) === '工作',
+    String(await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-name`)))
+
+  // ⑤ 选色 → 徽标换色 + 颜色按钮 aria-pressed
+  await click('wb-group-color-blue')
+  await sleep(500)
+  check('选色后徽标 class 含 group-blue',
+    (await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-group-chip-${p142Gid}"]'); return c ? c.className.includes('group-blue') : false })()`)) === true)
+  check('选中的颜色按钮 aria-pressed=true',
+    (await evaluate(`(() => { const b = document.querySelector('[data-testid="wb-group-color-blue"]'); return b ? b.getAttribute('aria-pressed') : null })()`)) === 'true')
+
+  // ⑥ 折叠 → 组内标签收起（计数保留）；展开 → 回来
+  await click('wb-group-collapse')
+  await sleep(600)
+  check('折叠分组 → 组内标签不再渲染',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-tab-${p142A.tabId}"]')`)) === false)
+  check('折叠后徽标计数仍保留',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)) === '1')
+  await click(`wb-group-chip-${p142Gid}`)
+  await sleep(400)
+  check('折叠后动作位文案 = 展开分组',
+    (await q('[data-testid="wb-group-collapse"]')) === '展开分组',
+    String(await q('[data-testid="wb-group-collapse"]')))
+  await click('wb-group-collapse')
+  await sleep(600)
+  check('展开分组 → 组内标签回来',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-tab-${p142A.tabId}"]')`)) === true)
+
+  // ⑦ 第二个标签经「添加到分组 ›」子菜单入组
+  await p142Ctx(p142B.tabId)
+  const p142AddItem = (await q('[data-testid="wb-tab-ctx-group-add"]')) || ''
+  check('有分组后菜单出现「添加到分组 ›」', p142AddItem.trim().startsWith('添加到分组'), p142AddItem)
+  await click('wb-tab-ctx-group-add')
+  const p142Sub = await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+  check('「添加到分组」展开子菜单', p142Sub === true, String(p142Sub))
+  await click(`wb-tab-ctx-group-add-${p142Gid}`)
+  await sleep(700)
+  check('入组后徽标计数 = 2',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)) === '2',
+    String(await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)))
+  check('第二个标签带 in-group + group-blue',
+    (await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p142B.tabId}"]'); return e ? (e.className.includes('in-group') && e.className.includes('group-blue')) : false })()`)) === true)
+
+  // ⑧ 「从分组中移除」
+  await p142Ctx(p142B.tabId)
+  check('组内标签菜单出现「从分组中移除」',
+    (await q('[data-testid="wb-tab-ctx-group-remove"]')) === '从分组中移除',
+    String(await q('[data-testid="wb-tab-ctx-group-remove"]')))
+  await click('wb-tab-ctx-group-remove')
+  await sleep(700)
+  check('移出后徽标计数 = 1',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)) === '1')
+  check('移出后标签不再带 in-group',
+    (await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${p142B.tabId}"]'); return e ? !e.className.includes('in-group') : false })()`)) === true)
+
+  // ⑨ 再加回来（供关闭分组用例）
+  await p142Ctx(p142B.tabId)
+  await click('wb-tab-ctx-group-add')
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+  await click(`wb-tab-ctx-group-add-${p142Gid}`)
+  await sleep(700)
+  check('重新入组 → 徽标计数 = 2',
+    (await q(`[data-testid="wb-group-chip-${p142Gid}"] .wb-group-count`)) === '2')
+
+  // ⑩ 取消分组 / 删除分组 的确认弹层（达笔 group-confirm-overlay）
+  await click(`wb-group-chip-${p142Gid}`)
+  await sleep(400)
+  await click('wb-group-ungroup')
+  const p142Confirm = await waitFor(`!!document.querySelector('[data-testid="wb-group-confirm"]')`, 4000)
+  check('「取消分组」弹确认层', p142Confirm === true, String(p142Confirm))
+  check('确认层标题 = 取消分组？',
+    (await q('[data-testid="wb-group-confirm-title"]')) === '取消分组？',
+    String(await q('[data-testid="wb-group-confirm-title"]')))
+  check('确认层描述 = 达笔口径',
+    (await q('[data-testid="wb-group-confirm-desc"]')) === '取消分组后，组内标签页仍保持打开，可从最近关闭的标签页恢复分组。',
+    String(await q('[data-testid="wb-group-confirm-desc"]')))
+  await click('wb-group-confirm-back')
+  await sleep(400)
+  check('「返回」→ 确认层关闭且分组还在',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-group-confirm"]')`)) === false &&
+    (await evaluate(`!!document.querySelector('[data-testid="wb-group-chip-${p142Gid}"]')`)) === true)
+  await click('wb-group-delete')
+  const p142DelConfirm = await waitFor(`!!document.querySelector('[data-testid="wb-group-confirm"]')`, 4000)
+  check('「删除分组」弹确认层且标题 = 删除分组？',
+    p142DelConfirm === true && (await q('[data-testid="wb-group-confirm-title"]')) === '删除分组？',
+    String(await q('[data-testid="wb-group-confirm-title"]')))
+  await click('wb-group-confirm-back')
+  await sleep(400)
+
+  // ⑪ 关闭分组 → 组内标签全关 + 徽标消失
+  const p142CountBefore = (await tabs()).length
+  await click('wb-group-close')
+  await sleep(1500)
+  const p142AfterClose = await tabs()
+  check('关闭分组 → 组内标签全关',
+    p142AfterClose.filter((t) => t.tabId === p142A.tabId || t.tabId === p142B.tabId).length === 0,
+    JSON.stringify(p142AfterClose.map((t) => t.tabId)))
+  check('关闭分组 → 徽标消失',
+    (await evaluate(`!!document.querySelector('[data-group-chip]')`)) === false)
+
+  // ⑫ 最近关闭出现整组项 → 点它恢复整组
+  await p142OpenMore()
+  await click('wb-menu-search')
+  const p142SearchOpen = await waitFor(`!!document.querySelector('[data-testid="wb-search"]')`, 6000)
+  check('打开标签页搜索面板（看最近关闭）', p142SearchOpen === true, String(p142SearchOpen))
+  const p142ClosedRows = await qa('[data-testid="wb-search-reopen"]')
+  check('最近关闭出现整组项（含「（2 个标签页」）',
+    p142ClosedRows.some((r) => r.includes('（2 个标签页）')),
+    JSON.stringify(p142ClosedRows.slice(0, 3)))
+  check('整组项带分组色点',
+    (await evaluate(`!!document.querySelector('[data-testid="wb-search-closed-group"]')`)) === true)
+  await evaluate(`(() => { const rows = Array.from(document.querySelectorAll('[data-testid="wb-search-reopen"]')); const r = rows.find((x) => x.textContent.includes('（2 个标签页）')); if (!r) return false; r.click(); return true })()`)
+  await sleep(1500)
+  const p142Restored = await waitFor(`(() => { const c = document.querySelector('[data-group-chip]'); if (!c) return false; const n = c.querySelector('.wb-group-count'); return n ? n.textContent === '2' : false })()`, 8000)
+  check('恢复整组 → 徽标计数 = 2', p142Restored === true, String(p142Restored))
+  check('恢复整组 → 标签数回到关闭前', (await tabs()).length === p142CountBefore,
+    `${p142CountBefore} → ${(await tabs()).length}`)
 
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
