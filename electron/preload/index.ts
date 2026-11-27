@@ -139,6 +139,9 @@ const api: EcclawApi = {
     saveMarkdown: (): Promise<HostSavedMarkdown> => ipcRenderer.invoke('host:save-markdown'),
     closeTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-close', tabId),
     switchTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-switch', tabId),
+    // 第一百四十八阶段：标签拖拽排序（对齐达笔 gs()/sT()/Us()）
+    reorderTabs: (order: number[]): Promise<HostTabInfo[]> =>
+      ipcRenderer.invoke('host:tabs-reorder', order),
     // 第一百二十阶段：标签页右键菜单（对齐达笔 browser-ctx-menu）
     reloadTab: (tabId: number): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tab-reload', tabId),
     setTabPinned: (tabId: number, pinned: boolean): Promise<HostTabInfo[]> =>

@@ -1218,6 +1218,8 @@ export interface EcclawApi {
     setTabMuted(tabId: number, muted: boolean): Promise<HostTabInfo[]>
     /** 切换活动标签页 */
     switchTab(tabId: number): Promise<HostTabInfo[]>
+    /** 第一百四十八阶段：标签拖拽排序（对齐达笔 gs()/sT()/Us()） */
+    reorderTabs(order: number[]): Promise<HostTabInfo[]>
     /** 在活动页里导航（typed=用户在地址栏键入提交，计入历史强信号） */
     navigate(url: string, typed?: boolean): Promise<HostTabInfo[]>
     /** 第一百零八阶段：地址栏联想 · 查历史（书签候选由渲染侧合并） */

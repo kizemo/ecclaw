@@ -2076,6 +2076,90 @@ function restoreWindow() {
   check('位移不足 4px → 不触发拖拽（归属不变）', (await p143InGroup(p143B.tabId)) === p143Before)
 
 
+  /* ---------- 标签拖拽排序（第一百四十八阶段，对齐达笔渲染层 gs()/sT()/Us()） ---------- */
+  // 达笔口径（mermaid-*.js 函数 gs）：落点 → { beforeId, groupId, targetIndex }；
+  //   beforeId = after-anchor —— 落位后**紧跟在自己后面**的那个标签 id（不是「插到谁前面」）。
+  // ecclaw 口径：顺序权威 = 主进程 tabOrder（新增 IPC host:tabs-reorder）；
+  //   落同组标签 / 落同为未分组的标签 → 排序；落徽标 / 落他组标签 → 入组；落空白 → 移出分组。
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/s1'); await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/s2'); })()`)
+  await sleep(1200)
+  const p148List = await tabs()
+  const p148X = p148List[p148List.length - 2]
+  const p148Y = p148List[p148List.length - 1]
+  check('准备出两个待排序标签页', !!p148X && !!p148Y,
+    JSON.stringify([p148X && p148X.tabId, p148Y && p148Y.tabId]))
+
+  /** 标签条 DOM 序（tabId 数组） */
+  const p148DomOrder = () => evaluate(`Array.from(document.querySelectorAll('[data-tab-id]')).map((e) => Number(e.getAttribute('data-tab-id')))`)
+  /** 主进程权威序（tabId 数组） */
+  const p148MainOrder = async () => (await tabs()).map((t) => t.tabId)
+  /**
+   * 取标签上的坐标：frac=0.25 → 落在左半边（中点法：左半边 = 插到它前面）。
+   * 避开关闭按钮 .wb-tab-x（落在按钮上产品按设计不启动拖拽）。
+   */
+  const p148Point = async (sel, frac) => evaluate(`(() => {
+    const e = document.querySelector('${sel}');
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    const xs = [r.left + r.width * ${frac}, r.left + 10, r.left + 4];
+    for (const x of xs) {
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) continue;
+      if (hit.closest('.wb-tab-x')) continue;
+      if (hit === e || e.contains(hit)) return { x, y };
+    }
+    return null;
+  })()`)
+
+  // 标签条 overflow-x:auto → 末尾的标签可能被裁掉 → 先把条滚到最右，保证待拖标签可见
+  await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = s.scrollWidth; return true })()`)
+  await sleep(300)
+
+  // ① 未分组标签之间排序：拖 Y（后开的）到 X（先开的）左半边 → Y 排到 X 前面
+  const p148Start = await p148Point(`[data-testid="wb-tab-${p148Y.tabId}"]`, 0.5)
+  const p148Drop = await p148Point(`[data-testid="wb-tab-${p148X.tabId}"]`, 0.25)
+  check('取到待排序标签的坐标', !!p148Start && !!p148Drop, JSON.stringify([p148Start, p148Drop]))
+  if (p148Start && p148Drop) {
+    await p143Drag(p148Start, p148Drop)
+    await sleep(900)
+    const p148Dom = await p148DomOrder()
+    check('未分组拖拽排序：标签条里 Y 排到 X 前',
+      p148Dom.indexOf(p148Y.tabId) < p148Dom.indexOf(p148X.tabId), JSON.stringify(p148Dom))
+    const p148Main = await p148MainOrder()
+    check('未分组拖拽排序：主进程 tabOrder 也把 Y 排到 X 前',
+      p148Main.indexOf(p148Y.tabId) < p148Main.indexOf(p148X.tabId), JSON.stringify(p148Main))
+  }
+
+  // ② 同一分组内排序：X / Y 都入 p143Gid → 拖 X 到 Y 左半边 → X 排到 Y 前
+  const p148CtxAdd = async (tabId) => {
+    await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+    await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+    await click('wb-tab-ctx-group-add')
+    await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+    await click(`wb-tab-ctx-group-add-${p143Gid}`)
+    await sleep(700)
+  }
+  await p148CtxAdd(p148X.tabId)
+  await p148CtxAdd(p148Y.tabId)
+  check('两个标签都入组（徽标计数 = 3）',
+    (await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)) === '3',
+    String(await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)))
+  await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = s.scrollWidth; return true })()`)
+  await sleep(300)
+  const p148Start2 = await p148Point(`[data-testid="wb-tab-${p148X.tabId}"]`, 0.5)
+  const p148Drop2 = await p148Point(`[data-testid="wb-tab-${p148Y.tabId}"]`, 0.25)
+  check('取到组内待排序标签的坐标', !!p148Start2 && !!p148Drop2, JSON.stringify([p148Start2, p148Drop2]))
+  if (p148Start2 && p148Drop2) {
+    await p143Drag(p148Start2, p148Drop2)
+    await sleep(900)
+    const p148Dom2 = await p148DomOrder()
+    check('组内拖拽排序：标签条里 X 排到 Y 前',
+      p148Dom2.indexOf(p148X.tabId) < p148Dom2.indexOf(p148Y.tabId), JSON.stringify(p148Dom2))
+    const p148Main2 = await p148MainOrder()
+    check('组内拖拽排序：主进程 tabOrder 也把 X 排到 Y 前',
+      p148Main2.indexOf(p148X.tabId) < p148Main2.indexOf(p148Y.tabId), JSON.stringify(p148Main2))
+  }
   /* ---------- 分组跨重启持久化（第一百四十四阶段）：重启后分组还在 ---------- */
   // 口径：同一 user-data-dir 重启 → 分组徽标 + 组内归属都还在（对齐达笔 tab.groupId 序列化）
   // 用隔离 profile（不碰用户真实 profile）+ 独立 CDP 端口 9244

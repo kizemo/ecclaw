@@ -216,6 +216,125 @@ export function resolveGroupDrop(
 }
 
 /* ------------------------------------------------------------------
+ * 标签顺序（第一百四十八阶段 · 对齐达笔渲染层 gs() / sT() / Us()）
+ *
+ * 达笔铁证（mermaid-*.js 渲染层 chunk，探针见 docs/relay/stage-3-l1-diff.md §三）：
+ *   - gs(k)：落点判定 → { beforeId, groupId, targetIndex }
+ *     beforeId 口径 = **after-anchor**：落位后**紧跟在自己后面**的那个标签 id
+ *     （把去掉自己的 id 列表在下标 F 处插入自己 → 新位置后面那个元素就是 beforeId；
+ *      插到末尾则 beforeId = null）
+ *   - sT(e)：组内连续重排（未分组的各自成段，命中某组首个成员 → 该组全部成员整体成段）
+ *   - Us(k)：整组挪位（顶层槽位里把整段挪到新下标，取其后一段的 firstTabId 作 beforeId）
+ * ------------------------------------------------------------------ */
+
+/** 排序落点判定用矩形（视口坐标，横向） */
+export interface OrderRect {
+  /** 标签 id */
+  tabId: number
+  left: number
+  right: number
+  /** 纵向标签栏用（垂直排布时按 top/bottom 算中点） */
+  top?: number
+  bottom?: number
+}
+
+/**
+ * 排序落点 → after-anchor 锚点（对齐达笔 gs() 的 Ne 口径）。
+ *
+ * 落点判定 = 中点法（与书签栏同款）：指针落在哪个标签的**左半边** → 插到它前面；
+ * 右半边 → 插到它后面（下一个可见标签之前）。全部标签都在指针左边 → 落到末尾。
+ *
+ * @param order 参与排序的扁平标签序（tabId 数组）
+ * @param rects 各标签横向矩形（视口坐标）；折叠分组的组内标签不渲染 → 没有矩形
+ * @param dragId 被拖动的标签 id
+ * @param x 指针横坐标
+ * @returns beforeId = 落位后紧跟在自己后面的那个标签 id；null = 落到末尾
+ */
+export function resolveOrderDrop(
+  order: number[],
+  rects: OrderRect[],
+  dragId: number,
+  pos: number,
+  axis: 'x' | 'y' = 'x'
+): number | null {
+  const rest = order.filter((id) => id !== dragId)
+  const byId = new Map(rects.map((r) => [r.tabId, r]))
+  for (const id of rest) {
+    const r = byId.get(id)
+    if (!r) continue
+    let mid: number | null = null
+    if (axis === 'y') {
+      if (r.top === undefined || r.bottom === undefined) continue
+      mid = (r.top + r.bottom) / 2
+    } else {
+      mid = (r.left + r.right) / 2
+    }
+    // 中点法：指针在标签靠前的一半 → 插到它前面（锚点 = 它）
+    if (pos < mid) return id
+  }
+  return null
+}
+
+/**
+ * 把 tabId 挪到 beforeId **之前**（after-anchor 口径：beforeId 是落位后紧跟在它后面的标签）。
+ * beforeId = null → 落到末尾；beforeId 不在序里 → 原序不动。
+ */
+export function moveTabInOrder(order: number[], tabId: number, beforeId: number | null): number[] {
+  const next = order.filter((id) => id !== tabId)
+  const at = beforeId === null ? next.length : next.indexOf(beforeId)
+  if (at < 0) return order.slice()
+  next.splice(at, 0, tabId)
+  return next
+}
+
+/**
+ * 同一「桶」内重排（桶 = 同一分组，或都是未分组）。
+ *
+ * 桶成员在扁平序里占的槽位**保持不动**，只换桶内成员的相对顺序 ——
+ * 别的分组 / 别的标签的位置不会被顺带挪动（对齐达笔 sT() 的组内重排语义）。
+ *
+ * @param order 扁平序（tabId 数组）
+ * @param bucket 桶成员 id（顺序不限，内部按 order 里的出现顺序取）
+ * @param dragId 被拖动的标签 id（必须在桶里）
+ * @param beforeId 落位锚点（桶内另一个标签 id；null = 落到桶末尾）
+ */
+export function reorderWithinBucket(
+  order: number[],
+  bucket: number[],
+  dragId: number,
+  beforeId: number | null
+): number[] {
+  const set = new Set(bucket)
+  const slots: number[] = []
+  for (let i = 0; i < order.length; i += 1) {
+    if (set.has(order[i])) slots.push(i)
+  }
+  const members = slots.map((i) => order[i])
+  if (!members.includes(dragId)) return order.slice()
+  const nextMembers = moveTabInOrder(members, dragId, beforeId)
+  const next = order.slice()
+  for (let k = 0; k < slots.length; k += 1) next[slots[k]] = nextMembers[k]
+  return next
+}
+
+/**
+ * 整组挪位（对齐达笔 Us()）：成员整块搬到 beforeId 之前。
+ * beforeId = null → 搬到末尾；beforeId 是本组成员（已从 rest 摘掉）→ 原序不动。
+ */
+export function moveGroupInOrder(
+  order: number[],
+  members: number[],
+  beforeId: number | null
+): number[] {
+  const set = new Set(members)
+  const next = order.filter((id) => !set.has(id))
+  const at = beforeId === null ? next.length : next.indexOf(beforeId)
+  if (at < 0) return order.slice()
+  next.splice(at, 0, ...members)
+  return next
+}
+
+/* ------------------------------------------------------------------
  * 分组跨重启持久化（第一百四十四阶段 · 对齐达笔 tab.groupId 序列化）
  *
  * 达笔铁证：主进程 asar/dist-electron/electron/browser/session/serialization/utility.js

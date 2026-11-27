@@ -236,6 +236,11 @@ export function hostSwitchTab(tabId: number): HostTabInfo[] {
   return requireHost().switchTab(tabId)
 }
 
+/** 第一百四十八阶段：拖拽排序（对齐达笔 gs()/sT()/Us()） */
+export function hostReorderTabs(order: number[]): HostTabInfo[] {
+  return requireHost().reorderTabs(order)
+}
+
 /* ------------------------------------------------------------------
  * 标签页右键菜单的动作（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
  * ------------------------------------------------------------------ */

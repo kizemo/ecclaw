@@ -62,6 +62,7 @@ import {
   hostClearDataPrefs,
   hostCloseTab,
   hostSwitchTab,
+  hostReorderTabs,
   hostReloadTab,
   hostSetTabPinned,
   hostSetTabMuted,
@@ -372,6 +373,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
   ipcMain.handle('host:tab-switch', (_e, tabId: number) => hostSwitchTab(tabId))
+  // 第一百四十八阶段：标签拖拽排序（对齐达笔 gs()/sT()/Us()）
+  ipcMain.handle('host:tabs-reorder', (_e, order: number[]) => hostReorderTabs(order))
   // 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
   ipcMain.handle('host:tab-reload', (_e, tabId: number) => hostReloadTab(tabId))
   ipcMain.handle('host:tab-pinned', (_e, tabId: number, pinned: boolean) =>

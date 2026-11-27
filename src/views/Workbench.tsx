@@ -25,7 +25,9 @@ import {
   pruneAssignment,
   pruneEmptyGroups,
   rectHit,
+  reorderWithinBucket,
   resolveGroupDrop,
+  resolveOrderDrop,
   restoreGroupAssignment,
   serializeGroupState,
   tabGroupKey,
@@ -36,6 +38,7 @@ import {
   type GroupColor,
   type GroupDropResult,
   type GroupDropZone,
+  type OrderRect,
   type PersistedGroupState,
   type TabGroup
 } from '../lib/tab-groups'
@@ -1162,6 +1165,64 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     [collectDropZones, tabGroupOf]
   )
 
+  /* ------------------------------------------------------------------
+   * 标签拖拽排序（第一百四十八阶段 · 对齐达笔渲染层 gs()/sT()/Us()）
+   *
+   * 落点分三路（phase143 的「落哪个组」之上加一路「落在同桶标签上 = 排序」）：
+   *   - 落徽标 / 落他组标签 → 入组（第一百四十三阶段）
+   *   - 落同组标签 / 落同为未分组的标签 → 排序（本阶段）
+   *   - 落空白 → 移出分组（第一百四十三阶段）
+   * 顺序权威 = 主进程 tabOrder（第一百四十八阶段新增的 IPC 契约）。
+   * ------------------------------------------------------------------ */
+
+  /** 标签矩形（DOM 序；水平用 left/right，垂直用 top/bottom） */
+  const collectOrderRects = useCallback((): OrderRect[] => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]')
+    if (!strip) return []
+    const out: OrderRect[] = []
+    for (const el of Array.from(strip.querySelectorAll('[data-tab-id]'))) {
+      const id = Number(el.getAttribute('data-tab-id'))
+      if (!Number.isFinite(id)) continue
+      const r = el.getBoundingClientRect()
+      out.push({ tabId: id, left: r.left, right: r.right, top: r.top, bottom: r.bottom })
+    }
+    return out
+  }, [])
+
+  /** 指针落在哪个标签上（排除被拖的那个） */
+  const tabIdAtPoint = useCallback(
+    (x: number, y: number, excludeId: number): number | null => {
+      for (const r of collectOrderRects()) {
+        if (r.tabId === excludeId) continue
+        if (x < r.left || x > r.right) continue
+        if (y < (r.top ?? 0) || y > (r.bottom ?? 0)) continue
+        return r.tabId
+      }
+      return null
+    },
+    [collectOrderRects]
+  )
+
+  /**
+   * 排序：把 dragId 挪到落点位置（桶 = 同一分组 / 都是未分组）。
+   * 渲染侧算扁平序 → 一次 IPC → 主进程 tabOrder 为准 → emitTabs() → 标签条重排。
+   */
+  const reorderTab = useCallback(
+    (dragId: number, x: number, y: number): void => {
+      const order = tabsRef.current.map((t) => t.tabId)
+      if (!order.includes(dragId)) return
+      const gid = tabGroupOfRef.current[dragId] ?? null
+      const bucket = order.filter((id) => (tabGroupOfRef.current[id] ?? null) === gid)
+      const rects = collectOrderRects()
+      const axis: 'x' | 'y' = vertical ? 'y' : 'x'
+      const beforeId = resolveOrderDrop(bucket, rects, dragId, axis === 'y' ? y : x, axis)
+      const next = reorderWithinBucket(order, bucket, dragId, beforeId)
+      if (next.join(',') === order.join(',')) return
+      void api.host.reorderTabs(next).then(applyTabs)
+    },
+    [applyTabs, collectOrderRects, vertical]
+  )
+
   /** 按下标签（可能开始拖拽；中键 / 关闭按钮不参与） */
   const onTabPointerDown = useCallback((e: ReactPointerEvent, tabId: number): void => {
     if (e.button !== 0) return
@@ -1195,11 +1256,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       setTabDrag(null)
       if (!d || !d.active) return
       const current = tabGroupOf[d.tabId] ?? null
+      // 第一百四十八阶段：落点若在「同桶」标签上 → 排序（分组内重排 / 未分组之间重排）
+      const overTab = tabIdAtPoint(e.clientX, e.clientY, d.tabId)
+      if (overTab !== null && (tabGroupOf[overTab] ?? null) === current) {
+        reorderTab(d.tabId, e.clientX, e.clientY)
+        return
+      }
       const hit = resolveDrop(e.clientX, e.clientY, d.tabId)
       if (hit.groupId && hit.groupId !== current) addTabToGroup(d.tabId, hit.groupId)
       else if (!hit.groupId && current) removeTabFromGroup(d.tabId)
     },
-    [addTabToGroup, removeTabFromGroup, resolveDrop, tabGroupOf]
+    [addTabToGroup, removeTabFromGroup, reorderTab, resolveDrop, tabGroupOf, tabIdAtPoint]
   )
 
   const dragMoveRef = useRef(onDragPointerMove)

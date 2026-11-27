@@ -201,6 +201,14 @@ export class BrowserHost {
    * 保留登录态（隐藏不等于卸载）。
    */
   private tabMap = new Map<number, HostTab>()
+  /**
+   * 标签页顺序（第一百四十八阶段 · 标签拖拽排序）。
+   *
+   * 之前顺序 = tabId 升序（打开顺序，第一百一十阶段），主进程**没有**顺序状态，
+   * 真排序必须主进程持顺序 + 新 IPC（契约变更 → 触发全量 L1）。
+   * 口径：**空序 = 现状 tabId 升序**（老断言全绿）；非空序 = 用户拖拽定的顺序。
+   */
+  private tabOrder: number[] = []
   /** 当前活动标签页 id（null = 一个都没开） */
   private activeTabId: number | null = null
   /**
@@ -322,6 +330,8 @@ export class BrowserHost {
       muted: false
     }
     this.tabMap.set(id, tab)
+    // 第一百四十八阶段：新开的标签追加到顺序末尾
+    this.tabOrder.push(id)
     this.wireTab(tab)
     // 第一百二十二阶段：下载捕获（按 partition 去重挂 watch，幂等）
     this.watchDownloads(tabPartition)
@@ -404,6 +414,8 @@ export class BrowserHost {
     })
     wc.on('destroyed', () => {
       this.tabMap.delete(tab.id)
+      // 第一百四十八阶段：页自己没了（崩溃 / 被关）→ 顺序里也摘掉
+      this.tabOrder = this.tabOrder.filter((x) => x !== tab.id)
       this.findRequests.delete(tab.id)
       if (this.agentTabId === tab.id) this.agentTabId = null
       if (this.activeTabId === tab.id) {
@@ -548,6 +560,8 @@ export class BrowserHost {
     const tab = this.tabMap.get(tabId)
     if (!tab) return
     this.tabMap.delete(tabId)
+    // 第一百四十八阶段：关掉的标签从顺序里摘掉
+    this.tabOrder = this.tabOrder.filter((x) => x !== tabId)
     try {
       this.owner.contentView.removeChildView(tab.view)
     } catch {
@@ -678,6 +692,28 @@ export class BrowserHost {
    * ------------------------------------------------------------------ */
 
   /**
+   * 重排标签页顺序（第一百四十八阶段 · 标签拖拽排序）。
+   *
+   * 载荷 = 渲染侧算好的**完整 tabId 顺序**（渲染侧是唯一知道可见顺序的地方）。
+   * 校验：只认当前活着的标签；重复 id 忽略；没提到的活页按 tabId 升序补在末尾（不丢标签）。
+   * 排序后立刻推一次快照 → 标签条重排。
+   */
+  reorderTabs(order: number[]): HostTabInfo[] {
+    const alive = new Set(this.tabMap.keys())
+    const seen = new Set<number>()
+    const next: number[] = []
+    for (const id of order) {
+      if (!alive.has(id) || seen.has(id)) continue
+      seen.add(id)
+      next.push(id)
+    }
+    const rest = [...alive].filter((id) => !seen.has(id)).sort((a, b) => a - b)
+    this.tabOrder = [...next, ...rest]
+    this.emitTabs()
+    return this.tabs()
+  }
+
+  /**
    * 全部标签页快照。
    *
    * 第一百一十阶段：排序**只按 tabId（= 打开顺序）**，不再把活动页提到最前 ——
@@ -705,8 +741,21 @@ export class BrowserHost {
         muted: tab.muted
       })
     }
-    // 顺序 = 打开顺序（tabId 递增），稳定不随活动页变化（第一百一十阶段）
-    out.sort((a, b) => a.tabId - b.tabId)
+    // 顺序 = 用户拖拽定的顺序（第一百四十八阶段）；tabOrder 为空 → 退回打开顺序（tabId 递增）
+    if (this.tabOrder.length > 0) {
+      const pos = new Map(this.tabOrder.map((id, i) => [id, i]))
+      out.sort((a, b) => {
+        const ia = pos.get(a.tabId)
+        const ib = pos.get(b.tabId)
+        if (ia !== undefined && ib !== undefined) return ia - ib
+        if (ia !== undefined) return -1
+        if (ib !== undefined) return 1
+        return a.tabId - b.tabId
+      })
+    } else {
+      // 顺序 = 打开顺序（tabId 递增），稳定不随活动页变化（第一百一十阶段）
+      out.sort((a, b) => a.tabId - b.tabId)
+    }
     return out
   }
 
@@ -1730,6 +1779,7 @@ export class BrowserHost {
     this.agentTabId = null
     for (const id of [...this.tabMap.keys()]) this.destroyTab(id)
     this.tabMap.clear()
+    this.tabOrder = []
     this.emitTabs()
   }
 }
