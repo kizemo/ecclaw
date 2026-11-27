@@ -8,7 +8,6 @@
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "status": "running",
   "auto_relay": true,
-  "current_stage": 1,
   "max_stages": 4,
   "next_session_id": null,
   "started_at": "2026-11-27T21:03:03.7800007+08:00",
@@ -47,17 +46,23 @@
     {
       "id": 1,
       "title": "stage 1: workbench tab drag-sort (phase148)",
-      "status": "in_progress",
       "session_id": "c92b21f1-7436-4116-8c12-a0ce3a353324",
       "artifact": "docs/relay/stage-1-tab-drag-sort.md",
-      "acceptance": "typecheck+build exit 0; pure-fn selftest PASS; phase95-e2e green; full L1 run182 diffed vs run181 3065/4/2"
+      "acceptance": "typecheck+build exit 0; pure-fn selftest PASS; phase95-e2e green; full L1 run182 diffed vs run181 3065/4/2",
+      "l1": "run182 = 3072 PASS / 4 FAIL / 3 SKIP (107 suites); diff vs run181 3065/4/2 -> +7 PASS, zero new red (phase95 +8 new assertions; phase96 one PASS->SKIP env jitter)",
+      "gates": "typecheck 0; build 0; pure-fn selftest 16/16; phase95-e2e 358/0/1; run182 zero new red",
+      "commit": "f9a0967 feat(workbench) + 79c7f69 docs(phase148)",
+      "status": "done",
+      "finished_at": "2026-11-27T22:36:33.9821827+08:00"
     }
   ],
   "sessions": [
     "c92b21f1-7436-4116-8c12-a0ce3a353324"
   ],
   "notes": [
-    "stage1 started 2026-11-27: phase148 workbench tab drag-sort; pure fns in src/lib/tab-groups.ts; main-process tabOrder authority + new IPC host:tabs-reorder"
+    "stage1 started 2026-11-27: phase148 workbench tab drag-sort; pure fns in src/lib/tab-groups.ts; main-process tabOrder authority + new IPC host:tabs-reorder",
+    "stage1 done 2026-11-27 (phase148): tab drag-sort shipped; run182 3072/4/3 vs run181 3065/4/2 zero new red; commits f9a0967 + 79c7f69"
   ],
-  "updated_at": "2026-11-27T21:39:46.1607409+08:00"
+  "current_stage": 2,
+  "updated_at": "2026-11-27T22:36:34.0408503+08:00"
 }
