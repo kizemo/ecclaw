@@ -49,19 +49,34 @@
       "commits": "31ddfac,5d6aac2",
       "status": "done",
       "finished_at": "2026-11-27T18:01:16.9380643+08:00"
+    },
+    {
+      "id": 2,
+      "title": "phase144 tab group persistence across restart (delivered)",
+      "session_id": "323aacd6-8b25-4a1e-86fc-ca078189156e",
+      "artifact": "docs/relay/stage-2-group-persist.md",
+      "handoff": "handoff-ecclaw-phase144-final-2026-11-27.md",
+      "commits": "8f08238,3cc197d",
+      "status": "done",
+      "finished_at": "2026-11-27T19:41:08.8005102+08:00"
     }
   ],
   "ledger_docs": [
     "docs\\relay\\stage-1-inventory.md",
-    "docs/relay/stage-1-tab-drag-group.md"
+    "docs/relay/stage-1-tab-drag-group.md",
+    "docs/relay/stage-2-group-persist.md"
   ],
   "sessions": [
-    "f0ad6b56-59bf-49c9-a092-14e9b2320833"
+    "f0ad6b56-59bf-49c9-a092-14e9b2320833",
+    "323aacd6-8b25-4a1e-86fc-ca078189156e"
   ],
   "notes": [
     "stage1 (phase143) delivered 2026-11-27 by session phase144: pointer drag drop on tab strip into group chip or member tab; drop on blank = leave group; evidence docs/relay/stage-1-tab-drag-group.md; gates typecheck0 build0 selftest16 phase95-e2e 334/0/1 affected 187/0; L1 not run (no IPC contract change), baseline run180 3002/4/3",
-    "stage1 closed 2026-11-27; chain advances to stage2 = phase144 group persistence across restart"
+    "stage1 closed 2026-11-27; chain advances to stage2 = phase144 group persistence across restart",
+    "stage2 (phase144) started 2026-11-27 by session 323aacd6-8b25-4a1e-86fc-ca078189156e: group state persisted to settings top-level key browserTabGroups; entry key = partition + NUL + url (tabId is renumbered on restart, so it cannot be the key); no IPC contract change",
+    "stage2 (phase144) delivered 2026-11-27: tab groups persist across app restart (group defs + tab membership in settings browserTabGroups); gates typecheck0 build0 selftest26 phase95-e2e 350/0/1 affected 187/0/2; cross-restart verified gid stable, in-group restored, chip count=1; L1 not run (no IPC contract change), baseline run180 3002/4/3",
+    "stage2 closed 2026-11-27; chain advances to stage3 = L1 run181 + tab drag sort candidate"
   ],
-  "current_stage": 2,
-  "updated_at": "2026-11-27T18:01:17.0107051+08:00"
+  "current_stage": 3,
+  "updated_at": "2026-11-27T19:41:08.8895147+08:00"
 }
