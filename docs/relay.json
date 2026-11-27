@@ -6,7 +6,6 @@
   "status": "running",
   "auto_relay": true,
   "max_stages": 4,
-  "next_session_id": null,
   "started_at": "2026-11-27T17:57:26.8287712+08:00",
   "started_by": "start-relay.ps1",
   "protocol": "docs\\AGENT-RELAY.md",
@@ -66,17 +65,21 @@
     "docs/relay/stage-1-tab-drag-group.md",
     "docs/relay/stage-2-group-persist.md"
   ],
+  "current_stage": 3,
   "sessions": [
     "f0ad6b56-59bf-49c9-a092-14e9b2320833",
-    "323aacd6-8b25-4a1e-86fc-ca078189156e"
+    "323aacd6-8b25-4a1e-86fc-ca078189156e",
+    "48536794-d96a-41f2-a800-36a133470a7f"
   ],
   "notes": [
     "stage1 (phase143) delivered 2026-11-27 by session phase144: pointer drag drop on tab strip into group chip or member tab; drop on blank = leave group; evidence docs/relay/stage-1-tab-drag-group.md; gates typecheck0 build0 selftest16 phase95-e2e 334/0/1 affected 187/0; L1 not run (no IPC contract change), baseline run180 3002/4/3",
     "stage1 closed 2026-11-27; chain advances to stage2 = phase144 group persistence across restart",
     "stage2 (phase144) started 2026-11-27 by session 323aacd6-8b25-4a1e-86fc-ca078189156e: group state persisted to settings top-level key browserTabGroups; entry key = partition + NUL + url (tabId is renumbered on restart, so it cannot be the key); no IPC contract change",
     "stage2 (phase144) delivered 2026-11-27: tab groups persist across app restart (group defs + tab membership in settings browserTabGroups); gates typecheck0 build0 selftest26 phase95-e2e 350/0/1 affected 187/0/2; cross-restart verified gid stable, in-group restored, chip count=1; L1 not run (no IPC contract change), baseline run180 3002/4/3",
-    "stage2 closed 2026-11-27; chain advances to stage3 = L1 run181 + tab drag sort candidate"
+    "stage2 closed 2026-11-27; chain advances to stage3 = L1 run181 + tab drag sort candidate",
+    "stage3 session launched 2026-11-27: session 48536794-d96a-41f2-a800-36a133470a7f (title=phase146, workdir F:\\soft\\00selfmade\\ecclaw, worktree .claude\\worktrees\\desktop-main-48536794, model MiniMax-M3.1-Flash); relay lock adopted to that session id",
+    "stage3 scope = L1 full run181 vs baseline 3002 PASS / 4 FAIL / 3 SKIP + tab drag sort candidate; next_session_id recorded so the stage3 link can self-identify"
   ],
-  "current_stage": 3,
-  "updated_at": "2026-11-27T19:41:08.8895147+08:00"
+  "next_session_id": "48536794-d96a-41f2-a800-36a133470a7f",
+  "updated_at": "2026-11-27T19:46:27.6147969+08:00"
 }
