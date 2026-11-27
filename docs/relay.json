@@ -38,6 +38,7 @@
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
   "blocked_on": [],
+  "next_session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
   "stages": [
     {
       "id": 1,
@@ -82,23 +83,26 @@
       "docs_backfill": "README 5.145, task.md phase141 section, docs/relay/stage-4-browser-line-probe.md, commit 4d38e0a",
       "status": "done",
       "finished_at": "2026-11-27T15:38:50.1634176+08:00"
+    },
+    {
+      "id": 5,
+      "title": "full L1 regression diff (run180)",
+      "session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
+      "started_at": "2026-11-27T15:45:00+08:00",
+      "evidence": "docs/relay/stage-5-l1-diff.md",
+      "result": "run180 = 3002 PASS / 4 FAIL / 3 SKIP (baseline run179 = 2976/4/3, delta +26). Per-suite diff over 107 suites shows only two changed: phase132 41->50 (+9, stage 2 export summary card) and phase95 271->288 (+17, stage 4 vertical tab strip); 9+17=26 closes exactly. Red suites identical to run179 (phase89 19/1, phase3r 29/2, phase4s 37/1); the rc=1-without-FAIL trio unchanged (login-state / poll-subscribe / whitelist); SKIP set unchanged (phase95 1, phase96 2). No new red point, so no single-suite re-run was needed; no assertion was edited and no product code was rolled back. run180 adopted as the new L1 baseline.",
+      "docs_backfill": "README 5.146, task.md status line + L1 diff round section, docs/relay/stage-5-l1-diff.md; log C:/Temp/ecclaw-verify/stage5-l1-run180.log, summary C:/Temp/ecclaw-verify/gui-summary.txt",
+      "status": "done",
+      "finished_at": "2026-11-27T16:15:35.6174792+08:00"
     }
   ],
   "sessions": [
     "133d8cc8-b2a0-462f-86ef-ac67932c0d74",
     "9a405849-66a6-43e1-8364-e9de8133829f",
     "7d20641c-3298-49ce-83eb-86437e6d0c48",
-    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750"
+    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
   ],
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md",
-    "docs/relay/stage-1-l1-diff.md",
-    "docs/relay/stage-2-export-progress.md",
-    "docs/relay/stage-3-psd-video-probe.md",
-    "docs/relay/crosscheck-stage3-psd-video-c811803d.md",
-    "docs/relay/stage-4-browser-line-probe.md"
-  ],
-  "current_stage": 5,
   "notes": [
     "stage1 done 2026-11-27: run179 2976/4/3 equals run178 plus 10 new green assertions; red suites identical; baseline adopted",
     "2026-11-27 controller session 133d8cc8-b2a0-462f-86ef-ac67932c0d74 executed stage 1 directly (run179 diff backfill, commit 0ed4eed); ledger current_stage=2. The pending desktop proposal titled relay-01of06-stage1-l1-diff is STALE (stage 1 already done) and must not be approved/run; the continuation is relay-02of06 (stage 2: batch-export progress UI).",
@@ -121,8 +125,20 @@
     "2026-11-27 chain ops: the relay-04of06 session f69c0d69-e1ba-4ff9-b67f-32ee8b127750 was dispatched by the controller session because stage 3's own CreateSession had silently timed out; the controller verified existence via ListSessions and woke the session with SendSessionMessage (do not retry CreateSession after that timeout - it double-dispatches). The next link writes next_session_id in its own separate patch (p-stage5next.json).",
     "2026-11-27 next link started: relay-05of06-l1-regression = session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc (worktree .claude/worktrees/desktop-main-c837bb02). Its CreateSession did NOT time out this time - the first message was delivered and the session immediately began reading docs/relay.json (status=running, current_stage=5, max_stages=6) and the stage 5 brief. Ledger current_stage=5, stage 4 marked done.",
     "2026-11-27 stage 4 hand-off numbers for the L1 diff: phase95-e2e was re-run green at 288 PASS / 0 FAIL / 1 SKIP (17 new vertical-tab-strip assertions merged into the existing suite 12 section). Stage 1 L1 baseline run179 = 2976 PASS / 4 FAIL / 3 SKIP (red suites phase89 19/1, phase3r 29/2, phase4s 37/1); phase4 L1 baseline run178 = 2966 PASS / 4 FAIL / 3 SKIP. Stage 5 diffs against run179.",
-    "2026-11-27 next-relay-prompt.txt rewritten for stage 5 (full L1 run18x): pre-flight requires the 8897/8898 mock servers to be listening AND no duplicate runner instance, the run output must go to a C:\\Temp\\ecclaw-verify log file, and every new red point has to be re-run individually before it is called a regression."
+    "2026-11-27 next-relay-prompt.txt rewritten for stage 5 (full L1 run18x): pre-flight requires the 8897/8898 mock servers to be listening AND no duplicate runner instance, the run output must go to a C:\\Temp\\ecclaw-verify log file, and every new red point has to be re-run individually before it is called a regression.",
+    "2026-11-27 relay-05of06-l1-regression = session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc started stage 5 (full L1 run180 diff against stage 1 baseline run179 = 2976 PASS / 4 FAIL / 3 SKIP). Lock adopted from f69c0d69. Pre-flight done: fixture-writer.cjs started on 8897 and fixture-server.cjs started on 8898 (both probed alive), no duplicate runner (gui-runner.lock absent).",
+    "2026-11-27 stage 5 done: full L1 run180 = 3002 PASS / 4 FAIL / 3 SKIP (baseline run179 = 2976/4/3, delta +26). Per-suite diff over 107 suites: only phase132 41->50 (+9, stage 2 export summary card) and phase95 271->288 (+17, stage 4 vertical tab strip); 9+17=26 closes exactly. Red suites identical to run179 (phase89 19/1, phase3r 29/2, phase4s 37/1); rc=1-without-FAIL trio unchanged (login-state / poll-subscribe / whitelist); SKIP set unchanged (phase95 1, phase96 2). No new red point -> no single-suite re-run needed; no assertion edited, no product rollback. Pre-flight: 8897 fixture-writer.cjs and 8898 fixture-server.cjs newly started and probed alive; no duplicate runner (gui-runner.lock absent); the batch ran in the main checkout F:/soft/00selfmade/ecclaw (not the harness worktree). run180 adopted as the new L1 baseline.",
+    "2026-11-27 stage 5 pre-flight facts worth keeping: the 8897/8898 mock servers are NOT started by the runner - they are C:/Temp/ecclaw-verify/fixture-writer.cjs (8897, serves /api/writer/stats) and C:/Temp/ecclaw-verify/fixture-server.cjs (8898); both must be started manually and probed before a full L1 batch. The runner's own mutex lock is C:/Temp/ecclaw-verify/gui-runner.lock (absent = no other runner). The runner overwrites C:/Temp/ecclaw-verify/gui-summary.txt with only the suites of the last invocation, so a single-suite re-run destroys the full-batch summary - extract per-suite lines from the batch log instead."
   ],
-  "next_session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
-  "updated_at": "2026-11-27T15:40:47.2991072+08:00"
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-l1-diff.md",
+    "docs/relay/stage-2-export-progress.md",
+    "docs/relay/stage-3-psd-video-probe.md",
+    "docs/relay/crosscheck-stage3-psd-video-c811803d.md",
+    "docs/relay/stage-4-browser-line-probe.md",
+    "docs/relay/stage-5-l1-diff.md"
+  ],
+  "current_stage": 6,
+  "updated_at": "2026-11-27T16:15:35.6649252+08:00"
 }

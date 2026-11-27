@@ -3703,6 +3703,21 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （新断言 17 条并入 `tools/suites/phase95-e2e.cjs` ⑫ 段，未新建套件文件）。
 - 阶段记录：`docs/relay/stage-4-browser-line-probe.md`。
 
+## 5.146 全量 L1 对拍（run180）：stages 2-4 累计改动零新增红点（接力 Stage 5 · 对拍轮，不占阶段号）
+
+- **性质**：纯验证轮 —— 产品代码零改动、零新增依赖、未做任何补跑套件。
+- **数字**：run180 = **3002 PASS / 4 FAIL / 3 SKIP（3 个套件有红）**；基线 run179 = 2976 / 4 / 3 → **+26 PASS**。
+- **逐套差分（107 套里只有 2 套变）**：`phase132-e2e` 41 → 50（+9 ＝ stage 2「画布批量导出完成态汇总卡」新增断言）、
+  `phase95-e2e` 271 → 288（+17 ＝ stage 4「工作台垂直标签栏」新增断言）；9 + 17 = 26 ＝ 3002 − 2976 → **数字完全闭合**，
+  其余 105 套逐字相同。
+- **红点逐套同名同数**：`phase89 19/1`、`phase3r 29/2`、`phase4s 37/1`；
+  `login-state` / `poll-subscribe` / `whitelist` 仍 `rc=1` 且 0 FAIL（套件启动即 FATAL，非断言红）；SKIP 集合不变（phase95 1、phase96 2）。
+  → **无新增红点**，未改任何断言、未回滚任何产品码。
+- **预检（缺一项即成片假红）**：8897 = `C:/Temp/ecclaw-verify/fixture-writer.cjs`、8898 = `C:/Temp/ecclaw-verify/fixture-server.cjs`
+  本轮**新起**并探活通过；无同名 runner（`gui-runner.lock` 不存在、无 electron 实例）；跑批在**主检出** `F:\soft\00selfmade\ecclaw` 执行。
+- **采纳 run180 为新基线**：**3002 PASS / 4 FAIL / 3 SKIP**。
+- 阶段记录：`docs/relay/stage-5-l1-diff.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

@@ -471,6 +471,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百三十六阶段（画布统一导出面板：PNG / SVG 一个面板 + 格式选择 + 两格式共享参数）已完成并真机验证（tsc --noEmit 0 错 + build 通过 + phase132 **19 PASS / 0 FAIL** + phase133 **24 PASS / 0 FAIL** + 画布族 L0 run177 243/1（唯一红=phase89 长期噪声）**：选题=phase135 handoff §二 候选「SVG/PNG 导出面板合并」。缺口=ecclaw 两个按钮 + 两套独立参数面板（改 PNG 不影响 SVG）；达笔铁证（asar 渲染层 chunk `CanvasPanel-BUNuSzgr.js`）：画布导出=一个入口 + 「请选择导出格式」radio（png/jpg），图片级=右键「导出图片」子菜单。实现=`src/views/Canvas.tsx` 单文件（导出参数合并成一份 `exportOpts`：底色 / 留白共享、倍率仅 PNG；两个按钮变同一面板的两个入口 + 面板内格式 radio；**保留两套 testid** 不回退 phase132/133 断言）。未碰 shared/types.ts / preload / main IPC → 契约未变 → 不触发 L1（基线沿用 run175 106 套 2920/4/2）。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。feat `b3d5b47`；交接见 `handoff-ecclaw-phase136-final-2026-11-26.md`。
 > **第一百三十七阶段（画布导出「选中内容」+ JPG）已交付**：契约层扩展 `CanvasPngExportOptions.format/nodeIds` 与 `CanvasSvgExportOptions.nodeIds`（`electron/shared/types.ts`）+ 主进程子集/JPG/白底锁定（`export.ts` / `export-svg.ts` / `canvas/index.ts`）+ 渲染侧 JPG radio 与范围 radio（`src/views/Canvas.tsx`）。phase132 **34/0**、phase133 **30/0**；契约变 → 全量 L1 run178 **2966/4/3**（红点与 run175 逐套同名同数）→ 采纳为新基线。
 > **第一百三十八阶段（画布批量导出「全部图片」+ 跨组连线口径固化）已交付**：选题=phase137 handoff §二 两项候选（用户明确「两项一起做」）。设计经用户逐项确认：批量导出=**选目录、一节点一文件**（达笔是打包单文件，本轮取散图交付）；跨组连线=保持「两端都在子集内才画」（达笔无选中子集合成导出可对拍 → 由 ecclaw 定口径并固化断言）。实现=新 IPC `canvas:export-images` + `exportCanvasImages()`（复用 `renderCanvasPng` 单节点子集；重名 `-2`、缺媒体 skipped 不中断）+ 渲染侧范围 radio「全部图片」（无图片节点 disabled、SVG 模式不显示）。phase132 **41/0**（+7）、phase133 **33/0**（+3）；全量 L1 run179 **2976 PASS / 4 FAIL / 3 SKIP**，与 run178（2966/4/3）逐套对拍：新增 10 条断言全绿、红点同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ 采纳为新基线。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
+> **全量 L1 对拍轮（run180 · 接力 Stage 5，不占阶段号）已完成**：对 stages 2-4 累计改动（画布导出完成态汇总卡 + PSD/视频不立项探针 + 工作台垂直标签栏）做全量对拍 —— run180 = **3002 PASS / 4 FAIL / 3 SKIP**（基线 run179 = 2976/4/3，**+26**）。逐套差分 107 套里只有 2 套变：phase132 41→50（+9）、phase95 271→288（+17），9+17=26 数字闭合；红点逐套同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ **无新增红点**，未改断言、未回滚产品码。预检：8897/8898 mock 本轮新起并探活、无同名 runner、跑批在主检出执行。MCP 恒 27、零新依赖。阶段记录 `docs/relay/stage-5-l1-diff.md`。
 
 
 
@@ -4030,6 +4031,24 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 / `phase95-e2e` **288 PASS / 0 FAIL / 1 SKIP**
   （新断言 17 条并入 `tools/suites/phase95-e2e.cjs` ⑫ 段，未新建套件文件）。
 - **阶段记录**：`docs/relay/stage-4-browser-line-probe.md`。
+
+## 全量 L1 对拍轮（2026-11-27 · 接力 Stage 5）：run180 全量对拍 —— stages 2-4 累计改动零新增红点（不占阶段号）
+
+- **性质**：纯验证轮 —— 产品代码零改动、零新增依赖、未做补跑套件。
+- **预检（缺一项即成片假红）**：8897 = `C:/Temp/ecclaw-verify/fixture-writer.cjs`、8898 = `C:/Temp/ecclaw-verify/fixture-server.cjs`
+  本轮**新起**并探活通过（`/api/writer/stats` 返 `{"echoCount":0,...}`、`GET /` 返 200）；无同名 runner
+  （`C:/Temp/ecclaw-verify/gui-runner.lock` 不存在、无 electron 实例）；跑批在**主检出** `F:\soft\00selfmade\ecclaw` 执行
+  （harness worktree 只做只读探查，不用于跑批）。
+- **跑批**：`ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs` → 日志 `C:/Temp/ecclaw-verify/stage5-l1-run180.log`、
+  摘要 `C:/Temp/ecclaw-verify/gui-summary.txt`（107 套）。
+- **结果**：run180 = **3002 PASS / 4 FAIL / 3 SKIP**；基线 run179 = 2976 / 4 / 3 → **+26 PASS**。
+- **逐套差分（107 套里只有 2 套变）**：`phase132-e2e` 41→50（+9 ＝ stage 2 导出完成态汇总卡）、
+  `phase95-e2e` 271→288（+17 ＝ stage 4 垂直标签栏，与 stage 4 单跑 288/0/1 一致）；9+17=26 数字闭合，其余 105 套逐字相同。
+- **红点**：phase89 19/1、phase3r 29/2、phase4s 37/1 —— 与 run179 逐套同名同数；
+  login-state / poll-subscribe / whitelist 仍 `rc=1` 且 0 FAIL（套件启动即 FATAL）；SKIP 集合不变（phase95 1、phase96 2）。
+  → **无新增红点**，故无需单跑复核；**未改任何断言、未回滚任何产品码**。
+- **采纳**：run180 = **3002 PASS / 4 FAIL / 3 SKIP** 为新 L1 基线。
+- **阶段记录**：`docs/relay/stage-5-l1-diff.md`。
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
