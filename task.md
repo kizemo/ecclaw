@@ -474,6 +474,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **全量 L1 对拍轮（run180 · 接力 Stage 5，不占阶段号）已完成**：对 stages 2-4 累计改动（画布导出完成态汇总卡 + PSD/视频不立项探针 + 工作台垂直标签栏）做全量对拍 —— run180 = **3002 PASS / 4 FAIL / 3 SKIP**（基线 run179 = 2976/4/3，**+26**）。逐套差分 107 套里只有 2 套变：phase132 41→50（+9）、phase95 271→288（+17），9+17=26 数字闭合；红点逐套同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ **无新增红点**，未改断言、未回滚产品码。预检：8897/8898 mock 本轮新起并探活、无同名 runner、跑批在主检出执行。MCP 恒 27、零新依赖。阶段记录 `docs/relay/stage-5-l1-diff.md`。
 > **接力链收尾轮（stage 6 · 收尾与接力）已完成**：接力链（relay-port）6 环走完，**台账终态 `status=done`**（`docs/relay.json`，只经 `docs\relay\relay-ledger.ps1` 两段式写回）。交付 = `handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行）+ `docs/relay/stage-6-closeout.md` + README §5.147。本轮**产品代码零改动、零新增依赖、零套件运行**；采纳基线不变：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套）。**链路偏离（已验证）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出待人工审批的模型分配卡（`state=review`），无人值守链里建不出该会话且禁编造 session id → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` 吸收执行（写集仅文档 + 台账），台账 notes 留痕。
 > **第一百四十二阶段（工作台「标签分组」：分组徽标 / 分组面板 / 9 色 / 折叠展开 / 整组关闭与恢复）已交付**：选题=phase141 handoff §四 候选**头号候选**「浏览器标签分组（达笔 `browser-group-panel`）」——**用户未显式勾选**（按八步法自选；README §5.148 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `browser-group-panel-*.js`（面板=名称输入「为分组命名」+ 9 色 + 折叠/展开 + 组内加页 + 关闭/取消/删除分组 + `group-confirm-overlay` 确认层）、`browser-ctx-menu-*.js`（无分组→「添加到新分组」；有分组→「添加到分组 ›」子菜单 +「新建分组」；已在组里→「从分组中移除」；动作位排在「关闭右侧标签页」之后、标签页位置项之前）、`mermaid-*.js`（标签条分段：未分组单独成段、已分组并入紧邻上一段同组 → 组内连续；`.tab-group-chip` + `tab in-group group-<color>`）。实现=新纯函数 `src/lib/tab-groups.ts`（`GROUP_COLORS`/`groupLabel`/`buildSegments`/`createGroup`/`pruneEmptyGroups`/`pruneAssignment` 等，秒级自测 12/0）+ `src/views/Workbench.tsx`（分段渲染 + 右键菜单分组动作位 + 分组面板 + 两个确认弹层 + 最近关闭整组记录与整组恢复）+ `src/styles.css`（9 色变量 + 徽标/色点/面板/弹层样式）。有意偏差=面板用渲染侧弹层（达笔是独立窗口）、分组不跨重启持久化、组内连续显式收敛、垂直态未做固定页单独分段。口径坑=右键菜单项数 8→9（已在组里 10）→ phase120 逐字断言改宽松判据（只改断言不回退产品）；「添加到分组」按钮内含箭头 span → `textContent` 为「添加到分组›」只能 `startsWith` 判；颜色容器 `wb-group-colors` 与按钮前缀相近 → 选择器须带尾随连字符。门禁=typecheck 0 / build 0 / 纯函数自测 **12/0** / `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**，新断言并入已有套件、未新建套件文件）/ 受影响族 L0 全绿。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。feat `3e79685`；交接见 `handoff-ecclaw-phase142-final-2026-11-27.md`。
+> **第一百四十三阶段（工作台「标签拖拽入组」：拖标签到分组徽标 / 组内标签即入组；拖到空白即移出分组）已交付**：选题=phase142 handoff 候选第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」——**用户未显式勾选**（按八步法自选；README §5.149 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`（真身在**渲染层 chunk** 不是 `browser-*`；函数 `gs()` 判落点，提交载荷 `{kind:'tab',tabId,beforeId,groupId}`；落在别的分组徽标或该组成员标签 → 入组；落在自己组内 → 保持原组；落在空白 → `groupId=null` 移出分组；徽标边缘有容差常量 `rT`；达笔 ctx menu / group panel **无拖拽**）；主进程 `session/serialization/utility.js` 有 `tab.groupId` 序列化 → 分组跨重启持久化（留待下一阶段）。实现=`src/lib/tab-groups.ts` 追加落点纯函数（`rectHit`/`unionRects`/`resolveGroupDrop`，秒级自测 **16/0**）+ `src/views/Workbench.tsx`（标签条 pointer 拖拽基建：pointerdown→pointermove（4px 阈值）→pointerup 挂 window；落点区域 DOM 实测徽标 + 组内标签包围盒；成立则 `addTabToGroup`/`removeTabFromGroup`；命中徽标 `.drop-target` 高亮；拖完 400ms 抑制误触 click）+ `src/styles.css`（`.drop-target`/`.dragging`/`user-select:none`）。踩坑=**浏览器原生文本拖拽打断指针序列**（拖标题 → Chromium 选中文本 → 原生 `dragstart` → 紧跟 `pointercancel` → `pointerup` 前掐断 → **落点判定根本没执行**，表现为「拖完没反应」）→ 修法 `user-select:none` + `draggable={false}` + `onDragStart` 阻止默认；「添加到新分组」菜单项**只在无分组时出现**（有分组是「添加到分组 ›」两级）→ 脚本直接点 `wb-tab-ctx-group-create` 静默落空；已有别的组时 `querySelector('[data-group-chip]')` 取到的是第一个徽标 → 徽标 id 要用新建前后差集；拖拽起点不能用标签几何中心（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 按设计不启动拖拽）→ 脚本改用 `elementFromPoint` 校验落点。有意偏差=达笔的拖拽排序 / 整组拖动 / 组内插入位置本轮不做（只做 groupId 归属）；标签条原本无任何拖拽，本轮新建 pointer 拖拽基建；徽标边缘容差取 6px。门禁=typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入已有套件、未新建套件文件）/ 受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。交接见 `handoff-ecclaw-phase143-final-2026-11-27.md`。
 
 
 
@@ -4106,6 +4107,53 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**；新断言并入 `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）/
   受影响族 L0（phase81/96/97/98/106）全绿。
 - **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
+
+## 第一百四十三阶段（2026-11-27）：工作台「标签拖拽入组」（拖到分组徽标 / 组内标签即入组；拖到空白即移出分组，对齐达笔渲染层 `gs()`）✅
+
+- **性质**：探针 + 实施（产品代码有改动：`src/lib/tab-groups.ts` 追加落点判定纯函数 + `src/views/Workbench.tsx`
+  标签条 pointer 拖拽基建 + `src/styles.css`；零新增依赖；
+  **未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase142 handoff 候选清单第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」——**用户未显式勾选**
+  （按八步法第 2 步自选；README §5.149 / 状态段 / handoff 三处均已显著标注）。
+- **达笔铁证（asar 渲染层 chunk 原文，探针 `C:/Temp/ecclaw-verify/probe-drag-143.cjs` / `probe-groupdrag-143.cjs` / `probe-groupstr-143.cjs`）**：
+  - 真身在**渲染层 chunk** `mermaid-GHXKKRXX-BVo0TXde.js`（**不是** `browser-*` chunk）：函数 `gs()` 判落点，
+    提交载荷 `{kind:'tab', tabId, beforeId, groupId}`；
+  - 落在**别的分组徽标**（空组 chip，`groupId = je.id`）或**该组成员标签范围** → 加入该分组；
+  - 落在**自己所在分组**范围 → 保持原分组；落在其它空白处 → `groupId = null`（移出分组）；
+  - 徽标边缘有**容差常量 `rT`**；段顺序函数 `sT(e)` 与 phase142 的 `buildSegments` 同口径；
+  - 达笔 ctx menu / group panel **无拖拽**（只有菜单动作 group-create / group-add / group-remove）；
+  - 达笔主进程 `asar/dist-electron/.../session/serialization/utility.js` 有 `tab.groupId` 序列化
+    → **分组跨重启持久化**（留待下一阶段）。
+- **实施**：
+  - **`src/lib/tab-groups.ts` 追加纯函数**（落点判定不进 React，tsc 产物可在 node 秒级自测，**16 PASS / 0 FAIL**）：
+    `rectHit(r, x, y, tol)`（边缘容差，对齐达笔 `rT`）、`unionRects(rects)`（包围盒，空数组 → `null`）、
+    `resolveGroupDrop(x, y, zones, currentGroupId, tol=6)` → `{groupId, zone:'chip'|'members'|'self'|'outside'}`；
+    优先级 **别的组徽标 → 别的组成员 → 自己所在分组（zone=self）→ 空白（zone=outside，groupId=null）**。
+  - **渲染侧 `src/views/Workbench.tsx`**：标签条新建 pointer 拖拽基建（`pointerdown` → `pointermove`
+    （**4px 阈值**，与 phase114 书签栏拖拽同款）→ `pointerup`，监听挂 `window`）；落点区域由 `collectDropZones()`
+    从 DOM 实测（徽标 `[data-group-chip="gN"]` + 组内标签 `[data-group-id="gN"]` 包围盒）；
+    成立则 `addTabToGroup` / `removeTabFromGroup`；拖拽中命中的徽标加 `.drop-target` 高亮；拖完 400ms 内抑制误触 click。
+  - **样式 `src/styles.css`**：`.wb-group-chip.drop-target`（描边高亮）+ `.wb-tab.dragging`（半透明）+
+    标签条与 `.wb-tab` 加 `user-select: none`。
+- **口径坑（真机取证，产品侧已修）**：
+  - **浏览器原生文本拖拽会打断指针序列**：拖动标签标题时 Chromium 选中文本并触发原生 `dragstart`，
+    紧跟一个 `pointercancel` → 指针序列在 `pointerup` 前被掐断，**落点判定根本没执行**（表现为「拖完没反应」）。
+    修法：`user-select: none` + 标签/徽标 `draggable={false}` + `onDragStart` 阻止默认。
+  - 「添加到新分组」菜单项**只在没有任何分组时出现**；已有分组时菜单是「添加到分组 ›」两级（子菜单里才有「新建分组」）
+    → 脚本按 `wb-tab-ctx-group-create` 直接点会**静默落空**（分组没建出来）。
+  - 标签条已有别的分组时 `document.querySelector('[data-group-chip]')` 取到的是**第一个**徽标，未必是本轮新建的
+    → 取徽标 id 要用「新建前后差集」。
+  - 拖拽起点不能用标签**几何中心**（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 产品按设计不启动拖拽）
+    → 脚本改用 `elementFromPoint` 校验过落在标签本体上的点。
+- **有意偏差**：① 达笔的拖拽**排序 / 整组拖动 / 组内插入位置**本轮不做（只做 groupId 归属语义）；
+  ② ecclaw 标签条原本**无任何拖拽**，本轮新建 pointer 拖拽基建；③ 徽标边缘容差取 6px（达笔 `rT` 为等效常量）。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 /
+  纯函数自测 **16/0**（`C:/Temp/ecclaw-verify/tg143-selftest.cjs`）/
+  `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入
+  `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）/
+  受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。
+- **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
+
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 

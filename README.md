@@ -3773,6 +3773,57 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   （`C:/Temp/ecclaw-verify/tab-groups-selftest.cjs`）/ `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**
   （基线 288/0/1 → **+36**，新断言并入 `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）。
 
+## 5.149 工作台「标签拖拽入组」（拖到分组徽标 / 组内标签即入组；拖到空白即移出分组，对齐达笔渲染层 `gs()`）（第一百四十三阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase142 handoff，按候选清单选题并先探针后落码」，
+> 未逐项确认具体选题；按八步法第 2 步 + 前序阶段先例自选，
+> **README §5.149 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+- **性质**：探针 + 实施（产品代码有改动：`src/lib/tab-groups.ts` 追加落点判定纯函数 + `src/views/Workbench.tsx`
+  标签条 pointer 拖拽基建 + `src/styles.css`；零新增依赖；
+  **未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase142 handoff 候选清单第 2 项「拖拽标签入组（达笔 `gs()` 落点判定）」。
+- **达笔铁证（asar 渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`，探针 `C:/Temp/ecclaw-verify/probe-drag-143.cjs` /
+  `probe-groupdrag-143.cjs` / `probe-groupstr-143.cjs`）**：
+  - 真身在**渲染层 chunk**（不是 `browser-*` chunk）：函数 `gs()` 判落点，提交载荷 `{kind:'tab', tabId, beforeId, groupId}`；
+  - 落在**别的分组徽标**（空组 chip，`groupId = je.id`）或**该组成员标签范围** → 加入该分组；
+  - 落在**自己所在分组**范围 → 保持原分组；落在其它空白处 → `groupId = null`（移出分组）；
+  - 徽标边缘有**容差常量 `rT`**（落点判定带一点容差）；
+  - 段顺序函数 `sT(e)` 与 phase142 的 `buildSegments` 同口径（组员收拢到首个成员位）；
+  - 达笔 ctx menu / group panel **无拖拽**，只有菜单动作 group-create / group-add / group-remove；
+  - 达笔主进程 `asar/dist-electron/.../session/serialization/utility.js` 有 `tab.groupId` 序列化
+    → **分组是跨重启持久化的**（留待下一阶段）。
+- **实施**：
+  - **`src/lib/tab-groups.ts` 追加纯函数**（落点判定与几何判定不进 React，tsc 产物可在 node 里秒级自测）：
+    `rectHit(r, x, y, tol)`（边缘容差，对齐达笔 `rT`）、`unionRects(rects)`（包围盒，空数组 → `null`）、
+    `resolveGroupDrop(x, y, zones, currentGroupId, tol=6)` → `{groupId, zone:'chip'|'members'|'self'|'outside'}`；
+    优先级：**别的组徽标 → 别的组成员 → 自己所在分组（zone=self）→ 空白（zone=outside，groupId=null）**。
+  - **渲染侧**（`src/views/Workbench.tsx`）：标签条新建 pointer 拖拽基建
+    （`pointerdown` → `pointermove`（**4px 阈值**，与 phase114 书签栏拖拽同款）→ `pointerup`，监听挂 `window`）；
+    落点区域由 `collectDropZones()` 从 DOM 实测（徽标 `[data-group-chip="gN"]` + 组内标签 `[data-group-id="gN"]` 包围盒）；
+    落点成立则 `addTabToGroup` / `removeTabFromGroup`；拖拽中命中的徽标加 `.drop-target` 高亮；
+    拖完 400ms 内抑制误触 click。
+  - **样式**（`src/styles.css`）：`.wb-group-chip.drop-target`（描边高亮）+ `.wb-tab.dragging`（半透明）+
+    标签条与 `.wb-tab` 加 `user-select: none`。
+- **本轮踩坑（真机取证，产品侧已修）**：
+  - **浏览器原生文本拖拽会打断指针序列**：拖动标签标题时 Chromium 选中文本并触发原生 `dragstart`，
+    紧跟一个 `pointercancel` → 指针序列在 `pointerup` 前被掐断，**落点判定根本没执行**（表现为「拖完没反应」）。
+    修法：`user-select: none` + 标签/徽标 `draggable={false}` + `onDragStart` 阻止默认。
+  - 「添加到新分组」菜单项**只在没有任何分组时出现**；已有分组时菜单是「添加到分组 ›」两级（子菜单里才有「新建分组」）
+    → 脚本按 `wb-tab-ctx-group-create` 直接点会**静默落空**（分组没建出来）。
+  - 标签条已有别的分组时 `document.querySelector('[data-group-chip]')` 取到的是**第一个**徽标，未必是本轮新建的
+    → 取徽标 id 要用「新建前后差集」。
+  - 拖拽起点不能用标签**几何中心**（窄标签中心可能被关闭按钮 `.wb-tab-x` 盖住 → 产品按设计不启动拖拽）
+    → 脚本改用 `elementFromPoint` 校验过落在标签本体上的点。
+- **有意偏差**：① 达笔的拖拽**排序 / 整组拖动 / 组内插入位置**本轮不做（只做 groupId 归属语义）；
+  ② ecclaw 标签条原本**无任何拖拽**，本轮新建 pointer 拖拽基建；③ 徽标边缘容差 ecclaw 取 6px（达笔 `rT` 为等效常量）。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 /
+  落点纯函数自测 **16 PASS / 0 FAIL**（`C:/Temp/ecclaw-verify/tg143-selftest.cjs`）/
+  `phase95-e2e` **334 PASS / 0 FAIL / 1 SKIP**（基线 324/0/1 → **+10**，新断言并入
+  `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）/
+  受影响族 `phase96 phase97 phase98 phase99 phase100 phase105 phase106` **187 PASS / 0 FAIL / 2 SKIP**。
+- **阶段记录**：`docs/relay/stage-1-tab-drag-group.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
