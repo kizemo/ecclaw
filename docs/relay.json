@@ -6,7 +6,6 @@
     "docs\\relay\\stage-1-inventory.md"
   ],
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
-  "status": "running",
   "auto_relay": true,
   "max_stages": 4,
   "next_session_id": null,
@@ -41,7 +40,6 @@
     "same acceptance failed twice -> status=blocked",
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
-  "blocked_on": [],
   "stages": [
     {
       "id": 1,
@@ -59,10 +57,15 @@
   "sessions": [
     "c92b21f1-7436-4116-8c12-a0ce3a353324"
   ],
+  "current_stage": 2,
   "notes": [
     "stage1 started 2026-11-27: phase148 workbench tab drag-sort; pure fns in src/lib/tab-groups.ts; main-process tabOrder authority + new IPC host:tabs-reorder",
-    "stage1 done 2026-11-27 (phase148): tab drag-sort shipped; run182 3072/4/3 vs run181 3065/4/2 zero new red; commits f9a0967 + 79c7f69"
+    "stage1 done 2026-11-27 (phase148): tab drag-sort shipped; run182 3072/4/3 vs run181 3065/4/2 zero new red; commits f9a0967 + 79c7f69",
+    "stage2 session not created: CreateSession rejected by subagent-guard; resume by launching relay-02of04 from docs/relay/next-relay-prompt.txt after quota resets"
   ],
-  "current_stage": 2,
-  "updated_at": "2026-11-27T22:36:34.0408503+08:00"
+  "blocked_on": [
+    "stage 2 dispatch blocked 2026-11-27T22:37+08:00: desktop CreateSession denied by subagent-guard (token quota gate); chain paused at current_stage=2, stage 1 complete"
+  ],
+  "status": "blocked",
+  "updated_at": "2026-11-27T22:38:58.7716918+08:00"
 }

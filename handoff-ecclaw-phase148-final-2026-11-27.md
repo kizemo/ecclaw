@@ -70,3 +70,14 @@
 4. `src/lib/tab-groups.ts`（纯函数本体）
 5. `docs/plan-relay-next.md`（下一链 Stage 2/3 计划）
 6. 项目记忆 `ecclaw_relay_chain_ops.md`（台账两段式 / CreateSession 失败态处置）
+## 八、链路状态（截至 2026-11-27 22:38）
+
+- 台账：`stage 1 = done`（run182 3072/4/3，对拍 run181 零新红）；`current_stage` 已 bump 到 **2**；随后因
+  **`CreateSession` 被 `subagent-guard`（额度闸门）拒绝**，无法起 stage 2 会话 → 台账已记 `status=blocked`
+  + `blocked_on` 一条。
+- 续跑方式：额度恢复后**新开会话**，把 `docs/relay/next-relay-prompt.txt` 全文作为 prompt，
+  工作目录 `F:\soft\00selfmade\ecclaw`，模型按 `docs/relay.json` 的 `model_policy` 选（夜间档 = deepseek-v4.1-flash-1017）；
+  起会话后 `docs/relay/relay-lock.ps1 -Action adopt -SessionId <新 id>`，并把台账 `status` 经闸门改回 `running`
+  （`set_status=running` 属人类动作，需由起链人/用户执行）。
+- 提交：`f9a0967 feat(workbench)` + `79c7f69 docs(phase148)` + `e816066 docs(relay) stage1 done`；
+  台账 blocked 一笔随后提交。
