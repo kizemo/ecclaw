@@ -1,130 +1,60 @@
-You are relay stage 6 (FINAL) of an unattended relay chain in this repository.
+You are relay stage 2 of an unattended relay chain in this repository.
 
 WORKSPACE: F:\soft\00selfmade\ecclaw (absolute path, backslashes). Work only inside it.
-IMPORTANT: this harness may give you a cwd that is a git worktree under
-F:\soft\00selfmade\ecclaw\.claude\worktrees\... — that worktree is a harness artifact.
-docs\relay.json, the lock file and the ledger gate script all resolve to the MAIN repo
-F:\soft\00selfmade\ecclaw (relay-ledger.ps1 derives repoRoot from its own $PSScriptRoot).
-Read-only probing from the worktree is fine, but EVERY write and EVERY git commit must
-target the main checkout path.
 
 READ FIRST (full paths, read in this order):
 1. F:\soft\00selfmade\ecclaw\docs\relay.json            (state machine truth)
 2. F:\soft\00selfmade\ecclaw\docs\AGENT-RELAY.md        (protocol)
-3. F:\soft\00selfmade\ecclaw\docs\RELAY-ADAPTATION.md   (project adjudication, §6 and §9 win over generic rules)
-4. F:\soft\00selfmade\ecclaw\docs\plan-relay.md         (read the "Stage 6" section verbatim)
-5. F:\soft\00selfmade\ecclaw\docs\relay\stage-5-l1-diff.md (previous stage result)
-6. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
-7. F:\soft\00selfmade\ecclaw\docs\relay\relay-lock.ps1  (lock protocol)
+3. F:\soft\00selfmade\ecclaw\docs\RELAY-ADAPTATION.md   (project adjudication)
+4. F:\soft\00selfmade\ecclaw\docs\plan-relay.md                   (source of truth for the target batch)
+5. F:\soft\00selfmade\ecclaw\handoff-ecclaw-phase143-final-2026-11-27.md  (last stage handoff: read section 4, 7, 8)
+6. F:\soft\00selfmade\ecclaw\prompt-ecclaw-phase145-next.md       (pointer)
+7. F:\soft\00selfmade\ecclaw\docs\relay\stage-1-tab-drag-group.md (stage 1 record)
+8. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
 
-TARGET: 收尾与接力 (stage 6 — the LAST link of the chain). The chain ends with you:
-you do NOT start another session.
+TARGET: stage 2 = 第一百四十四阶段 = 工作台分组跨重启持久化
 
-STATE YOU INHERIT (verify, do not trust blindly):
-- docs\relay.json: status=running, current_stage=6, max_stages=6 → cap_reached=true.
-- stages 1-5 all done. Stage 5 = full L1 run180 = 3002 PASS / 4 FAIL / 3 SKIP
-  (baseline run179 = 2976/4/3, +26). Red suites identical to the old baseline:
-  phase89 19/1, phase3r 29/2, phase4s 37/1; login-state / poll-subscribe / whitelist
-  still rc=1 with 0 FAIL; SKIP set unchanged (phase95 1, phase96 2). run180 adopted as
-  the new L1 baseline. Zero new red points, zero assertion edits, zero product rollback.
-- Product code touched by stages 1-4: canvas export contract + summary card
-  (electron/shared/types.ts, electron/main/canvas/*, src/views/Canvas.tsx),
-  workbench vertical tab strip (src/views/Workbench.tsx, src/styles.css,
-  tools/suites/phase95-e2e.cjs). Stage 3 changed NO product code (PSD/video = 不立项).
-- Chain deliverables already on disk: docs/relay/stage-1-l1-diff.md,
-  stage-2-export-progress.md, stage-3-psd-video-probe.md,
-  crosscheck-stage3-psd-video-c811803d.md, stage-4-browser-line-probe.md,
-  stage-5-l1-diff.md; README §5.143/5.144/5.145/5.146; task.md stage sections.
+STAGE PLAN (from docs\plan-relay.md):
+1. phase143 标签拖拽入组（已交付）
+2. phase144 分组跨重启持久化   <- you are here
+3. L1 对拍 run181 + 拖拽排序候选
+4. 收尾交接
 
-STAGE PLAN (Stage 6 — 收尾与接力):
-1. Write the final handoff: handoff-ecclaw-phase141-final-2026-11-27.md at the repo root.
-   Required content: 完成摘要 / 改动清单（含未 commit 的）/ 测试证据（run180 = 3002/4/3，
-   逐套差分、红点集合、证据路径 C:/Temp/ecclaw-verify/stage5-l1-run180.log 与
-   gui-summary.txt）/ 下一步必交付（候选清单：标签分组 browser-group-panel、
-   画布导出选中内容之外的格式、多图批量操作等，以达笔口径为参照）/ 环境基线（分支、
-   HEAD、跑批前置条件：8897 = C:/Temp/ecclaw-verify/fixture-writer.cjs、
-   8898 = C:/Temp/ecclaw-verify/fixture-server.cjs，两 mock 必须手动起；
-   跑批器互斥锁 C:/Temp/ecclaw-verify/gui-runner.lock）/ 避坑 / 必读顺序。
-   Write it as pointers, not file dumps. Label claims as 已验证 / 推断 / 未验证.
-2. Write prompt-ecclaw-phase142-next.md at the repo root — LESS THAN 30 LINES,
-   pointer only: which handoff it continues from, the baseline numbers, the must-deliver
-   list, the forbidden actions. Do NOT repeat the handoff content (project rule: the
-   prompt is a pointer; details live in the handoff).
-3. Update task.md (status line + a stage-6 closeout section) and README.md
-   (a §5.147 closeout entry if §5.146 is the last one), keeping the existing tone.
-   NOTE: README.md / task.md are UTF-8 with mixed CRLF/LF — use the Edit tool, never
-   shell redirection, and never rewrite whole files.
-4. Commit the docs (local git add <exact files> + git commit, Conventional Commits).
-   Never `git add -A` / `git add .`. push / tag / stash / checkout / reset / clean stay
-   FORBIDDEN (human checkpoint).
-5. Ledger closeout through the gate ONLY (docs\relay\relay-ledger.ps1):
-   (1) `-Action status` → read sha256; (2) write an ASCII JSON patch under docs\relay\
-   using only these keys: stage_done, stage_fields, append_stage, sessions_append,
-   notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage,
-   next_session_id; (3) validate with -DryRun; (4) commit with -ExpectSha256 <sha>.
-   For the FINALE it is TWO commits (stage 6 is NOT in stages[] yet — verified on disk:
-   stages[] holds ids 1..5, all done; current_stage=6 already, max_stages=6):
-   (A) patch 1 = append_stage {id:6, title:"closeout and hand-off", status:"in_progress",
-   session_id:<your session id>} → commit (re-read status sha256 first);
-   (B) patch 2 = stage_done=6 + stage_fields (result, docs_backfill) + set_status=done
-   + sessions_append + notes_append + ledger_docs_append → commit.
-   Do NOT use bump_current_stage (current_stage is already 6 and max_stages is 6 →
-   bumping would make it 7).
-   set_status=running is rejected by the gate — only idle / awaiting_user / blocked / done.
-   Exit codes: 0 committed, 2 bad arg, 3 refused (CAS conflict / rule violation),
-   4 lock timeout, 5 unreadable patch. On cas_conflict: re-read status, rebuild, retry once.
-6. Release the lock: relay-lock.ps1 -Action release. Do NOT create any further session —
-   this is the last link; the chain is finished with status=done.
-7. Final reply must state: what was written (paths), the git commit hash, the ledger
-   after-sha, the adopted L1 baseline, and that the chain is closed (status=done).
+STAGE 2 SCOPE (write set: src\, electron\, tools\, docs\, README.md, task.md, handoff-*.md, prompt-*.md):
+- ecclaw 现状：分组状态只在渲染侧 useState（groups / tabGroupOf）→ 重启即失。达笔主进程
+  asar/dist-electron/electron/browser/session/serialization/utility.js 有 tab.groupId 序列化 → 达笔跨重启保留。
+- 开工先定并写进阶段记录：① 落盘位置（主进程侧落盘，参照 phase118->119 的 browser-clear-data-prefs.json 口径；或渲染侧 localStorage）
+  ② 键要能跨重启对上标签（phase142 handoff 已记：标签 id 主进程分配、跨重启不稳定 → 不能直接拿 tabId 当键；用 URL/标题派生键或让主进程分配稳定 id）
+  ③ 是否改 IPC 契约（改 electron/shared/types.ts / preload / electron/main/index.ts → 必须跑全量 L1；渲染侧方案可不触发）。
+- 探针先行：在 C:/Temp/ecclaw-verify/asar/ 快照里取证（探针脚本落 C:/Temp/ecclaw-verify/），结论写进 docs/relay/stage-2-group-persist.md。
+- 实现后：断言并入 tools/suites/phase95-e2e.cjs（不新建套件文件）；注意 phase105 的「启动恢复会干扰跑批」铁律，跨重启断言必要时用隔离 profile。
+- 门禁：pnpm typecheck && pnpm build 退出 0；新增纯函数自测产物行 PASS；phase95-e2e 与受影响族绿；若改了 IPC 契约 → 跑全量 L1（run181）。
+- 交付：docs/relay/stage-2-group-persist.md + README §5.150 + task.md 第一百四十四阶段节 +
+  handoff-ecclaw-phase144-final-2026-11-27.md + prompt-ecclaw-phase146-next.md（<30 行、只留指针）。
 
 RULES:
-- Validate docs\relay.json first: status must be running, current_stage must equal 6,
-  current_stage must not exceed max_stages. If any check fails → commit status=blocked
-  through the ledger gate (blocked_on_append + set_status=blocked + empty next_session_id),
-  release the lock, explain, and stop.
-- Exactly one stage per session. Write set for this stage: handoff-*.md, prompt-*.md,
-  docs\relay\stage-6-*.md, README.md, task.md, docs\relay.json, the ledger patch file.
-- Do NOT dispatch two links for the same stage. The lock docs\relay\.relay.lock is
-  first-come-first-served; if the lock is held by another session, stop and report.
-  NOTE: stage 5 finished without releasing the lock, so the file still names the
-  stage-5 session (c837bb02-fbdf-4759-8c49-42d1d3b6f4dc, stage=5). The controller
-  re-assigns it to your session id (relay-lock.ps1 -Action adopt) right after creating
-  you. If renew fails, read docs\relay\.relay.lock and report — do not force it.
-- Concurrency: renew the lock (relay-lock.ps1 -Action renew) every few turns.
-- Ledger writes go through the gate only, never by hand.
-- Do not fabricate acceptance evidence. Intermediate artifacts go to C:\Temp\.
-- The chain is unattended: never ask the user anything; make the call yourself and
-  record the reasoning.
-
-PROJECT OVERRIDES (docs\RELAY-ADAPTATION.md §6 and §9 win over generic rules):
-- Local git commits ARE allowed: `git add <exact files>` (never -A / .) + `git commit`
-  with Conventional Commits. Only push / tag / stash / checkout / reset / clean are forbidden.
-- This harness has no `session_create`. Its equivalent is `CreateSession` / `CreateSessions`.
-  YOU do NOT need it — stage 6 starts no session. If you ever need to create one:
-  title, prompt (full text for the next link), workDir=F:\soft\00selfmade\ecclaw,
-  runtime={providerId:"d62a63c5-a54e-4815-8b09-19d3fb71a3d9", modelId:"MiniMax-M3.1-Flash"},
-  userInstruction.quote="默认使用 Minimax-M3.1-flash 模型". Never pass effortLevel.
-  After creating, use ListSessions to get the session id, then relay-lock.ps1 -Action
-  adopt -SessionId <id>. Never invent a session id.
-
-PITFALLS FROM STAGES 1-5 (do not repeat them):
-- stage_done REFUSES a stage id that is not in the ledger yet (exit 3 stage_not_found).
-  VERIFIED ON DISK: stage 6 is NOT in stages[] (stages[] holds ids 1..5, all done) →
-  you MUST append_stage id=6 (status=in_progress) FIRST and commit it, THEN commit the
-  second patch with stage_done=6 + the rest. Two commits, not one.
-- The ledger gate's session trail registers the running session id by itself from
-  stages[N].session_id or next_session_id — you do not have to fake one.
-- README.md / task.md have mixed CRLF/LF; use Edit, not shell redirection.
-- The L1 runner needs the 8897/8898 mock servers up and NO duplicate runner; a missing
-  mock or a second instance produces walls of false reds, not findings.
-- Stage 4 assertion pitfalls (if you ever re-run a browser suite): the workbench left edge
-  is at viewport x=48 (.shell.wb-mode grid is 48px 0 1fr) so position assertions must be
-  relative to the .wb container; the tab context menu now has 8 items (strip blank-area
-  menu 3) after the vertical tab strip was added; a suite case that consumed every real tab
-  makes the tab context menu never open.
-- Baselines to quote: stage 1 adopted run179 = 2976 PASS / 4 FAIL / 3 SKIP; stage 5 adopted
-  run180 = 3002 PASS / 4 FAIL / 3 SKIP (red suites phase89 19/1, phase3r 29/2, phase4s 37/1).
-- Do not `require("./package.json")` on the dabi asar snapshot; use fs.readFileSync.
-- The dabi renderer chunk CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS
-  chars (multibyte CJK) — cite original snippets, never bare byte offsets.
+- Validate docs\relay.json before touching anything: status must be running, current_stage must equal your stage (2), current_stage must not exceed max_stages (4). If any check fails, commit status=blocked through the ledger gate and stop.
+- Context gate: this session may exceed the 160K context budget. When Read/Bash/Grep/Glob are blocked, use PowerShell
+  ([System.IO.File]::ReadAllText / WriteAllText, UTF-8 no BOM) for all doc and code edits. README.md / task.md / docs\*.md = LF;
+  tools/suites/phase95-e2e.cjs = CRLF. Never retry a blocked Read.
+- Session naming: this link is phase145 (desktop session). The next one is phase146 — short names, phase*** only, in this same repo.
+- Concurrency: the lock file docs\relay\.relay.lock is owned by you (already adopted). Call relay-lock.ps1 -Action renew every few turns.
+- Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe: (1) -Action status and read sha256 from LEDGER_STATE.
+  (2) Write an ASCII JSON patch under docs\relay\ using only append-only intent: stage_done, stage_fields, append_stage,
+  sessions_append, notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage, next_session_id.
+  (3) -Action commit ... -DryRun to validate. (4) -Action commit with the same -ExpectSha256. A stale sha means the ledger moved:
+  re-read status, rebuild the patch, retry once. Exit codes: 0 committed, 2 bad argument, 3 refused, 4 lock timeout, 5 unreadable patch.
+  set_status=running is human-only. If the gate refuses and you cannot satisfy it, stop and report; never edit the ledger by hand.
+- Git: this project allows `git add <exact files>` + `git commit` (Conventional Commits). NEVER use `git add -A` / `git add .`.
+  push / tag / stash / checkout / reset / clean stay human-only checkpoints.
+- Never run the real-site suites phase3s / phase3q.
+- Intermediate artifacts go to C:\Temp\ecclaw-verify\, not into the repo.
+- On completion: write docs\relay\stage-2-group-persist.md, then commit the hand-off through the ledger gate with ONE patch containing
+  stage_done=2, stage_fields, bump_current_stage, next_session_id (a fresh UUID you allocate), sessions_append, notes_append,
+  ledger_docs_append; then write the next-stage prompt file docs\relay\next-relay-prompt.txt (copy of this file with stage 2 -> stage 3,
+  RELAY_ARTIFACT -> docs\relay\stage-3-l1-diff.md, phase146 -> phase147, and nothing else changed); then create the next session
+  with the desktop tool CreateSession (title=phase146, workDir=F:\soft\00selfmade\ecclaw, runtime providerId=d62a63c5-a54e-4815-8b09-19d3fb71a3d9
+  modelId=MiniMax-M3.1-Flash, prompt = full text of docs\relay\next-relay-prompt.txt, userInstruction.quote = 「默认使用 Minimax-M3.1-flash 模型」);
+  then run relay-lock.ps1 -Action adopt -SessionId <new session id> and verify with ListSessions that the session really exists and is running.
+- If the chain must stop: commit status=blocked with what is missing (blocked_on_append plus set_status=blocked and an empty next_session_id),
+  release the lock with relay-lock.ps1 -Action release, and explain in the final reply. Never start a next session in that case.
