@@ -3625,6 +3625,50 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   **渲染侧要看到新节点必须重载视图**（切 `act-files` 再切回 `act-canvas`），否则「全部图片」radio 仍 disabled。
 - 阶段记录：`docs/relay/stage-2-export-progress.md`。
 
+## 5.144 画布线 PSD / 视频导出立项探针（裁决：**不立项**）（第一百四十阶段 · 接力 Stage 3）
+
+- **性质**：**纯探针轮 —— 产品代码零改动**（`src\` / `electron\` / `resources\mcp\` / `tools\` / `package.json` 全未动；
+  零新增依赖；未跑任何套件；未起全量 L1）。
+- **ecclaw 侧铁证（不存在 PSD / 视频节点类型）**：
+  - `electron/shared/types.ts:786` `export type CanvasNodeType = 'text' | 'image' | 'group'`（注释 @780-785 只列这三种）；
+  - `src/views/Canvas.tsx:57-61` `NODE_TYPES = { text, image, group }`；建节点处只有
+    `type: 'text'` @792 / `'group'` @807、@842 / `'image'` @921、@967；
+  - `electron/main/canvas/export.ts:584` `const images = doc.nodes.filter((n) => n.type === 'image')`；
+  - 导出 scope 联合 `src/views/Canvas.tsx:245` `scope: 'all' | 'selected' | 'images'`（**无 psd / videos**）；
+  - 媒体层**位图专用**：`electron/main/canvas/media.ts:16` `IMAGE_EXTS = {.png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.avif}`；
+    `media.ts:139` 注释 `只支持位图（PNG/JPG/WEBP/BMP/GIF/AVIF）；SVG 等矢量格式读不出像素 → 明确报错，不猜。`；
+  - 依赖仅 7 个（`@napi-rs/canvas` / `@xyflow/react` / `fflate` / `openclaw` / `pdfjs-dist` / `react` / `react-dom`）→ **无 ag-psd、无 ffmpeg**。
+- **达笔侧铁证（asar 快照渲染层 chunk `CanvasPanel-BUNuSzgr.js`）**：
+  ① 导出范围枚举五项 `all / images / psd / videos / selected`（ecclaw 已有 all/images/selected，缺 psd/videos）；
+  ② 收集函数 `xa(t, scope)` 判据 `c.type==="layered-image"||!!c.data.layeredImage` → **PSD 是独立节点类型 `layered-image`**
+     （载荷 = `data.layeredImage.layers` 图层树 + `data.layerMedia`，**不是光栅**）；
+     视频则来自 `(d?.kind) ?? (c.data.type==="video"?"video":c.type)`（`d` = 节点当前媒体）→ **视频是媒体记录的 `kind`，不是节点类型**；
+  ③ 达笔节点全集 = image / layered-image / video / audio / group（ecclaw 只有 text / image / group）；
+  ④ 视频渲染 = HTML5 `<video>` + **poster 缩略图** + 元数据回填宽高；
+  ⑤ PSD 导出**不复用图片导出管线**：独立 IPC `Ce.canvas.exportLayers({documentId,nodeId,bytes})`，
+     且是带 `jobId` / `revision` / `psdItemId` / `AbortController` 取消 / `onExportChanged` 推送的**导出作业管理器**；
+  ⑥ PSD 编解码 = 独立 chunk `layeredImagePsd-BcA_C5NA.js`（3773 B，`createLayeredImagePsd` → `writePsdUint8Array`，
+     含 128MB 图层体积闸门）+ `PsdPreview-c7i1dGZs.js`（4124 B，预览）；ag-psd 本体在 `index-Ci9DnNL-.js`；
+  ⑦ 主进程 PSD 读写在 `dist-electron/electron/thumbnail-utility.js`（`writePsd` ×8 / `writePsdBuffer` ×3 / `writePsdUint` ×4 /
+     `readPsd` ×8 / `readPsdHeader` ×3）与 `main.js`（`readPsd` ×6）；**依赖 `ag-psd` ^31.0.2**（`asar/package.json:25`）；
+  ⑧ 视频转码靠**外部 ffmpeg**：`ffmpegBinaryPath(){let bin=process.platform==="win32"?"ffmpeg.exe":"ffmpeg"` → 运行时 PATH 解析，
+     `find asar -iname "*ffmpeg*"` = **0 命中（二进制不在包内）**。
+- **裁决**：
+  - **PSD → 不立项**。达笔 PSD 是**图层编辑器**的产物；ecclaw 连图层编辑都没有，只补「导出 PSD」= 半截功能，
+    且必然新增 `ag-psd` 依赖（撞「零新增依赖」铁律 = 人工验收点）。
+  - **视频 → 不立项**。达笔视频本质是媒体 `kind`，但 ecclaw 媒体层位图专用，扩到视频要改存储白名单 / 像素探测 / poster 缩略图，
+    并牵出外部 ffmpeg 二进制的分发问题；ecclaw 画布当前定位是图文排版，视频无对应产品场景。
+  - 二者合计 = 「新节点类型 + 新依赖 + 新存储形态 + 新导出作业系统」组合拳，**不是单阶段可闭环** → **进候选池**。
+- **最小可行范围（若将来立项，分三档）**：档 1 = 只搬运视频原文件（零新依赖，但无 poster、体积上限 `MAX_BYTES=20MB` 要重定）；
+  档 2 = 档 1 + ffmpeg 抽帧/转码（外部二进制 = 分发链路）；档 3 = PSD（`layered-image` 节点 + 图层编辑器 + 导出作业系统 + ag-psd）。
+  **本轮只落档位分析，不实施。**
+- **口径坑（留给下一环）**：达笔 chunk **磁盘 763788 字节 / 758673 字符**（多字节中文）；
+  stage-2 文档把**字符数**写成了字节数 → 引用达笔 chunk 一律引**原文片段**，不引裸偏移数字。
+- **重复派发登记**：控制会话同一阶段派了两份 stage 3 链接（owner `7d20641c` / 副本 `c811803d`），锁先到先得；
+  副本已让位并停手，其只读材料 `docs/relay/crosscheck-stage3-psd-video-c811803d.md` 随本轮提交，
+  每条主张均已由 owner **独立复核**（唯 `writePsdUint` 计数实测 ×4 而非 ×3）。
+- 阶段记录：`docs/relay/stage-3-psd-video-probe.md`。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

@@ -3976,6 +3976,35 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **验证**：两套 tsconfig 0 错 + `pnpm build` 通过；`phase132` **50 PASS / 0 FAIL**（原 41）。MCP 恒 27、零新依赖。
 - **阶段记录**：`docs/relay/stage-2-export-progress.md`。
 
+## 第一百四十阶段（2026-11-27 · 接力 Stage 3）：画布线 PSD / 视频导出立项探针 —— 裁决「不立项」（纯探针轮 · 产品代码零改动）
+
+- **性质**：探针轮，只落结论与候选，**产品代码零改动**（`src\` / `electron\` / `resources\mcp\` / `tools\` / `package.json` 全未动；
+  零新增依赖；未跑套件；未起全量 L1 → Stage 1 基线 2976/4/3 不受影响）。
+- **ecclaw 侧铁证（无 PSD / 视频节点类型）**：
+  - `electron/shared/types.ts:786` `export type CanvasNodeType = 'text' | 'image' | 'group'`；注释 @780-785 只列这三种；
+  - `src/views/Canvas.tsx:57-61` `NODE_TYPES = { text, image, group }`；建节点只有 `'text'`@792 / `'group'`@807,842 / `'image'`@921,967；
+  - `electron/main/canvas/export.ts:584` `const images = doc.nodes.filter((n) => n.type === 'image')`；
+  - 导出 scope 联合 `src/views/Canvas.tsx:245` `scope: 'all' | 'selected' | 'images'`（无 psd / videos）；
+  - 媒体层位图专用：`electron/main/canvas/media.ts:16` `IMAGE_EXTS` 8 种位图扩展；`media.ts:139` 「只支持位图…明确报错，不猜」；
+  - 依赖仅 7 个 → 无 ag-psd、无 ffmpeg。
+- **达笔侧铁证**（asar 渲染层 chunk `CanvasPanel-BUNuSzgr.js`）：
+  ① 范围枚举五项 `all/images/psd/videos/selected`；
+  ② **PSD = 独立节点类型 `layered-image`**（图层树 + `layerMedia`，非光栅）；**视频 = 媒体记录 `kind`**（非节点类型）；
+  ③ 达笔节点全集 image/layered-image/video/audio/group；④ 视频渲染 = `<video>` + poster；
+  ⑤ PSD 导出走**独立 IPC `exportLayers`** + **带 jobId/revision/取消/onExportChanged 的导出作业管理器**（ecclaw 是一次性 invoke）；
+  ⑥ PSD 编解码在独立 chunk `layeredImagePsd-*.js`（3773 B）+ `PsdPreview-*.js`（4124 B）；ag-psd 本体 `index-Ci9DnNL-.js`；
+  ⑦ 依赖 **`ag-psd` ^31.0.2**（`asar/package.json:25`）；主进程 `thumbnail-utility.js` / `main.js` 承担 PSD 读写；
+  ⑧ 视频转码靠**外部 ffmpeg**（运行时 PATH 解析，asar 包内 0 命中）。
+- **裁决**：**PSD 不立项**（达笔 PSD = 图层编辑器产物，ecclaw 无图层编辑 → 半截功能；且必新增 `ag-psd` 依赖 = 人工验收点）；
+  **视频 不立项**（媒体层位图专用 → 要改存储白名单 / 像素探测 / poster；并牵出外部 ffmpeg 分发；画布定位是图文排版，无产品场景）。
+  两者合计 = 「新节点类型 + 新依赖 + 新存储形态 + 新导出作业系统」组合拳 → **不是单阶段可闭环 → 进候选池**。
+- **最小可行范围（仅档位分析，不实施）**：档 1 = 只搬视频原文件（零新依赖，但无 poster、20MB 上限要重定）/ 档 2 = +ffmpeg 抽帧转码（分发链路）/
+  档 3 = PSD 全套（`layered-image` + 图层编辑器 + 导出作业 + ag-psd）。
+- **重复派发**：控制会话派了两份 stage 3 链接（owner `7d20641c` / 副本 `c811803d`），锁先到先得；副本让位并停手，
+  只读材料 `docs/relay/crosscheck-stage3-psd-video-c811803d.md` 随本轮提交，各条主张已由 owner 独立复核（`writePsdUint` 实测 ×4 而非 ×3）。
+- **口径坑**：达笔 chunk 磁盘 763788 字节 / 758673 字符（多字节中文），stage-2 文档把字符数写成字节数 → 引用一律引原文片段、不引裸偏移。
+- **阶段记录**：`docs/relay/stage-3-psd-video-probe.md`。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：
