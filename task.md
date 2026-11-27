@@ -473,6 +473,7 @@ feat `a9390a4` + docs `16bf96e`；交接见 `handoff-ecclaw-phase88-final2-2026-
 > **第一百三十八阶段（画布批量导出「全部图片」+ 跨组连线口径固化）已交付**：选题=phase137 handoff §二 两项候选（用户明确「两项一起做」）。设计经用户逐项确认：批量导出=**选目录、一节点一文件**（达笔是打包单文件，本轮取散图交付）；跨组连线=保持「两端都在子集内才画」（达笔无选中子集合成导出可对拍 → 由 ecclaw 定口径并固化断言）。实现=新 IPC `canvas:export-images` + `exportCanvasImages()`（复用 `renderCanvasPng` 单节点子集；重名 `-2`、缺媒体 skipped 不中断）+ 渲染侧范围 radio「全部图片」（无图片节点 disabled、SVG 模式不显示）。phase132 **41/0**（+7）、phase133 **33/0**（+3）；全量 L1 run179 **2976 PASS / 4 FAIL / 3 SKIP**，与 run178（2966/4/3）逐套对拍：新增 10 条断言全绿、红点同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ 采纳为新基线。MCP 恒 27、零新依赖、未碰真站 phase3s/3q。
 > **全量 L1 对拍轮（run180 · 接力 Stage 5，不占阶段号）已完成**：对 stages 2-4 累计改动（画布导出完成态汇总卡 + PSD/视频不立项探针 + 工作台垂直标签栏）做全量对拍 —— run180 = **3002 PASS / 4 FAIL / 3 SKIP**（基线 run179 = 2976/4/3，**+26**）。逐套差分 107 套里只有 2 套变：phase132 41→50（+9）、phase95 271→288（+17），9+17=26 数字闭合；红点逐套同名同数（phase89 19/1、phase3r 29/2、phase4s 37/1；login-state / poll-subscribe / whitelist rc=1 同前）→ **无新增红点**，未改断言、未回滚产品码。预检：8897/8898 mock 本轮新起并探活、无同名 runner、跑批在主检出执行。MCP 恒 27、零新依赖。阶段记录 `docs/relay/stage-5-l1-diff.md`。
 > **接力链收尾轮（stage 6 · 收尾与接力）已完成**：接力链（relay-port）6 环走完，**台账终态 `status=done`**（`docs/relay.json`，只经 `docs\relay\relay-ledger.ps1` 两段式写回）。交付 = `handoff-ecclaw-phase141-final-2026-11-27.md`（收官交接）+ `prompt-ecclaw-phase142-next.md`（下一轮指针，<30 行）+ `docs/relay/stage-6-closeout.md` + README §5.147。本轮**产品代码零改动、零新增依赖、零套件运行**；采纳基线不变：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套）。**链路偏离（已验证）**：`CreateSession` 对 `relay-06of06-closeout-handoff` 只产出待人工审批的模型分配卡（`state=review`），无人值守链里建不出该会话且禁编造 session id → 收尾由 stage 5 会话 `c837bb02-fbdf-4759-8c49-42d1d3b6f4dc` 吸收执行（写集仅文档 + 台账），台账 notes 留痕。
+> **第一百四十二阶段（工作台「标签分组」：分组徽标 / 分组面板 / 9 色 / 折叠展开 / 整组关闭与恢复）已交付**：选题=phase141 handoff §四 候选**头号候选**「浏览器标签分组（达笔 `browser-group-panel`）」——**用户未显式勾选**（按八步法自选；README §5.148 / 本状态段 / handoff 三处已显著标注）。达笔铁证=asar 渲染层 chunk `browser-group-panel-*.js`（面板=名称输入「为分组命名」+ 9 色 + 折叠/展开 + 组内加页 + 关闭/取消/删除分组 + `group-confirm-overlay` 确认层）、`browser-ctx-menu-*.js`（无分组→「添加到新分组」；有分组→「添加到分组 ›」子菜单 +「新建分组」；已在组里→「从分组中移除」；动作位排在「关闭右侧标签页」之后、标签页位置项之前）、`mermaid-*.js`（标签条分段：未分组单独成段、已分组并入紧邻上一段同组 → 组内连续；`.tab-group-chip` + `tab in-group group-<color>`）。实现=新纯函数 `src/lib/tab-groups.ts`（`GROUP_COLORS`/`groupLabel`/`buildSegments`/`createGroup`/`pruneEmptyGroups`/`pruneAssignment` 等，秒级自测 12/0）+ `src/views/Workbench.tsx`（分段渲染 + 右键菜单分组动作位 + 分组面板 + 两个确认弹层 + 最近关闭整组记录与整组恢复）+ `src/styles.css`（9 色变量 + 徽标/色点/面板/弹层样式）。有意偏差=面板用渲染侧弹层（达笔是独立窗口）、分组不跨重启持久化、组内连续显式收敛、垂直态未做固定页单独分段。口径坑=右键菜单项数 8→9（已在组里 10）→ phase120 逐字断言改宽松判据（只改断言不回退产品）；「添加到分组」按钮内含箭头 span → `textContent` 为「添加到分组›」只能 `startsWith` 判；颜色容器 `wb-group-colors` 与按钮前缀相近 → 选择器须带尾随连字符。门禁=typecheck 0 / build 0 / 纯函数自测 **12/0** / `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**，新断言并入已有套件、未新建套件文件）/ 受影响族 L0 全绿。未改 `shared/types.ts` / preload / `main` → IPC 契约未变 → **不触发全量 L1**（基线沿用 run180 3002/4/3）。feat `3e79685`；交接见 `handoff-ecclaw-phase142-final-2026-11-27.md`。
 
 
 
@@ -4067,6 +4068,44 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **未 commit（刻意不动，仓库既有状态）**：`prompt-ecclaw-phase59-next.md`（断言刷新轮遗留改写，非本链产物）
   + 根目录大量未跟踪历史 `handoff-*.md` / `prompt-*.md` 散件与旧 `docs/relay/p-*.json`。
 - 阶段记录：`docs/relay/stage-6-closeout.md`。
+
+## 第一百四十二阶段（2026-11-27）：工作台「标签分组」（对齐达笔 `browser-group-panel`）✅
+
+- **性质**：探针 + 实施（产品代码有改动：新增 `src/lib/tab-groups.ts` + `src/views/Workbench.tsx` + `src/styles.css`；零新增依赖；
+  **未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase141 handoff §四 候选清单**头号候选**「浏览器标签分组」——**用户未显式勾选**（按八步法第 2 步自选；
+  README §5.148 / 状态段 / handoff 三处均已显著标注）。
+- **达笔铁证（asar 渲染层 chunk 原文）**：
+  - `browser-group-panel-B3Yw_qdP.js`：面板 = 名称输入（占位「为分组命名」/ aria-label「分组名称」）+
+    **9 色** `grey/blue/red/green/yellow/pink/purple/cyan/orange`（按钮 aria-label「颜色 X」+ aria-pressed）+
+    动作位「展开分组/折叠分组」「在分组内添加新标签页」+「关闭分组」（title「关闭后可用 Ctrl/⌘+Shift+T 恢复整组」）+
+    「取消分组」「删除分组」（danger）；后两者走确认弹层 `group-confirm-overlay`
+    （「取消分组？」/「删除分组？」+ 描述 + 「返回」+ 确认）。
+  - `browser-ctx-menu-CJWIQ-ow.js`：无分组 →「添加到新分组」；有分组 →「添加到分组 ›」子菜单（色点 + 组名，缺省「未命名分组」）+
+    「新建分组」；已在组里 →「从分组中移除」；分组动作位排在「关闭右侧标签页」之后、「垂直/水平显示标签页」之前。
+  - `mermaid-GHXKKRXX-BVo0TXde.js`：标签条分段 = 未分组单独成段、已分组并入紧邻的上一段同组（故组内连续）；
+    徽标 `.tab-group-chip` + `[data-group-chip]`；组内标签 class = `tab in-group group-<color>`。
+- **实施**：
+  - **新纯函数 `src/lib/tab-groups.ts`**（无 DOM / 无 Electron → tsc 产物可在 node 秒级自测，**12 PASS / 0 FAIL**）：
+    `GROUP_COLORS`（9 色）、`groupLabel`（空名 →「未命名分组」）、`isGroupColor`、`createGroup`（id `gN` 冲突顺延）、
+    `buildSegments`（段位置 = 组首个成员标签位置 + 段内收全部成员 → 强制组内连续；分组已删除 → 按未分组渲染）、
+    `groupMembers` / `assignTab` / `unassignTab` / `pruneEmptyGroups` / `pruneAssignment`。
+  - **渲染侧 `src/views/Workbench.tsx`**：标签条按分段渲染（徽标 + 组内标签，组内标签 class 加 `in-group group-<color>`）；
+    标签页右键菜单加分组动作位 +「添加到分组 ›」子菜单；徽标点开分组面板（改名 / 9 色 / 折叠展开 / 组内加页 /
+    关闭分组 / 取消分组 / 删除分组）+ 两个确认弹层；「最近关闭」支持整组记录与**整组恢复**（重建同名同色分组并重新归属）。
+  - **样式 `src/styles.css`**：`--wb-group-<color>` 9 个变量 + `.group-<color>` 映射 + 徽标 / 色点 / 计数 /
+    组内标签底部色条（inset 阴影，不改布局高度）/ 分组面板 / 颜色圆点 / 动作位 / 确认弹层 / 子菜单。
+- **有意偏差（已在 handoff 留痕）**：① 达笔面板是**独立窗口**，ecclaw 用渲染侧弹层；② **分组不跨重启持久化**
+  （标签 id 主进程分配、跨重启不稳定 → 持久化另立阶段，沿用 phase118→119 惯例）；③ 组内连续由 ecclaw 显式收敛；
+  ④ 垂直态未做固定标签页单独分段。
+- **口径坑**：① 右键菜单项数 **8 → 9**（已在组里时 10）→ phase120 逐字断言改宽松判据（只改断言、不回退产品）；
+  ②「添加到分组」按钮内含箭头 `span` → `textContent` 是「添加到分组›」，只能 `startsWith` 判；
+  ③ 颜色容器 `wb-group-colors` 与按钮 `wb-group-color-*` 前缀相近 → 选择器须带尾随连字符（否则多算 1 个）；
+  ④ 折叠态组内标签**不渲染**（不是隐藏）→ 断言要判 DOM 里没有该标签元素。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 / 纯函数自测 **12/0**（`C:/Temp/ecclaw-verify/tab-groups-selftest.cjs`）/
+  `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**（基线 288/0/1 → **+36**；新断言并入 `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）/
+  受影响族 L0（phase81/96/97/98/106）全绿。
+- **基线**：L1 沿用 run180 = **3002 PASS / 4 FAIL / 3 SKIP**（本轮未改契约、未跑全量）。
 
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 

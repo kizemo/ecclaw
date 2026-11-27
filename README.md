@@ -3732,6 +3732,47 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **基线不变**：L1 = **3002 PASS / 4 FAIL / 3 SKIP**（run180，107 套；红套件 phase89 19/1、phase3r 29/2、phase4s 37/1）—— 本环未重跑全量。
 - 阶段记录：`docs/relay/stage-6-closeout.md`。
 
+## 5.148 工作台「标签分组」（分组徽标 / 分组面板 / 9 色 / 折叠展开 / 整组关闭与恢复，对齐达笔 `browser-group-panel`）（第一百四十二阶段）
+
+> **选题为探针铁证自选 —— 用户未显式勾选**（用户指令「承接 phase141 handoff，按候选清单选题并先探针后落码」，
+> 未逐项确认具体选题；按八步法第 2 步 + 前序阶段先例自选，
+> **README §5.148 / task.md 状态段 / handoff-final 三处均已显著标注**）。
+
+- **性质**：探针 + 实施（产品代码有改动：新增 `src/lib/tab-groups.ts` + `src/views/Workbench.tsx` + `src/styles.css`；
+  零新增依赖；**未改 `electron/shared/types.ts` / preload / `main/index.ts`** → IPC 契约未变 → 不触发全量 L1）。
+- **选题来源**：phase141 handoff §四 候选清单**头号候选**「浏览器标签分组（达笔 `browser-group-panel`）」。
+- **达笔铁证（asar 渲染层 chunk 原文，探针 `C:/Temp/ecclaw-verify/probe-groups-142{,b,c}.cjs`）**：
+  - `browser-group-panel-*.js`：分组面板 = 名称输入（占位「为分组命名」/ aria-label「分组名称」）+
+    **9 色** `grey/blue/red/green/yellow/pink/purple/cyan/orange`（按钮 aria-label「颜色 X」+ aria-pressed）+
+    动作位「展开分组/折叠分组」「在分组内添加新标签页」+「关闭分组」（title「关闭后可用 Ctrl/⌘+Shift+T 恢复整组」）+
+    「取消分组」「删除分组」（danger）；后两者走确认弹层 `group-confirm-overlay`
+    （「取消分组？」/「删除分组？」+ 描述 + 「返回」+ 确认）。
+  - `browser-ctx-menu-*.js`：无分组 →「添加到新分组」；有分组 →「添加到分组 ›」子菜单（项 = 色点 + 组名，缺省「未命名分组」）+
+    「新建分组」；已在组里 →「从分组中移除」；分组动作位排在「关闭右侧标签页」之后、「垂直/水平显示标签页」之前。
+  - `mermaid-*.js`（标签条渲染）：遍历标签序，**未分组单独成段、已分组并入紧邻的上一段同组**（故组内连续）；
+    分组容器 `.tab-group`、徽标 `.tab-group-chip` + `[data-group-chip]`；组内标签 class = `tab in-group group-<color>`；
+    主进程 `onTabList` 下发 `{tabs, groups, activeTabId, pendingGroupPanel}`。
+- **实施**：
+  - **新纯函数模块 `src/lib/tab-groups.ts`**（无 DOM / 无 Electron → tsc 产物可在 node 里秒级自测）：
+    `GROUP_COLORS`（9 色）、`groupLabel`（空名 →「未命名分组」）、`isGroupColor`、`createGroup`（id `gN` 冲突顺延）、
+    `buildSegments`（**段位置 = 该组首个成员标签的位置**，段内收录全部成员 → 强制组内连续；分组已删除 → 按未分组渲染）、
+    `groupMembers` / `assignTab` / `unassignTab` / `pruneEmptyGroups` / `pruneAssignment`。
+  - **渲染侧**（`src/views/Workbench.tsx`）：标签条按分段渲染（分组徽标 + 组内标签，组内标签 class 加 `in-group group-<color>`）；
+    标签页右键菜单加分组动作位 +「添加到分组 ›」子菜单；分组徽标点开**分组面板**（改名 / 9 色 / 折叠展开 / 组内加页 /
+    关闭分组 / 取消分组 / 删除分组 + 两个确认弹层）；「最近关闭」支持**整组记录与整组恢复**（重建同名同色分组并重新归属）。
+  - **样式**（`src/styles.css`）：新增 `--wb-group-<color>` 9 个变量 + `.group-<color>` 映射 + 徽标 / 色点 / 计数 /
+    组内标签底部色条（inset 阴影，不改布局高度）/ 分组面板 / 颜色圆点 / 动作位 / 确认弹层 / 子菜单样式。
+- **有意偏差（已在 handoff 留痕）**：① 达笔分组面板是**独立窗口**，ecclaw 用渲染侧弹层；② **分组不跨重启持久化**
+  （标签 id 主进程分配、跨重启不稳定 → 本轮分组只在会话内有效；持久化另立阶段，沿用 phase118→119 惯例）；
+  ③ 组内连续由 ecclaw **显式收敛**（达笔 store 本身保证连续，ecclaw 允许把任意标签加入分组）；④ 垂直态未做固定标签页单独分段。
+- **口径坑**：① 标签页右键菜单项数 **8 → 9**（有分组且已在组里时 10）→ phase120 逐字断言必须改宽松判据
+  （只改断言，不回退产品）；②「添加到分组」按钮内含箭头 `span` → `textContent` 是「添加到分组›」，只能 `startsWith` 判；
+  ③ 颜色按钮容器 `wb-group-colors` 与按钮 `wb-group-color-*` 前缀相近 → 选择器要带尾随连字符，否则多算 1 个；
+  ④ 折叠态组内标签**不渲染**（不是隐藏）→ 断言要判 DOM 里没有该标签元素。
+- **门禁**：`pnpm typecheck` 退出 0 / `pnpm build` 退出 0 / 纯函数自测 **12 PASS / 0 FAIL**
+  （`C:/Temp/ecclaw-verify/tab-groups-selftest.cjs`）/ `phase95-e2e` **324 PASS / 0 FAIL / 1 SKIP**
+  （基线 288/0/1 → **+36**，新断言并入 `tools/suites/phase95-e2e.cjs` 末尾新段，**未新建套件文件**）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
