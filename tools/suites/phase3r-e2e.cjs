@@ -204,11 +204,20 @@ function kindsInFile(file) {
     oo.length > 0 && oo.every((e) => e.kind === 'observe'),
     `取到 ${oo.length} 条，kind 集合=${JSON.stringify([...new Set(oo.map((e) => e.kind))])}`)
 
+  // 回放有服务端上限（electron/main/host-events.ts：limit 夹到 [1,2000]），
+  // 所以「并集 = 单类之和」只在两类都没被截断时成立；按 summary 的全量数反推实际上限。
+  const sumForB3 = await call('ecclaw_event_summary', {})
+  const totalApproval = Number(sumForB3?.byKind?.approval ?? 0)
+  const totalObserve = Number(sumForB3?.byKind?.observe ?? 0)
+  const replayCap = Math.min(
+    oa.length < totalApproval ? oa.length : Infinity,
+    oo.length < totalObserve ? oo.length : Infinity)
   const both = await call('ecclaw_event_replay', { kinds: ['observe', 'approval'], limit: 50000 })
   const ob = Array.isArray(both) ? both : []
-  record('B3 kinds=[observe,approval] = 两类之和',
-    ob.length === oa.length + oo.length,
-    `并集 ${ob.length} 条 vs 单类之和 ${oa.length + oo.length}`)
+  const expectUnion = Math.min(replayCap, totalApproval + totalObserve)
+  record('B3 kinds=[observe,approval] = 两类并集（回放上限内）',
+    ob.length === expectUnion,
+    `并集 ${ob.length} 条 vs 上限内期望 ${expectUnion}（单类 ${oa.length}+${oo.length}，全量 ${totalApproval}+${totalObserve}，回放上限 ${replayCap === Infinity ? '未触顶' : replayCap}）`)
 
   const conflict = await call('ecclaw_event_replay', { kind: 'approval', kinds: ['observe'], limit: 50000 })
   const cf = Array.isArray(conflict) ? conflict : []
@@ -223,8 +232,10 @@ function kindsInFile(file) {
     `取到 ${dt.length} 条（bogus 已忽略），与单类 approval 数一致=${dt.length === oa.length}`)
 
   /* ============ C. 汇总过滤 ============ */
-  const sumAll = await call('ecclaw_event_summary', {})
+  const sumAll = sumForB3
   const sumApproval = await call('ecclaw_event_summary', { kinds: ['approval'] })
+  const sumObserve = await call('ecclaw_event_summary', { kinds: ['observe'] })
+  const sumPage = await call('ecclaw_event_summary', { kinds: ['page'] })
   record('C1 summary kinds=[approval] 的 byKind 只有 approval',
     Object.keys(sumApproval?.byKind ?? {}).length === 1 &&
       (sumApproval?.byKind?.approval ?? 0) > 0,
@@ -232,10 +243,13 @@ function kindsInFile(file) {
   record('C2 summary kinds=[approval] 的 total 与单类条数一致',
     sumApproval?.total === oa.length,
     `total=${sumApproval?.total} vs 回放单类=${oa.length}`)
-  record('C3 summary 不带 kinds 时按全量聚合',
-    (sumAll?.byKind?.approval ?? 0) === allApproval &&
-      (sumAll?.byKind?.observe ?? 0) === allObserve,
-    JSON.stringify(sumAll?.byKind ?? {}))
+  // 原来拿「不带 kinds 的回放条数」当全量数 —— 回放上限 2000 会把多类合计截断，
+  // 而 summary 是全量聚合 → 两边口径不同。改成与逐类 summary 对拍（都是全量口径）。
+  record('C3 summary 不带 kinds 时按全量聚合（与逐类 summary 一致）',
+    (sumAll?.byKind?.approval ?? 0) === (sumApproval?.byKind?.approval ?? 0) &&
+      (sumAll?.byKind?.observe ?? 0) === (sumObserve?.byKind?.observe ?? 0) &&
+      (sumAll?.byKind?.page ?? 0) === (sumPage?.byKind?.page ?? 0),
+    `${JSON.stringify(sumAll?.byKind ?? {})} vs 逐类 ${JSON.stringify({ ...(sumApproval?.byKind ?? {}), ...(sumObserve?.byKind ?? {}), ...(sumPage?.byKind ?? {}) })}`)
 
   /* ============ D. 导出：过滤 + 拆分 ============ */
   const expOne = await call('ecclaw_event_export', { kinds: ['approval'], format: 'jsonl' })

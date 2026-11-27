@@ -176,7 +176,7 @@ async function openAndReadText(app, fileName) {
   record('表格对象 · 紧跟工作表头', d.text.includes('[工作表 数据]\n[表格]'), JSON.stringify(L.slice(0, 3)))
 
   d = await docText('tb2.xlsx')
-  record('表格对象 · 多表每表各占一行', d.text.includes('[表格] 仅显示名 (A1:A2) · 列 日期\n[表格] 带&名 (C1:D2) · 列 日期'), JSON.stringify(d.text.split('\n').slice(0, 3)))
+  record('表格对象 · 多表每表各占一行（phase53 起每表紧跟自己的 [表格属性] 行）', d.text.includes('[表格] 仅显示名 (A1:A2) · 列 日期\n[表格属性] 表头1行\n[表格] 带&名 (C1:D2) · 列 日期\n[表格属性] 表头1行'), JSON.stringify(d.text.split('\n').slice(0, 5)))
 
   /* --- E4 线程批注 --- */
   d = await docText('th1.xlsx')
