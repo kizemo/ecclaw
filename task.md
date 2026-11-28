@@ -4307,6 +4307,31 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **链路偏离留痕**：stage2 实施环遇 ctx-budget-guard 硬闸门（≥160K，Bash 被拒）→ 实现已落盘、门禁由控制环补跑并如实记录
   （`stage-2-implementation.md` §三 未把未跑项写成绿）；stage4 由控制会话派发，锁从 `start-relay:43248` 接管。
 
+## 第一百五十一阶段（2026-11-28 · 接力 Stage 2/4）：工作台「单成员组拖成员 = 拖整组」✅
+
+- **性质**：实施轮（渲染侧 + 纯函数；**IPC 契约未变 → 不触发全量 L1**）。
+- **本链四环**：stage1 取证复核与范围裁定（产品码零改动）→ stage2 实施（本阶段）→ stage3 验证与门禁 → stage4 收尾交接。
+- **做成**：**单成员分组**的成员标签被拖 = 拖**整个分组**（**第二个整组拖拽入口**，横排生效、垂直标签栏不生效），
+  与既有「拖分组徽标 = 整组挪位」共用同一个 starter。
+- **达笔铁证**（渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js` @1173559，逐字）：
+  `!T && groupId!=null && ($i.get(groupId)??0)<=1 ? Mn(k,"group",groupId) : Mn(k,"tab",tabId)`。
+- **改动（2 产品文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（`GroupableTab` 补可选 `pinned?: boolean`
+  + 纯函数 `singleMemberGroupId(tabs, assignment, tabId, groups?)`）·
+  `src/views/Workbench.tsx`（抽出唯一 starter `startGroupDrag(e, groupId)`；`onTabPointerDown` 加 C3 分支）·
+  `tools/suites/phase95-e2e.cjs`（并入 **20 条**断言）。
+- **口径要点**：C3 分支**只设** `groupDragRef`、**绝不**同时设 `dragRef`；成员计数**排除 pinned**；
+  垂直标签栏不进该分支；落点/提交零改动（`collectGroupSlots → resolveGroupSlotDrop → moveGroupInOrder →
+  api.host.reorderTabs`，一次 IPC）；组内连续由既有 `buildSegments` 保证。
+- **门禁**：typecheck 0 / build 0 / 纯函数自测 **13/0** / `phase95-e2e` **390 PASS / 0 FAIL / 1 SKIP** /
+  `phase96` **59–60/0/1–2** / `phase97` **33/0** / `phase98` **25/0** / `phase81` **28/0**；
+  受影响族合计 **535 PASS / 0 FAIL / 2–3 SKIP**；IPC 契约未变 → 全量 L1 沿用 **run183 = 3076/0/3**
+  （不跑 run184，理由写死 `docs/relay/stage-3-c3-l1-diff.md` §二）。
+- **交付**：`docs/relay/stage-1-c3-inventory.md`、`stage-2-c3-implementation.md`、`stage-3-c3-l1-diff.md`、
+  `stage-4-c3-closeout.md`、`handoff-ecclaw-phase151-final-2026-11-28.md`、README §5.156。
+- **链路偏离留痕**：桌面端模型分配卡两次停在 `state=review`（`CreateSession` 无真实 session id）⇒ 按协议 B2
+  未编造 id、未重复发起，改由控制器以 worker 子会话接管派发 stage2 / stage3；stage4 由控制器吸收执行
+  （写集只有文档 + 台账、无产品码）。台账 notes 已逐段留痕。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

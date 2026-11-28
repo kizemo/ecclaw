@@ -4034,6 +4034,34 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **未做（下一链候选）**：单成员组「拖成员标签 = 拖整组」第二入口（C3）／实时让位预览（C2）／
   C8 证书警告、C9 detached-toolbar 先取证；达笔明文密码页 = 安全红线，不做。
 
+## 5.156 工作台「单成员组拖成员 = 拖整组」（第一百五十一阶段 · 接力 Stage 2）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next3.md`；证据
+> `docs/relay/stage-1-c3-inventory.md` / `stage-2-c3-implementation.md` / `stage-3-c3-l1-diff.md` /
+> `stage-4-c3-closeout.md`；终版交接 `handoff-ecclaw-phase151-final-2026-11-28.md`。
+> **IPC 契约未改 → 不触发全量 L1**（沿用 run183 = 3076 / 0 / 3）。
+
+- **本环做成**：**单成员分组**的成员标签被拖时 = 拖**整个分组**（**第二个整组拖拽入口**，横排生效、
+  垂直标签栏不生效）；与既有「拖分组徽标 = 整组挪位」共用同一个 starter（不新建第四条基建）。
+- **达笔铁证**（渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js` @1173559，逐字）：
+  `!T && groupId!=null && ($i.get(groupId)??0)<=1 ? Mn(k,"group",groupId) : Mn(k,"tab",tabId)`
+  —— `!T` = 非垂直；`组成员数<=1` = 该组恰好 1 个成员。
+- **产品改动（2 文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（`GroupableTab` 补可选 `pinned?: boolean`
+  + 纯函数 `singleMemberGroupId(tabs, assignment, tabId, groups?)`）·
+  `src/views/Workbench.tsx`（抽出 `startGroupDrag(e, groupId)`；`onTabPointerDown` 加分支）·
+  `tools/suites/phase95-e2e.cjs`（并入 **20 条**断言：单成员组走整组通道 / 多成员组仍走单标签通道 /
+  固定页不进 / 垂直不进 / 通道互斥的可观察差异）。
+- **门禁**：`pnpm typecheck` 0 / `pnpm build` 0；纯函数自测 **13 PASS / 0 FAIL**；
+  `phase95-e2e` **390 / 0 / 1**；`phase96` **59–60 / 0 / 1–2** · `phase97` **33 / 0** ·
+  `phase98` **25 / 0** · `phase81` **28 / 0**；受影响族合计 **535 PASS / 0 FAIL / 2–3 SKIP**；
+  全量 L1 沿用基线 **run183 = 3076 PASS / 0 FAIL / 3 SKIP（107 套）**。
+- **口径要点**：C3 分支**只设** `groupDragRef`、**绝不**同时设 `dragRef`（两条通道互斥）；
+  成员计数**排除 pinned**（ecclaw 固定页留在组内，照抄达笔含 pinned 会把「1 个成员」算成 2 ⇒ 分支静默失效）；
+  垂直标签栏不进该分支（落点轴是 y）；落点/提交零改动（复用 `collectGroupSlots → resolveGroupSlotDrop →
+  moveGroupInOrder → api.host.reorderTabs`，一次 IPC）；组内连续由既有 `buildSegments` 保证。
+- **未做（下一链候选）**：拖拽「实时让位」预览（C2，成本高）／证书警告页（C8，需再补一层证据）／
+  分离窗口·工具栏（C9，**会动契约 ⇒ 必跑全量**）；达笔明文密码页 = 安全红线，不做。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
