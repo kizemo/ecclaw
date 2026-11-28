@@ -1,3 +1,99 @@
+# Stage 3 · 验证与门禁（工作台标签排序线收官 · 2026-11-28）
+
+> 链：`docs/relay.json`（status=running / current_stage=3 / max_stages=4）
+> 计划：`docs/plan-relay-next2.md` Stage 3 · 本环：**relay-03of04**
+> 上环：`handoff-relay-stage2-tab-order-2026-11-28.md` · 实施证据：`docs/relay/stage-2-implementation.md`
+> 本环只做验证与门禁：**产品码零改动**，只新增本文件 + 台账回写。
+
+## 一、契约未变复核（本环独立复核，不采信上环自述）
+
+```text
+$ git status --short -- electron src
+ M src/lib/tab-groups.ts
+ M src/views/Workbench.tsx
+?? electron/shared/clear-data.js
+?? electron/shared/types.js
+?? src/logo_ec.psd
+
+$ git diff --stat -- electron src
+ src/lib/tab-groups.ts   | 105 +++++++++++++++
+ src/views/Workbench.tsx | 222 +++++++++++++++++++++++++++++++++++-
+ 2 files changed, 326 insertions(+), 1 deletion(-)
+```
+
+**结论：IPC 契约未改（PASS）。**
+
+- `electron/` 下**零已跟踪文件改动**；三个 `??` 是**历史遗留未跟踪文件**，且都在
+  `docs/RELAY-ADAPTATION.md` §3 禁止触碰清单里（`electron/shared/clear-data.js` /
+  `electron/shared/types.js` / `src/logo_ec.psd`），**不属于本链写集**，未动。
+- 本链实际改动 = `src/lib/tab-groups.ts` + `src/views/Workbench.tsx`（+ stage 2 已并入的
+  `tools/suites/phase95-e2e.cjs`）。全部在**渲染侧 / 纯函数**，无 IPC 通道、无主进程契约改动。
+
+## 二、门禁证据表（逐项）
+
+| # | 门禁 | 结果 | 证据（`C:/Temp/ecclaw-verify/`） | 本环复核 |
+|---|---|---|---|---|
+| G1 | 契约扫描 | **PASS** | 本文 §一 命令原文 | 亲自执行 |
+| G2 | `pnpm typecheck` | **PASS**（退出 0，无 TS 报错） | `stage2-typecheck.log`（19:37:43） | 读日志 |
+| G3 | `pnpm build` | **PASS**（3 段构建全绿，产物 `out/`） | `stage2-build.log`（19:37:48） | 读日志 |
+| G4 | 纯函数自测 | **PASS 15 / FAIL 0** | `phase149-selftest.cjs` | **亲自重编译重跑**：`npx tsc src/lib/tab-groups.ts --outDir C:/Temp/ecclaw-verify/tg149v ...` → `node phase149-selftest.cjs` → `PASS=15 FAIL=0` |
+| G5 | `phase95-e2e` | **370 PASS / 0 FAIL / 1 SKIP** | `gui-phase95-e2e-r3.log`（19:51:57） | 读产物行 |
+| G6 | `phase96-e2e` | **59 PASS / 0 FAIL / 2 SKIP** | `gui-phase96-e2e.log`（19:53:56） | 读产物行 |
+| G7 | `phase97-e2e` | **33 PASS / 0 FAIL** | `gui-phase97-e2e.log`（19:56:06） | 读产物行 |
+| G8 | `phase98-e2e` | **25 PASS / 0 FAIL** | `gui-phase98-e2e.log`（19:56:34） | 读产物行 |
+| G9 | `phase81-e2e` | **28 PASS / 0 FAIL** | `gui-phase81-e2e.log`（19:57:14） | 读产物行 |
+| G10 | 全量 L1（107 套） | **不要求（见 §三）** | 基线 `run183-full.log`（2026-11-27 23:43） | — |
+
+SKIP 明细（不计回归）：phase95 = 1（OS 级/环境相关），phase96 = 2（既有口径）。
+G5–G9 五份日志均为 **2026-11-28 19:51–19:57**，与 stage 2 改动同批，非陈旧绿。
+
+## 三、L1 决策（逐字理由）
+
+> **IPC 契约未变**：`git status --short -- electron src` 显示 `electron/` 下零已跟踪文件改动；
+> 仅 `src/lib/tab-groups.ts` 与 `src/views/Workbench.tsx` 被修改（外加 `tools/suites/phase95-e2e.cjs`）。
+> 按 `docs/plan-relay-next2.md` Stage 3 与 Stage 2 门禁（「若改了 IPC 契约 ⇒ 必须跑全量 L1（run184）」），
+> 契约未变 ⇒ **不跑全量 107 套 L1（run184）**；沿用基线 **run183 = 3076 PASS / 0 FAIL / 3 SKIP**，
+> 理由按计划要求写死于此。
+
+补充口径：基线 `run183-full.log` 末行 `=== ALL: 3076 PASS / 0 FAIL / 3 SKIP（0 个套件有红）===`；
+套件表里 `two-stage-e2e` / `whitelist-e2e` 的 `PASS=0` 是既有「自包含套件未起」现象，**未被计红**，
+与 run182 对拍口径一致（上一链已确认零新红），本环不改基线。
+
+## 四、下一链候选再评估（达笔对齐剩余缺口）
+
+探针源：`C:/Temp/ecclaw-verify/asar/dist/renderer/assets/`（达笔渲染层 chunk，2026-11-17 快照，
+165 个 asset，其中 `browser-*` 21 个）。**达笔 chunk 名与业务无关**（phase114/120 铁律：真身在渲染层 chunk）。
+
+| # | 候选 | 铁证 / 状态 | 裁定 |
+|---|---|---|---|
+| C1 | 达笔 `browser-passwords-*.js`（密码页/保存密码） | **安全红线**：chunk 走 `window.__passwords` 预加载桥，`reveal(id)` 直接返回 `{id, password}` **明文**给渲染层（`browser-passwords-DInHm68y.js`：`window.__passwords` / `reveal` / `{id:s,password:i.password}`）；chunk 内 `localStorage` / `indexedDB` / `sessionStorage` / `savePassword` **均 0 命中** → 明文经桥直出。ecclaw 无密码管理器后端。 | **不做（security red line）** |
+| C2 | 拖拽「实时让位」预览（单标签逐格 translate + 整组 `--group-preview-left/right`） | 已取证：stage-1 §2.3（chunk `mermaid-GHXKKRXX-BVo0TXde.js` @1178655 `tn = useMemo`）。成本高、断言难，stage 1 判定留作候选。 | **候选（成本高，下一链可选）** |
+| C3 | 单成员组「拖成员标签 = 拖整组」第二入口 | 已取证：stage-1 §2.1（`!T && groupId != null && ($i.get(groupId) ?? 0) <= 1` → `Mn(k,"group",groupId)`）。stage 2 只做了**徽标入口**，成员入口未做（stage-2 §四 已如实记）。 | **候选（增量小：`onTabPointerDown` 加分支）** |
+| C4 | `browser-group-panel-*.js`（标签分组） | 已由 **phase142** 对齐（分组徽标/面板/9 色/折叠/整组关闭）。 | **已对齐，不重做** |
+| C5 | `browser-downloads-*.js`（下载内容页） | 已由 **phase122** 对齐。 | **已对齐，不重做** |
+| C6 | `browser-history-*.js`（历史记录页） | 已由 **phase121** 对齐。 | **已对齐，不重做** |
+| C7 | 垂直标签栏 | 已由 **phase141** 对齐。 | **已对齐，不重做** |
+| C8 | `browser-cert-warning-*.js`（证书警告） | chunk 4,340 B，仅探到 `window.__certWarning` 桥；**ecclaw 侧现状未取证**，本环未展开。 | **needs evidence** |
+| C9 | `browser-detached-*.js` / `browser-toolbar-*.js` | 2,111 B / 780 B；单轮关键词扫描无命中，语义未定（疑似分离窗口 / 工具栏）。 | **needs evidence** |
+| C10 | 清理数据对话框「已保存的密码」项 | ecclaw 无密码管理器 → 无后端不给控件（[[ecclaw_settings_real_data_rules]]）。 | **不做（无后端）** |
+
+**给下一链的短清单（按性价比）**：C3（小增量，直接补 stage 2 缺口）→ C2（成本高，需排期）→
+C8/C9 先取证再定。C1/C4–C7/C10 已裁决，不再探。
+
+额度口径：本环遵守「短而有据」——未为凑数展开 C8/C9 的深挖，明确标 `needs evidence`，
+不把未核实项写成结论。
+
+## 五、本环产物与未做
+
+- 新增：本文件。
+- 台账：只经 `docs/relay/relay-ledger.ps1` 回写 `stage_done=3` + `bump_current_stage`（见回执）。
+- **未跑**：全量 L1 run184（理由见 §三）；**未改**任何产品码 / 套件 / 契约。
+- 禁止事项遵守：无 git commit/push/tag/stash/checkout/reset；无删除。
+
+---
+
+<!-- 归档：上一链（phase145 chain，2026-11-27）的 stage-3-l1-diff 原文保留如下，勿与当前链混淆 -->
+
 # 接力 Stage 3（新一轮 · 2026-11-27）：L1 全量对拍 run181 + 达笔拖拽排序候选评估
 
 > 阶段：**第一百四十五阶段**（L1 全量对拍 + 候选评估）

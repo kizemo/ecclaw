@@ -4289,6 +4289,24 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   Stage 2 会话是「恢复」而非新建（`CreateSession` 被额度闸门拒 → `LEDGER_SESSION_SKIPPED reason=no_session_id`）；
   收尾环**不新建下一环会话**（下一轮是新链，`status=running` 只接受人起）。
 
+## 第一百五十阶段（2026-11-28 · 接力 Stage 2/4）：工作台标签整组拖拽 + 顺序跨重启持久化 ✅
+
+- **性质**：实施轮（渲染侧 + 纯函数；**IPC 契约未变 → 不触发全量 L1**）。
+- **本链四环**：stage1 取证与候选裁定（D1 做 / D2 做 / D3 不做）→ stage2 实施（本阶段）→ stage3 验证与门禁 → stage4 收尾交接。
+- **做成**：① 拖**分组徽标** = 整组挪位（**第四条独立通道**，落点 = 顶层槽位 after-anchor，对齐达笔 `Us()`）；
+  ② 标签**顺序跨重启持久化**（settings 顶层扁平键 `browserTabOrder`，键 = `partition + '\0' + url`，不用 tabId）。
+- **改动（2 产品文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（`resolveGroupSlotDrop` +
+  `serializeTabOrder` / `parseTabOrder` / `restoreTabOrder` / `tabOrderSignature`）·
+  `src/views/Workbench.tsx`（徽标 pointer 通道 + 读写 effects）·
+  `tools/suites/phase95-e2e.cjs`（并入 **11 条**断言）。
+- **门禁**：typecheck 0 / build 0 / 纯函数自测 **15/0** / `phase95-e2e` **370 PASS / 0 FAIL / 1 SKIP** /
+  `phase96` **59/0/2** / `phase97` **33/0** / `phase98` **25/0** / `phase81` **28/0**；
+  IPC 契约未变 → 全量 L1 沿用 **run183 = 3076/0/3**（不跑 run184，理由写死 `docs/relay/stage-3-l1-diff.md` §三）。
+- **交付**：`docs/relay/stage-1-inventory.md`、`docs/relay/stage-2-implementation.md`、`docs/relay/stage-3-l1-diff.md`、
+  `handoff-ecclaw-phase150-final-2026-11-28.md`、README §5.155。
+- **链路偏离留痕**：stage2 实施环遇 ctx-budget-guard 硬闸门（≥160K，Bash 被拒）→ 实现已落盘、门禁由控制环补跑并如实记录
+  （`stage-2-implementation.md` §三 未把未跑项写成绿）；stage4 由控制会话派发，锁从 `start-relay:43248` 接管。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

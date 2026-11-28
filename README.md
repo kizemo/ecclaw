@@ -4011,6 +4011,29 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   **不编造会话 id**）；收尾环**不新建下一环会话**（下一轮是新链，`status=running` 只接受人起 → 此时拉会话会撞闸门
   回写 `blocked`、污染刚收官的台账）。
 
+## 5.155 工作台「标签整组拖拽」+ 标签顺序跨重启持久化（第一百五十阶段 · 接力 Stage 2）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next2.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-implementation.md` / `stage-3-l1-diff.md`；终版交接
+> `handoff-ecclaw-phase150-final-2026-11-28.md`。**IPC 契约未改 → 不触发全量 L1**。
+
+- **本环做成**：① 拖**分组徽标** = 整组挪位（**第四条独立通道**，不与「入组 / 同桶排序 / 空白移出」复用；
+  落点 = 顶层槽位 **after-anchor**，对齐达笔 `Us()`）；② 标签**顺序跨重启持久化**（settings 顶层扁平键
+  `browserTabOrder`，键 = `partition + '\0' + url`，**不用 tabId**）。
+- **达笔铁证**（渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js`）：`Us()` 整组挪位；主进程 TabStore 持久化
+  `tabs` 数组序（顺序即数组序）；**达笔没有插入线**（是实时让位 + 目标高亮 → 本轮不做，列下一链候选）。
+- **产品改动（2 文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（`resolveGroupSlotDrop` +
+  `serializeTabOrder` / `parseTabOrder` / `restoreTabOrder` / `tabOrderSignature`）·
+  `src/views/Workbench.tsx`（徽标 pointer 通道 + `browserTabOrder` 读写 effects）·
+  `tools/suites/phase95-e2e.cjs`（并入 **11 条**断言：D1×5 / D2×3 / 跨重启×2 / 原值还原×1）。
+- **门禁**：`pnpm typecheck` 0 / `pnpm build` 0；纯函数自测 **15/0**；`phase95-e2e` **370 PASS / 0 FAIL / 1 SKIP**；
+  `phase96` **59/0/2** · `phase97` **33/0** · `phase98` **25/0** · `phase81` **28/0**；
+  全量 L1 沿用基线 **run183 = 3076 PASS / 0 FAIL / 3 SKIP（107 套）**。
+- **口径要点**：还原必须在标签就绪后做（空标签时等）；写回**必须 `orderReady`** 才写（否则启动默认序覆盖盘上顺序）；
+  指纹相同不写；pinned 不参与整组挪位；折叠组只有徽标矩形。
+- **未做（下一链候选）**：单成员组「拖成员标签 = 拖整组」第二入口（C3）／实时让位预览（C2）／
+  C8 证书警告、C9 detached-toolbar 先取证；达笔明文密码页 = 安全红线，不做。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
