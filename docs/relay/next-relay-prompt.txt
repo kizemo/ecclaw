@@ -1,4 +1,4 @@
-You are relay stage 1 of an unattended relay chain in this repository.
+You are relay stage 2 of an unattended relay chain in this repository.
 
 WORKSPACE: F:\soft\00selfmade\ecclaw (absolute path, backslashes). Work only inside it.
 
@@ -6,25 +6,138 @@ READ FIRST (full paths, read in this order):
 1. F:\soft\00selfmade\ecclaw\docs\relay.json            (state machine truth)
 2. F:\soft\00selfmade\ecclaw\docs\AGENT-RELAY.md        (protocol)
 3. F:\soft\00selfmade\ecclaw\docs\RELAY-ADAPTATION.md   (project adjudication)
-4. F:\soft\00selfmade\ecclaw\docs\plan-relay-next2.md                   (source of truth for the target batch)
-5. F:\soft\00selfmade\ecclaw\docs\relay\start-relay.ps1 (this launcher, for the next stage)
-6. F:\soft\00selfmade\ecclaw\docs\relay\relay-lock.ps1  (lock protocol)
-7. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
+4. F:\soft\00selfmade\ecclaw\docs\plan-relay-next3.md  (source of truth for the target batch)
+5. F:\soft\00selfmade\ecclaw\docs\relay\stage-1-c3-inventory.md  (stage 1 ruling - READ THIS, it fixes your scope)
+6. F:\soft\00selfmade\ecclaw\docs\relay\start-relay.ps1 (this launcher, for the next stage)
+7. F:\soft\00selfmade\ecclaw\docs\relay\relay-lock.ps1  (lock protocol)
+8. F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 (ledger write gate)
 
-TARGET: 工作台标签排序线收官
+TARGET: C3 单成员组拖成员=拖整组
 
 STAGE PLAN:
-1. stage 1 scope inventory
+1. stage 1 取证复核与范围裁定（产品码零改动）DONE; 2. stage 2 实施 C3 成员入口 (YOU); 3. stage 3 验证与门禁; 4. stage 4 收尾与交接
 
 RULES:
 - Validate docs\relay.json before touching anything: status must be running, current_stage must equal your stage, current_stage must not exceed max_stages. If any check fails, commit status=blocked through the ledger gate (see RULES), explain what is missing, and stop.
 - Exactly one stage per session. A stage owns a declared write set; the controller never edits product code directly, dispatch a worker sub-session for code changes and state the single allowed write set in the dispatch brief.
-- Session naming: this link is relay-01of04, the next one is relay-02of04-<short stage name>. Keep the relay- prefix, the zero padded ordinal and the chain length intact: the session list is how a human reads the chain order, and relay-10 must not sort beside relay-1.
+- Session naming: this link is relay-02of04, the next one is relay-03of04-<short stage name>. Keep the relay- prefix, the zero padded ordinal and the chain length intact.
 - Never pass an effort field to session_create (the schema has no such field).
 - Concurrency: the lock file docs\relay\.relay.lock is owned by you. Call relay-lock.ps1 -Action renew every few turns. Do not create a second chain while the ledger has an in_progress stage.
 - Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe: (1) run pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status and read sha256 from its LEDGER_STATE line. (2) Write an ASCII JSON patch file under docs\relay\ using only append-only intent: stage_done, stage_fields, append_stage, sessions_append, notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage, next_session_id. (3) Validate it with -DryRun on the same command. (4) Commit it with -Action commit and that same sha256. A stale sha means the ledger moved under you: re-read status, rebuild the patch, retry once. Exit codes: 0 committed, 2 bad argument, 3 refused (CAS conflict or rule violation), 4 lock timeout, 5 unreadable patch. status=running is reserved for the human who starts the chain. If the gate refuses and you cannot satisfy it, stop and report rather than editing the ledger directly.
-- Git write operations (commit, push, tag, stash, checkout) are a human checkpoint: never perform them, stop and report instead.
+- Git write operations (push, tag, stash, checkout, reset, clean) are a human checkpoint: never perform them, stop and report instead. EXCEPTION (project ruling 2026-11-27, docs\RELAY-ADAPTATION.md §6): a LOCAL `git add <exact files>` + `git commit` (Conventional Commits, `git add -A` / `git add .` FORBIDDEN) IS ALLOWED on the main repo. Never push/tag/stash/checkout/reset/clean.
 - Write intermediate artifacts to files. Keep the conversation to pointers and conclusions. Do not fabricate acceptance evidence.
-- On completion: write docs\relay\stage-1-inventory.md, then commit that hand-off through the ledger gate (recipe above; it re-reads what it wrote and refuses to rewrite entries you did not create), then start the next stage with session_create using the same recipe, then call relay-lock.ps1 -Action adopt -SessionId <new session id>.
-- If the chain must stop: commit status=blocked with what is missing through the ledger gate (blocked_on_append plus set_status=blocked and an empty next_session_id), release the lock with relay-lock.ps1 -Action release, and explain in the final reply. Never start a next session in that case.
+- On completion: write YOUR stage artifact (see APPENDIX A for the exact file name), then commit that hand-off through the ledger gate, then start the next stage (see APPENDIX B for how), then call relay-lock.ps1 -Action adopt -SessionId <new session id>.
+- If the chain must stop: commit status=blocked with what is missing through the ledger gate (blocked_on_append plus set_status=blocked and an empty next_session_id), release the lock with relay-lock.ps1 -Action release, and explain in the final reply. Never start a new session in that case.
 The gate holds its own lock docs\relay\.ledger.lock, separate from the chain lock, so a ledger write cannot interleave with another writer.
+
+================ APPENDIX A — 本链（本 harness）适配口径 ================
+
+A1. 产物文件名：本链产物一律用 docs\relay\stage-<N>-c3-*.md：
+      stage 1 → docs\relay\stage-1-c3-inventory.md (DONE, do not touch)
+      stage 2 → docs\relay\stage-2-c3-implementation.md (YOURS)
+      stage 3 → docs\relay\stage-3-c3-l1-diff.md
+      stage 4 → docs\relay\stage-4-c3-closeout.md
+    上一链的 docs\relay\stage-1-inventory.md / stage-2-implementation.md / stage-3-l1-diff.md
+    是上一链的证据，**严禁覆盖 / 改写 / 删除**。
+
+A2. 台账当前形态：docs\relay.json 已有 stages[0] = stage 1 (status=done, session_id 已登记)。
+    所以 stage_done=2 会因「stage 未登记」被拒（exit 3）⇒ **必须两段式提交**：
+      ① patch = {"append_stage":{"id":2,"title":"stage 2 实施 C3 成员入口","status":"in_progress",
+         "deliverable":"docs\\relay\\stage-2-c3-implementation.md","acceptance":"...","session_id":"<你的 session id>"}}
+         → -Action status 取 sha → -DryRun → commit（拿到 LEDGER_COMMITED 才算过）
+      ② 重新 -Action status 取**新** sha → patch = {"stage_done":2,"stage_fields":{...},
+         "bump_current_stage":true,"sessions_append":["<你的 session id>"],"notes_append":["..."],
+         "ledger_docs_append":["docs\\relay\\stage-2-c3-implementation.md"]} → -DryRun → commit
+    append_stage 与 stage_done 不能放在同一段提交里。
+    patch 文件写纯 ASCII，放 docs\relay\ 下（如 p-n3-s2a.json / p-n3-s2b.json），**不提交进 git**。
+
+A3. 落盘位置：harness 可能把你放进 .claude\worktrees\desktop-main-<sid> 私有 worktree。
+    **所有写入 / 台账 / 锁 / git 提交一律用主仓绝对路径 F:\soft\00selfmade\ecclaw**，
+    绝不在 worktree 里写文件或提交。台账/闸门/锁脚本一律用
+    `pwsh -NoProfile -ExecutionPolicy Bypass -File F:\soft\00selfmade\ecclaw\docs\relay\relay-ledger.ps1 ...`。
+
+A4. 探针纪律：达笔 asar 快照会变，偏移量 / 字节长度不可跨阶段沿用 → 本链 Stage 1 已当场重探
+    （产物：docs\relay\stage-1-c3-inventory.md；快照源：C:/Temp/ecclaw-verify/asar/dist/renderer/assets/mermaid-GHXKKRXX-BVo0TXde.js，
+    1,230,842 B；关键 offset：成员入口判定 @1173559 len=87、`T`(vertical) @1144362 len=56、
+    组成员计数 map @1149614 len=123、徽标入口 ul @1173648 len=64）。
+    **Stage 2 不需要再探针**：直接按 stage-1-c3-inventory.md 的裁定实施。
+
+A5. 本环写集（Stage 2）：**只允许改** 以下三个产品/测试文件 + 本链产物文档 + 台账：
+      src\lib\tab-groups.ts     （新增纯函数，见 A6）
+      src\views\Workbench.tsx    （onTabPointerDown 加分支）
+      tools\suites\phase95-e2e.cjs（新增断言**并入**该套件，不新建套件文件）
+      docs\relay\stage-2-c3-implementation.md（你的产物）
+      docs\relay\p-*.json（台账 patch，中间态）
+      docs\relay.json（只经闸门）
+    **不要碰** electron\（IPC 契约零改动）/ src\styles.css / README.md / task.md / 其它套件文件 / AGENTS.md。
+
+A6. Stage 2 的确切范围（Stage 1 已裁定，照做，别自行扩大）：
+    ① 纯函数（src/lib/tab-groups.ts，**新增 1 个**，命名照用 Stage 1 裁定）：
+       export function singleMemberGroupId<T extends GroupableTab>(
+         tabs: T[], assignment: GroupAssignment, tabId: number
+       ): string | null
+       语义 = 该标签所属组的**非 pinned 成员数恰为 1**（即它自己是组里唯一成员）时返回该 groupId，否则 null。
+       纯函数、无 IPC、无副作用 ⇒ 可 node 秒级自测（自测脚本落 C:\Temp\ecclaw-verify\）。
+    ② 渲染侧（src/views/Workbench.tsx，onTabPointerDown，约 :1441 行）：
+       该标签有组 ∧ 该组非 pinned 成员数 == 1 ∧ **非垂直布局（!vertical）** ⇒
+         设 groupDragRef.current = { groupId, startX, startY, active: false }（与 onGroupChipPointerDown :1396 同形）
+         ⇒ **不设 dragRef.current**（两条通道不得同时激活）。
+       - 与 onGroupChipPointerDown 共用同一段 starter（不要写两份同形代码，也不要新建第四条基建）。
+       - **pinned 标签不进该分支**（对齐达笔 pinned 早退）。
+       - **垂直标签栏不进该分支**（对齐达笔 !T）。
+       - 落点/提交**零改动**：复用 collectGroupSlots → resolveGroupSlotDrop → moveGroupInOrder → api.host.reorderTabs(next)。
+       - **IPC 契约零改动**（electron/ 一律不碰）⇒ 不触发全量 L1。
+    ③ 测试：新增断言**并入** tools/suites\phase95-e2e.cjs（禁新建套件文件；禁改产品让断言变绿）。
+    ④ 门禁：pnpm typecheck 0 / pnpm build 0 / 纯函数自测 PASS / phase95-e2e 绿 /
+       受影响族 phase96 + phase97 + phase98 + phase81 全绿 /
+       **契约未变 ⇒ 不跑全量 L1**（沿用 run183 = 3076 PASS / 0 FAIL / 3 SKIP / 107 套，理由写进产物文档）。
+       受影响族跑批：`ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e`
+       （铁律 15：沙箱跑批、禁抢前台；先确认 8897/8898 mock 在监听且无同名 runner）。
+    ⑤ 收尾自检：产物文档写完后在会话里给出「非技术语言简述」（本阶段做了什么 + 下阶段要做什么，各 2~4 句，
+       不出现文件名/函数名/IPC/套件名等术语）。
+
+A7. 风险（Stage 1 记录，务必避开）：
+    - dragRef 与 groupDragRef 只能设一个；否则 pointerup 同时跑两条落点逻辑。
+    - 成员计数**必须排除 pinned**（否则「1 个成员」被算成 2 ⇒ 分支静默失效）。
+    - 垂直态落点轴是 y；误启用会把「拖成员」当「拖整组」在纵向轴上算落点。
+    - 组内连续由既有 buildSegments 保证，不需新写。
+    - 落点提交走既有 api.host.reorderTabs → 一次 IPC；别改契约。
+
+================ APPENDIX B — 下一环怎么起（本 harness） ================
+
+B1. 本 harness 没有 session_create，等价物是 **CreateSession**（批量 CreateSessions），参数：
+      title  = "relay-03of04-<短名>"（保持 relay-NNof04 前缀与补零）
+      prompt = 下一环的接力 prompt 正文（见 B3）
+      workDir= "F:\soft\00selfmade\ecclaw"
+      runtime= { providerId:"d62a63c5-a54e-4815-8b09-19d3fb71a3d9", modelId:"MiniMax-M3.1-Flash" }
+      userInstruction = { quote:"<用户本轮原话>" }  ← 带上，避免弹「模型分配卡」
+    **绝不传 effortLevel**。建环后用 ListSessions 取回 sessionId。
+
+B2. 失败处置（照做，别自行发挥）：
+    · CreateSession 报投递超时（state=launched/failed）但返回了 session id →
+      **不要重新 CreateSession**（会造成同阶段双派发），改用 SendSessionMessage 把简报补发给该 sessionId。
+    · 返回 state=review / requiresReview（没有真实 session id，只有人工审批卡）→
+      **不要编造 session id**；把「下一环无法建卡」如实写进 notes 并停下汇报，
+      由控制会话（controller）接管派发。收尾环（写集只有文档 + 台账、无产品码）可由本环吸收执行，
+      并在台账 notes 里**留痕偏离原因**。
+    · 起环后立刻 `pwsh ... relay-lock.ps1 -Action adopt -SessionId <新 id>` 转交锁；
+      起环失败则 `-Action release -SessionId <本环 id>`，不留死锁。
+
+B3. 下一环 prompt 正文：以本 prompt 为模板改写 RELAY 段落：stage 号 2→3、artifact 文件名按 A1、
+    写集按 plan-relay-next3.md 的 Stage 3 节、门禁按 Stage 3 节。其余段落原样保留。
+    落到 docs\relay\next-relay-prompt.txt（覆盖写）。
+
+B4. 台账里把下一环的会话 id 写进 next_session_id（patch 的 next_session_id 键）。
+
+================ APPENDIX C — 纪律补充 ================
+
+C1. 禁 git add -A / git add .；禁 push / tag / stash / checkout / reset / clean；禁新建套件文件
+    （新增断言并入 tools/suites/phase95-e2e.cjs）；禁改产品让断言变绿；禁跑真站 phase3s / phase3q。
+C2. 中间产物只落 C:\Temp\ecclaw-verify\（或 %TEMP%）；禁止在仓库根或家目录写临时文件。
+C3. 文档编码：docs\*.md / README.md / task.md = UTF-8 无 BOM + LF；写文件用
+    [System.IO.File]::WriteAllText(path, text, [Text.UTF8Encoding]::new($false))。
+C4. 单环工具调用 > 40 次仍未收敛 → 停下，如实写「未完成」，走停链分支（status=blocked）。
+C5. 会话开始时先读 F:\soft\00selfmade\ecclaw\AGENTS.md（项目铁律唯一源）与
+    F:\soft\00selfmade\ecclaw\docs\plan-relay-next3.md（真源）。
+C6. 不要删任何文件；不要改 .claude\ / .config\ 下的东西；不要碰
+    electron\shared\clear-data.js、electron\shared\types.js、src\logo_ec.psd、prompt-ecclaw-phase59-next.md。
