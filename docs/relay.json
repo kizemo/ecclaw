@@ -65,11 +65,25 @@
       "evidence": "commit 8777057 (src/lib/tab-groups.ts + src/views/Workbench.tsx + tools/suites/phase95-e2e.cjs + docs/relay/stage-2-c3-implementation.md); logs C:/Temp/ecclaw-verify/stage2-c3-{typecheck,build,selftest,suites}.log; contract scan: git status --short -- electron shows only untracked legacy clear-data.js/types.js (no tracked change)",
       "status": "done",
       "finished_at": "2026-11-28T23:12:53.3829277+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 verification and gates",
+      "deliverable": "docs\\relay\\stage-3-c3-l1-diff.md",
+      "acceptance": "contract scan: no tracked change under electron/; pnpm typecheck=0; pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families phase95/96/97/98/81 green; L1 not run because contract unchanged, baseline run183 (3076 PASS/0 FAIL/3 SKIP, 107 suites) reused; next-candidate short list written with evidence status and cost estimate",
+      "session_id": "88544396-364d-4f44-b79b-8722a3bfb189",
+      "artifact": "docs\\relay\\stage-3-c3-l1-diff.md",
+      "product_code_changed": false,
+      "gate": "pnpm typecheck=0; pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families batch 535 PASS/1 FAIL/2 SKIP -> phase95 single-run recheck 390 PASS/0 FAIL/1 SKIP (red classified as cross-instance browserTabOrder race, not a C3 regression); L1 not run (contract unchanged, baseline run183 3076 PASS/0 FAIL/3 SKIP, 107 suites reused)",
+      "evidence": "contract scan: git status --short -- electron shows only untracked legacy electron/shared/clear-data.js and electron/shared/types.js; git diff --stat -- electron empty; logs C:/Temp/ecclaw-verify/stage3-c3-typecheck.log, stage3-c3-build.log, stage3-c3-selftest.log, stage3-c3-suites.log, C:/Temp/ecclaw-verify/stage3/gui-phase95-e2e.log and siblings, rerun C:/Temp/ecclaw-verify/stage3-c3-suites-rerun.log and C:/Temp/ecclaw-verify/stage3-rerun/gui-phase95-e2e.log",
+      "status": "done",
+      "finished_at": "2026-11-28T23:34:40.5150215+08:00"
     }
   ],
   "sessions": [
     "e1f4c7ca-0d43-41a2-a32f-699e52be71d4",
-    "a38109d4468d5eb64"
+    "a38109d4468d5eb64",
+    "88544396-364d-4f44-b79b-8722a3bfb189"
   ],
   "notes": [
     "stage1 c3 done: dabi member-entry source re-probed with fresh offsets (chunk unchanged since 2026-11-17 snapshot); T = browserTabPosition==='vertical' so !T = horizontal only; ($i.get(groupId)??0) = member count map so <=1 = exactly one member (the dragged tab itself).",
@@ -82,13 +96,17 @@
     "stage2 c3 render side: Workbench.tsx extracted a single group-drag starter startGroupDrag(e, groupId) now shared by onGroupChipPointerDown and the new onTabPointerDown branch; the branch sets groupDragRef ONLY and returns (dragRef never set -> two channels stay mutually exclusive); branch is skipped when vertical is true (dabi !T) and for pinned tabs; drop/commit path untouched (collectGroupSlots -> resolveGroupSlotDrop -> moveGroupInOrder -> api.host.reorderTabs), IPC contract unchanged.",
     "stage2 c3 gate evidence: pnpm typecheck rc=0 and pnpm build rc=0 in the main repo; pure function selftest 13 PASS/0 FAIL; affected families run with ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e = ALL 535 PASS / 0 FAIL / 3 SKIP (3 SKIP are sandbox OS-level key assertions, not regressions); 20 new assertions merged into tools/suites/phase95-e2e.cjs (phase95 370->390).",
     "stage2 c3 dispatch deviation: CreateSession for relay-02of04-c3-implementation returned state=review requiresReview=true (desktop model-allocation card, no real session id) both from the stage-1 session and from the controller, so the desktop card stayed unapproved. Per relay brief B2 no session id was fabricated; the controller (phase151, session 88544396) instead dispatched a worker sub-session (agentId a38109d4468d5eb64) with the full stage-2 brief from docs/relay/next-relay-prompt.txt and the single allowed write set, and the controller wrote the ledger via relay-ledger.ps1.",
-    "stage2 c3 L1 decision: contract unchanged (electron/ has no tracked modification) -> full L1 not required, baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP (107 suites) reused; rationale recorded in docs/relay/stage-2-c3-implementation.md."
+    "stage2 c3 L1 decision: contract unchanged (electron/ has no tracked modification) -> full L1 not required, baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP (107 suites) reused; rationale recorded in docs/relay/stage-2-c3-implementation.md.",
+    "stage3 c3 done: contract scan clean (electron/ has no tracked change) -> full L1 not required, baseline run183 (3076 PASS/0 FAIL/3 SKIP, 107 suites) reused; typecheck=0 build=0; pure function selftest 13 PASS/0 FAIL; artifact docs/relay/stage-3-c3-l1-diff.md.",
+    "stage3 c3 affected families: batch ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e = 535 PASS / 1 FAIL / 2 SKIP; the single red (phase149/144 startup order restore, p144b before p144) turned green on single-run recheck (390 PASS/0 FAIL/1 SKIP) and is classified as a cross-instance browserTabOrder settings race, unrelated to the C3 change; product code was not touched.",
+    "stage3 c3 candidates re-evaluated against the repo and the dabi asar snapshot: C2 drag live-shift preview (dabi chunk @1189738/@1189771 --group-preview-left/right inline CSS vars, ecclaw 0 hits -> gap confirmed, cost high), C8 cert warning page (browser-cert-warning-CWEeSF6X.js holds 6 ERR_CERT_* messages, ecclaw has no certificate-error handling -> gap confirmed, one more evidence round needed), C9 detached window / toolbar (browser-detached 2111 B, browser-toolbar 780 B, ecclaw has a single BrowserWindow -> gap confirmed, needs evidence and would touch the IPC contract), C1 plaintext password page = security red line, C4-C7 already aligned, C10 no backend."
   ],
   "ledger_docs": [
     "docs\\relay\\stage-1-inventory.md",
     "docs\\relay\\stage-1-c3-inventory.md",
-    "docs\\relay\\stage-2-c3-implementation.md"
+    "docs\\relay\\stage-2-c3-implementation.md",
+    "docs\\relay\\stage-3-c3-l1-diff.md"
   ],
-  "current_stage": 3,
-  "updated_at": "2026-11-28T23:12:53.4094535+08:00"
+  "current_stage": 4,
+  "updated_at": "2026-11-28T23:34:40.5760960+08:00"
 }
