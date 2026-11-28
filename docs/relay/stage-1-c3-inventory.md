@@ -211,6 +211,9 @@ export function singleMemberGroupId<T extends GroupableTab>(
 - `pnpm typecheck` / `pnpm build`：见 `C:/Temp/ecclaw-verify/stage1-c3-typecheck.log` / `stage1-c3-build.log`（退出码 0）；
 - **L1 不跑**：本环未改任何产品码/IPC 契约 ⇒ 沿用 run183 基线（3076/0/3），不触发全量。
 - **台账**：三段提交全部 `LEDGER_COMMITED`（append_stage → stage_done → notes 偏离留痕），`current_stage` 1→2，`sessions`=1。
-- **本文件的本地 git 提交在本环末尾未完成**：会话尾部触发 ctx-budget 硬闸门（160,008 / 160,000 tok）→ Bash 被禁，
-  故 `git add docs/relay/stage-1-c3-inventory.md docs/relay.json docs/relay/next-relay-prompt.txt` + `git commit`
-  留待下一会话执行（命令见 `handoff-ecclaw-relay-c3-stage1-2026-11-28.md` §4.1）；**未执行 push/tag/stash/checkout/reset/clean**。
+- **本地 git 提交已完成**：`c9aedd3`（`docs(relay): stage1 C3 取证复核与范围裁定（台账 stage1 done + 下一环简报）`），
+  精确入库三文件：`docs/relay/stage-1-c3-inventory.md` / `docs/relay.json` / `docs/relay/next-relay-prompt.txt`；
+  **未执行** push / tag / stash / checkout / reset / clean（人工验收点）。
+- **stage 2 派发待人工批准**：`CreateSession`（relay-02of04-c3-implementation）返回 `state=review / requiresReview=true`，
+  只给草稿行 id、无真实 session id ⇒ 按 B2 **未编造** session id（台账 `next_session_id` 保持 null）。
+  完整 stage-2 简报已在盘：`docs/relay/next-relay-prompt.txt`；控制器会话 `88544396`（phase151）已收回链锁并接管派发。
