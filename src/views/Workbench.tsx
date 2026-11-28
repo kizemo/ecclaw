@@ -21,16 +21,22 @@ import {
   groupMembers,
   groupStateSignature,
   mergeGroupState,
+  moveGroupInOrder,
   parseGroupState,
+  parseTabOrder,
   pruneAssignment,
   pruneEmptyGroups,
   rectHit,
   reorderWithinBucket,
   resolveGroupDrop,
+  resolveGroupSlotDrop,
   resolveOrderDrop,
   restoreGroupAssignment,
+  restoreTabOrder,
   serializeGroupState,
+  serializeTabOrder,
   tabGroupKey,
+  tabOrderSignature,
   unionRects,
   unassignTab,
   type DropRect,
@@ -38,8 +44,10 @@ import {
   type GroupColor,
   type GroupDropResult,
   type GroupDropZone,
+  type GroupSlotRect,
   type OrderRect,
   type PersistedGroupState,
+  type PersistedTabOrder,
   type TabGroup
 } from '../lib/tab-groups'
 import {
@@ -157,6 +165,16 @@ const BOOKMARK_FOLDER_KEY = 'browserBookmarkFolders'
  * 分组定义（名称 / 颜色 / 折叠）+ 归属条目一起落。
  */
 const TAB_GROUPS_KEY = 'browserTabGroups'
+
+/**
+ * 第一百四十九阶段：标签顺序跨重启持久化（settings 顶层扁平键）。
+ *
+ * 落盘口径：主进程 `<userData>/ecclaw-settings.json` 的顶层扁平键 `browserTabOrder`，
+ * 经既有通用 settings:get / settings:set 通道写回 —— IPC 契约不变。
+ * 顺序语义对齐达笔会话 V2：**tabs 数组序即顺序**；键口径同 browserTabGroups
+ * （partition + '\0' + url，禁用 tabId —— 主进程 tabSeq 重启后重排）。
+ */
+const TAB_ORDER_KEY = 'browserTabOrder'
 
 /** 达笔同款默认文件夹名（`createFolder` 的缺省标题） */
 const DEFAULT_FOLDER_TITLE = '新建文件夹'
@@ -360,6 +378,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [tabDrag, setTabDrag] = useState<{ tabId: number; overGroupId: string | null } | null>(null)
   const dragRef = useRef<{ tabId: number; startX: number; startY: number; active: boolean } | null>(null)
   const dragSuppressRef = useRef(0)
+  /* 第一百四十九阶段：整组拖拽（第四条独立通道 —— 拖分组徽标 = 整段挪位，对齐达笔 Us()） */
+  const [groupDrag, setGroupDrag] = useState<{ groupId: string } | null>(null)
+  const groupDragRef = useRef<{ groupId: string; startX: number; startY: number; active: boolean } | null>(
+    null
+  )
   /** 首页伪标签是否在前台（true = 显示磁贴页，不占 viewport） */
   const [homeActive, setHomeActive] = useState(true)
   const [urlText, setUrlText] = useState('')
@@ -1130,6 +1153,69 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   }, [groups, tabGroupOf, tabs, groupsLoaded])
 
   /* ------------------------------------------------------------------
+   * 标签顺序跨重启持久化（第一百四十九阶段 · 对齐达笔会话 V2 tabs 数组序）
+   *
+   * 顺序权威 = 主进程 tabOrder（phase148 的 host:tabs-reorder）；
+   * 渲染侧只做两件事：启动时按落盘键序算目标序提交一次；顺序变了写回 settings。
+   *   - 键口径 partition + '\0' + url（禁用 tabId）；同一键多开按出现顺序配对；
+   *   - 坏数据 / 一个都对不上 → 不排序（fail-closed），也不回写（由后续变更自然覆盖）；
+   *   - 还原完成前禁止写回（否则会把盘上顺序覆盖成启动默认的 tabId 升序）。
+   * ------------------------------------------------------------------ */
+  const orderStateRef = useRef<PersistedTabOrder | null>(null)
+  const [orderLoaded, setOrderLoaded] = useState(false)
+  /** 还原是否已处理完（true 之后才允许写回） */
+  const [orderReady, setOrderReady] = useState(false)
+  const orderAppliedRef = useRef(false)
+
+  // 启动：读回落盘顺序
+  useEffect(() => {
+    let alive = true
+    void api.settings.get().then((settings) => {
+      if (!alive) return
+      orderStateRef.current = parseTabOrder(settings[TAB_ORDER_KEY])
+      setOrderLoaded(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 还原：标签就绪后按存序算目标序 → 一次 reorderTabs（不新增 IPC）
+  useEffect(() => {
+    if (!orderLoaded || orderAppliedRef.current) return
+    if (!orderStateRef.current) {
+      orderAppliedRef.current = true
+      setOrderReady(true)
+      return
+    }
+    if (tabs.length === 0) return
+    const next = restoreTabOrder(
+      orderStateRef.current.keys,
+      tabs.map((t) => ({ tabId: t.tabId, partition: t.partition, url: t.url }))
+    )
+    orderAppliedRef.current = true
+    if (!next || next.join(',') === tabs.map((t) => t.tabId).join(',')) {
+      setOrderReady(true)
+      return
+    }
+    void api.host.reorderTabs(next).then((list) => {
+      applyTabs(list)
+      setOrderReady(true)
+    })
+  }, [orderLoaded, tabs, applyTabs])
+
+  // 写回：顺序变化（拖拽 / 开 / 关 / 固定）→ 落盘已提交序
+  useEffect(() => {
+    if (!orderLoaded || !orderReady || tabs.length === 0) return
+    const live = serializeTabOrder(
+      tabs.map((t) => ({ tabId: t.tabId, partition: t.partition, url: t.url }))
+    )
+    if (tabOrderSignature(live) === tabOrderSignature(orderStateRef.current)) return
+    orderStateRef.current = live
+    void api.settings.set({ [TAB_ORDER_KEY]: live })
+  }, [orderLoaded, orderReady, tabs])
+
+  /* ------------------------------------------------------------------
    * 标签拖拽入组（第一百四十三阶段 · 对齐达笔渲染层 gs()）
    * 落点判定是纯函数（src/lib/tab-groups.ts 的 resolveGroupDrop），
    * 这里只负责取几何：徽标矩形 + 组内标签包围盒。
@@ -1222,6 +1308,134 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     },
     [applyTabs, collectOrderRects, vertical]
   )
+
+  /* ------------------------------------------------------------------
+   * 整组拖拽（第一百四十九阶段 · 对齐达笔 Us()：第四条独立落点通道）
+   *
+   * 通道隔离（不得复用前三条）：
+   *   - 落徽标 / 落他组标签 = 入组（phase143）
+   *   - 落同桶标签 = 排序（phase148）
+   *   - 落空白 = 移出分组（phase143）
+   *   - 拖分组徽标 = 整段挪位（本通道：指针down 在徽标上，pointerup 只算槽位，不看标签命中）
+   * 落点 = 顶层槽位 after-anchor；pinned 不参与（提交时保持其原位置不动）。
+   * ------------------------------------------------------------------ */
+
+  /** 顶层槽位（未分组单标签 + 分组段整块；折叠组只取徽标矩形；pinned 排除） */
+  const collectGroupSlots = useCallback((): GroupSlotRect[] => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]')
+    if (!strip) return []
+    const live = tabsRef.current.filter((t) => !t.pinned)
+    const slots: GroupSlotRect[] = []
+    for (const seg of buildSegments(live, groupsRef.current, tabGroupOfRef.current)) {
+      if (seg.type === 'tab') {
+        const el = strip.querySelector(`[data-tab-id="${seg.tab.tabId}"]`)
+        if (!el) continue
+        const r = el.getBoundingClientRect()
+        slots.push({
+          groupId: null,
+          firstTabId: seg.tab.tabId,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom
+        })
+        continue
+      }
+      const first = seg.tabs[0]
+      if (!first) continue
+      const rects: DropRect[] = []
+      const chipEl = strip.querySelector(`[data-group-chip="${seg.group.id}"]`)
+      if (chipEl) {
+        const cr = chipEl.getBoundingClientRect()
+        rects.push({ left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom })
+      }
+      for (const el of Array.from(strip.querySelectorAll(`[data-group-id="${seg.group.id}"]`))) {
+        const r = el.getBoundingClientRect()
+        rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+      }
+      const box = unionRects(rects)
+      if (!box) continue
+      slots.push({
+        groupId: seg.group.id,
+        firstTabId: first.tabId,
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom
+      })
+    }
+    return slots
+  }, [])
+
+  /** 整组挪位：算目标序 → 一次现有 IPC（契约不变）→ 主进程 tabOrder 为准 */
+  const moveGroupTo = useCallback(
+    (groupId: string, x: number, y: number): void => {
+      const list = tabsRef.current
+      const order = list.map((t) => t.tabId)
+      const pinned = new Set(list.filter((t) => t.pinned).map((t) => t.tabId))
+      const rest = order.filter((id) => !pinned.has(id))
+      const members = rest.filter((id) => tabGroupOfRef.current[id] === groupId)
+      if (members.length === 0) return
+      const axis: 'x' | 'y' = vertical ? 'y' : 'x'
+      const beforeId = resolveGroupSlotDrop(collectGroupSlots(), groupId, axis === 'y' ? y : x, axis)
+      const moved = moveGroupInOrder(rest, members, beforeId)
+      if (moved.join(',') === rest.join(',')) return
+      // pinned 保持原槽位不动；非 pinned 槽位按新序填回
+      const next = order.slice()
+      let k = 0
+      for (let i = 0; i < next.length; i += 1) {
+        if (pinned.has(next[i])) continue
+        next[i] = moved[k]
+        k += 1
+      }
+      void api.host.reorderTabs(next).then(applyTabs)
+    },
+    [applyTabs, collectGroupSlots, vertical]
+  )
+
+  const onGroupChipPointerDown = useCallback((e: ReactPointerEvent, groupId: string): void => {
+    if (e.button !== 0) return
+    groupDragRef.current = { groupId, startX: e.clientX, startY: e.clientY, active: false }
+  }, [])
+
+  const onGroupDragPointerMove = useCallback((e: PointerEvent): void => {
+    const d = groupDragRef.current
+    if (!d) return
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
+      d.active = true
+      dragSuppressRef.current = Date.now()
+      setGroupDrag({ groupId: d.groupId })
+    }
+  }, [])
+
+  const onGroupDragPointerUp = useCallback(
+    (e: PointerEvent): void => {
+      const d = groupDragRef.current
+      groupDragRef.current = null
+      setGroupDrag(null)
+      if (!d || !d.active) return
+      moveGroupTo(d.groupId, e.clientX, e.clientY)
+    },
+    [moveGroupTo]
+  )
+
+  const groupMoveRef = useRef(onGroupDragPointerMove)
+  const groupUpRef = useRef(onGroupDragPointerUp)
+  useEffect(() => {
+    groupMoveRef.current = onGroupDragPointerMove
+    groupUpRef.current = onGroupDragPointerUp
+  })
+  useEffect(() => {
+    const move = (e: PointerEvent): void => groupMoveRef.current(e)
+    const up = (e: PointerEvent): void => groupUpRef.current(e)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [])
 
   /** 按下标签（可能开始拖拽；中键 / 关闭按钮不参与） */
   const onTabPointerDown = useCallback((e: ReactPointerEvent, tabId: number): void => {
@@ -2552,15 +2766,21 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               <button
                 key={`chip-${g.id}`}
                 type="button"
-                className={`wb-group-chip group-${g.color}${g.collapsed ? ' collapsed' : ''}${tabDrag?.overGroupId === g.id ? ' drop-target' : ''}`}
+                className={`wb-group-chip group-${g.color}${g.collapsed ? ' collapsed' : ''}${tabDrag?.overGroupId === g.id ? ' drop-target' : ''}${groupDrag?.groupId === g.id ? ' dragging' : ''}`}
                 data-testid={`wb-group-chip-${g.id}`}
                 data-group-chip={g.id}
                 draggable={false}
                 onDragStart={(e) => e.preventDefault()}
+                onPointerDown={(e) => onGroupChipPointerDown(e, g.id)}
                 aria-label={`分组 ${groupLabel(g)}`}
                 title={groupLabel(g)}
                 onClick={(e) => {
                   e.stopPropagation()
+                  // 第一百四十九阶段：刚拖完整组 → 抑制这次点击（否则会误开分组面板）
+                  if (Date.now() - dragSuppressRef.current < 400) {
+                    dragSuppressRef.current = 0
+                    return
+                  }
                   openGroupPanel(g.id, e.currentTarget)
                 }}
               >

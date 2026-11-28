@@ -2081,6 +2081,8 @@ function restoreWindow() {
   //   beforeId = after-anchor —— 落位后**紧跟在自己后面**的那个标签 id（不是「插到谁前面」）。
   // ecclaw 口径：顺序权威 = 主进程 tabOrder（新增 IPC host:tabs-reorder）；
   //   落同组标签 / 落同为未分组的标签 → 排序；落徽标 / 落他组标签 → 入组；落空白 → 移出分组。
+  // 第一百四十九阶段：先记下用户原有的标签顺序设置（收尾原样写回）
+  const p149OrigOrder = (await settingsGet()).browserTabOrder
   await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/s1'); await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/s2'); })()`)
   await sleep(1200)
   const p148List = await tabs()
@@ -2160,6 +2162,78 @@ function restoreWindow() {
     check('组内拖拽排序：主进程 tabOrder 也把 X 排到 Y 前',
       p148Main2.indexOf(p148X.tabId) < p148Main2.indexOf(p148Y.tabId), JSON.stringify(p148Main2))
   }
+  /* ---------- 整组拖拽 + 顺序跨重启持久化（第一百四十九阶段，对齐达笔渲染层 Us()） ---------- */
+  // D1：拖分组徽标 = 整段挪位（第四条独立落点通道；不与「入组 / 排序 / 移出」复用）
+  // D2：顺序 = tabs 数组序 → settings 顶层扁平键 browserTabOrder（键 = partition + NUL + url）
+  await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = 0; return true })()`)
+  await sleep(400)
+  const p149Members = await evaluate(`Array.from(document.querySelectorAll('[data-group-id="${p143Gid}"]')).map((e) => Number(e.getAttribute('data-tab-id')))`)
+  // 落点优先取组段前面最近的未分组标签；组已在最左时改取组后最近的未分组标签
+  // （两向都覆盖：组前落 0.25 = 放到目标前 / 组后落 0.75 = 放到目标后，保证一定产生位移）
+  // 组段位置一律以标签条真实顺序 p148DomOrder 为准，不按 className 猜
+  const p149DomBefore = await p148DomOrder()
+  const p149MemberSet = new Set(p149Members)
+  const p149GroupStart = p149DomBefore.findIndex((id) => p149MemberSet.has(id))
+  let p149TargetId = null
+  let p149Dir = 0
+  if (p149GroupStart >= 0) {
+    for (let i = p149GroupStart - 1; i >= 0; i -= 1) {
+      if (!p149MemberSet.has(p149DomBefore[i])) { p149TargetId = p149DomBefore[i]; p149Dir = -1; break }
+    }
+    if (p149TargetId === null) {
+      for (let i = p149DomBefore.length - 1; i >= 0; i -= 1) {
+        if (!p149MemberSet.has(p149DomBefore[i])) { p149TargetId = p149DomBefore[i]; p149Dir = 1; break }
+      }
+    }
+  }
+  const p149ChipPt = await p143Point(`[data-testid="wb-group-chip-${p143Gid}"]`)
+  const p149DropPt = p149TargetId === null ? null : await p148Point(`[data-testid="wb-tab-${p149TargetId}"]`, p149Dir < 0 ? 0.25 : 0.75)
+  check('准备：整组拖拽坐标（徽标 + 组前未分组标签左缘）',
+    !!p149ChipPt && !!p149DropPt && p149Members.length >= 2,
+    JSON.stringify({ chip: p149ChipPt, drop: p149DropPt, members: p149Members, target: p149TargetId }))
+  if (p149ChipPt && p149DropPt) {
+    await p143Drag(p149ChipPt, p149DropPt, async () => {
+      const cls = await evaluate(`(() => { const c = document.querySelector('[data-testid="wb-group-chip-${p143Gid}"]'); return c ? c.className : '' })()`)
+      check('拖徽标中：徽标进入 dragging 态', String(cls).includes('dragging'), String(cls))
+    })
+    await sleep(900)
+    const p149DomAfter = await p148DomOrder()
+    const p149FirstMember = p149Members[0]
+    check('整组拖拽：组段整体挪到落点槽位之前',
+      p149DomAfter.indexOf(p149FirstMember) >= 0 && (p149Dir < 0
+        ? p149DomAfter.indexOf(p149FirstMember) < p149DomAfter.indexOf(p149TargetId) &&
+          p149DomAfter.indexOf(p149FirstMember) < p149DomBefore.indexOf(p149FirstMember)
+        : p149DomAfter.indexOf(p149FirstMember) > p149DomAfter.indexOf(p149TargetId) &&
+          p149DomAfter.indexOf(p149FirstMember) > p149DomBefore.indexOf(p149FirstMember)),
+      JSON.stringify({ before: p149DomBefore, after: p149DomAfter, members: p149Members, target: p149TargetId, dir: p149Dir }))
+    const p149MembersAfter = await evaluate(`Array.from(document.querySelectorAll('[data-group-id="${p143Gid}"]')).map((e) => Number(e.getAttribute('data-tab-id')))`)
+    check('整组拖拽：成员保持连续且组内相对顺序不变',
+      p149MembersAfter.join(',') === p149Members.join(','),
+      JSON.stringify(p149MembersAfter))
+    check('整组拖拽不触发入组/移出（徽标计数仍 = 3）',
+      (await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)) === '3',
+      String(await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)))
+    check('拖拽结束不误开分组面板',
+      (await evaluate(`!!document.querySelector('[data-testid="wb-group-panel"]')`)) === false)
+  }
+
+  // D2：顺序写回 settings（必须在主进程序变更后与主进程序一致）
+  const p149Saved = await waitFor(`(async () => {
+    const s = await window.ecclaw.settings.get()
+    const o = s.browserTabOrder
+    if (!o || !Array.isArray(o.keys) || o.keys.length === 0) return null
+    const ts = await window.ecclaw.host.tabs()
+    const want = ts.map((t) => (t.partition || '') + String.fromCharCode(0) + (t.url || ''))
+    return o.keys.join('|') === want.join('|') ? o : null
+  })()`, 12000)
+  check('标签顺序写进 settings（顶层扁平键 browserTabOrder）', !!p149Saved,
+    p149Saved ? `keys=${p149Saved.keys.length}` : '未落盘或与主进程序不一致')
+  if (p149Saved) {
+    check('落盘顺序键用 partition+url 派生（含分隔符）',
+      p149Saved.keys.every((k) => typeof k === 'string' && k.includes(String.fromCharCode(0))))
+    check('落盘顺序版本号 = 1', p149Saved.version === 1, String(p149Saved.version))
+  }
+
   /* ---------- 分组跨重启持久化（第一百四十四阶段）：重启后分组还在 ---------- */
   // 口径：同一 user-data-dir 重启 → 分组徽标 + 组内归属都还在（对齐达笔 tab.groupId 序列化）
   // 用隔离 profile（不碰用户真实 profile）+ 独立 CDP 端口 9244
@@ -2212,6 +2286,23 @@ function restoreWindow() {
     const p144Disk = await p144WaitFor(`(async () => { const s = await window.ecclaw.settings.get(); const g = s.browserTabGroups; return (g && Array.isArray(g.entries) && g.entries.length >= 1) ? g : null })()`, 12000)
     check('隔离实例：分组状态已落盘', !!p144Disk, p144Disk ? `entries=${p144Disk.entries.length}` : '未落盘')
 
+    // 第一百四十九阶段：再开一个标签并反转主进程序 → 顺序写进 browserTabOrder
+    // （主进程 host-session 只按 tabMap 创建序落盘 → 重启后顺序本就丢失，靠渲染侧还原）
+    const p149IsoUrl2 = `http://127.0.0.1:${PORT}/p144b`
+    const p144List2 = await p144Eval(`(async () => (await window.ecclaw.host.openTab(${JSON.stringify(p149IsoUrl2)})))()`)
+    const p144Rev = (p144List2 || []).map((t) => t.tabId).reverse()
+    await p144Eval(`(async () => (await window.ecclaw.host.reorderTabs(${JSON.stringify(p144Rev)})))()`)
+    const p144OrderSaved = await p144WaitFor(`(async () => {
+      const s = await window.ecclaw.settings.get()
+      const o = s.browserTabOrder
+      if (!o || !Array.isArray(o.keys) || o.keys.length < 2) return null
+      const ts = await window.ecclaw.host.tabs()
+      const first = (ts[0].partition || '') + String.fromCharCode(0) + (ts[0].url || '')
+      return o.keys[0] === first ? o : null
+    })()`, 12000)
+    check('隔离实例：顺序写进 settings（browserTabOrder）', !!p144OrderSaved,
+      p144OrderSaved ? `keys=${p144OrderSaved.keys.length}` : '未落盘或首键不一致')
+
     // 杀掉实例 → 用同一个 user-data-dir 重启 → 分组应还在
     stopSandboxInstance(p144Inst.pid)
     p144Inst = null
@@ -2234,6 +2325,16 @@ function restoreWindow() {
       check('重启后组内标签恢复（带 in-group）', p144After.inGroup >= 1, String(p144After.inGroup))
       check('重启后徽标计数 = 1', p144After.count === '1', String(p144After.count))
     }
+    // 第一百四十九阶段：重启后顺序应由渲染侧按 browserTabOrder 还原（后开的 p144b 排在前）
+    const p149IsoRestored = await p144WaitFor(`(async () => {
+      const ts = await window.ecclaw.host.tabs()
+      const us = ts.map((t) => String(t.url || ''))
+      const b = us.findIndex((u) => u.endsWith('/p144b'))
+      const a = us.findIndex((u) => u.endsWith('/p144'))
+      return (b >= 0 && a >= 0 && b < a) ? us : null
+    })()`, 20000)
+    check('重启后标签顺序恢复（后开的 p144b 排在 p144 前）', !!p149IsoRestored,
+      JSON.stringify(p149IsoRestored))
     try { p144Ws.close() } catch { /* noop */ }
   } catch (e) {
     check('隔离实例跨重启验证', false, String((e && e.message) || e))
@@ -2246,6 +2347,12 @@ function restoreWindow() {
   const p144Back = (await settingsGet()).browserTabGroups
   check('还原用户原有分组设置', JSON.stringify(p144Back) === JSON.stringify(p144OrigGroups === undefined ? null : p144OrigGroups),
     `orig=${JSON.stringify(p144OrigGroups)} now=${JSON.stringify(p144Back)}`)
+
+  // 第一百四十九阶段：还原用户原有标签顺序设置（同上：浅合并 → 键删不掉 → 原样写回）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabOrder: ${JSON.stringify(p149OrigOrder === undefined ? null : p149OrigOrder)} }); return true })()`)
+  const p149Back = (await settingsGet()).browserTabOrder
+  check('还原用户原有标签顺序设置', JSON.stringify(p149Back) === JSON.stringify(p149OrigOrder === undefined ? null : p149OrigOrder),
+    `orig=${JSON.stringify(p149OrigOrder)} now=${JSON.stringify(p149Back)}`)
 
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()

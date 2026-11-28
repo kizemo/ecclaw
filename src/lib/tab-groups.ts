@@ -493,6 +493,111 @@ export function mergeGroupState(
   }
 }
 
+/* ------------------------------------------------------------------
+ * 整组拖拽（第一百四十九阶段 · 对齐达笔渲染层 Us()）
+ *
+ * 达笔铁证（mermaid-*.js @1175651 定义 / @1178055 调用）：
+ *   - 落点 = **顶层槽位**的 after-anchor（Us() 返回落位后紧跟其后的槽位首标签），
+ *     不是逐标签中点法；
+ *   - 顶层槽位 = 分组段（整块）/ 未分组单标签；pinned 页不参与；
+ *   - 提交后仍过 sT() 保组内连续（ecclaw 由 buildSegments + members 连块保证）。
+ * ------------------------------------------------------------------ */
+
+/** 顶层槽位矩形（分组段 = 徽标 + 成员包围盒；未分组标签 = 标签矩形） */
+export interface GroupSlotRect {
+  /** 分组 id；null = 未分组单标签槽 */
+  groupId: string | null
+  /** 槽位首标签 id（after-anchor 锚点） */
+  firstTabId: number
+  left: number
+  right: number
+  top?: number
+  bottom?: number
+}
+
+/**
+ * 整组拖拽落点 → after-anchor 锚点（对齐达笔 Us()）。
+ *
+ * 只比较**槽位中点**（分组段整块算一个槽位），跳过被拖的组自身：
+ * 指针在槽位中点之前 → 整段插到该槽位首标签之前；全都在指针之前 → 落到末尾（null）。
+ */
+export function resolveGroupSlotDrop(
+  slots: GroupSlotRect[],
+  dragGroupId: string,
+  pos: number,
+  axis: 'x' | 'y' = 'x'
+): number | null {
+  for (const s of slots) {
+    if (s.groupId === dragGroupId) continue
+    let mid: number | null = null
+    if (axis === 'y') {
+      if (s.top === undefined || s.bottom === undefined) continue
+      mid = (s.top + s.bottom) / 2
+    } else {
+      mid = (s.left + s.right) / 2
+    }
+    if (pos < mid) return s.firstTabId
+  }
+  return null
+}
+
+/* ------------------------------------------------------------------
+ * 标签顺序跨重启持久化（第一百四十九阶段 · 对齐达笔会话 V2 的 tabs 数组序）
+ *
+ * 达笔铁证（dabi-main.js @2426511 起）：会话 V2 载荷 `{version, tabs(数组序), groups, activeTabId}`，
+ *   顺序 = tabs 数组序；ecclaw 顺序权威在主进程 tabOrder，渲染侧只用同一派生键口径落盘。
+ * 键口径同 browserTabGroups：partition + '\0' + url（tabId 每次启动都重排，禁用）。
+ * ------------------------------------------------------------------ */
+
+/** 落盘的标签顺序（整体存 settings 顶层扁平键 browserTabOrder；数组序即顺序，允许重复键） */
+export interface PersistedTabOrder {
+  version: number
+  keys: string[]
+}
+
+/** 运行时标签序 → 落盘状态（数组序即顺序） */
+export function serializeTabOrder(tabs: GroupKeyedTab[]): PersistedTabOrder {
+  return { version: 1, keys: tabs.map((t) => tabGroupKey(t.partition, t.url)) }
+}
+
+/** 解析落盘顺序（坏数据 / 空序 → null；fail-closed） */
+export function parseTabOrder(raw: unknown): PersistedTabOrder | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as { keys?: unknown }
+  if (!Array.isArray(obj.keys)) return null
+  const keys: string[] = []
+  for (const k of obj.keys) if (typeof k === 'string') keys.push(k)
+  if (keys.length === 0) return null
+  return { version: 1, keys }
+}
+
+/**
+ * 按落盘键序算目标扁平序（tabId 数组）。
+ *
+ * 同一派生键多开 → 按落盘出现顺序与当前标签顺序一一配对（phase144 restoreGroupAssignment 同口径）；
+ * 没配上的标签按当前顺序补在末尾。**一个都对不上 → null**（标签全换了 / 坏数据 → 不排序）。
+ */
+export function restoreTabOrder(keys: string[], tabs: GroupKeyedTab[]): number[] | null {
+  const pool = tabs.map((t) => ({ tab: t, key: tabGroupKey(t.partition, t.url), used: false }))
+  const out: number[] = []
+  let matched = 0
+  for (const key of keys) {
+    const hit = pool.find((p) => !p.used && p.key === key)
+    if (!hit) continue
+    hit.used = true
+    matched += 1
+    out.push(hit.tab.tabId)
+  }
+  if (matched === 0) return null
+  for (const p of pool) if (!p.used) out.push(p.tab.tabId)
+  return out
+}
+
+/** 顺序指纹（用于判断「要不要写回」） */
+export function tabOrderSignature(state: PersistedTabOrder | null): string {
+  return state ? state.keys.join('\u0000|\u0000') : ''
+}
+
 /** 状态指纹（顺序无关）—— 用于判断「要不要写回」 */
 export function groupStateSignature(state: PersistedGroupState | null): string {
   if (!state) return ''
