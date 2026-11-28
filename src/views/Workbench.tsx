@@ -35,6 +35,7 @@ import {
   restoreTabOrder,
   serializeGroupState,
   serializeTabOrder,
+  singleMemberGroupId,
   tabGroupKey,
   tabOrderSignature,
   unionRects,
@@ -1393,10 +1394,21 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     [applyTabs, collectGroupSlots, vertical]
   )
 
-  const onGroupChipPointerDown = useCallback((e: ReactPointerEvent, groupId: string): void => {
-    if (e.button !== 0) return
+  /**
+   * 整组拖拽 starter（**唯一**入口）：分组徽标 + 单成员组的成员标签共用这一段。
+   * 只设 groupDragRef —— 不碰 dragRef（两条通道互斥，见下方 onTabPointerDown）。
+   */
+  const startGroupDrag = useCallback((e: ReactPointerEvent, groupId: string): void => {
     groupDragRef.current = { groupId, startX: e.clientX, startY: e.clientY, active: false }
   }, [])
+
+  const onGroupChipPointerDown = useCallback(
+    (e: ReactPointerEvent, groupId: string): void => {
+      if (e.button !== 0) return
+      startGroupDrag(e, groupId)
+    },
+    [startGroupDrag]
+  )
 
   const onGroupDragPointerMove = useCallback((e: PointerEvent): void => {
     const d = groupDragRef.current
@@ -1438,11 +1450,30 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   }, [])
 
   /** 按下标签（可能开始拖拽；中键 / 关闭按钮不参与） */
-  const onTabPointerDown = useCallback((e: ReactPointerEvent, tabId: number): void => {
-    if (e.button !== 0) return
-    if ((e.target as HTMLElement).closest('.wb-tab-x')) return
-    dragRef.current = { tabId, startX: e.clientX, startY: e.clientY, active: false }
-  }, [])
+  const onTabPointerDown = useCallback(
+    (e: ReactPointerEvent, tabId: number): void => {
+      if (e.button !== 0) return
+      if ((e.target as HTMLElement).closest('.wb-tab-x')) return
+      // 第一百五十一阶段（C3）：**单成员组**的成员标签 → 走整组挪位通道
+      // （对齐达笔 chunk @1173559：!T && groupId!=null && 组成员数<=1 → Mn(k,"group",gid)）
+      // 通道隔离：这里只设 groupDragRef，**不设** dragRef（两条通道不得同时激活）
+      // 排除项：垂直标签栏（达笔 !T）；固定页由纯函数早退（达笔 pinned 先 return）
+      if (!vertical) {
+        const gid = singleMemberGroupId(
+          tabsRef.current,
+          tabGroupOfRef.current,
+          tabId,
+          groupsRef.current
+        )
+        if (gid) {
+          startGroupDrag(e, gid)
+          return
+        }
+      }
+      dragRef.current = { tabId, startX: e.clientX, startY: e.clientY, active: false }
+    },
+    [startGroupDrag, vertical]
+  )
 
   const onDragPointerMove = useCallback(
     (e: PointerEvent): void => {

@@ -2342,6 +2342,162 @@ function restoreWindow() {
     if (p144Inst) stopSandboxInstance(p144Inst.pid)
   }
 
+  /* ---------- C3：单成员组拖成员 = 拖整组（第一百五十一阶段，对齐达笔 chunk @1173559） ---------- */
+  // 达笔口径：`!T && I.groupId!=null && ($i.get(I.groupId)??0)<=1 ? Mn(k,"group",gid) : Mn(k,"tab",id)`
+  //   - !T          = 非垂直标签栏（仅横排启用）
+  //   - 成员数 <= 1 = 该组**恰好 1 个成员**（被拖标签自己）
+  //   - pinned 早退：固定页永远不进整组通道
+  // 可观察差异（不靠最终顺序，靠拖拽中的形态）：
+  //   整组通道 → **分组徽标**进入 dragging 态；单标签通道 → **被拖标签**进入 dragging 态。
+  const c3ChipIds = () => evaluate(`Array.from(document.querySelectorAll('[data-group-chip]')).map((c) => c.getAttribute('data-group-chip'))`)
+  const c3Class = (sel) => evaluate(`(() => { const e = document.querySelector('${sel}'); return e ? e.className : null })()`)
+  /** 取元素上「不落在关闭按钮上」的坐标（横排 / 竖排通用） */
+  const c3Point = async (sel) => evaluate(`(() => {
+    const e = document.querySelector('${sel}');
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    const xs = [r.left + r.width * 0.5, r.left + 10, r.left + 4];
+    for (const x of xs) {
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit) continue;
+      if (hit.closest('.wb-tab-x')) continue;
+      if (hit === e || e.contains(hit)) return { x, y };
+    }
+    return null;
+  })()`)
+
+  // ① 造一个「只有 1 个成员」的组
+  const c3OldChips = await c3ChipIds()
+  await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/c3'); return true })()`)
+  await sleep(1500)
+  const c3List = await tabs()
+  const c3Tab = c3List[c3List.length - 1]
+  check('准备：单成员组的成员标签已开', !!c3Tab && String(c3Tab.url || '').includes('/c3'),
+    JSON.stringify(c3Tab && { tabId: c3Tab.tabId, url: c3Tab.url }))
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${c3Tab && c3Tab.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+  await click('wb-tab-ctx-group-add')
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+  await click('wb-tab-ctx-group-new')
+  await sleep(1200)
+  const c3NewChips = await c3ChipIds()
+  const c3Gid = c3NewChips.find((id) => !c3OldChips.includes(id)) || null
+  check('准备：单成员组已建（徽标计数 = 1）',
+    !!c3Gid && (await q(`[data-testid="wb-group-chip-${c3Gid}"] .wb-group-count`)) === '1',
+    JSON.stringify({ gid: c3Gid, chips: c3NewChips }))
+
+  // ② 单成员组的成员标签 → 走整组通道（徽标 dragging，成员标签不 dragging）
+  if (c3Gid) {
+    await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = s.scrollWidth; return true })()`)
+    await sleep(400)
+    const c3From = await c3Point(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+    check('准备：取到单成员组成员的坐标', !!c3From, JSON.stringify(c3From))
+    if (c3From) {
+      await p143Drag(c3From, { x: c3From.x + 30, y: c3From.y }, async () => {
+        await sleep(200)
+        const chipCls = await c3Class(`[data-testid="wb-group-chip-${c3Gid}"]`)
+        const tabCls = await c3Class(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+        check('单成员组：拖成员 → 徽标进入 dragging 态（整组通道）',
+          String(chipCls).includes('dragging'), String(chipCls))
+        check('单成员组：拖成员 → 成员标签本身不进入 dragging 态（未走单标签通道）',
+          !String(tabCls).includes('dragging'), String(tabCls))
+      })
+      await sleep(900)
+      check('单成员组：拖成员后仍留在原组（徽标计数 = 1）',
+        (await q(`[data-testid="wb-group-chip-${c3Gid}"] .wb-group-count`)) === '1',
+        String(await q(`[data-testid="wb-group-chip-${c3Gid}"] .wb-group-count`)))
+    }
+  }
+
+  // ③ 多成员组的成员标签 → 仍走单标签通道（成员 dragging，徽标不 dragging）
+  if (p143Gid) {
+    const c3Multi = await evaluate(`Array.from(document.querySelectorAll('[data-group-id="${p143Gid}"]')).map((e) => Number(e.getAttribute('data-tab-id')))`)
+    check('准备：多成员组有 ≥2 个成员', c3Multi.length >= 2, JSON.stringify(c3Multi))
+    if (c3Multi.length >= 2) {
+      const mFrom = await p148Point(`[data-testid="wb-tab-${c3Multi[0]}"]`, 0.5)
+      const mTo = await p148Point(`[data-testid="wb-tab-${c3Multi[1]}"]`, 0.25)
+      if (mFrom && mTo) {
+        await p143Drag(mFrom, mTo, async () => {
+          await sleep(200)
+          const chipCls = await c3Class(`[data-testid="wb-group-chip-${p143Gid}"]`)
+          const tabCls = await c3Class(`[data-testid="wb-tab-${c3Multi[0]}"]`)
+          check('多成员组：拖成员 → 成员标签进入 dragging 态（仍走单标签通道）',
+            String(tabCls).includes('dragging'), String(tabCls))
+          check('多成员组：拖成员 → 徽标不进入 dragging 态（未走整组通道）',
+            !String(chipCls).includes('dragging'), String(chipCls))
+        })
+        await sleep(900)
+        check('多成员组：拖成员后归属不变（徽标计数不变）',
+          (await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)) === String(c3Multi.length),
+          String(await q(`[data-testid="wb-group-chip-${p143Gid}"] .wb-group-count`)))
+      }
+    }
+  }
+
+  // ④ 固定页：把单成员组的成员 pin 住 → 该组非固定成员数 = 0 → 不进整组通道（达笔 pinned 早退）
+  if (c3Gid) {
+    await evaluate(`(async () => { await window.ecclaw.host.setTabPinned(${c3Tab.tabId}, true); return true })()`)
+    await sleep(1500)
+    const pinFrom = await c3Point(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+    const pinTo = await c3Point(`[data-testid="wb-group-chip-${c3Gid}"]`)
+    check('准备：取到固定页与所属组徽标的坐标', !!pinFrom && !!pinTo, JSON.stringify([pinFrom, pinTo]))
+    if (pinFrom && pinTo) {
+      await p143Drag(pinFrom, pinTo, async () => {
+        await sleep(200)
+        const chipCls = await c3Class(`[data-testid="wb-group-chip-${c3Gid}"]`)
+        const tabCls = await c3Class(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+        check('固定页：拖固定页 → 固定页进入 dragging 态（走单标签通道）',
+          String(tabCls).includes('dragging'), String(tabCls))
+        check('固定页：拖固定页 → 徽标不进入 dragging 态（未走整组通道）',
+          !String(chipCls).includes('dragging'), String(chipCls))
+      })
+      await sleep(900)
+    }
+    await evaluate(`(async () => { await window.ecclaw.host.setTabPinned(${c3Tab.tabId}, false); return true })()`)
+    await sleep(1200)
+    check('固定页：取消固定后恢复单成员组（徽标计数 = 1）',
+      (await q(`[data-testid="wb-group-chip-${c3Gid}"] .wb-group-count`)) === '1',
+      String(await q(`[data-testid="wb-group-chip-${c3Gid}"] .wb-group-count`)))
+  }
+
+  // ⑤ 垂直标签栏：不启用该入口（达笔 !T）→ 拖成员仍走单标签通道
+  const c3OrigPos = (await settingsGet()).browserTabPosition
+  await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${c3Tab && c3Tab.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+  await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+  await click('wb-tab-ctx-tab-position')
+  await sleep(1500)
+  const c3Vert = await evaluate(`!!document.querySelector('.wb-tabs-vertical')`)
+  check('准备：已切到垂直标签栏', c3Vert === true, String(c3Vert))
+  if (c3Vert) {
+    const vFrom = await c3Point(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+    const vTo = await c3Point(`[data-testid="wb-group-chip-${c3Gid}"]`)
+    check('准备：取到垂直态下的坐标', !!vFrom && !!vTo, JSON.stringify([vFrom, vTo]))
+    if (vFrom && vTo) {
+      await p143Drag(vFrom, vTo, async () => {
+        await sleep(200)
+        const chipCls = await c3Class(`[data-testid="wb-group-chip-${c3Gid}"]`)
+        const tabCls = await c3Class(`[data-testid="wb-tab-${c3Tab.tabId}"]`)
+        check('垂直标签栏：拖单成员组成员 → 成员标签进入 dragging 态（未走整组通道）',
+          String(tabCls).includes('dragging'), String(tabCls))
+        check('垂直标签栏：拖单成员组成员 → 徽标不进入 dragging 态',
+          !String(chipCls).includes('dragging'), String(chipCls))
+      })
+      await sleep(900)
+    }
+    // 切回水平
+    await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${c3Tab && c3Tab.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+    await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+    await click('wb-tab-ctx-tab-position')
+    await sleep(1500)
+    check('垂直标签栏：已切回水平', (await evaluate(`!!document.querySelector('.wb-tabs-vertical')`)) === false)
+  }
+  // 还原标签栏位置设置（浅合并 → 键删不掉 → 原样写回原值；原本没有则写回 null）
+  await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabPosition: ${JSON.stringify(c3OrigPos === undefined ? null : c3OrigPos)} }); return true })()`)
+  const c3PosBack = (await settingsGet()).browserTabPosition
+  check('还原原有标签栏位置设置', JSON.stringify(c3PosBack) === JSON.stringify(c3OrigPos === undefined ? null : c3OrigPos),
+    `orig=${JSON.stringify(c3OrigPos)} now=${JSON.stringify(c3PosBack)}`)
+
   // 还原用户真实 profile 的分组设置（浅合并 → 键删不掉 → 原样写回原值；原本没有则写回 null）
   await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabGroups: ${JSON.stringify(p144OrigGroups === undefined ? null : p144OrigGroups)} }); return true })()`)
   const p144Back = (await settingsGet()).browserTabGroups

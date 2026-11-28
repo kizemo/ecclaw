@@ -27,6 +27,11 @@ export interface TabGroup {
 /** 参与分组的最小标签信息（本模块只用到 tabId） */
 export interface GroupableTab {
   tabId: number
+  /**
+   * 是否是固定页（pinned）—— 可选、向后兼容（第一百五十一阶段 C3 引入）。
+   * 成员计数口径排除 pinned（达笔的 pinned 页在独立容器里，不占组成员名额）。
+   */
+  pinned?: boolean
 }
 
 /** 标签 id → 分组 id */
@@ -607,4 +612,53 @@ export function groupStateSignature(state: PersistedGroupState | null): string {
     .join('')
   const es = state.entries.map((e) => groupEntryId(e)).sort().join('')
   return `${gs}${es}`
+}
+
+/* ------------------------------------------------------------------
+ * 单成员组入口（第一百五十一阶段 · C3 · 对齐达笔渲染层 vh()）
+ *
+ * 达笔铁证（mermaid-*.js 渲染层 chunk @1173559，逐字原文）：
+ *   !T&&I.groupId!=null&&($i.get(I.groupId)??0)<=1?Mn(k,"group",I.groupId):Mn(k,"tab",I.id)
+ * 读法（三件套同时成立才走整组通道）：
+ *   - !T             = 非垂直标签栏（仅横排启用）
+ *   - groupId!=null  = 该标签属于某个分组
+ *   - 组成员数 <= 1  = 该组**恰好 1 个成员**（被拖标签自己就是组里唯一成员）
+ * 另：达笔 pinned 分支在更前面就 return ⇒ **固定页永远不进整组通道**。
+ *
+ * ecclaw 口径差异（有意为之，见 docs/relay/stage-1-c3-inventory.md 风险 4）：
+ *   达笔的 $i 统计**含 pinned**，但达笔的固定页住在独立容器里；
+ *   ecclaw 的固定页仍留在分组里 → 若照抄「含 pinned」会把「1 个成员」算成 2，
+ *   分支静默失效 ⇒ ecclaw 侧成员数**排除 pinned**，且 pinned 标签自己也不进这条通道。
+ *
+ * 本函数是**纯函数**（无 DOM / 无 Electron）⇒ 可在 node 里直接自测。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 单成员组的成员标签 → 其组 id；否则 null。
+ *
+ * @param tabs 参与判定的标签列表（需带 pinned 标记才生效；缺失 pinned 时按「非固定」算）
+ * @param assignment 标签 id → 分组 id
+ * @param tabId 被拖标签 id
+ * @param groups 现有分组定义（可选）：给了就检查组是否还在 —— **组已删 → null**
+ * @returns 该标签是「组里唯一的非固定成员」时返回组 id，否则 null
+ */
+export function singleMemberGroupId<T extends GroupableTab>(
+  tabs: T[],
+  assignment: GroupAssignment,
+  tabId: number,
+  groups?: TabGroup[]
+): string | null {
+  const gid = assignment[tabId]
+  if (!gid) return null
+  // 组已删 → 该标签按未分组处理（与 buildSegments 的既有口径一致）
+  if (groups && !groups.some((g) => g.id === gid)) return null
+  const target = tabs.find((t) => t.tabId === tabId)
+  // 找不到该标签（标签已关）或它是固定页 → 不进整组通道（对齐达笔 pinned 早退）
+  if (!target || target.pinned) return null
+  let count = 0
+  for (const t of tabs) {
+    if (t.pinned) continue
+    if (assignment[t.tabId] === gid) count += 1
+  }
+  return count === 1 ? gid : null
 }
