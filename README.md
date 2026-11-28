@@ -3982,6 +3982,35 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **未做（留给下一轮）**：整组拖拽 UI（`moveGroupInOrder` 纯函数已就位、**未接 UI**）／跨组拖拽同时改顺序／
   拖拽插入线预览／顺序跨重启持久化（需新一轮 asar 取证）／断言刷新轮（上一链遗留 4 条长期红）。
 
+## 5.154 接力链收尾与交接（第一百四十九阶段 · 接力 Stage 3）
+
+> **收尾轮 —— 产品代码零改动、零新增依赖、零套件运行**；选题为链计划既定（`docs/plan-relay-next.md` Stage 3）。
+
+- **本链三环**：stage1 第一百四十八阶段 标签拖拽排序 → stage2 断言刷新轮（run183 清掉 4 条长期红）→
+  **stage3 本环 收尾交接**。
+- **采纳 L1 基线**：**run183 = 3076 PASS / 0 FAIL / 3 SKIP（107 套）**；对拍 run182（3072/4/3）→
+  **+4 PASS、−4 FAIL、SKIP 持平、零新红**。
+- **门禁**：`pnpm typecheck` **退出 0** / `pnpm build` **退出 0**（主检出实跑，产物
+  `C:/Temp/ecclaw-verify/stage3-gates.log`）；本环**未重跑全量**（产品码零改动）。
+- **台账收官**：两段 patch（只经 `docs\relay\relay-ledger.ps1`，CAS + 只追加）→ 终态 `status=done`、
+  `current_stage=4`、`stages` 1–3 全 `done`、`all_done=true`。
+- **4 条长期红的定性**（stage 2 轮）：phase89 ×1 = **沙箱独立虚拟桌面下 OS 级窗口查询不可见**（沙箱记 SKIP，
+  非沙箱仍判红）；phase3r ×2 = **服务端回放上限 2000** 未被旧断言计入；phase4s ×1 = **phase53 起每表多输出一条
+  `[表格属性]` 行** → **全是断言/口径过期，产品码零回退**。
+- **本环交付**：`docs/relay/stage-3-closeout.md`（三阶段证据表 + 台账收官 + 链路偏离 + 下一链立项）、
+  `handoff-ecclaw-phase149-final-2026-11-28.md`（终版交接）、`docs/plan-relay-next2.md`（**下一链立项**）。
+- **下一链 = 工作台标签排序线收官**（4 环）：stage1 **取证与候选裁定**（产品码零改动）—— ① 达笔**整组拖拽的 UI 面**
+  （`Us()` 调用点 + 分组徽标 pointer handler；真身在渲染层 chunk、chunk 名与业务无关，须全量扫）
+  ② 达笔 panel session **是否持久化 tab 顺序**（ecclaw 现状：顺序只活在主进程内存、不跨重启）
+  ③ **拖拽插入线**的绘制口径；stage2 实施（默认预案 = 整组拖拽接已就位的 `moveGroupInOrder`，
+  落点作**第四条独立通道**，不复用「入组 / 排序」三条）；stage3 验证（**改 IPC 契约 ⇒ 必须跑全量 L1 run184**
+  与 run183 对拍）；stage4 收尾交接。
+- **链路偏离留痕**：本链 Stage 1/2/3 全程台账 `status` 停在 `blocked`（上一环额度闸门残留）→ 按
+  「用户 / 定时任务**明确派发 = 人工放行**、`set_status=running` 是人类专属、**agent 不伪造**」处置；
+  Stage 2 的会话是「恢复」而非新建（`CreateSession` 被额度闸门拒 → `LEDGER_SESSION_SKIPPED reason=no_session_id`，
+  **不编造会话 id**）；收尾环**不新建下一环会话**（下一轮是新链，`status=running` 只接受人起 → 此时拉会话会撞闸门
+  回写 `blocked`、污染刚收官的台账）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

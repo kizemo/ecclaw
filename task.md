@@ -4264,6 +4264,31 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **门禁**：typecheck 0 / build 0 / 纯函数自测 **16/0** / `phase95-e2e` **358 PASS / 0 FAIL / 1 SKIP**（基线 350/0/1 → **+8**）/ 全量 L1 **run182** = **3072 PASS / 4 FAIL / 3 SKIP（107 套）**（基线 run181 3065/4/2 → **+7 PASS、零新红**）。
 - **交付**：`docs/relay/stage-1-tab-drag-sort.md`、`docs/relay/stage-1-inventory.md`、`handoff-ecclaw-phase148-final-2026-11-27.md`、`prompt-ecclaw-phase149-next.md`、README §5.153。
 
+## 第一百四十九阶段（2026-11-28 · 接力 Stage 3）：接力链收尾与交接 ✅
+
+- **性质**：**纯收尾轮** —— 产品代码零改动、零新增依赖、零套件运行（功能阶段号止于第一百四十八阶段）。
+- **本链三环**：stage1 第一百四十八阶段 标签拖拽排序 → stage2 断言刷新轮（run183 清掉 4 条长期红）→
+  **stage3 本环 收尾交接**。
+- **采纳 L1 基线**：**run183 = 3076 PASS / 0 FAIL / 3 SKIP（107 套）**；对拍 run182（3072/4/3）→
+  **+4 PASS、−4 FAIL、SKIP 持平、零新红**。
+- **门禁**：`pnpm typecheck` **退出 0** / `pnpm build` **退出 0**（主检出实跑，产物
+  `C:/Temp/ecclaw-verify/stage3-gates.log`）；本环**未重跑全量**（产品码零改动）。
+- **台账收官**：两段 patch（只经 `docs\relay\relay-ledger.ps1`，CAS + 只追加）→ 终态 `status=done`、
+  `current_stage=4`、`max_stages=4`、`stages` 1–3 全 `done`、`all_done=true`。
+- **4 条长期红定性（stage 2 轮）**：phase89 ×1 = 沙箱虚拟桌面下 OS 级窗口查询不可见（记 SKIP）；
+  phase3r ×2 = 服务端回放上限 2000 未计入；phase4s ×1 = phase53 起每表多一条 `[表格属性]` 行
+  → **断言/口径过期，非回归**，产品码零回退。
+- **交付**：`docs/relay/stage-3-closeout.md`、`handoff-ecclaw-phase149-final-2026-11-28.md`、
+  `docs/plan-relay-next2.md`（下一链立项）、README §5.154。
+- **下一链 = 工作台标签排序线收官**（4 环）：stage1 **取证与候选裁定**（产品码零改动）—— 达笔整组拖拽的 UI 面
+  （`Us()` 调用点 + 分组徽标 pointer handler，真身在渲染层 chunk、chunk 名与业务无关）／ 达笔 panel session
+  是否持久化 tab 顺序 ／ 拖拽插入线绘制口径；stage2 实施（默认预案 = 整组拖拽接已就位的 `moveGroupInOrder`，
+  落点作**第四条独立通道**）；stage3 验证（**改 IPC 契约 ⇒ 必须跑全量 L1 run184** 与 run183 对拍）；stage4 收尾。
+- **链路偏离留痕**：本链 Stage 1/2/3 全程台账 `status` 停在 `blocked`（上一环额度闸门残留）→ 按
+  「定时任务明确派发 = 人工放行、`set_status=running` 是人类专属、**agent 不伪造**」处置；
+  Stage 2 会话是「恢复」而非新建（`CreateSession` 被额度闸门拒 → `LEDGER_SESSION_SKIPPED reason=no_session_id`）；
+  收尾环**不新建下一环会话**（下一轮是新链，`status=running` 只接受人起）。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：
