@@ -292,7 +292,12 @@ pnpm install
 pnpm dev          # 开发模式（electron-vite dev，监听 5173）
 pnpm build        # 三段构建 → out/main | out/preload | out/renderer
 pnpm typecheck    # tsc -p tsconfig.node.json / tsconfig.web.json
+pnpm dist         # 打 Windows 安装包（NSIS）→ C:\Temp\ecclaw-pack\dist\ecclaw-<version>-setup.exe
 ```
+
+> `pnpm dist` 会先在 `C:\Temp\ecclaw-pack\staging` 做一份 staging（`pnpm install --prod
+> --node-linker=hoisted`），再调 electron-builder 打包。**必须 staging**：pnpm 默认 symlink 布局下
+> electron-builder 打包 node_modules 会丢传递依赖（openclaw 有 66 个依赖）。
 
 > **pnpm 注意事项**：pnpm 默认不执行依赖的构建脚本，electron 的二进制下载（postinstall）会被跳过，
 > 表现为 `Error: Electron uninstall`。已在 `package.json` 里加 `"pnpm": { "onlyBuiltDependencies": ["electron"] }`；
