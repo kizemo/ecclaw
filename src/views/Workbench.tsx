@@ -15,6 +15,7 @@ import {
   GROUP_COLORS,
   assignTab,
   buildSegments,
+  computeGiveWayOffsets,
   createGroup,
   groupEntryId,
   groupLabel,
@@ -41,6 +42,8 @@ import {
   unionRects,
   unassignTab,
   type DropRect,
+  type GiveWayItem,
+  type GiveWayPlan,
   type GroupAssignment,
   type GroupColor,
   type GroupDropResult,
@@ -295,6 +298,42 @@ type RenderItem =
   | { kind: 'tab'; tab: HostTabInfo; group?: TabGroup }
 
 /**
+ * 第一百五十二阶段（C2）：拖拽让位的**基准**（拖拽刚激活时量一次）。
+ *
+ * 为什么缓存基准：让位会把别的槽位 translate 掉，而 `getBoundingClientRect()`
+ * 量的是**已位移**的位置 → 每次 pointermove 重新量会让落点判定越漂越远
+ * （见 docs/relay/stage-1-c2-inventory.md §七·8）。基准量一次、之后一直用。
+ */
+interface GiveWayBase {
+  /** 单标签档：非固定标签的扁平序（DOM 序） */
+  order: number[]
+  /** 单标签档：对应矩形（未位移基准） */
+  rects: OrderRect[]
+  /** 单标签档：让位槽位 */
+  tabItems: GiveWayItem[]
+  /** 整组档：顶层槽位矩形（分组段整块 / 未分组单标签） */
+  slots: GroupSlotRect[]
+  /** 整组档：让位槽位（与 slots 同序） */
+  slotItems: GiveWayItem[]
+}
+
+/** 标签条槽位间距（`.wb-tabs { gap: 2px }`；达笔同款 nT = 2） */
+const GIVE_WAY_GAP = 2
+
+/**
+ * 第一百五十二阶段（C2）：一次 pointermove 的产物 = 让位计划 + 落点插入标记。
+ *
+ * 落点插入标记 = 达笔「组内落点区间高亮」（`--group-preview-left/right` 裁切区间）
+ * 在 ecclaw **扁平渲染**（无分组容器）下的等价口径：画一道落在插入缝上的细条。
+ */
+interface GiveWayFrame {
+  /** 让位计划（哪些槽位平移多少） */
+  plan: GiveWayPlan
+  /** 落点插入缝（视口坐标；null = 本次没有有效落点） */
+  caret: { x: number; y: number } | null
+}
+
+/**
  * 第一百零八阶段：地址栏联想项（达笔 omnibox：历史 + 书签按分数合并）。
  * 历史候选来自主进程 host-history（分数：prefix 2000 / 包含 500、user+1000、
  * typed×50、visit×10、recency、agent-only −3000）；书签候选渲染侧合并
@@ -384,6 +423,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const groupDragRef = useRef<{ groupId: string; startX: number; startY: number; active: boolean } | null>(
     null
   )
+  /* 第一百五十二阶段（C2）：拖拽让位预览（对齐达笔渲染层 tn Map 两档） */
+  /** 当前让位计划（null = 没有让位 / 拖拽已结束） */
+  const [giveWay, setGiveWay] = useState<GiveWayPlan | null>(null)
+  /** 落点插入标记（标签条内容坐标；null = 不画）—— 达笔「组内落点区间高亮」的扁平等价 */
+  const [dropCaret, setDropCaret] = useState<{ x: number; y: number } | null>(null)
+  /** 让位基准（拖拽激活时量一次；之后一直用，避免位移后测量漂移） */
+  const giveWayBaseRef = useRef<GiveWayBase | null>(null)
+  /** 让位计划指纹（只在计划真变了时才 setState —— pointermove 每次都算，别每次都重渲染） */
+  const giveWaySigRef = useRef('')
+  /** 落点标记指纹（同上：指针每动一次都算，别每次都重渲染） */
+  const giveWayCaretSigRef = useRef('')
   /** 首页伪标签是否在前台（true = 显示磁贴页，不占 viewport） */
   const [homeActive, setHomeActive] = useState(true)
   const [urlText, setUrlText] = useState('')
@@ -1394,6 +1444,160 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     [applyTabs, collectGroupSlots, vertical]
   )
 
+  /* ------------------------------------------------------------------
+   * 拖拽让位预览（第一百五十二阶段 · C2 · 对齐达笔渲染层 tn Map）
+   *
+   * 两档 = 同一个机制（一张计划表的两列），区别只在作用对象：
+   *   - 单标签档（通道三：拖标签）：被拖标签**两侧的中间标签**逐个平移 ±(被拖宽 + gap)
+   *   - 整组档（通道四：拖组徽标 / 单成员组拖成员）：被拖组**两侧的中间槽位**逐个平移 ±(组宽 + gap)
+   *     （ecclaw 标签条扁平渲染、没有分组容器 ⇒ 整组档落到「组徽标 + 组内成员一起平移」）
+   *
+   * 落点锚点复用既有中点法（resolveOrderDrop / resolveGroupSlotDrop），不新写第二套规则。
+   * 让位只在拖拽中存在（松手即复位）；每次 pointermove 重算（无节流、无 rAF）。
+   * ------------------------------------------------------------------ */
+
+  /** 沿拖拽轴的槽位长度（横排 = 宽，竖排 = 高） */
+  const giveWayExtent = useCallback(
+    (r: { left: number; right: number; top?: number; bottom?: number }): number =>
+      vertical && r.top !== undefined && r.bottom !== undefined ? r.bottom - r.top : r.right - r.left,
+    [vertical]
+  )
+
+  /** 拖拽刚激活：量一次「未位移」的基准（之后每次 pointermove 都用这份，别再测实时 rect） */
+  const captureGiveWayBase = useCallback((): void => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]')
+    if (!strip) {
+      giveWayBaseRef.current = null
+      return
+    }
+    // 固定页不参与让位（达笔 pinned 在独立容器里，不进 Z.tabs）
+    const pinned = new Set(tabsRef.current.filter((t) => t.pinned).map((t) => t.tabId))
+    const order: number[] = []
+    const rects: OrderRect[] = []
+    const tabItems: GiveWayItem[] = []
+    for (const el of Array.from(strip.querySelectorAll('[data-tab-id]'))) {
+      const id = Number(el.getAttribute('data-tab-id'))
+      if (!Number.isFinite(id) || pinned.has(id)) continue
+      const r = el.getBoundingClientRect()
+      order.push(id)
+      rects.push({ tabId: id, left: r.left, right: r.right, top: r.top, bottom: r.bottom })
+      tabItems.push({ id: String(id), left: r.left, width: giveWayExtent(r), kind: 'tab' })
+    }
+    const slots = collectGroupSlots()
+    const slotItems: GiveWayItem[] = slots.map((s) =>
+      s.groupId
+        ? { id: s.groupId, left: s.left, width: giveWayExtent(s), kind: 'group' }
+        : { id: String(s.firstTabId), left: s.left, width: giveWayExtent(s), kind: 'tab' }
+    )
+    giveWayBaseRef.current = { order, rects, tabItems, slots, slotItems }
+  }, [collectGroupSlots, giveWayExtent])
+
+  /** 视口坐标 → 标签条内容坐标（标签条可横向滚动；绝对定位伪元素按内容坐标落位） */
+  const toStripPos = useCallback((p: { x: number; y: number }): { x: number; y: number } => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]')
+    if (!strip) return p
+    const r = strip.getBoundingClientRect()
+    return {
+      x: p.x - r.left + strip.scrollLeft,
+      y: p.y - r.top + strip.scrollTop
+    }
+  }, [])
+
+  /** 让位计划落到 state（指纹比对 → 计划没变就不重渲染） */
+  const applyGiveWay = useCallback(
+    (frame: GiveWayFrame | null): void => {
+      const plan = frame?.plan ?? null
+      const caret = frame?.caret ? toStripPos(frame.caret) : null
+      const sig = plan
+        ? `${Array.from(plan.tabOffsets.entries())
+            .map(([k, v]) => `${k}=${v}`)
+            .join(',')}|${Array.from(plan.groupOffsets.entries())
+            .map(([k, v]) => `${k}=${v}`)
+            .join(',')}`
+        : ''
+      const csig = caret ? `${Math.round(caret.x)},${Math.round(caret.y)}` : ''
+      if (sig === giveWaySigRef.current && csig === giveWayCaretSigRef.current) return
+      giveWaySigRef.current = sig
+      giveWayCaretSigRef.current = csig
+      setGiveWay(plan)
+      setDropCaret(caret)
+    },
+    [toStripPos]
+  )
+
+  /** 清掉让位（拖拽结束 / 取消 → 位移归零，元素回原位） */
+  const clearGiveWay = useCallback((): void => {
+    giveWayBaseRef.current = null
+    applyGiveWay(null)
+  }, [applyGiveWay])
+
+  /** 单标签档：拖标签时的让位计划（通道三） */
+  const computeTabGiveWay = useCallback(
+    (tabId: number, x: number, y: number): GiveWayFrame | null => {
+      const base = giveWayBaseRef.current
+      if (!base || base.order.length === 0) return null
+      const axis: 'x' | 'y' = vertical ? 'y' : 'x'
+      const pos = axis === 'y' ? y : x
+      const I = base.order.indexOf(tabId)
+      if (I < 0) return null
+      // 落点锚点 = 落位后紧跟在自己后面的那个槽位（既有中点法）
+      const beforeId = resolveOrderDrop(base.order, base.rects, tabId, pos, axis)
+      // 落点缝隙下标 = 锚点在「被拖者摘掉后的序列」里的下标（达笔 wm() 的 F 口径）
+      const rest = base.order.filter((id) => id !== tabId)
+      const F = beforeId === null ? rest.length : rest.indexOf(beforeId)
+      if (F < 0) return null
+      const plan = computeGiveWayOffsets(base.tabItems, String(tabId), F, GIVE_WAY_GAP)
+      // 落点插入缝（视口坐标）：锚点槽位的左（上）边；落到末尾 → 末尾槽位的右（下）边 + gap
+      const anchor = beforeId === null ? null : (base.rects.find((r) => r.tabId === beforeId) ?? null)
+      const tail = rest.length
+        ? (base.rects.find((r) => r.tabId === rest[rest.length - 1]) ?? null)
+        : null
+      const caret = anchor
+        ? { x: anchor.left, y: anchor.top ?? 0 }
+        : tail
+          ? { x: tail.right + GIVE_WAY_GAP, y: (tail.bottom ?? 0) + GIVE_WAY_GAP }
+          : null
+      return { plan, caret }
+    },
+    [vertical]
+  )
+
+  /** 整组档：拖组时的让位计划（通道四） */
+  const computeGroupGiveWay = useCallback(
+    (groupId: string, x: number, y: number): GiveWayFrame | null => {
+      const base = giveWayBaseRef.current
+      if (!base || base.slots.length === 0) return null
+      const axis: 'x' | 'y' = vertical ? 'y' : 'x'
+      const pos = axis === 'y' ? y : x
+      const I = base.slots.findIndex((s) => s.groupId === groupId)
+      if (I < 0) return null
+      // 落点锚点 = 顶层槽位（既有中点法；拖的组自身已被跳过）
+      const beforeId = resolveGroupSlotDrop(base.slots, groupId, pos, axis)
+      // 落点缝隙下标 = 锚点槽位在「被拖组摘掉后的槽位序」里的下标
+      let F: number
+      if (beforeId === null) {
+        F = base.slots.length - 1
+      } else {
+        const ai = base.slots.findIndex((s) => s.firstTabId === beforeId)
+        if (ai < 0) return null
+        F = ai < I ? ai : ai - 1
+      }
+      if (F < 0) return null
+      const plan = computeGiveWayOffsets(base.slotItems, groupId, F, GIVE_WAY_GAP)
+      // 落点插入缝（视口坐标）：锚点槽位的左（上）边；落到末尾 → 末尾槽位的右（下）边 + gap
+      const anchor = beforeId === null ? null : (base.slots.find((s) => s.firstTabId === beforeId) ?? null)
+      const restSlots = base.slots.filter((s) => s.groupId !== groupId)
+      const tail = restSlots.length ? restSlots[restSlots.length - 1] : null
+      const caret = anchor
+        ? { x: anchor.left, y: anchor.top ?? 0 }
+        : tail
+          ? { x: tail.right + GIVE_WAY_GAP, y: (tail.bottom ?? 0) + GIVE_WAY_GAP }
+          : null
+      return { plan, caret }
+    },
+    [vertical]
+  )
+
   /**
    * 整组拖拽 starter（**唯一**入口）：分组徽标 + 单成员组的成员标签共用这一段。
    * 只设 groupDragRef —— 不碰 dragRef（两条通道互斥，见下方 onTabPointerDown）。
@@ -1410,26 +1614,35 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     [startGroupDrag]
   )
 
-  const onGroupDragPointerMove = useCallback((e: PointerEvent): void => {
-    const d = groupDragRef.current
-    if (!d) return
-    if (!d.active) {
-      if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
-      d.active = true
-      dragSuppressRef.current = Date.now()
-      setGroupDrag({ groupId: d.groupId })
-    }
-  }, [])
+  const onGroupDragPointerMove = useCallback(
+    (e: PointerEvent): void => {
+      const d = groupDragRef.current
+      if (!d) return
+      if (!d.active) {
+        if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
+        d.active = true
+        dragSuppressRef.current = Date.now()
+        setGroupDrag({ groupId: d.groupId })
+        // 第一百五十二阶段（C2）：量一次未位移基准（整组档的槽位矩形）
+        captureGiveWayBase()
+      }
+      // 第一百五十二阶段（C2）：整组档让位计划（每次 pointermove 重算）
+      applyGiveWay(computeGroupGiveWay(d.groupId, e.clientX, e.clientY))
+    },
+    [applyGiveWay, captureGiveWayBase, computeGroupGiveWay]
+  )
 
   const onGroupDragPointerUp = useCallback(
     (e: PointerEvent): void => {
       const d = groupDragRef.current
       groupDragRef.current = null
       setGroupDrag(null)
+      // 第一百五十二阶段（C2）：松手 → 位移归零（元素回原位）
+      clearGiveWay()
       if (!d || !d.active) return
       moveGroupTo(d.groupId, e.clientX, e.clientY)
     },
-    [moveGroupTo]
+    [clearGiveWay, moveGroupTo]
   )
 
   const groupMoveRef = useRef(onGroupDragPointerMove)
@@ -1483,6 +1696,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
         d.active = true
         dragSuppressRef.current = Date.now()
+        // 第一百五十二阶段（C2）：量一次未位移基准（标签矩形 / 顶层槽位）
+        captureGiveWayBase()
       }
       const hit = resolveDrop(e.clientX, e.clientY, d.tabId)
       setTabDrag((prev) =>
@@ -1490,8 +1705,10 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           ? prev
           : { tabId: d.tabId, overGroupId: hit.groupId }
       )
+      // 第一百五十二阶段（C2）：单标签档让位计划（每次 pointermove 重算）
+      applyGiveWay(computeTabGiveWay(d.tabId, e.clientX, e.clientY))
     },
-    [resolveDrop]
+    [applyGiveWay, captureGiveWayBase, computeTabGiveWay, resolveDrop]
   )
 
   const onDragPointerUp = useCallback(
@@ -1499,6 +1716,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       const d = dragRef.current
       dragRef.current = null
       setTabDrag(null)
+      // 第一百五十二阶段（C2）：松手 → 位移归零（元素回原位）
+      clearGiveWay()
       if (!d || !d.active) return
       const current = tabGroupOf[d.tabId] ?? null
       // 第一百四十八阶段：落点若在「同桶」标签上 → 排序（分组内重排 / 未分组之间重排）
@@ -1511,7 +1730,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       if (hit.groupId && hit.groupId !== current) addTabToGroup(d.tabId, hit.groupId)
       else if (!hit.groupId && current) removeTabFromGroup(d.tabId)
     },
-    [addTabToGroup, removeTabFromGroup, reorderTab, resolveDrop, tabGroupOf, tabIdAtPoint]
+    [
+      addTabToGroup,
+      clearGiveWay,
+      removeTabFromGroup,
+      reorderTab,
+      resolveDrop,
+      tabGroupOf,
+      tabIdAtPoint
+    ]
   )
 
   const dragMoveRef = useRef(onDragPointerMove)
@@ -1530,6 +1757,22 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       window.removeEventListener('pointerup', up)
     }
   }, [])
+
+  /**
+   * 第一百五十二阶段（C2）：拖拽被**取消**（浏览器接管 / 指针丢失）→
+   * 让位位移复位、拖拽通道关闭（取消的拖拽不提交落点）。
+   */
+  useEffect(() => {
+    const cancel = (): void => {
+      dragRef.current = null
+      groupDragRef.current = null
+      setTabDrag(null)
+      setGroupDrag(null)
+      clearGiveWay()
+    }
+    window.addEventListener('pointercancel', cancel)
+    return () => window.removeEventListener('pointercancel', cancel)
+  }, [clearGiveWay])
 
   /* ------------------------------------------------------------------
    * 标签页右键菜单（第一百二十阶段 · 对齐达笔 browser-ctx-menu）
@@ -2756,9 +2999,19 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     >
       {/* 标签条 */}
       <div
-        className={vertical ? 'wb-tabs wb-tabs-vertical' : 'wb-tabs'}
+        className={
+          (vertical ? 'wb-tabs wb-tabs-vertical' : 'wb-tabs') +
+          // 第一百五十二阶段（C2）：拖拽中 → 让位过渡关掉（位移即时跟手；松手后才有回位动画）
+          (tabDrag || groupDrag ? ' give-way-dragging' : '')
+        }
         data-testid="wb-tabs"
         data-tab-position={tabPosition}
+        style={
+          // 第一百五十二阶段（C2）：落点插入标记的位置（标签条内容坐标；伪元素按它画细条）
+          dropCaret
+            ? ({ '--wb-drop-caret': `${vertical ? dropCaret.y : dropCaret.x}px` } as CSSProperties)
+            : undefined
+        }
         onContextMenu={(e) => {
           // 标签条空白处 → 达笔同款「新建标签页 / 重新打开关闭的标签页」
           if ((e.target as HTMLElement).closest('.wb-tab')) return
@@ -2793,6 +3046,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           /* 第一百四十二阶段：分组徽标（达笔 `.tab-group-chip` / `[data-group-chip]`） */
           if (item.kind === 'chip') {
             const g = item.group
+            /* 第一百五十二阶段（C2）：整组档 —— 组徽标随整组一起平移 */
+            const gwChip = giveWay?.groupOffsets.get(g.id) ?? 0
             return (
               <button
                 key={`chip-${g.id}`}
@@ -2801,6 +3056,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 data-testid={`wb-group-chip-${g.id}`}
                 data-group-chip={g.id}
                 draggable={false}
+                style={
+                  gwChip
+                    ? { transform: `translate${vertical ? 'Y' : 'X'}(${gwChip}px)` }
+                    : undefined
+                }
                 onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => onGroupChipPointerDown(e, g.id)}
                 aria-label={`分组 ${groupLabel(g)}`}
@@ -2822,6 +3082,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             )
           }
           const t = item.tab
+          /* 第一百五十二阶段（C2）：让位位移
+           *   - 单标签档：tabOffsets[标签 id]
+           *   - 整组档：groupOffsets[所属组 id]（组徽标与组内成员一起平移 = 整组让位）
+           *   - 固定页不参与让位（达笔 pinned 住在独立容器里，既不被挤开也不随组位移；
+           *     ecclaw 的组槽位口径同样把固定页排除在组块之外） */
+          const gwTab = giveWay?.tabOffsets.get(String(t.tabId)) ?? 0
+          const gwOwn =
+            item.group && !t.pinned ? (giveWay?.groupOffsets.get(item.group.id) ?? 0) : 0
+          const gw = gwTab || gwOwn
           return (
           <div
             key={t.tabId}
@@ -2836,6 +3105,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             data-tab-id={t.tabId}
             data-group-id={item.group?.id}
             draggable={false}
+            style={gw ? { transform: `translate${vertical ? 'Y' : 'X'}(${gw}px)` } : undefined}
             onDragStart={(e) => e.preventDefault()}
             data-active={t.active ? 'on' : 'off'}
             title={t.title && t.title !== 'about:blank' ? t.title : (t.url && t.url !== 'about:blank' ? t.url : '新标签页')}

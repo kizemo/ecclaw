@@ -633,6 +633,118 @@ export function groupStateSignature(state: PersistedGroupState | null): string {
  * 本函数是**纯函数**（无 DOM / 无 Electron）⇒ 可在 node 里直接自测。
  * ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------
+ * 拖拽让位（第一百五十二阶段 · C2 · 对齐达笔渲染层 tn Map）
+ *
+ * 达笔铁证（mermaid-*.js 渲染层 chunk @1178600–1180100，useMemo tn）：
+ *   - 单一 Map 两档：t{id}（单标签档）/ g{id}（整组档）/ c{id}（组徽标档）
+ *   - 单标签档：F = 被拖标签宽 + gap(2px)；被挤开的标签**逐个**平移 ±F（不是整段一起位移）
+ *   - 整组档：F = 组宽 + gap(2px)；作用对象 = 整组容器（组内成员随之移动）
+ *   - pinned 不参与：达笔 Z.kind==="pinned" ⇒ tn 直接 null
+ *   - 让位只在拖拽中存在（松手即复位）；每次 pointermove 重算（无节流）
+ *
+ * ecclaw 的等价简化（见 docs/relay/stage-1-c2-inventory.md §三 / §七）：
+ *   - ecclaw 标签条是**扁平渲染**（无分组容器）⇒ 整组档落到「组徽标 + 组内成员一起平移」；
+ *   - ecclaw 的被拖对象**不跟随指针移动**（保持现状）⇒ 让位只作用于**别的**槽位
+ *     （达笔被拖者是 `t{id}` = deltaX 跟随指针）；
+ *   - 达笔第三键 `c{id}`（组徽标随组内成员补偿位移）**本环不做**（ecclaw 扁平渲染无组容器）。
+ *
+ * 让位槽位集合与达笔 tn Map 逐字一致（把被拖者摘掉后的「缝隙下标」口径）：
+ *   往右落 → 中间槽位逐个左移 `-(被拖宽 + gap)`；往左落 → 中间槽位逐个右移 `+(被拖宽 + gap)`。
+ * ------------------------------------------------------------------ */
+
+/** 让位档位：'tab' = 单标签档（结果写 tabOffsets）；'group' = 整组档（结果写 groupOffsets） */
+export type GiveWayKind = 'tab' | 'group'
+
+/** 让位计算用的槽位（纯数据；DOM 测量在渲染侧做） */
+export interface GiveWayItem<TId = string> {
+  /** 槽位 id（标签 id 或分组 id） */
+  id: TId
+  /** 槽位左边界（未位移基准；本函数不读它，只保留口径一致） */
+  left: number
+  /** 槽位宽度（让位量级 = 被拖槽位宽 + gap） */
+  width: number
+  /** 档位 */
+  kind: GiveWayKind
+  /** 固定页（pinned）不参与让位（既不被挤开，也不占下标） */
+  pinned?: boolean
+}
+
+/** 让位计划（两档各一张表；缺省 = 不位移） */
+export interface GiveWayPlan<TId = string> {
+  /** 单标签档位移量：槽位 id → translate(px) */
+  tabOffsets: Map<TId, number>
+  /** 整组档位移量：分组 id → translate(px) */
+  groupOffsets: Map<TId, number>
+}
+
+/**
+ * 拖拽让位计算（纯函数，零 DOM / 零 Electron）。
+ *
+ * 语义（逐字对齐达笔渲染层 tn Map 的 `t{id}` / `g{id}` 两档）：
+ *   把被拖槽位从「原缝隙」挪到「落点缝隙」⇒ **两个缝隙之间的槽位逐个让位一格**：
+ *   - 往右落（落点缝隙在原缝隙右侧）：中间槽位逐个**左移** `-(被拖宽 + gap)`
+ *   - 往左落（落点缝隙在原缝隙左侧）：中间槽位逐个**右移** `+(被拖宽 + gap)`
+ *   - 被拖者自身**不让位**（ecclaw 的被拖对象不跟随指针移动；达笔是 `deltaX` 跟随）
+ *   - 让位量级 = 被拖槽位宽 + gap（达笔 `F = 元素宽 + nT(2)`；逐格平移、不是整段位移）
+ *
+ * 「缝隙下标」口径（与达笔 `wm()` 的落点下标 F 同义 —— 落在「被拖者摘掉后的序列」里）：
+ *   被拖槽位摘掉后，剩下 n-1 个槽位、n 个缝隙（下标 0..n-1）：
+ *   - 被拖者原来的缝隙下标 = 它在原序里的下标 I
+ *   - 落点缝隙下标 = targetIndex（= 落位后紧跟在被拖者**后面**的那个槽位在摘掉序里的下标；
+ *     落到末尾 = n-1）
+ *   - targetIndex === I ⇒ 落回原位 ⇒ 完全不让位
+ *   两个缝隙之间的槽位（摘掉序里的闭区间 `[min(I,target), max(I,target)-1]`）逐个让位一格。
+ *
+ * 锚点（落点缝隙右邻的槽位）在**往右落**时不动（缝隙开在它左边）、
+ * 在**往左落**时随中间段一起右移一格（它被挤到缝隙右边）——
+ * 与达笔 tn Map 的 `G<=ie&&ie<I` 档一致。
+ *
+ * 与达笔 tn Map 的逐字对拍（chunk @1178600–1180100，单标签档）：
+ *   `ie===I ? k.set('t'+he, Z.deltaX) : I<ie&&ie<=G ? k.set('t'+he, -F) : G<=ie&&ie<I && k.set('t'+he, F)`
+ *   ⇒ 往右落（G>I）：原序下标 I+1..G 的标签**逐个**左移 F；往左落（G<I）：G..I-1 逐个右移 F。
+ *   本函数的 targetIndex ≡ 达笔的 G；「逐格平移、不是整段位移」是达笔的硬口径。
+ *
+ * @param items 参与让位的槽位序（**渲染侧给的是未位移基准**；pinned 由本函数自动剔除）
+ * @param draggedId 被拖槽位 id
+ * @param targetIndex 落点缝隙下标（在被拖者摘掉后的序列里；合法范围 0..items.length-1）
+ * @param gap 槽位之间的间距（ecclaw 标签条 gap = 2px）
+ * @returns 让位计划（无让位时两张表都是空表）
+ */
+export function computeGiveWayOffsets<TId = string>(
+  items: GiveWayItem<TId>[],
+  draggedId: TId,
+  targetIndex: number,
+  gap: number
+): GiveWayPlan<TId> {
+  const plan: GiveWayPlan<TId> = { tabOffsets: new Map(), groupOffsets: new Map() }
+  // 固定页既不被挤开，也不占下标（与 singleMemberGroupId 的 pinned 早退同风格）
+  const live = items.filter((it) => !it.pinned)
+  const I = live.findIndex((it) => it.id === draggedId)
+  // 找不到被拖对象（标签已关 / 槽位已删）或被拖对象是固定页 → 完全不让位
+  // （对齐达笔：Z.kind==="pinned" ⇒ tn 直接 null）
+  if (I < 0) return plan
+  const n = live.length
+  // 落点越界（拖到范围外 / 锚点算不出来）→ 不让位
+  if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > n - 1) return plan
+  // 落回原位 → 不让位
+  if (targetIndex === I) return plan
+  // 让位量级 = 被拖槽位宽 + gap（达笔 F = 元素宽 + nT）
+  const amount = live[I].width + gap
+  // 摘掉序里两个缝隙之间的槽位（闭区间）
+  const from = Math.min(I, targetIndex)
+  const to = Math.max(I, targetIndex) - 1
+  // 往右落 → 往左让；往左落 → 往右让
+  const offset = targetIndex > I ? -amount : amount
+  for (let j = from; j <= to; j += 1) {
+    // 摘掉序下标 → 原序下标（被拖者之后的槽位整体前移一格）
+    const it = live[j < I ? j : j + 1]
+    if (it.kind === 'group') plan.groupOffsets.set(it.id, offset)
+    else plan.tabOffsets.set(it.id, offset)
+  }
+  return plan
+}
+
 /**
  * 单成员组的成员标签 → 其组 id；否则 null。
  *

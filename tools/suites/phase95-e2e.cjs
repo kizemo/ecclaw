@@ -2498,6 +2498,251 @@ function restoreWindow() {
   check('还原原有标签栏位置设置', JSON.stringify(c3PosBack) === JSON.stringify(c3OrigPos === undefined ? null : c3OrigPos),
     `orig=${JSON.stringify(c3OrigPos)} now=${JSON.stringify(c3PosBack)}`)
 
+  /* ---------- C2：拖拽让位预览（第一百五十二阶段，对齐达笔渲染层 tn Map） ---------- */
+  // 达笔口径：拖拽中把「原缝隙」与「落点缝隙」之间的槽位**逐格**平移 ±(被拖宽 + gap2)；松手归零。
+  //   单标签档（拖标签）：中间的标签平移 ±(被拖标签宽 + 2)
+  //   整组档（拖组徽标）：中间的**槽位**（组徽标 + 组内成员整块）平移 ±(组宽 + 2)
+  // 观察口径：读 getComputedStyle(el).transform 的 matrix tx（**不能**去比 translateX 字符串）。
+  /** 读一个元素的位移量（transform 的 tx 分量；无位移 → 0；元素不存在 → null） */
+  const c2Tx = async (sel) => evaluate(`(() => {
+    const e = document.querySelector('${sel}');
+    if (!e) return null;
+    const t = getComputedStyle(e).transform;
+    if (!t || t === 'none') return 0;
+    const a = t.indexOf('('), b = t.lastIndexOf(')');
+    if (a < 0 || b < 0) return 0;
+    const p = t.slice(a + 1, b).split(',');
+    return Math.round((parseFloat(p[4]) || 0) * 100) / 100;
+  })()`)
+  /** 标签条 live 序（DOM 序去掉固定页——固定页不进让位序列）+ 标签条可视区 */
+  const c2Live = () => evaluate(`(() => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]');
+    const sr = strip ? strip.getBoundingClientRect() : { left: 0, right: 0 };
+    const tabs = Array.from(document.querySelectorAll('[data-tab-id]'))
+      .filter((e) => !e.querySelector('[data-testid^="wb-tab-pinned-"]'))
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return {
+          id: Number(e.getAttribute('data-tab-id')),
+          gid: e.getAttribute('data-group-id') || null,
+          left: r.left, right: r.right, width: r.width
+        };
+      });
+    return { stripLeft: sr.left, stripRight: sr.right, tabs };
+  })()`)
+  /** 标签条顶层层级槽位序（分组段 = 徽标 + 成员整块；未分组单标签 = 单槽；固定页排除） */
+  const c2Slots = () => evaluate(`(() => {
+    const strip = document.querySelector('[data-testid="wb-tabs"]');
+    const slots = [];
+    for (const el of Array.from(strip.children)) {
+      if (el.hasAttribute('data-group-chip')) {
+        slots.push({ gid: el.getAttribute('data-group-chip'), chip: el, members: [] });
+        continue;
+      }
+      if (!el.hasAttribute('data-tab-id')) continue;
+      if (el.querySelector('[data-testid^="wb-tab-pinned-"]')) continue;
+      const gid = el.getAttribute('data-group-id');
+      if (gid) {
+        let s = null;
+        for (const x of slots) { if (x.gid === gid) { s = x; break; } }
+        if (!s) { s = { gid, chip: null, members: [] }; slots.push(s); }
+        s.members.push(el);
+      } else {
+        slots.push({ gid: null, chip: null, members: [el] });
+      }
+    }
+    return slots.map((s) => {
+      const els = (s.chip ? [s.chip] : []).concat(s.members);
+      let l = Infinity, r = -Infinity;
+      for (const e of els) { const b = e.getBoundingClientRect(); l = Math.min(l, b.left); r = Math.max(r, b.right); }
+      return {
+        gid: s.gid, left: l, right: r, width: r - l, mid: (l + r) / 2,
+        members: s.members.map((e) => Number(e.getAttribute('data-tab-id')))
+      };
+    });
+  })()`)
+  /**
+   * 找「live 序相邻 + 都未分组 + 都在标签条可视区内」的一对标签。
+   * need=2 时额外要求再往左一个标签存在且可见（固定页用例要三个连续标签）。
+   */
+  const c2FindPair = async (need) => {
+    for (const mode of ['right', 'left']) {
+      await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = ${mode === 'right' ? 's.scrollWidth' : '0'}; return true })()`)
+      await sleep(400)
+      const { stripLeft, stripRight, tabs } = await c2Live()
+      const vis = (t) => t.left >= stripLeft - 1 && t.right <= stripRight + 1
+      for (let i = tabs.length - 1; i >= 1; i -= 1) {
+        if (tabs[i].gid || tabs[i - 1].gid) continue
+        if (!vis(tabs[i]) || !vis(tabs[i - 1])) continue
+        if (need) {
+          if (i < need) continue
+          if (!vis(tabs[i - need])) continue
+        }
+        return { tabs, i, a: tabs[i], b: tabs[i - 1] }
+      }
+    }
+    return null
+  }
+
+  /* ① 单标签档：拖 A 落到 B 左边 → B 让位一格（右移 被拖宽 + 2） */
+  {
+    const pair = await c2FindPair(0)
+    check('准备：找到相邻的两个未分组标签（单标签档素材）', !!pair,
+      JSON.stringify(pair && pair.tabs.map((t) => ({ id: t.id, gid: t.gid }))))
+    if (pair) {
+      const A = pair.a
+      const B = pair.b
+      const from = await p148Point(`[data-testid="wb-tab-${A.id}"]`, 0.5)
+      const to = await p148Point(`[data-testid="wb-tab-${B.id}"]`, 0.25)
+      check('准备：取到待拖标签与落点坐标', !!from && !!to, JSON.stringify([from, to]))
+      if (from && to) {
+        let bTx = null
+        let aTx = null
+        let stripCls = ''
+        let caretV = ''
+        await p143Drag(from, to, async () => {
+          await sleep(250)
+          bTx = await c2Tx(`[data-testid="wb-tab-${B.id}"]`)
+          aTx = await c2Tx(`[data-testid="wb-tab-${A.id}"]`)
+          const info = await evaluate(`(() => {
+            const s = document.querySelector('[data-testid="wb-tabs"]');
+            return { cls: s ? s.className : '', v: s ? getComputedStyle(s).getPropertyValue('--wb-drop-caret').trim() : '' };
+          })()`)
+          stripCls = String(info.cls)
+          caretV = String(info.v)
+        })
+        const expect = A.width + 2
+        check('拖拽中：标签条进入让位态（give-way-dragging）', stripCls.includes('give-way-dragging'), stripCls)
+        check('拖拽中：落点插入标记已落位（--wb-drop-caret 是 px 值）', /^-?\d+(\.\d+)?px$/.test(caretV), caretV)
+        check('拖拽中：被拖标签自身不让位（tx = 0）', aTx === 0, String(aTx))
+        check('单标签档：被挤开的标签让位一格（右移 ≈ 被拖宽 + 2）',
+          bTx !== null && Math.abs(bTx - expect) <= 3, `tx=${bTx} expect=${expect}`)
+      }
+    }
+  }
+
+  /* ② 整组档：拖右侧组徽标到左侧组的左边缘 → 左侧组整块让位（徽标 + 组内成员一起右移） */
+  {
+    const gs0 = (await c2Slots()).filter((s) => s.gid)
+    check('准备：至少两个分组（整组档素材）', gs0.length >= 2, JSON.stringify(gs0.map((s) => s.gid)))
+    let picked = null
+    for (let i = gs0.length - 1; i >= 1 && !picked; i -= 1) {
+      const R = gs0[i]
+      const L = gs0[i - 1]
+      // 左侧组必须渲染出成员（折叠组只渲染徽标 → 观察不到「成员与徽标同量位移」）
+      if (!L.members.length) continue
+      // 滚到两个组都落在标签条可视区里（跨度太大就换更近的一对）
+      const ok = await evaluate(`(() => {
+        const s = document.querySelector('[data-testid="wb-tabs"]');
+        const a = document.querySelector('[data-testid="wb-group-chip-${R.gid}"]');
+        const b = document.querySelector('[data-testid="wb-group-chip-${L.gid}"]');
+        if (!s || !a || !b) return false;
+        const sr = s.getBoundingClientRect();
+        const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+        const lo = Math.min(ar.left, br.left), hi = Math.max(ar.right, br.right);
+        if (hi - lo > sr.width - 24) return false;
+        s.scrollLeft += (lo - sr.left) - 10;
+        return true;
+      })()`)
+      if (!ok) continue
+      await sleep(400)
+      const g2 = (await c2Slots()).filter((s) => s.gid)
+      const r2 = g2[g2.length - 1]
+      const l2 = g2[g2.length - 2]
+      if (!r2 || !l2 || r2.gid !== R.gid || l2.gid !== L.gid) continue
+      picked = { r: r2, l: l2 }
+    }
+    check('准备：两个分组都已滚进可视区（整组档素材）', !!picked,
+      JSON.stringify(picked && [picked.l.gid, picked.r.gid]))
+    if (picked) {
+      const from = await p148Point(`[data-testid="wb-group-chip-${picked.r.gid}"]`, 0.5)
+      // 落点 = 左侧组块的左边缘（它整块在右边 → 落左侧 → 左侧组右移一格）
+      const to = { x: picked.l.left + 2, y: from ? from.y : 0 }
+      check('准备：取到组徽标坐标与落点', !!from, JSON.stringify([from, to]))
+      if (from) {
+        let chipTx = null
+        let memberTx = null
+        let rTx = null
+        await p143Drag(from, to, async () => {
+          await sleep(250)
+          chipTx = await c2Tx(`[data-testid="wb-group-chip-${picked.l.gid}"]`)
+          memberTx = picked.l.members.length
+            ? await c2Tx(`[data-testid="wb-tab-${picked.l.members[0]}"]`)
+            : null
+          rTx = await c2Tx(`[data-testid="wb-group-chip-${picked.r.gid}"]`)
+        })
+        const expect = picked.r.width + 2
+        check('整组档：左侧组徽标让位一格（右移 ≈ 组宽 + 2）',
+          chipTx !== null && Math.abs(chipTx - expect) <= 3, `tx=${chipTx} expect=${expect}`)
+        check('整组档：组内成员与徽标同量位移（整块一起让位）',
+          memberTx !== null && chipTx !== null && Math.abs(memberTx - chipTx) <= 0.5,
+          `chip=${chipTx} member=${memberTx}`)
+        check('整组档：被拖的组自身不让位（tx = 0）', rTx === 0, String(rTx))
+      }
+    }
+  }
+
+  /* ③ 固定页不参与让位：把中间那个固定住 → 让位落到它前面那个标签上，固定页自身不动 */
+  {
+    const pair = await c2FindPair(2)
+    check('准备：找到三个相邻的标签（固定页素材：被拖 / 待固定 / 让位对象）', !!pair,
+      JSON.stringify(pair && pair.tabs.map((t) => ({ id: t.id, gid: t.gid }))))
+    if (pair) {
+      const A = pair.a            // 被拖的标签
+      const P = pair.b            // 打算固定的标签（夹在中间）
+      const C = pair.tabs[pair.i - 2]  // 固定页被跳过之后的让位对象
+      await evaluate(`(async () => { await window.ecclaw.host.setTabPinned(${P.id}, true); return true })()`)
+      await sleep(1200)
+      // 固定后标签会变宽（P 多了个别针）→ 把被拖标签滚回可视区再量
+      await evaluate(`(() => {
+        const s = document.querySelector('[data-testid="wb-tabs"]');
+        const e = document.querySelector('[data-testid="wb-tab-${A.id}"]');
+        if (!s || !e) return false;
+        const sr = s.getBoundingClientRect(), er = e.getBoundingClientRect();
+        if (er.right > sr.right - 8) s.scrollLeft += (er.right - sr.right) + 8;
+        return true;
+      })()`)
+      await sleep(400)
+      const live2 = await c2Live()
+      const aW = (live2.tabs.find((t) => t.id === A.id) || A).width
+      const from = await p148Point(`[data-testid="wb-tab-${A.id}"]`, 0.5)
+      const to = await p148Point(`[data-testid="wb-tab-${C.id}"]`, 0.25)
+      check('准备：取到固定页用例的坐标', !!from && !!to, JSON.stringify([from, to]))
+      if (from && to) {
+        let pTx = null
+        let cTx = null
+        await p143Drag(from, to, async () => {
+          await sleep(250)
+          pTx = await c2Tx(`[data-testid="wb-tab-${P.id}"]`)
+          cTx = await c2Tx(`[data-testid="wb-tab-${C.id}"]`)
+        })
+        check('固定页：拖拽中固定页自身不被挤开（tx = 0）', pTx === 0, String(pTx))
+        check('固定页：让位落到固定页前面那个标签（固定页被跳过、不占下标）',
+          cTx !== null && Math.abs(cTx - (aW + 2)) <= 3, `tx=${cTx} expect=${aW + 2}`)
+      }
+      await evaluate(`(async () => { await window.ecclaw.host.setTabPinned(${P.id}, false); return true })()`)
+      await sleep(1000)
+    }
+  }
+
+  /* ④ 松手后让位归零 */
+  await sleep(800)
+  {
+    const ids = await evaluate(`Array.from(document.querySelectorAll('[data-tab-id]')).map((e) => e.getAttribute('data-tab-id'))`)
+    let maxAbs = 0
+    for (const id of (ids || [])) {
+      const tx = await c2Tx(`[data-testid="wb-tab-${id}"]`)
+      if (tx === null) continue
+      if (Math.abs(tx) > maxAbs) maxAbs = Math.abs(tx)
+    }
+    check('松手后：所有标签的让位位移归零', maxAbs === 0, String(maxAbs))
+    const chipTx = await evaluate(`Array.from(document.querySelectorAll('[data-group-chip]')).map((c) => { const t = getComputedStyle(c).transform; return t && t !== 'none' ? t : 'none' })`)
+    check('松手后：所有分组徽标的让位位移归零',
+      Array.isArray(chipTx) && chipTx.every((t) => t === 'none'), JSON.stringify(chipTx))
+    const caret = await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); return s ? getComputedStyle(s).getPropertyValue('--wb-drop-caret').trim() : '' })()`)
+    check('松手后：落点插入标记已撤除', caret === '', JSON.stringify(caret))
+  }
+
   // 还原用户真实 profile 的分组设置（浅合并 → 键删不掉 → 原样写回原值；原本没有则写回 null）
   await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabGroups: ${JSON.stringify(p144OrigGroups === undefined ? null : p144OrigGroups)} }); return true })()`)
   const p144Back = (await settingsGet()).browserTabGroups

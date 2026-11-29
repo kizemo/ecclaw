@@ -862,7 +862,40 @@ button.link:hover { text-decoration: underline; }
 .wb-tab.in-group { box-shadow: inset 0 -2px 0 var(--wb-group-color, transparent); }
 /* 第一百四十三阶段：标签拖拽入组（达笔 .tab-group-chip 命中态同款，用 currentColor 取分组色） */
 .wb-group-chip.drop-target { outline: 2px solid currentColor; outline-offset: -1px; }
-.wb-tab.dragging { opacity: 0.5; }
+/* 第一百五十二阶段（C2）：拖拽让位 —— 位移走 transform，平滑感来自 0.18s ease
+ * （拖拽中把过渡关掉：让位要即时跟手；松手后位移归零才有回位动画） */
+.wb-tab,
+.wb-group-chip {
+  transition: transform .18s ease;
+}
+.wb-tabs.give-way-dragging .wb-tab,
+.wb-tabs.give-way-dragging .wb-group-chip {
+  transition: none;
+}
+/* 被拖的标签浮到让位标签之上（让位后两者可能同槽重叠 → 半透明的那个压在上面才看得清） */
+.wb-tab.dragging { opacity: 0.5; position: relative; z-index: 3; }
+/* 第一百五十二阶段（C2）：落点插入标记
+ * 达笔的 `--group-preview-left/right` 是「组内落点区间」的裁切 inset（组容器 :before/:after 装饰层裁切），
+ * ecclaw 标签条是扁平渲染（无分组容器）⇒ 落点区间画成落在**插入缝**上的一道细条（等价简化口径）。
+ * 位置由渲染侧写进 `--wb-drop-caret`（标签条内容坐标；标签条可横向滚动）。 */
+.wb-tabs { position: relative; }
+.wb-tabs.give-way-dragging::after {
+  content: '';
+  position: absolute;
+  left: var(--wb-drop-caret, -9999px);
+  top: 0; bottom: 0;
+  width: 2px;
+  background: var(--wb-text-strong);
+  opacity: .7;
+  z-index: 4;
+  pointer-events: none;
+}
+.wb.wb-vertical > .wb-tabs.give-way-dragging::after {
+  left: 0; right: 0;
+  top: var(--wb-drop-caret, -9999px);
+  width: auto;
+  height: 2px;
+}
 .wb-group-panel {
   position: fixed; z-index: 47;
   width: 220px; padding: 8px;
