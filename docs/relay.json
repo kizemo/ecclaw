@@ -1,23 +1,29 @@
 {
-  "goal": "C8 证书警告插页（达笔同款 certificate-error 内部页）",
-  "plan_doc": "docs\\plan-relay-next5.md",
-  "stage_titles": "1. stage 1 C8 取证补齐与范围裁定（产品码零改动）; 2. stage 2 C8 实施证书警告插页; 3. stage 3 C8 验证与门禁（全量 L1 run184）; 4. stage 4 C8 收尾与交接",
+  "goal": "C9 分离窗口 / 工具栏（窗口生命周期与数据同步口径补齐）",
+  "plan_doc": "docs\\plan-relay-next6.md",
+  "stage_titles": "1. stage 1 C9 取证与范围裁定（产品码零改动）; 2. stage 2 C9 实施分离窗口与工具栏; 3. stage 3 C9 验证与门禁（全量 L1 run185）; 4. stage 4 C9 收尾与交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "host_project": "F:\\soft\\00selfmade\\ecclaw",
   "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "host_project_field": "workspace_dir",
   "host_project_mode": "exact",
-  "chain_id": "relay-chain-20261129-120638",
-  "chain_tag": "1129-1206",
+  "chain_id": "relay-chain-20261130-005351",
+  "chain_tag": "1130-0053",
   "initiator_session": "unknown",
+  "status": "running",
   "auto_relay": true,
+  "current_stage": 1,
   "max_stages": 4,
-  "started_at": "2026-11-29T12:06:39.5355561+08:00",
+  "next_session_id": "923b7749-f551-4b9e-94f8-6a5068e0a8e8",
+  "started_at": "2026-11-30T00:53:51.5333146+08:00",
   "started_by": "start-relay.ps1",
   "protocol": "docs\\AGENT-RELAY.md",
   "adaptation_note": "docs\\RELAY-ADAPTATION.md",
   "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
-  "next_stage_target": "C8 证书警告插页（达笔同款 certificate-error 内部页）",
+  "next_stage_target": "C9 分离窗口 / 工具栏（窗口生命周期与数据同步口径补齐）",
   "model_policy": {
     "preferred": "minimax/MiniMax-M3",
     "fallback_day": "custom_provider:provider-aa5659/auto",
@@ -43,65 +49,8 @@
     "same acceptance failed twice -> status=blocked",
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
-  "blocked_on": [],
-  "stages": [
-    {
-      "deliverable": "docs\\relay\\stage-1-c8-inventory.md",
-      "title": "stage 1 C8 evidence completion and scope ruling (zero product-code change)",
-      "id": 1,
-      "acceptance": "C8 five evidence gaps closed with dabi source quoted verbatim (webContents-to-panel mapping, code value, exception lifetime, interstitial vs native overlay, internal page hosting) plus new IPC contract list and stage2 per-file write set; security ruling fail-closed; product code untouched; pnpm typecheck and build exit 0; L1 not run (baseline run183 reused)",
-      "status": "done",
-      "finished_at": "2026-11-29T12:57:20.1886171+08:00"
-    },
-    {
-      "deliverable": "docs\\relay\\stage-2-c8-implementation.md",
-      "title": "stage 2 C8 certificate warning interstitial implementation",
-      "id": 2,
-      "acceptance": "certificate-error handler plus CertExceptionStore session-scoped in memory plus self-drawn internal warning page plus browser-cert proceed/goBack IPC plus preload bridge within the Stage 1 write set; assertions merged into tools/suites/phase95-e2e.cjs (no new suite file); pnpm typecheck 0; pnpm build 0; affected families phase95/96/98/81 green; phase97 judged via CLI probe; no unrelated contract change",
-      "note": "stage2 C8 interstitial done 2026-11-29: cert-error handler + in-memory CertExceptionStore + self-drawn cert-warning page + browser-cert proceed/goBack IPC; typecheck 0; build 0 (cert-warning.html + browser-tab.js); phase95 424/0/1 (+50/0/0 workbench), phase96 59/0/2, phase98 25/0/0, phase81 28/0/0; phase97 CLI probe now exits in 1.5s (RC=1 openai route auth) vs prior 172s hang -> env gap no longer reproduces, suite left to stage3 run184; two suite assertion fixes only (DOM-ready poll + host via proceed label)",
-      "status": "done",
-      "finished_at": "2026-11-29T14:12:15.4100737+08:00"
-    },
-    {
-      "deliverable": "docs\\relay\\stage-3-c8-l1-diff.md",
-      "title": "stage 3 C8 verification and gates (full L1 run184)",
-      "id": 3,
-      "acceptance": "contract scan shows tracked electron changes; typecheck 0; build 0; affected families rerun; full L1 run184 (107 suites) with per-suite diff against run183 and zero new red (known reds judged independently: phase97 env gap, phase81 cache flake); next candidate list refreshed; deliverable docs/relay/stage-3-c8-l1-diff.md",
-      "status": "done",
-      "finished_at": "2026-11-29T21:56:26.7180842+08:00"
-    },
-    {
-      "deliverable": "docs\\relay\\stage-4-c8-closeout.md",
-      "title": "stage 4 C8 closeout and handoff",
-      "id": 4,
-      "acceptance": "closeout record plus final handoff handoff-ecclaw-phase153-final-DATE.md plus README section 5.158 plus task.md stage 153 written UTF-8 no BOM and LF append-only; ledger status done via gate; no product or suite code change by this stage",
-      "result": "C8 certificate warning interstitial closed out. Stage1 evidence and scope ruling; Stage2 implemented certificate-error handler + in-memory CertExceptionStore + self-drawn cert-warning page + browser-cert proceed/goBack IPC (10-file write set, assertions merged into phase95-e2e); Stage3 full L1 run184f = 3070 PASS / 0 FAIL / 3 SKIP across 107 suites, diffed against run183 (phase95 +66 assertions; phase64/65/66 external fixture missing, FAIL=0 rc=1, -72). Gate: typecheck 0, build 0. Product write set is still uncommitted in the worktree; git commit is a human checkpoint. No product or suite code change in Stage 4.",
-      "docs_backfill": "README 5.158, task.md phase153 section, docs/relay/stage-4-c8-closeout.md, handoff-ecclaw-phase153-final-2026-11-29.md",
-      "status": "done",
-      "finished_at": "2026-11-29T22:09:25.4430867+08:00"
-    }
-  ],
-  "current_stage": 4,
-  "sessions": [
-    "91cdbe6e-04f2-4a95-8e63-84a1d3a7991b",
-    "54e49c75-0310-41d5-96e5-b02dea436ecc",
-    "e0485203-6553-4ee2-8b74-1e1334861234",
-    "71dd4fc6-e273-4ac1-b18f-7405dfe05cb2",
-    "6c7d5434-2576-4061-ae3e-3191a55204ba",
-    "3cf4f01e-7694-4b3c-91ab-9ae13058bf49"
-  ],
-  "notes": [
-    "2026-11-29 stage4 C8 closeout: chain relay-chain-20261129-120638 done. run184f 3070/0/3 (107 suites, zero new red); run184c invalidated by dual host-bridge instance (pid 68380 @9223 vs batch @9238). phase64/65/66 external fixture missing (Inside Spirit X3.pptx). phase105/106 harness false reds. C8 10-file write set remains uncommitted (human checkpoint). current_stage stays 4, not bumped."
-  ],
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md",
-    "docs\\relay\\stage-1-c8-inventory.md",
-    "docs\\relay\\stage-2-c8-implementation.md",
-    "docs\\relay\\stage-3-c8-progress-resume.md",
-    "docs\\relay\\stage-3-c8-l1-diff.md",
-    "docs\\relay\\stage-4-c8-closeout.md"
-  ],
-  "status": "done",
-  "next_session_id": "",
-  "updated_at": "2026-11-29T22:09:25.4961205+08:00"
+  "stages": [],
+  "sessions": [],
+  "notes": [],
+  "blocked_on": []
 }
