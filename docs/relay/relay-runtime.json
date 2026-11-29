@@ -1,11 +1,13 @@
 {
-  "runtime": "mcode",
-  "next_link_mode": "session_tool",
+  "runtime": "cc-haha",
+  "next_link_mode": "cli_driver",
+  "lock_ttl_seconds": 1800,
   "stage_titles": "",
-  "spawn_rule": "Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (backslash absolute path) / `model` / `content`; never pass `effort` / `defer_first_turn` / `parent_session_id`.",
-  "spawn_command": "",
+  "spawn_rule": "Claude Code Haha has no `session_create` tool, and its own `CreateSession` tool must never be used to advance the chain: that tool exists only in the main session, it always answers with state \"review\", and it waits for a human to confirm there. A chain that needs a human in the middle is not unattended. Start the next link with `docs\\relay\\relay-spawn.ps1 -Runtime cc-haha -PromptFile docs\\relay\\next-relay-prompt.txt -WorkspaceDir <repo root> -Execute -AdoptLock` (the next link is a headless Claude Code process started through the cc-haha CLI).",
+  "spawn_command": "pwsh -NoProfile -ExecutionPolicy Bypass -File {REPO}\\docs\\relay\\relay-spawn.ps1 -Runtime cc-haha -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock",
   "rule_files": [
-    "AGENTS.md"
+    "AGENTS.md",
+    "CLAUDE.md"
   ],
-  "installed_at": "2026-11-27T00:07:26.4472449+08:00"
+  "installed_at": "2026-11-29T09:43:37.9069922+08:00"
 }

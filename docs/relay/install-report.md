@@ -1,11 +1,11 @@
 # Relay kit install report
 
-- installed_at: 2026-11-27 00:07:26
-- tool: relay-port skill (E:\Users\Duanyi\.claude\skills\relay-port)
+- installed_at: 2026-11-29 09:44:31
+- tool: agentask-relay skill (installed from the skill directory; path omitted on purpose)
 - repo: F:\soft\00selfmade\ecclaw
-- runtime: mcode
-- rule_files: AGENTS.md
-- target: 第一百三十九阶段起（run179 对拍回填 → 画布/浏览器线候选）
+- runtime: cc-haha
+- rule_files: AGENTS.md, CLAUDE.md
+- target: relay batch
 - plan_doc: docs\plan-relay.md
 - max_stages: 6
 - verdict: PASS
@@ -15,39 +15,59 @@
 ```
 REPO root=F:\soft\00selfmade\ecclaw
 REPO name=ecclaw
-REPO head=13209e6
-RUNTIME name=mcode spawn_template=ACTIVATION-SPAWN-mcode.md
-PLAN doc=docs\plan-relay.md created=False
-SKIP relay-lock.ps1 identical bytes=6429
-SKIP start-relay.ps1 identical bytes=35754
-SKIP relay-ledger.ps1 identical bytes=19826
-SKIP relay-spawn.ps1 identical bytes=16484
-SKIP AGENT-RELAY.md identical bytes=23617
-SKIP RELAY-SOP.md identical bytes=7129
-ADAPT answers=docs\relay\adaptation-answers.json applied=8/8
-PATCH RELAY-ADAPTATION.md sections=3,4,5 missing= answers=docs\relay\adaptation-answers.json
-ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=answers
-AGENTS action=present_kept reason=n/a before=[bytes=22155 sha16=A65E202CBD9FFF03] after=[bytes=22155 sha16=A65E202CBD9FFF03] bom=False
-WRITE relay-runtime.json bytes=443 mode=session_tool
-WRITE ACTIVATION-PROMPT.txt bytes=3053
-LEDGER absent (the launcher creates it at activation; the installer never writes it)
-ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=6429
-ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=35754
-ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=16484
+REPO head=68fca40
+RUNTIME name=cc-haha spawn_template=ACTIVATION-SPAWN-cc-haha.md
+PLAN doc=docs\plan-relay.md created=True
+COPY relay-lock.ps1 bytes=25728 sha16=E6720164D93E2027
+COPY start-relay.ps1 bytes=64019 sha16=C6855ACFB4B90D8A
+COPY relay-ledger.ps1 bytes=45524 sha16=C8E393FC848C3D38
+COPY relay-spawn.ps1 bytes=30325 sha16=D78DAA124E737BDB
+COPY AGENT-RELAY.md bytes=42594 sha16=96347932F64A48DA
+COPY RELAY-SOP.md bytes=7455 sha16=882011499729E86C
+WRITE RELAY-ADAPTATION.md replaced source=defaults bytes=6875
+ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=defaults
+WRITE adaptation-questions.md questions=8 path=docs\relay\adaptation-questions.md
+WRITE adaptation-answers.template.json path=docs\relay\adaptation-answers.template.json
+AGENTS action=replaced reason=n/a before=[bytes=22155 sha16=A65E202CBD9FFF03] after=[bytes=23384 sha16=723A9786C8061639] bom=False
+CLAUDE action=appended reason=n/a before=[bytes=85 sha16=A1D20CEA40EFC66D] after=[bytes=5081 sha16=663BB6FFA431D0EA] bom=False
+WRITE relay-runtime.json bytes=1015 mode=cli_driver
+WRITE ACTIVATION-PROMPT.txt bytes=6507
+LEDGER exists left_untouched bytes=6039
+ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=25728
+ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=64019
+ASCII_CHECK file=relay-ledger.ps1 non_ascii=0 bom=False bytes=45524
+ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=30325
 AGENTS_MARKERS begin=1 end=1
-LOCK_STATUS exit=0 line=LOCK_FREE path=F:\soft\00selfmade\ecclaw\docs\relay\.relay.lock
+CLAUDE_MARKERS begin=1 end=1
+LOCK_STATUS exit=0 line=LOCK_STATE state=STALE holder=start-relay:141196 prev_holder= stage=1 age_s=34150 ttl_s=1800 path=F:\soft\00selfmade\ecclaw\docs\relay\.relay.lock
 DRYRUN exit=0 verdict=OK artifact=F:\soft\00selfmade\ecclaw\docs\relay\install-dryrun.txt
 ```
 
+## Warnings
+
+- plan_doc_ambiguous candidates=5 fallback=docs\plan-relay.md
+- adaptation_defaults_unconfirmed ask_the_user_before_starting_the_chain packet=docs\relay\adaptation-questions.md
+
 ## Adaptation status
 
-- status: confirmed
-- source: answers
+- status: pending
+- source: defaults
 - doc: docs\RELAY-ADAPTATION.md
+- questions: docs\relay\adaptation-questions.md
+- answers_template: docs\relay\adaptation-answers.template.json
 
 ## Next step
 
-The adaptation values were confirmed from docs\relay\adaptation-answers.json.
-Open a session whose workspace IS this repo and say:
+Do NOT start the chain yet. Sections 3/4/5 of docs\RELAY-ADAPTATION.md currently hold
+probe defaults that nobody confirmed.
+
+1. Ask the user every question listed in docs\relay\adaptation-questions.md.
+2. Record the answers in docs\relay\adaptation-answers.json
+   (same shape as docs\relay\adaptation-answers.template.json).
+3. Re-run this installer with -AnswersFile docs\relay\adaptation-answers.json.
+   Only sections 3/4/5 are rewritten; the rest of the doc is left alone. It prints
+   ADAPTATION_STATUS=confirmed only when every key is covered, and
+   ADAPTATION_STATUS=partial when some keys are still missing.
+4. Open a session whose workspace IS this repo and say:
 
     按 docs\relay\ACTIVATION-PROMPT.txt 启动接力链

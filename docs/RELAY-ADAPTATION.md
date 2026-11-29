@@ -2,18 +2,18 @@
 
 > 通用协议见 `docs/AGENT-RELAY.md`（自包含、全部仓库相对路径）。
 > 本文件是**本项目专属裁决**：优先级高于通用协议，低于 `AGENTS.md` 其余家规。
-> 由 relay-port 安装器生成：§3/§4/§5 的取值由安装器**首次运行即自动探测**，或在托管 agent 提问后按
+> 由 agentask-relay 安装器生成：§3/§4/§5 的取值由安装器**首次运行即自动探测**，或在托管 agent 提问后按
 > `-AnswersFile` 直接落盘，本文件**不保留待填占位**。来源标成 `defaults` 时，起链前必须与用户确认。
 
 ## 1. 项目身份
 
 - 项目名：ecclaw
-- 运行时：mcode
-- 仓库根（绝对路径，反斜杠，用于 `session_create.workspace_dir`）：F:\soft\00selfmade\ecclaw
+- 运行时：cc-haha
+- 仓库根（绝对路径，反斜杠）：F:\soft\00selfmade\ecclaw；起环用的 `session_create.workspace_dir` 必须等于 `project_list` 某一行的 workspace_dir 原文（默认即仓库根，大小写逐字相等，**禁传 `project`**）
 - 计划文档（仓库相对）：docs\plan-relay.md
-- 本轮目标：第一百三十九阶段起（run179 对拍回填 → 画布/浏览器线候选）
+- 本轮目标：relay batch
 - 计划阶段数：6
-- 安装日期：2026-11-27
+- 安装日期：2026-11-29
 
 ## 2. 阶段拆分
 
@@ -24,19 +24,15 @@
 
 > 每阶段的 acceptance 判据写进计划文档（`docs\plan-relay.md`）；接力链每一环都把计划文档当真源读。
 
-## 3. 写集与并发检测（source: answers）
+## 3. 写集与并发检测（source: defaults）
 
 - 允许被 agent 修改的目录 / 文件（逐条列全，写死）：
-  - `src\`
-  - `electron\`
-  - `resources\mcp\`
-  - `tools\`
+  - `"docs\`
   - `docs\`
-  - `README.md`
-  - `task.md`
-  - `package.json`
-  - `handoff-*.md`
-  - `prompt-*.md`
+  - `electron\`
+  - `resources\`
+  - `src\`
+  - `tools\`
 - 禁止触碰（发布脚本、CI、签名、密钥、用户数据、门禁阈值）：
   - `.github\workflows\`
   - `**\.env*`
@@ -49,33 +45,28 @@
   - `scripts\sign-*`
   - `**\gate*.ps1`
   - `docs\relay\*.ps1`
-  - `node_modules\`
-  - `out\`
-  - `dist\`
-  - `.git\`
-  - `src\logo_ec.psd`
-  - `electron\shared\clear-data.js`
-  - `electron\shared\types.js`
-  - `prompt-ecclaw-phase59-next.md`
 - 并发检测口径（先跑什么命令，看到什么就停）：
   - `pwsh -NoProfile -ExecutionPolicy Bypass -File docs\relay\relay-lock.ps1 -Action status`
   - 退出码 4 或输出含 `LOCK_HELD` ⇒ 立刻停链回写 `blocked`，**不要抢锁**。
 
-> `source=defaults` 表示本节三段是安装器的**探测值**，不是用户确认值：起链前必须按
+> `source=defaults` 表示本节取值是安装器的**探测值**，不是用户确认值：起链前必须按
 > `docs/relay/adaptation-questions.md` 向用户逐项发问，拿到答案后用 `-AnswersFile` 重跑安装器。
 
-## 4. 验收门禁（source: answers）
+## 4. 验收门禁（source: defaults）
 
-- 门禁命令：`pnpm typecheck && pnpm build`
-- 判绿口径：**只认产物文件里的结论字段，不认管道末端的 `$LASTEXITCODE`**。当前口径：`typecheck+build 退出 0；且本阶段相关 tools/suites/*.cjs 的产物行 SUMMARY <n> PASS / 0 FAIL（只认产物行，不认 $LASTEXITCODE）`
+- 门禁命令：`none`
+- 判绿口径：**只认产物文件里的结论字段，不认管道末端的 `$LASTEXITCODE`**。当前口径：`none`
 - 核数口径：`git status --porcelain` 一律带 `--untracked-files=all`。
 - 门禁脚本的阈值与白名单属**人工验收点**，agent 不得自行修改。
 
-## 5. 模型与额度策略（source: answers）
+> `source=defaults` 表示本节取值是安装器的**探测值**，不是用户确认值：起链前必须按
+> `docs/relay/adaptation-questions.md` 向用户逐项发问，拿到答案后用 `-AnswersFile` 重跑安装器。
 
-- 首选：`MiniMax/MiniMax-M3.1-Flash`
-- 日间回退：`阿里云百炼/auto`（08:00-19:00 Asia/Shanghai）
-- 夜间回退：`阿里云百炼/deepseek-v4.1-flash-1017`（19:01-08:00 Asia/Shanghai）
+## 5. 模型与额度策略（source: defaults）
+
+- 首选：`minimax/MiniMax-M3`
+- 日间回退：`custom_provider:provider-aa5659/auto`（08:00-19:00 Asia/Shanghai）
+- 夜间回退：`custom_provider:provider-aa5659/deepseek-v4.1-flash-1017`（19:01-08:00 Asia/Shanghai）
 - 上面两条 `custom_provider:provider-*` 是**本机 provider 注册 id**，属 device-specific, refill 项：换机器或换
   profile 必须重填，否则回退那一环会指向不存在的 provider，白烧一轮才暴露。`tool\scripts\install-relay.ps1`
   不会替你校验它（静态审计见 `tool\references\portability-audit-2026-11-25.md`）。
@@ -83,10 +74,12 @@
 - 建环即开跑（`turn.mode=activated`）：建环后立刻 `session get` 回读 `workspace_dir` / `effective_model` / `status` 三要素再登记。
 - 判活看 `session messages` 末条 timestamp，**不看** `session get.updatedAt`。
 
+> `source=defaults` 表示本节取值是安装器的**探测值**，不是用户确认值：起链前必须按
+> `docs/relay/adaptation-questions.md` 向用户逐项发问，拿到答案后用 `-AnswersFile` 重跑安装器。
+
 ## 6. 人工验收点（命中即停链写 blocked）
 
-- git push / tag / stash / checkout / reset --hard / clean
-- 例外（本项目已裁决，2026-11-27）：**允许本机 `git add <精确文件>` + `git commit`（Conventional Commits，禁 `-A`）**；推送仍属人工验收点
+- git commit / push / tag / stash / checkout
 - 发布 / 部署 / 分发产物
 - 删除或覆盖用户数据
 - 付费、配额、账号、权限
@@ -111,21 +104,19 @@
 
 ## 9. 运行时与起环方式（安装器自动填，装完核对）
 
-- 运行时：`mcode`。**换运行时必须重装**（`-Force`）或手工改本节，否则家规块与本文件会各说各话。
-- 起环方式：Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (backslash absolute path) / `model` / `content`; never pass `effort` / `defer_first_turn` / `parent_session_id`.
-- **本 harness 的等价物（2026-11-27 核对）**：该会话运行在桌面 harness，工具名为 `CreateSession`（批量 `CreateSessions`），参数映射：
-  - `title` ← 环标题（`relay-<NN>of06-<短名>`）
-  - `prompt` ← `docs\relay\next-relay-prompt.txt` 全文
-  - `workDir` ← `F:\soft\00selfmade\ecclaw`
-  - `runtime` ← `{providerId:"d62a63c5-a54e-4815-8b09-19d3fb71a3d9", modelId:"MiniMax-M3.1-Flash"}`
-  - `userInstruction.quote` ← 用户本轮原话「默认使用 Minimax-M3.1-flash 模型」（显式模型授权，避免弹模型分配卡）
-  - 建环后用 `ListSessions` 取回 sessionId，交给 `relay-lock.ps1 -Action adopt -SessionId <id>`；用 `ReadSession` / `SendSessionMessage` / `WaitSessions` 判活。
-  - 若新会话里也无 `CreateSession` 类工具，则按本文件 §6 停链 `blocked` 并写明缺什么，**不要伪造 session id**。
-- 家规落点：`AGENTS.md`
+- 运行时：`cc-haha`。**换运行时必须重装**（`-Force`）或手工改本节，否则家规块与本文件会各说各话。
+- 起环方式：Claude Code Haha has no `session_create` tool, and its own `CreateSession` tool must never be used to advance the chain: that tool exists only in the main session, it always answers with state "review", and it waits for a human to confirm there. A chain that needs a human in the middle is not unattended. Start the next link with `docs\relay\relay-spawn.ps1 -Runtime cc-haha -PromptFile docs\relay\next-relay-prompt.txt -WorkspaceDir <repo root> -Execute -AdoptLock` (the next link is a headless Claude Code process started through the cc-haha CLI).
+- 家规落点：`AGENTS.md, CLAUDE.md`
   - `AGENTS.md`：Codex CLI / OpenClaw / MCode 原生读取。
   - `CLAUDE.md`：Claude Code 只在没有 `CLAUDE.md` 时才回退读 `AGENTS.md`；装了 `CLAUDE.md` 就会遮蔽 `AGENTS.md`，所以两种运行时都要写。
 - 运行时约束（人工核对）：
-  - `mcode`：起环用内置 `session_create` 工具；`workspace_dir` 必须反斜杠绝对路径。
+  - `mcode`：起环用内置 `session_create` 工具；`workspace_dir` 必须是反斜杠绝对路径，且与 `project_list` 某行的 workspace_dir 逐字相等；**禁传 `project`**（宿主会小写化该值并新插项目行）。
   - `claude-code`：下一环是无头 `claude -p` 进程，子进程跑完即结束，靠 `relay-spawn.ps1` 再起下一环。
   - `codex`：下一环是无头 `codex exec` 进程，退出码即成败。
   - `openclaw`：下一环用 `sessions_spawn` 工具；**OpenClaw 只注入它 workspace 根目录的 `AGENTS.md`**，仓库不是 workspace 时必须先把家规块复制过去。
+
+
+
+
+
+
