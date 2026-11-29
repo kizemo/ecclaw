@@ -3,12 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "description": "ecclaw — 基于 OpenClaw 内核的电商 AI 桌面端，开放自定义大模型接入",
+  "author": "ecclaw contributors",
+  "homepage": "https://github.com/kizemo/ecclaw",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kizemo/ecclaw.git"
+  },
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "dist": "electron-vite build && node tools/build-win-package.cjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

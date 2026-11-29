@@ -1,0 +1,43 @@
+# electron-builder 配置（Windows / NSIS）
+#
+# 两条不能改的约束（改了就跑不起来，见 docs/ 打包说明）：
+#   1. asar 必须 false —— 产品多处要在磁盘真实路径上 spawn 子进程：
+#      electron/main/gateway.ts            → app.getAppPath()/node_modules/openclaw/openclaw.mjs
+#      electron/main/mcp-bridge.ts         → app.getAppPath()/resources/mcp/host-server.mjs
+#      electron/main/canvas/skill.ts       → app.getAppPath()/resources/canvas/canvas-tool.mjs
+#      electron/main/platform-runtime.ts   → process.execPath -e <script> resources/platform-packages/*/runtime.cjs
+#      asar 内的文件无法被外部进程执行。
+#   2. resources/ 必须整体拷进 app 目录内部 —— asar 关闭后打包目录是 resources/app，
+#      所以路径是 resources/app/resources/...；用 extraResources 会落到 resources/ 同级而错位。
+appId: com.ecclaw.desktop
+productName: ecclaw
+copyright: Copyright (c) 2026 ecclaw
+electronVersion: 45.2.1
+asar: false
+npmRebuild: false
+buildDependenciesFromSource: false
+removePackageScripts: false
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - resources/**/*
+  - package.json
+  - node_modules/**/*
+win:
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  legalTrademarks: ecclaw
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ecclaw
+  artifactName: ecclaw-${version}-setup.${ext}
