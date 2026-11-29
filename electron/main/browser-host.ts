@@ -8,6 +8,14 @@ import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import { recordVisit } from './host-history'
 import {
+  CertExceptionStore,
+  certWarningHostOf,
+  certWarningUrl,
+  decideCertError,
+  isCertErrorDescription,
+  isCertWarningUrl
+} from './cert-exceptions'
+import {
   beginDownload,
   downloadRoot,
   finishDownload,
@@ -266,9 +274,122 @@ export class BrowserHost {
   private persistTimer: NodeJS.Timeout | null = null
   /** 正在恢复会话（恢复期间不再触发落盘，避免把「恢复中」的状态写回去） */
   private restoring = false
+  /** 证书警告内部页 base（prod = file://…/out/renderer/cert-warning.html；dev = ELECTRON_RENDERER_URL） */
+  private readonly certWarningBaseUrl: string
+  /** 证书例外（达笔同款：纯内存、按小写 hostname；进程退出即清空） */
+  private certExceptions = new CertExceptionStore()
+  /** 证书失败待回跳的原始 URL（webContents → 原 URL；警告页显示期间用它对外表示标签 URL） */
+  private certPending = new Map<Electron.WebContents, string>()
 
-  constructor(private readonly owner: BrowserWindow, partition: string = HOST_PARTITION) {
+  constructor(
+    private readonly owner: BrowserWindow,
+    partition: string = HOST_PARTITION,
+    certWarningBaseUrl: string = ''
+  ) {
     this.partition = partition
+    this.certWarningBaseUrl = certWarningBaseUrl
+  }
+
+  /* ------------------------------------------------------------------
+   * 证书警告（第一百五十三阶段 · C8 · 对齐达笔 certificate-error）
+   * ------------------------------------------------------------------ */
+
+  /** 按 webContents 反查宿主标签页（达笔 browserRegistry.resolve 的 ecclaw 等价物） */
+  private tabByWebContents(wc: Electron.WebContents): HostTab | undefined {
+    for (const tab of this.tabMap.values()) {
+      if (tab.view.webContents === wc) return tab
+    }
+    return undefined
+  }
+
+  private isThirdPartyTab(wc: Electron.WebContents): boolean {
+    return this.tabByWebContents(wc) !== undefined
+  }
+
+  private isHostAllowed(url: string): boolean {
+    const host = certWarningHostOf(url)
+    return host ? this.certExceptions.isAllowed(host) : false
+  }
+
+  /**
+   * certificate-error 裁决：true = 放行（调用方必须 event.preventDefault() + callback(true)）。
+   * 默认 fail-closed：非宿主标签页 / 无 host / host 不在例外表 → false。
+   */
+  certErrorDecision(wc: Electron.WebContents, certUrl: string): boolean {
+    const host = certWarningHostOf(certUrl)
+    return (
+      decideCertError({
+        isThirdPartyTab: this.isThirdPartyTab(wc),
+        host,
+        isAllowed: host ? this.certExceptions.isAllowed(host) : false
+      }) === 'allow'
+    )
+  }
+
+  /** 用自绘警告页替换失败页面（达笔 showCertInterstitial） */
+  private showCertInterstitial(wc: Electron.WebContents, failedUrl: string, code: string): void {
+    if (wc.isDestroyed()) return
+    this.certPending.set(wc, failedUrl)
+    try {
+      wc.stop()
+    } catch {
+      /* 页已销毁 */
+    }
+    const target = certWarningUrl(this.certWarningBaseUrl, {
+      url: failedUrl,
+      host: certWarningHostOf(failedUrl) ?? '',
+      code
+    })
+    void wc.loadURL(target).catch(() => undefined)
+    this.emitTabs()
+  }
+
+  /** 用户在警告页点「继续前往」：按 host 写入内存例外 → 回跳原 URL（达笔 proceedCert） */
+  proceedCert(wc: Electron.WebContents): void {
+    const orig = this.certPending.get(wc)
+    if (!orig || wc.isDestroyed()) return
+    this.certExceptions.allow(certWarningHostOf(orig))
+    this.certPending.delete(wc)
+    wc.once('did-navigate', () => this.dropCertWarningHistoryEntries(wc))
+    void wc.loadURL(orig).catch(() => undefined)
+    this.emitTabs()
+    this.schedulePersist()
+  }
+
+  /** 用户在警告页点「返回安全连接」：回空白页（ecclaw 的「新标签页」= 未加载内容） */
+  goBackCert(wc: Electron.WebContents): void {
+    this.certPending.delete(wc)
+    if (!wc.isDestroyed()) {
+      const tab = this.tabByWebContents(wc)
+      if (tab) tab.navSource = 'user'
+      void wc.loadURL('about:blank').catch(() => undefined)
+    }
+    this.emitTabs()
+    this.schedulePersist()
+  }
+
+  /** IPC 来源校验：sender 必须是宿主标签页，且当前就在警告页（达笔 isCertWarningWebContents） */
+  isCertWarningWebContents(wc: Electron.WebContents): boolean {
+    if (this.tabByWebContents(wc) === undefined) return false
+    try {
+      return !wc.isDestroyed() && isCertWarningUrl(wc.getURL(), this.certWarningBaseUrl)
+    } catch {
+      return false
+    }
+  }
+
+  /** 回跳成功后把警告页从导航历史里摘掉（达笔 dropCertWarningHistoryEntries） */
+  private dropCertWarningHistoryEntries(wc: Electron.WebContents): void {
+    if (wc.isDestroyed()) return
+    try {
+      const nav = wc.navigationHistory
+      const entries = nav.getAllEntries()
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if (isCertWarningUrl(entries[i].url, this.certWarningBaseUrl)) nav.removeEntryAtIndex(i)
+      }
+    } catch {
+      /* 导航历史不可用就算了 */
+    }
   }
 
   /**
@@ -309,6 +430,8 @@ export class BrowserHost {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        // 第一百五十三阶段：标签页专用 preload（只暴露证书警告页的 proceed/goBack）
+        preload: path.join(__dirname, '../preload/browser-tab.js'),
         // 第九十六阶段：后台标签页**不节流** —— 千牛 / 淘宝页面自己的心跳请求
         // 在隐藏标签里继续跑，隐藏的账号才算「保活」（Electron 默认会把后台页定时器降频）。
         backgroundThrottling: false,
@@ -363,7 +486,7 @@ export class BrowserHost {
       this.schedulePersist()
       // 第一百零八阶段：记访问历史（供地址栏 omnibox 联想）。
       // 恢复会话建的页不算新访问；about:blank 等由 recordVisit 的 http/https 白名单挡掉。
-      if (tab.navSource !== 'restore') {
+      if (tab.navSource !== 'restore' && !isCertWarningUrl(navUrl, this.certWarningBaseUrl)) {
         try {
           recordVisit(navUrl, {
             title: wc.getTitle(),
@@ -392,6 +515,26 @@ export class BrowserHost {
       }
     })
     wc.on('did-stop-loading', emit)
+    // 第一百五十三阶段 · C8：证书校验失败 → 自绘警告页替换（达笔同款互补链路）。
+    // certificate-error 已默认 callback(false) 拒绝证书；这里再接住 did-fail-load 的 ERR_CERT_*。
+    wc.on(
+      'did-fail-load',
+      (
+        _event,
+        _errorCode,
+        errorDescription: string,
+        validatedURL: string,
+        isMainFrame: boolean
+      ) => {
+        if (!isMainFrame) return
+        const desc = String(errorDescription ?? '')
+        if (!isCertErrorDescription(desc)) return
+        const failed = String(validatedURL || '')
+        if (!/^https?:\/\//i.test(failed)) return
+        if (this.isHostAllowed(failed)) return
+        this.showCertInterstitial(wc, failed, desc)
+      }
+    )
     // 第一百一十二阶段：页内查找 —— 命中结果转给渲染侧（查找条上的「第 N/M 个」）
     wc.on('found-in-page', (_event, result) => {
       this.emitFindResult(tab.id, result)
@@ -730,7 +873,8 @@ export class BrowserHost {
       const history = wc.navigationHistory
       out.push({
         tabId: tab.id,
-        url: wc.getURL(),
+        // 警告页显示期间对外返回原 URL（达笔 onNav 的 interstitial 口径）
+        url: this.certPending.get(wc) ?? wc.getURL(),
         title: wc.getTitle(),
         active: tab.id === this.activeTabId,
         canGoBack: history.canGoBack(),
@@ -787,6 +931,8 @@ export class BrowserHost {
       const wc = tab.view.webContents
       if (wc.isDestroyed()) continue
       const url = wc.getURL()
+      // 第一百五十三阶段：证书警告页 URL 绝不落盘（dev 下是 http://localhost，必须显式排除）
+      if (isCertWarningUrl(url, this.certWarningBaseUrl)) continue
       // 只记 http/https：about:blank 之类没必要恢复，本地协议更不该被自动打开
       if (!/^https?:\/\//i.test(url)) continue
       if (tab.id === this.activeTabId) activeIndex = tabs.length
@@ -814,6 +960,8 @@ export class BrowserHost {
     try {
       const created: HostTab[] = []
       for (const t of session.tabs) {
+        // 第一百五十三阶段：证书警告页 URL 绝不恢复（防御脏数据；persistNow 也已排除）
+        if (isCertWarningUrl(t.url, this.certWarningBaseUrl)) continue
         const tab = this.createTab(t.partition)
         tab.navSource = 'restore'
         // 第一百二十阶段：固定 / 静音状态随会话恢复（达笔把这两个标记存在标签页对象里）

@@ -2755,6 +2755,150 @@ function restoreWindow() {
   check('还原用户原有标签顺序设置', JSON.stringify(p149Back) === JSON.stringify(p149OrigOrder === undefined ? null : p149OrigOrder),
     `orig=${JSON.stringify(p149OrigOrder)} now=${JSON.stringify(p149Back)}`)
 
+  /* ---------- 第一百五十三阶段 · C8：证书警告插页 ---------- */
+  {
+    const https = require('node:https')
+    const { pathToFileURL } = require('node:url')
+    const listPages = async () => {
+      try { return (await (await fetch(`${CDP}/json/list`)).json()).filter((x) => x.type === 'page') } catch { return [] }
+    }
+    const pageEval = async (tgt, expression) => {
+      const pws = await connect(tgt.webSocketDebuggerUrl)
+      try { return await client(pws).evaluate(expression) } finally { try { pws.close() } catch {} }
+    }
+    const findWarn = async () => { try { return await findTarget('cert-warning.html') } catch { return null } }
+    const waitGone = async (substr, timeoutMs = 12000) => {
+      const end = Date.now() + timeoutMs
+      while (Date.now() < end) {
+        if (!(await listPages()).some((x) => x.url.includes(substr))) return true
+        await sleep(300)
+      }
+      return false
+    }
+    // 警告页 target 出现在 CDP 列表时文档可能还没解析完 → 轮询等 DOM 就绪（不依赖固定 sleep）
+    const waitWarnDom = async (expression, timeoutMs = 12000) => {
+      const end = Date.now() + timeoutMs
+      while (Date.now() < end) {
+        const t = await findWarn()
+        if (t) {
+          try { const v = await pageEval(t, expression); if (v) return true } catch { /* 文档切换中 */ }
+        }
+        await sleep(200)
+      }
+      return false
+    }
+    const openAndId = (url) => evaluate(`(async () => {
+      const before = (await window.ecclaw.host.tabs()).map((t) => t.tabId)
+      await window.ecclaw.host.openTab(${JSON.stringify(url)})
+      const list = await window.ecclaw.host.tabs()
+      const t = list.find((x) => !before.includes(x.tabId))
+      return t ? t.tabId : null
+    })()`)
+    const closeId = (id) => evaluate(`(async () => { if (${JSON.stringify(id)} !== null) await window.ecclaw.host.closeTab(${JSON.stringify(id)}); return true })()`)
+
+    // ① 无常量夹具：警告页可独立渲染（文案映射 + NET:: 行 + 按钮）
+    const ROOT = path.resolve(__dirname, '..', '..')
+    const direct = pathToFileURL(path.join(ROOT, 'out', 'renderer', 'cert-warning.html'))
+    direct.searchParams.set('url', 'https://example.test/')
+    direct.searchParams.set('host', 'example.test')
+    direct.searchParams.set('code', 'ERR_CERT_DATE_INVALID')
+    const directUrl = direct.toString()
+    const directId = await openAndId(directUrl)
+    const directWarn = await findWarn()
+    check('C8 警告页可独立加载（构建产物存在）', !!directWarn, directWarn ? directWarn.url.slice(0, 120) : 'no target')
+    if (directWarn) {
+      const body = await pageEval(directWarn, 'document.body.innerText')
+      check('C8 标题「您的连接不是私密连接」', typeof body === 'string' && body.includes('您的连接不是私密连接'))
+      const codeText = await pageEval(directWarn, `(() => { const e = document.querySelector('[data-testid="cert-warning-code"]'); return e ? e.textContent : null })()`)
+      check('C8 错误码行 NET::ERR_CERT_DATE_INVALID', codeText === 'NET::ERR_CERT_DATE_INVALID', JSON.stringify(codeText))
+      check('C8 错误码中文文案（已过期）', typeof body === 'string' && body.includes('已过期'))
+      const btns = await pageEval(directWarn, `[!!document.querySelector('[data-testid="cert-warning-back"]'), !!document.querySelector('[data-testid="cert-warning-advanced"]'), !!document.querySelector('[data-testid="cert-warning-proceed"]')]`)
+      check('C8 三个按钮齐备（返回 / 高级 / 继续前往）', Array.isArray(btns) && btns.every(Boolean), JSON.stringify(btns))
+    }
+    check('C8 主渲染器不暴露 __certWarning', (await evaluate('typeof window.__certWarning')) === 'undefined',
+      String(await evaluate('typeof window.__certWarning')))
+    await closeId(directId)
+    await waitGone('cert-warning.html', 8000)
+
+    // ② 真证书链路：openssl 自签 + 本地 HTTPS（openssl 缺失 → SKIP，不伪造 PASS）
+    const CERT_DIR = path.join(TEMP_ROOT, 'cert-fixture')
+    let tls = null
+    try {
+      fs.mkdirSync(CERT_DIR, { recursive: true })
+      const keyPath = path.join(CERT_DIR, 'key.pem')
+      const certPath = path.join(CERT_DIR, 'cert.pem')
+      execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+        '-keyout', keyPath, '-out', certPath, '-days', '1',
+        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { timeout: 30000, windowsHide: true })
+      tls = { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) }
+    } catch (e) {
+      console.log('[*] SKIP 证书警告页真链路 · openssl_missing · ' + String((e && e.message) || e).slice(0, 120))
+    }
+
+    if (tls) {
+      const server2 = https.createServer(tls, (_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end('<!doctype html><html><head><title>Secure</title></head><body><h1>secure</h1></body></html>')
+      })
+      await new Promise((r) => server2.listen(0, '127.0.0.1', r))
+      const tlsPort = server2.address().port
+      const HTTPS_URL = `https://127.0.0.1:${tlsPort}/`
+      const LOCAL_URL = `https://localhost:${tlsPort}/`
+      const tlsId1 = await openAndId(HTTPS_URL)
+      await waitWarnDom(`!!document.querySelector('[data-testid="cert-warning-code"]')`)
+      const warnT = await findWarn()
+      check('C8 自签名证书 → 自绘警告页替换原生错误页', !!warnT, warnT ? warnT.url.slice(0, 120) : 'no target')
+      if (warnT) {
+        const codeText = await pageEval(warnT, `(() => { const e = document.querySelector('[data-testid="cert-warning-code"]'); return e ? e.textContent : null })()`)
+        check('C8 真链路错误码 NET::ERR_CERT_AUTHORITY_INVALID', codeText === 'NET::ERR_CERT_AUTHORITY_INVALID', JSON.stringify(codeText))
+        // 「继续前往 …」在「高级」折叠区里 → innerText 取不到，直接看按钮文案（host 标签来源）
+        const hostShown = await pageEval(warnT, `(() => { const p = document.querySelector('[data-testid="cert-warning-proceed"]'); return p ? p.textContent : null })()`)
+        check('C8 真链路显示 host=127.0.0.1', typeof hostShown === 'string' && hostShown.includes('127.0.0.1'), JSON.stringify(hostShown))
+      }
+      const tabUrlDuring = await evaluate(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.tabId === ${JSON.stringify(tlsId1)}); return t ? t.url : null })()`)
+      check('C8 警告页期间标签对外仍显示原 URL', tabUrlDuring === HTTPS_URL, JSON.stringify(tabUrlDuring))
+
+      if (warnT) {
+        await pageEval(warnT, `(() => { const a = document.querySelector('[data-testid="cert-warning-advanced"]'); if (a) a.click(); const p = document.querySelector('[data-testid="cert-warning-proceed"]'); if (p) p.click(); return true })()`)
+      }
+      check('C8 继续前往后警告页撤除', await waitGone('cert-warning.html', 15000))
+      await sleep(600)
+      const secureTarget = (await listPages()).find((x) => x.url.startsWith(HTTPS_URL))
+      let secureBody = ''
+      if (secureTarget) secureBody = String(await pageEval(secureTarget, 'document.body.innerText'))
+      check('C8 继续前往后原页加载成功（secure）', secureBody.includes('secure'), secureTarget ? secureTarget.url.slice(0, 120) : 'no target')
+
+      // 同 host 再次访问应直接放行（例外只按 host、进程内存）
+      const tlsId2 = await openAndId(HTTPS_URL)
+      await sleep(1200)
+      const after = await listPages()
+      const warnCount = after.filter((x) => x.url.includes('cert-warning.html')).length
+      const secureCount = after.filter((x) => x.url.startsWith(HTTPS_URL)).length
+      check('C8 同 host 二次访问直接放行（无警告页）', warnCount === 0 && secureCount >= 2, `warn=${warnCount} secure=${secureCount}`)
+
+      // 不同 host（localhost）仍被拦截；「返回安全连接」→ about:blank
+      const localId = await openAndId(LOCAL_URL)
+      await waitWarnDom(`!!document.querySelector('[data-testid="cert-warning-back"]')`)
+      const warn2 = await findWarn()
+      check('C8 不同 host（localhost）仍被拦截', !!warn2, warn2 ? warn2.url.slice(0, 120) : 'no target')
+      if (warn2) {
+        await pageEval(warn2, `(() => { const b = document.querySelector('[data-testid="cert-warning-back"]'); if (b) b.click(); return true })()`)
+      }
+      const backGone = await waitGone('cert-warning.html', 12000)
+      await sleep(500)
+      const localUrlNow = await evaluate(`(async () => { const l = await window.ecclaw.host.tabs(); const t = l.find((x) => x.tabId === ${JSON.stringify(localId)}); return t ? t.url : null })()`)
+      check('C8 返回安全连接 → 空白页且警告页撤除', backGone && localUrlNow === 'about:blank', JSON.stringify({ backGone, localUrlNow }))
+
+      // 收尾：关本轮开的标签页 + 清本轮写进历史的 URL（不碰用户其它标签）
+      await closeId(tlsId1)
+      await closeId(tlsId2)
+      await closeId(localId)
+      await evaluate(`(async () => { await window.ecclaw.host.historyRemove(${JSON.stringify([HTTPS_URL, LOCAL_URL])}); return true })()`)
+      await sleep(600)
+      server2.close()
+    }
+  }
+
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
   ws.close()

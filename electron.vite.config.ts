@@ -15,7 +15,10 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'electron/preload/index.ts') }
+        input: {
+          index: resolve(__dirname, 'electron/preload/index.ts'),
+          'browser-tab': resolve(__dirname, 'electron/preload/browser-tab.ts')
+        }
       }
     }
   },
@@ -24,7 +27,10 @@ export default defineConfig({
     plugins: [react()],
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/index.html') }
+        input: {
+          index: resolve(__dirname, 'src/index.html'),
+          'cert-warning': resolve(__dirname, 'src/cert-warning.html')
+        }
       }
     }
   }

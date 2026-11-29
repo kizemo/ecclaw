@@ -1,4 +1,4 @@
-import { session, shell, type BrowserWindow, type Cookie } from 'electron'
+import { session, shell, type BrowserWindow, type Cookie, type WebContents } from 'electron'
 import { BrowserHost } from './browser-host'
 import { suggest as historySuggestFn, listHostHistory as historyListFn, removeHostHistory } from './host-history'
 import {
@@ -77,11 +77,32 @@ import type {
 let host: BrowserHost | null = null
 
 /** 绑定到主窗口（窗口重建时重新绑定） */
-export function initHost(win: BrowserWindow): void {
+export function initHost(win: BrowserWindow, certWarningBaseUrl: string = ''): void {
   // 第十五阶段：按当前激活的店铺 profile 建 partition（默认仍是 `persist:ecclaw-host`）
-  host = new BrowserHost(win, getActiveProfile().partition)
+  host = new BrowserHost(win, getActiveProfile().partition, certWarningBaseUrl)
   // 第一百零五阶段：恢复上次的标签页会话（对齐达笔 panel session restore）
   host.restoreSession()
+}
+
+/* ------------------------------------------------------------------
+ * 证书警告（第一百五十三阶段 · C8）
+ * ------------------------------------------------------------------ */
+
+/** certificate-error 裁决（true = 放行；默认 fail-closed） */
+export function hostCertError(wc: WebContents, certUrl: string): boolean {
+  return requireHost().certErrorDecision(wc, certUrl)
+}
+
+/** 警告页「继续前往」：只有来源是警告页才执行 */
+export function browserCertProceed(sender: WebContents): void {
+  if (!requireHost().isCertWarningWebContents(sender)) return
+  requireHost().proceedCert(sender)
+}
+
+/** 警告页「返回安全连接」：只有来源是警告页才执行 */
+export function browserCertGoBack(sender: WebContents): void {
+  if (!requireHost().isCertWarningWebContents(sender)) return
+  requireHost().goBackCert(sender)
 }
 
 function requireHost(): BrowserHost {

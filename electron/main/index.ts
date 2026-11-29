@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { paths } from './paths'
 import {
@@ -73,6 +74,9 @@ import {
   hostStop,
   hostFindInPage,
   hostStopFindInPage,
+  hostCertError,
+  browserCertProceed,
+  browserCertGoBack,
   initHost
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
@@ -163,6 +167,16 @@ function ensureDirs(): void {
   }
 }
 
+/**
+ * 证书警告内部页 base（第一百五十三阶段 · C8）。
+ * prod = out/renderer/cert-warning.html（第二渲染入口）；dev = Vite 服务器同名页面。
+ */
+function certWarningBaseUrl(): string {
+  const dev = process.env.ELECTRON_RENDERER_URL
+  if (dev) return `${dev}/cert-warning.html`
+  return pathToFileURL(path.join(__dirname, '../renderer/cert-warning.html')).toString()
+}
+
 function createWindow(): void {
   // 第七十七阶段：主题从设置读（uiTheme），决定原生窗口底色与标题栏覆盖色
   const theme = currentTheme()
@@ -227,7 +241,7 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
-  initHost(mainWindow)
+  initHost(mainWindow, certWarningBaseUrl())
 
   // 写操作确认：主进程发起 → 渲染进程弹确认卡片 → 用户点「允许/拒绝」回传
   setWriteApprovalEmitter((request) => {
@@ -395,6 +409,9 @@ function registerIpc(): void {
       hostFindInPage(String(text ?? ''), opts)
   )
   ipcMain.handle('host:find-stop', () => hostStopFindInPage())
+  // 证书警告页（第一百五十三阶段 · C8）：两条 fire-and-forget，主进程校验来源
+  ipcMain.on('browser-cert:proceed', (e) => browserCertProceed(e.sender))
+  ipcMain.on('browser-cert:goBack', (e) => browserCertGoBack(e.sender))
   ipcMain.handle('host:bridge-status', () => {
     const ep = hostBridgeStatus()
     return ep ? { ready: true, port: ep.port, pid: ep.pid, startedAt: ep.startedAt } : { ready: false }
@@ -547,6 +564,15 @@ app.whenReady().then(() => {
   ensureDirs()
   initHostEventLog()
   registerIpc()
+  // 第一百五十三阶段 · C8：证书错误总闸 —— 默认 fail-closed，只有宿主标签页 + 已放行 host 才允许
+  app.on('certificate-error', (event, wc, certUrl, _error, _certificate, callback) => {
+    if (hostCertError(wc, certUrl)) {
+      event.preventDefault()
+      callback(true)
+      return
+    }
+    callback(false)
+  })
   createWindow()
   // 第八十五阶段：按设置决定是否在启动时自动拉起内核（缺省关 = 保持原有行为）
   autoStartGatewayOnBoot()

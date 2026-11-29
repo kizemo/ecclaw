@@ -1,0 +1,136 @@
+/* 证书警告内部页样式（第一百五十三阶段 · C8）——独立样式表，不引主渲染器样式 */
+
+:root {
+  --cw-bg: #f6f7f9;
+  --cw-card: #ffffff;
+  --cw-text: #1f2328;
+  --cw-muted: #5b6470;
+  --cw-border: #d8dde4;
+  --cw-primary: #1f6feb;
+  --cw-primary-ink: #ffffff;
+  --cw-danger: #b42318;
+  --cw-danger-ink: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cw-bg: #16181c;
+    --cw-card: #1f2328;
+    --cw-text: #e7eaef;
+    --cw-muted: #a1a9b4;
+    --cw-border: #343a42;
+    --cw-primary: #3b82f6;
+    --cw-primary-ink: #0b1220;
+    --cw-danger: #f97066;
+    --cw-danger-ink: #1a0c0a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--cw-bg);
+  color: var(--cw-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 24px;
+}
+
+.cw-card {
+  width: min(560px, 100%);
+  background: var(--cw-card);
+  border: 1px solid var(--cw-border);
+  border-radius: 12px;
+  padding: 28px 28px 22px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+}
+
+.cw-title {
+  margin: 0 0 14px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.cw-msg {
+  margin: 0 0 10px;
+  line-height: 1.6;
+  color: var(--cw-text);
+}
+
+.cw-code {
+  margin: 0 0 20px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  color: var(--cw-muted);
+  word-break: break-all;
+}
+
+.cw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.cw-btn {
+  appearance: none;
+  border: 1px solid var(--cw-border);
+  background: transparent;
+  color: var(--cw-text);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cw-btn:hover {
+  border-color: var(--cw-muted);
+}
+
+.cw-btn-primary {
+  background: var(--cw-primary);
+  border-color: var(--cw-primary);
+  color: var(--cw-primary-ink);
+}
+
+.cw-btn-danger {
+  background: var(--cw-danger);
+  border-color: var(--cw-danger);
+  color: var(--cw-danger-ink);
+}
+
+.cw-btn-link {
+  border-color: transparent;
+  color: var(--cw-muted);
+  padding: 8px 6px;
+}
+
+.cw-details {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cw-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cw-details[hidden] {
+  display: none;
+}
+
+.cw-detail-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--cw-muted);
+}
