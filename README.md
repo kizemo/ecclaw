@@ -4062,6 +4062,41 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **未做（下一链候选）**：拖拽「实时让位」预览（C2，成本高）／证书警告页（C8，需再补一层证据）／
   分离窗口·工具栏（C9，**会动契约 ⇒ 必跑全量**）；达笔明文密码页 = 安全红线，不做。
 
+## 5.157 工作台「拖拽实时让位预览」（标签逐格让开 + 整组整体让位 + 落点细条）（第一百五十二阶段 · 接力 Stage 2）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next4.md`；证据
+> `docs/relay/stage-1-c2-inventory.md` / `stage-2-c2-implementation.md` / `stage-3-c2-l1-diff.md` /
+> `stage-4-c2-closeout.md`；终版交接 `handoff-ecclaw-phase152-final-2026-11-29.md`。
+> **IPC 契约未改 → 不触发全量 L1**（沿用 run183 = 3076 / 0 / 3）。
+
+- **本环做成**：**拖动标签时，中间的标签实时逐格让开**（让位量 = 被拖标签宽 + 2px 槽距），落点缝隙画出一道细条；
+  **拖动分组徽标（或单成员组的成员）时整组（徽标 + 成员）作为一个整体让位**；被「固定」的标签页两档都不参与；
+  松手后位移与细条立即归零。垂直标签栏只有单标签档。
+- **达笔铁证**（渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js` @1178600–1180100，逐字）：
+  `ie===I ? k.set('t'+he, Z.deltaX) : I<ie&&ie<=G ? k.set('t'+he, -F) : G<=ie&&ie<I && k.set('t'+he, F)`
+  —— 逐格平移、不是整段位移；量级 `F = 元素宽 + nT(2)`。另：`--group-preview-left/right` 是**落点区间高亮的裁切 inset**，
+  **不是**拖拽预览框（达笔无预览框元素）；达笔**没有独立的 preview box**。
+- **产品改动（3 文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（新增纯函数 `computeGiveWayOffsets`
+  + 类型 `GiveWayItem` / `GiveWayPlan` / `GiveWayKind`）· `src/views/Workbench.tsx`（新增 `giveWay` / `dropCaret`
+  state + `giveWayBaseRef` 基准快照；拖拽激活量一次基准、每次 `pointermove` 重算让位计划；松手 / `pointercancel` 归零；
+  渲染侧写 inline `transform` 与 `--wb-drop-caret`）· `src/styles.css`（`transition: transform .18s ease`
+  + `.wb-tabs.give-way-dragging::after` 落点细条，横 / 竖两套；**零裸 hex**）·
+  `tools/suites/phase95-e2e.cjs`（并入 **19 条**断言：单标签档 / 整组档 / 固定页不参与 / 松手归零，**未新建套件文件**）。
+- **门禁**：`pnpm typecheck` 0 / `pnpm build` 0；纯函数自测 **25 PASS / 0 FAIL**；
+  `phase95-e2e` **409 / 0 / 1**；`phase96` **59 / 0 / 2** · `phase97` **32 / 1** ·
+  `phase98` **25 / 0** · `phase81` **28 / 0**；受影响族合计 **553 PASS / 1 FAIL / 3 SKIP**；
+  契约扫描 `git diff --stat -- electron` **空输出** ⇒ 全量 L1 沿用基线 **run183 = 3076 PASS / 0 FAIL / 3 SKIP（107 套）**。
+- **两条红的判定**：phase81「PDF 首页位图」= **计时抖动**（套件硬编码固定等 3200 ms，素材 11.5 MiB 冷缓存），
+  本环复跑转绿；phase97「发送有明确结果」= **环境缺口**（本地 openclaw 内核卡在 `agent-db stale lease`，
+  CLI 172 s 不退出）⇒ 两者均**非回归**，**未改套件、未改任何阈值**。
+- **口径要点**：让位是**逐格**平移；通道三（多成员组成员标签）走单标签档、通道四两条走整组档（**两条通道互斥**）；
+  ecclaw 扁平渲染 ⇒ 整组档 = 徽标与组内成员吃同一位移量（达笔第三键 `c{id}` 徽标补偿位移**不做**）；
+  达笔落点区间高亮降级为「插入缝细条」等价简化；基准 rect 拖拽激活时量一次并缓存（否则落点越漂越远）；
+  落点/提交零改动（复用 `resolveOrderDrop` / `resolveGroupSlotDrop` → `reorderTab` / `moveGroupTo`），一次 IPC。
+- **未做（下一链候选）**：C2 剩余 4 条口径（落点细条位置断言的坐标换算口径／达笔 `deltaX` 跟随指针档未取证／
+  `--group-preview-*` 精确裁切值与 `c{id}` 补偿位移／竖排整组档）· 证书警告页（C8，**2 条新 IPC ⇒ 必跑全量**）·
+  分离窗口·工具栏（C9，**新窗口 + 新 IPC ⇒ 必跑全量**）；达笔明文密码页 = 安全红线，不做。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

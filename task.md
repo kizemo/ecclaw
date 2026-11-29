@@ -4332,6 +4332,39 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   未编造 id、未重复发起，改由控制器以 worker 子会话接管派发 stage2 / stage3；stage4 由控制器吸收执行
   （写集只有文档 + 台账、无产品码）。台账 notes 已逐段留痕。
 
+## 第一百五十二阶段（2026-11-29 · 接力 Stage 2/4）：工作台「拖拽实时让位预览」✅
+
+- **性质**：实施轮（渲染侧 + 纯函数 + 样式；**IPC 契约未变 → 不触发全量 L1**）。
+- **本链四环**：stage1 取证复核与范围裁定（产品码零改动）→ stage2 实施（本阶段）→ stage3 验证与门禁 → stage4 收尾交接。
+- **做成**：**拖动标签时，中间的标签实时逐格让开**（让位量 = 被拖标签宽 + 2px 槽距），落点缝隙画出一道细条；
+  **拖动分组徽标（或单成员组的成员）时整组（徽标 + 成员）作为一个整体让位**；固定页两档都不参与；
+  松手后位移与细条立即归零。垂直标签栏只有单标签档。
+- **达笔铁证**（渲染层 chunk `mermaid-GHXKKRXX-BVo0TXde.js` @1178600–1180100，逐字）：
+  `ie===I ? k.set('t'+he, Z.deltaX) : I<ie&&ie<=G ? k.set('t'+he, -F) : G<=ie&&ie<I && k.set('t'+he, F)`
+  —— 逐格平移、不是整段位移；量级 `F = 元素宽 + nT(2)`。另证：`--group-preview-left/right` 是**落点区间高亮的裁切 inset**，
+  **不是**拖拽预览框（达笔无预览框元素）。
+- **改动（3 产品文件 + 1 套件，零新增依赖）**：`src/lib/tab-groups.ts`（纯函数 `computeGiveWayOffsets`
+  + 类型 `GiveWayItem` / `GiveWayPlan` / `GiveWayKind`）· `src/views/Workbench.tsx`（`giveWay` / `dropCaret` state
+  + `giveWayBaseRef` 基准快照；`pointermove` 重算让位计划；松手 / `pointercancel` 归零；渲染侧 inline `transform`
+  与 `--wb-drop-caret`）· `src/styles.css`（`transition: transform .18s ease` + `.wb-tabs.give-way-dragging::after`
+  落点细条，横 / 竖两套，零裸 hex）· `tools/suites/phase95-e2e.cjs`（并入 **19 条**断言，**未新建套件文件**）。
+- **口径要点**：让位是**逐格**平移；通道三（多成员组成员标签）走单标签档、通道四两条走整组档（**两条通道互斥**）；
+  ecclaw 扁平渲染 ⇒ 整组档 = 徽标与组内成员吃同一位移量（达笔第三键 `c{id}` 补偿位移**不做**）；
+  落点区间高亮降级为「插入缝细条」等价简化；基准 rect 拖拽激活时量一次并缓存；
+  落点/提交零改动（复用 `resolveOrderDrop` / `resolveGroupSlotDrop` → `reorderTab` / `moveGroupTo`），一次 IPC。
+- **门禁**：typecheck 0 / build 0 / 纯函数自测 **25 PASS / 0 FAIL** / `phase95-e2e` **409 PASS / 0 FAIL / 1 SKIP** /
+  `phase96` **59/0/2** / `phase97` **32/1** / `phase98` **25/0** / `phase81` **28/0**；
+  受影响族合计 **553 PASS / 1 FAIL / 3 SKIP**；契约扫描 `git diff --stat -- electron` 空输出 ⇒
+  IPC 契约未变 → 全量 L1 沿用 **run183 = 3076/0/3**（不跑 run184，理由写死 `docs/relay/stage-3-c2-l1-diff.md` §四）。
+- **两条红**：phase81「PDF 首页位图」= **计时抖动**（套件硬编码固定等 3200 ms，素材 11.5 MiB 冷缓存；本环复跑转绿）；
+  phase97「发送有明确结果」= **环境缺口**（本地 openclaw 内核卡在 `agent-db stale lease`，CLI 172 s 不退出 RC=124）⇒
+  两者均**非回归**，**未改套件、未改任何等待 / 阈值**。
+- **交付**：`docs/relay/stage-1-c2-inventory.md`、`stage-2-c2-implementation.md`、`stage-3-c2-l1-diff.md`、
+  `stage-4-c2-closeout.md`、`handoff-ecclaw-phase152-final-2026-11-29.md`、README §5.157。
+- **链路偏离留痕**：桌面端模型分配卡停在 `state=review`（`CreateSession` 无真实 session id）⇒ 按协议 B2
+  未编造 id、未重复发起，改由控制器以 worker 子会话接管派发 stage1 / stage2 / stage3；stage4 由控制器派发
+  worker 子会话执行（写集只有文档 + 台账、无产品码）。台账 notes 已逐段留痕。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：
