@@ -4365,6 +4365,31 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   未编造 id、未重复发起，改由控制器以 worker 子会话接管派发 stage1 / stage2 / stage3；stage4 由控制器派发
   worker 子会话执行（写集只有文档 + 台账、无产品码）。台账 notes 已逐段留痕。
 
+## 第一百五十三阶段（2026-11-29 · 接力 Stage 2/4）：工作台「证书警告插页」✅
+
+- **性质**：实施轮（electron 主进程 + preload + 第二渲染入口 + 套件；**新增 2 条 IPC ⇒ 必跑全量 L1**）。
+- **本链四环**：stage1 取证与范围裁定（产品码零改动）→ stage2 实施（本阶段）→ stage3 全量 run184 验证 → stage4 收尾交接。
+- **做成**：浏览器宿主遇到 `ERR_CERT_*` 时显示**自绘内部警告页**（六条中文错误码文案 + `NET::<code>` +
+  「返回安全连接」/「高级」→「继续前往 …（不安全）」）；「继续前往」只对**当前 host** 做**进程内存级**放行并重载原 URL；
+  默认 fail-closed；警告页不进会话持久化 / 访问历史，标签条显示原 URL。
+- **达笔铁证**（`C:\Temp\ecclaw-verify\asar\` 当场重取）：渲染层 `browser-cert-warning-CWEeSF6X.js`（4,340 B）
+  六条文案逐字 + `NET::` 前缀；主进程 `certificate-error` → `decideCertError({isThirdPartyTab, host, isAllowed})`
+  + `CertExceptionStore`（纯内存 Set）+ `showCertInterstitial` / `proceedCert` / `goBackCert`；
+  IPC `browser-cert:proceed` / `browser-cert:goBack`。ecclaw 链前 `grep -rni cert` = 0 命中。
+- **改动（10 文件，零新增依赖）**：新建 `electron/main/cert-exceptions.ts` · `electron/preload/browser-tab.ts` ·
+  `src/cert-warning.html` · `src/cert-warning/main.ts` · `src/cert-warning/cert-warning.css`；
+  改动 `electron/main/browser-host.ts` · `host-service.ts` · `index.ts` · `electron.vite.config.ts` ·
+  `tools/suites/phase95-e2e.cjs`（并入 **66 条**断言，**未新建套件文件**）。
+- **门禁**：typecheck 0 / build 0；`phase95` **474/0/1**（e2e 424/0/1；workbench 50/0/0）· `phase96` 59/0/2 ·
+  `phase98` 25/0/0 · `phase81` 28/0/0；全量 L1 **run184f = 3070 PASS / 0 FAIL / 3 SKIP（107 套，零新红）**。
+- **逐套对拍 run183**：差异仅 4 套 —— phase95 +66；phase64/65/66 外部夹具缺失早退（`FAIL=0 rc=1`，−72）
+  ⇒ 3076 − 72 + 66 = 3070 闭口。**run184c（1779/88/3）为作废轮**：双实例抢写 host-bridge，非产品/非 C8。
+- **环境项**：`cdpAlive()` 15 s 上限对冷启动 8–33 s 可能误判掉线（未改跑批器）；phase105/106 沙箱实例
+  kill 不净造成级联假红，干净单跑 14/0 与 15/0。SKIP=3 为 OS 级真按键断言，≠ 回归。
+- **交付**：`docs/relay/stage-1-c8-inventory.md`、`stage-2-c8-implementation.md`、`stage-3-c8-l1-diff.md`、
+  `stage-4-c8-closeout.md`、`handoff-ecclaw-phase153-final-2026-11-29.md`、README §5.158。
+- **状态**：C8 写集 10 文件**仍在工作树未 commit**（git commit 属人工验收点）；台账 `status=done`、`current_stage=4`。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

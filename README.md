@@ -4097,6 +4097,37 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   `--group-preview-*` 精确裁切值与 `c{id}` 补偿位移／竖排整组档）· 证书警告页（C8，**2 条新 IPC ⇒ 必跑全量**）·
   分离窗口·工具栏（C9，**新窗口 + 新 IPC ⇒ 必跑全量**）；达笔明文密码页 = 安全红线，不做。
 
+## 5.158 工作台「证书警告插页」（证书错误自绘内部页 + 按 host 内存例外 + 默认 fail-closed）（第一百五十三阶段 · 接力 Stage 2）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next5.md`；证据
+> `docs/relay/stage-1-c8-inventory.md` / `stage-2-c8-implementation.md` / `stage-3-c8-l1-diff.md` /
+> `stage-4-c8-closeout.md`；终版交接 `handoff-ecclaw-phase153-final-2026-11-29.md`。
+> **新增 2 条 IPC ⇒ 已跑全量 L1 run184f = 3070 / 0 / 3（107 套）**。
+
+- **本环做成**：浏览器宿主遇到 `ERR_CERT_*` 时显示**自绘内部警告页**（六条中文错误码文案 + `NET::<code>` +
+  「返回安全连接」/「高级」→「继续前往 …（不安全）」）；点「继续前往」只对**当前 host** 做**进程内存级**放行并重载原 URL；
+  未放行时一律 fail-closed。警告页不进会话持久化 / 访问历史，标签条显示原 URL。
+- **达笔铁证**（`C:\Temp\ecclaw-verify\asar\` 当场重取）：渲染层 `browser-cert-warning-CWEeSF6X.js`（4,340 B）
+  六条 `ERR_CERT_*` 文案逐字 + `NET::` 前缀；主进程 `app.on("certificate-error", …)` →
+  `decideCertError({isThirdPartyTab, host, isAllowed})`；`CertExceptionStore`（纯内存 `Set`，无持久化）；
+  `showCertInterstitial` / `proceedCert` / `goBackCert`；IPC `browser-cert:proceed` / `browser-cert:goBack`。
+  ecclaw 链前 `grep -rni cert src/ electron/` = **0 命中**。
+- **产品改动（10 文件，零新增依赖）**：新建 `electron/main/cert-exceptions.ts` ·
+  `electron/preload/browser-tab.ts` · `src/cert-warning.html` · `src/cert-warning/main.ts` ·
+  `src/cert-warning/cert-warning.css`；改动 `electron/main/browser-host.ts` · `host-service.ts` · `index.ts` ·
+  `electron.vite.config.ts` · `tools/suites/phase95-e2e.cjs`（并入 **66 条**断言，**未新建套件文件**）。
+- **门禁**：`pnpm typecheck` 0 / `pnpm build` 0；`phase95` 合计 **474 / 0 / 1**（e2e 424/0/1；workbench 50/0/0）·
+  `phase96` 59/0/2 · `phase98` 25/0/0 · `phase81` 28/0/0；全量 L1 **run184f = 3070 PASS / 0 FAIL / 3 SKIP（107 套，零新红）**。
+- **逐套对拍 run183**（3076/0/3）：差异仅 4 套 —— phase95 **+66**（C8 新断言）；phase64/65/66 各早退
+  （外部夹具 `Inside Spirit X3.pptx` 缺失，`FAIL=0 rc=1`，−72）⇒ 3076 − 72 + 66 = **3070**，闭口。
+- **作废轮**：run184c（1779/88/3）因控制侧遗留实例 @9223 与跑批实例 @9238 抢写 `host-bridge.json`
+  ⇒ 7 套 `ECONNREFUSED` 红；杀精确 PID 后单实例 run184d/f 全绿。**run184c 不作为验收依据。**
+- **口径要点**：`certificate-error` 默认 `callback(false)` + `did-fail-load` 自绘页必须**两段都在**；
+  放行三真 `isThirdPartyTab && host && isAllowed`，按小写 hostname 精确匹配、仅内存；
+  `code` = `errorDescription` 原文；IPC 发送者校验在主进程；禁止全局关闭证书校验。
+- **未做（下一链候选）**：C9 分离窗口 / 工具栏（先补生命周期取证，必跑全量）· C2 剩余 4 条口径；
+  C1 明文密码页 = 安全红线，不做；C10 已保存密码 = 无后端，不做。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
