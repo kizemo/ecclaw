@@ -104,7 +104,14 @@ import {
   setWriteApprovalUpdateEmitter,
   writeGuardMode
 } from './write-guard'
-import type { AllowRule, ApprovalScope, HostViewportBounds, WriteGuardMode } from '../shared/types'
+import { setRuntimeGroupCache } from './browser-host'
+import type {
+  AllowRule,
+  ApprovalScope,
+  BrowserPanelGroupInfo,
+  HostViewportBounds,
+  WriteGuardMode
+} from '../shared/types'
 import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
 import { registerCanvasIpc } from './canvas'
@@ -783,6 +790,16 @@ function registerIpc(): void {
   ipcMain.handle('browser:cmd:detach', () => detachPanel())
   ipcMain.handle('browser:cmd:merge', () => mergePanel())
   ipcMain.handle('browser:cmd:toggle-always-on-top', () => toggleAlwaysOnTop())
+  // C11：渲染侧上报运行时分组态（纯内存、不落盘）→ 存缓存后补一次快照广播
+  ipcMain.handle(
+    'browser:cmd:sync-groups',
+    (_e, payload: { groups?: BrowserPanelGroupInfo[]; tabGroupOf?: Record<number, string> }) => {
+      if (payload && Array.isArray(payload.groups) && payload.tabGroupOf) {
+        setRuntimeGroupCache(payload.groups, payload.tabGroupOf)
+        broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+      }
+    }
+  )
 
   // 画布视图（第八十八阶段）：普通 IPC，不动 MCP 工具数
   registerCanvasIpc()

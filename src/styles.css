@@ -874,6 +874,12 @@ button.link:hover { text-decoration: underline; }
 }
 /* 被拖的标签浮到让位标签之上（让位后两者可能同槽重叠 → 半透明的那个压在上面才看得清） */
 .wb-tab.dragging { opacity: 0.5; position: relative; z-index: 3; }
+/* C11（B-②）：被拖者跟随指针 —— 跟手优先（禁用 0.18s 回位过渡），让位位移与跟随位移叠加 */
+.wb-tabs.give-way-dragging .wb-tab.dragging,
+.wb-tabs.give-way-dragging .wb-group-chip.dragging {
+  transition: none;
+  will-change: transform;
+}
 /* 第一百五十二阶段（C2）：落点插入标记
  * 达笔的 `--group-preview-left/right` 是「组内落点区间」的裁切 inset（组容器 :before/:after 装饰层裁切），
  * ecclaw 标签条是扁平渲染（无分组容器）⇒ 落点区间画成落在**插入缝**上的一道细条（等价简化口径）。

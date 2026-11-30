@@ -247,6 +247,27 @@ function readPersistedGroups(): { groups: BrowserPanelGroupInfo[]; entries: Brow
   return { groups, entries }
 }
 
+/**
+ * C11：运行时分组缓存（渲染侧上报，纯内存、不落盘）。
+ *
+ * 主窗 state 是 tabId 键控的权威归属（导航改 URL 不漂移）→ 用它补快照，
+ * 分离窗不再被迫用会随导航漂移的派生键做权威对拍（消除瞬时掉组）。
+ * 缺省 null = 尚未上报 → panelSnapshot 走盘上语义（现行为，J6）。
+ */
+interface RuntimeGroupCache {
+  groups: BrowserPanelGroupInfo[]
+  tabGroupOf: Record<number, string>
+}
+let runtimeGroupCache: RuntimeGroupCache | null = null
+
+/** 写入运行时分组缓存（渲染侧 `browser:cmd:sync-groups` 调用；持久化语义不变） */
+export function setRuntimeGroupCache(
+  groups: BrowserPanelGroupInfo[],
+  tabGroupOf: Record<number, string>
+): void {
+  runtimeGroupCache = { groups, tabGroupOf }
+}
+
 /** 宿主捕获到的网络事件（对齐 dabi 的 context.event，mode=network-response） */
 export interface HostNetworkEvent {
   mode: 'network-response'
@@ -1008,14 +1029,18 @@ export class BrowserHost {
    * 避免 main → src 反向耦合；权威口径仍是 src/lib/tab-groups.ts）。
    */
   panelSnapshot(): BrowserPanelSnapshot {
-    const { groups, entries } = readPersistedGroups()
+    const { groups: diskGroups, entries } = readPersistedGroups()
+    // 有运行时缓存 → groups/tabGroupOf 出缓存，groupEntries 照旧出盘（重启恢复语义零改动）；
+    // 无缓存 → 现行为（groups 出盘、不带 tabGroupOf，J6）。
+    const cache = runtimeGroupCache
     return {
       mode: this.panelModeValue,
       alwaysOnTop: this.panelAlwaysOnTopValue,
       tabs: this.tabs(),
       activeTabId: this.activeTabId,
-      groups,
-      groupEntries: entries
+      groups: cache ? cache.groups : diskGroups,
+      groupEntries: entries,
+      ...(cache ? { tabGroupOf: cache.tabGroupOf } : {})
     }
   }
 

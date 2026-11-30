@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（155 个阶段） | §5.x 各小节，§5.160 为最新 |
+| 逐阶段交付流水（156 个阶段） | §5.x 各小节，§5.161 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -4409,6 +4409,33 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **未做 / 保留**：R1 根除（见上）· C2 剩余 4 条口径；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 - **环境纪律**：跑 L1 前先起 8897 / 8898 夹具；跑批期间不得有第二个 ecclaw 实例。
 
+## 5.161 工作台「标签页归属稳定性」+ 分组拖拽收口（C11：A 瞬时掉组根除 / B C2 剩余 4 条）（第一百五十六阶段 · 接力 C11 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next8.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`；
+> 终版交接 `handoff-ecclaw-phase156-final-2026-11-30.md`。
+> **新 L1 基线 = run188 = 3175 PASS / 0 FAIL / 4 SKIP（107 套）**，对照 run186（3148 / 0 / 5）。
+
+- **A 瞬时掉组根除（C10 遗留 R1）**：`browser:panel-snapshot` 载荷增可选 `tabGroupOf`（运行时 tabId→groupId）；
+  新增**内部** IPC `browser:cmd:sync-groups` → `browser-host.ts` 模块级运行时缓存 → `panelSnapshot()`
+  优先出运行时归属、`groupEntries` 仍出盘；Workbench 上报 effect 依赖 `[groups, tabGroupOf, groupsLoaded]`
+  **不含 tabs**（防「导航→上报→广播」自放大）；分离窗 `groupIdOfTab` 运行时优先、旧载荷回退派生键。
+  消除切换/导航写回窗口内标签短暂跳到别处的闪烁。
+- **B C2 剩余 4 条收口**：①落点细条按**内容坐标**断言（含 `scrollLeft`）；②被拖标签 `deltaX/deltaY`
+  跟随指针、松手随 `clearGiveWay()` 归零；③拖出组首成员时 `c{id}` 徽标补偿位移（`chipOffsets` 第三表；
+  达笔 `--group-preview-*` 1:1 裁切**不移植** —— 平铺渲染无组容器）；④竖排整组档 product-zero-change
+  （`collectGroupSlots` 组槽位本已带 top/bottom，仅补套件守卫）。
+- **stage 3 唯一产品修复**：`Workbench.tsx` `collectDropZones(excludeTabId)` 剔除被拖标签自身，
+  修复「拖到空白仍判 self、永远移不出分组」（run187 首轮 8 条级联红的根因）。
+- **产品改动（9 文件，零新增依赖，MCP 工具恒 27）**：`electron/shared/types.ts` · `electron/main/browser-host.ts` ·
+  `electron/main/index.ts` · `electron/preload/index.ts` · `src/views/Workbench.tsx` · `src/lib/tab-groups.ts` ·
+  `src/browser-detached/main.ts` · `src/styles.css` · `tools/suites/phase95-e2e.cjs`（断言并入，未新建套件）。
+- **门禁**：typecheck / build / `node --check` / `git diff --check` 均 RC=0；全量 L1 **run188 = 3175 / 0 / 4（107 套）**；
+  对拍 run186：仅 phase95-e2e 503→529（+26 条 C11 断言）与 phase96 条件 SKIP 转 PASS，其余 105 套逐字一致，**零新增红**。
+- **未做 / 下一链候选**：B③ 1:1 组容器预览裁切 · 分离窗查找条可见反馈（R6）；
+  明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **环境纪律**：跑 L1 前先起 8897 / 8898 夹具；跑批期间不得有第二个 ecclaw 实例。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
@@ -5917,9 +5944,9 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-11-30）**：接力链 C10「分离窗生命周期与查找条」四环收官（§5.160 / 第一百五十五阶段），
-**L1 基线 = run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
-下一链候选：R1 瞬时掉组根除（快照扩运行时 tabId→groupId 归属）· C2 剩余 4 条口径；
+**当前状态（2026-11-30）**：接力链 C11「标签页归属稳定性 + 分组拖拽收口」四环收官（§5.161 / 第一百五十六阶段），
+**L1 基线 = run188 = 3175 PASS / 0 FAIL / 4 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
+下一链候选：B③ 组容器 1:1 预览裁切（`--group-preview-*`）· 分离窗查找条可见反馈（R6）；
 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 
 **已验证**：两段 typecheck 通过、三段 build 通过、`openclaw config validate` 对生成的配置返回 `valid:true`、

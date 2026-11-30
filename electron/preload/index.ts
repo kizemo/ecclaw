@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  BrowserPanelGroupInfo,
   BrowserPanelSnapshot,
   CanvasCrop,
   CanvasDocumentMeta,
@@ -298,6 +299,11 @@ const api: EcclawApi = {
     merge: (): Promise<BrowserPanelSnapshot> => ipcRenderer.invoke('browser:cmd:merge'),
     toggleAlwaysOnTop: (): Promise<BrowserPanelSnapshot> =>
       ipcRenderer.invoke('browser:cmd:toggle-always-on-top'),
+    // C11：上报运行时分组态（纯内存）→ 主进程补进快照运行时归属
+    syncGroups: (payload: {
+      groups: BrowserPanelGroupInfo[]
+      tabGroupOf: Record<number, string>
+    }): Promise<void> => ipcRenderer.invoke('browser:cmd:sync-groups', payload),
     // 面板全量快照：主进程单点广播（主窗 + 分离窗都收）
     onPanelSnapshot: (cb: (snapshot: BrowserPanelSnapshot) => void): (() => void) => {
       const listener = (_e: unknown, snapshot: BrowserPanelSnapshot): void => cb(snapshot)

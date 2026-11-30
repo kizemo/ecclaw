@@ -1,104 +1,132 @@
-# Stage 1 · C10 取证与范围裁定（产品码零改动）[1130-1048]
+# Stage 1 · C11 取证与范围裁定（产品码零改动）[1130-1449]
 
-> 链：relay-chain-20261130-104811 · link relay-01of04 · 基线 run185b = 3116 PASS / 0 FAIL / 4 SKIP（107 套）
-> 目标句（B33 已裁决）：C10 = C9 遗留环：给分离窗补页内查找的可见反馈（R6），并让主窗关闭时分离窗随主窗一起关闭（R2）；R1 瞬时掉组评估是否本链根除。
-> 本环产品码零改动（只读核码 + 达笔快照 grep）。旧 phase148 链同名产物在 git 历史（本文件为 C10 链覆写）。
+> 链：relay-chain-20261130-144912 · link relay-01of04 · 基线 run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）
+> 目标句（B33 已裁决「A、B都完成」）：C11 = 消除标签页瞬时掉组（快照补运行时归属）+ 补齐标签分组拖拽剩余 4 条口径；两条都验收后收尾。
+> 旧 C10 链同名产物在 git 历史（`d176516`），本文件为 C11 链覆写（C10 链既有惯例）。
+> 本环产品码零改动；门禁证据见 §8。
 
-## 1. C9 遗留原文（依据）
+## 1. A 取证：瞬时掉组根因链（file:line 实证，2026-11-30 读码）
 
-- `docs/relay/stage-3-c9-l1-diff.md` §8/§10、`docs/relay/stage-4-c9-closeout.md` §6/§7：
-  - **R6**：分离态页内查找 `host:find-command` 有去无回 —— 分离窗无查找条，Ctrl+F 无可见反馈（达笔有）。
-  - **R2**：主窗关闭而分离窗仍开着 ⇒ `window-all-closed` 不触发 ⇒ 进程留存；现有防护只保证「不卡窗口、不误并」。
-  - **R1**：分离窗按 `tabGroupKey(partition,url)` 对拍分组，导航到写回之间**瞬时掉组/闪烁**；不构成持久性缺陷（补偿链在）。
-- 用户裁决（2026-11-30）：R2 = **随主窗一起关闭**（主窗关闭即销毁分离窗与宿主，进程干净退出；标签页会话照常持久化）。
+### 1.1 归属数据流现状
 
-## 2. 达笔分离窗查找条原文（取证实录）
+- `electron/shared/types.ts:1158-1171` — `BrowserPanelSnapshot` 载荷字段：`mode / alwaysOnTop / tabs / activeTabId / groups / groupEntries`。**没有任何运行时 tabId→groupId 字段**。
+- `electron/shared/types.ts:1148-1152` — `BrowserPanelGroupEntry = { key, groupId }`；key = 派生键 `tabGroupKey(partition, url)`（`src/lib/tab-groups.ts:375-377`，分隔符实际是**空格**不是注释所称 `\0`——注释与实现不符，行为以代码为准）。
+- `electron/main/browser-host.ts:1010-1020` — `panelSnapshot()` 的 `groups/entries` 来自 `readPersistedGroups()`＝**从盘上 settings 键 `browserTabGroups` 现读**。tabs 取 `this.tabs()`（运行时实时，导航即刻带新 URL）。
+- `src/browser-detached/main.ts:104-108,157-178` — 分离窗 `groupIdOfTab()` 只做 `entries.get(tabGroupKey(tab.partition, tab.url))` 的 key 对拍；`renderTabs` 每收到快照就整条重画。**分离窗无运行时归属 state**。
+- `src/views/Workbench.tsx:407` — 主窗运行时权威归属 `tabGroupOf: GroupAssignment`（tabId→groupId）住在渲染侧 React state；`Workbench.tsx:1216-1237` — 写回 effect：`serializeGroupState` 用**当前 URL** 重算 key → `api.settings.set` 落盘（React effect + IPC + 盘写 + 下次广播，多跳异步）。
+- 广播触点：`electron/main/index.ts:397,428,440,467,476,486,775`（did-finish-load / detach / merge / tab 事件等）。**settings.set 之后没有定向立即广播**——恢复要等下一次任意原因触发的广播。
 
-快照源：`C:/Temp/ecclaw-verify/`（dabi-popover.js / dabi-main.js，2026-11-21 解包，本阶段核实存在；assets 144 个 chunk 中 detached 命中仅渲染通用件，查找条真身在 popover 件）。
+### 1.2 掉组时序（闪烁窗口的成因）
 
-### 2.1 形态 = `find-in-page` popover（dabi-popover.js L43，组件 `Vi`）
+1. 标签导航 → 主进程 `tab.url` 即刻变新 → 广播快照（tabs 新 URL，groupEntries 仍旧 key）。
+2. 分离窗 `groupIdOfTab` 用新 key 查旧 entries → miss → 该标签渲染成未分组单段 = **瞬时掉组**。
+3. 主窗 effect 写回新 key 的条目落盘 → 下一次广播（任意触发）→ 恢复。**窗口长度 = 2→3 之间的异步跳数 + 广播时机**，不可控。
+4. 主窗自身不闪：state 是 tabId 键控的 `tabGroupOf`，与 URL 无关。
+- 结论：掉组不是持久性缺陷（C10 R1 口径维持），根因 = **快照载荷缺运行时归属，分离窗被迫用会随导航漂移的派生键做权威对拍**。
 
-- 容器：flex 横条，`padding:8px 10px`、`minWidth:320`、`background:var(--bg-1)`、描边 + `popover-shadow`、圆角 menu-radius。**锚在所属 panel 的浮层，不是独立窗口**。
-- 输入框：`placeholder="在页面中查找"`（= aria-label），挂载即 `focus()+select()`。
-- **IME 细节（ecclaw 主窗没有）**：`onChange` 中 `nativeEvent.isComposing` 不发查询；**`onCompositionEnd` 补发一次**；keydown 入口 `isComposing || keyCode===229` 直接 return。
-- **120ms 防抖**（`Yi=120`）：输入 → `setTimeout(120)` → action `find-query`；Enter/↑/↓ 前先**冲刷未决防抖**再执行动作。
-- 键盘（输入框内）：`Enter`=下一个、`Shift+Enter`=上一个、`Ctrl/Cmd+G` 同 Enter 族、`Escape`=`find-close`、`Ctrl/Cmd+F`=全选输入框（重定位）。
-- 计数文案：`matchCount>0 ? "activeIndex/matchCount" : (query非空 ? "0/0" : "")`。**无结果态 = 显 `0/0` 且输入文字与计数染 `var(--danger)` 红**。
-- 按钮组：`上一个 (Shift Enter)` ▲ / `下一个 (Enter)` ▼ / `关闭 (Esc)` ×，竖分隔线；动作 `find-query/find-next/find-prev/find-close`。
+### 1.3 复现与断言方案（stage 2/3 用）
 
-### 2.2 主进程侧（dabi-main.js L3664/L3874/L3876）
+- 静态：`groupIdOfTab` 优先读 `snap.tabGroupOf` 的代码路径断言（DOM：导航中 `wb-tab[data-group-id]` 不掉）。
+- 动态：分离窗场景（phase95 套件既有分离窗段），对已分组标签 `host.open/导航` 到 mock 站（8897/8898 夹具），在导航事件后立即拉 `wb-tab-*` 的 `data-group-id` 断言仍在组。
+- 不新建套件：断言并入 `tools/suites/phase95-e2e.cjs`。
 
-- find 控制器：`updateFindQuery`（空串= `stopFindInPage('clearSelection')`）、`findNext/findPrev → advanceFind(direction)`、`close` → 清高亮 + `popover.hide("find-in-page")` + `focusActiveTab()`。
-- 快捷键路由：`BROWSER_PAGE_FIND_SHORTCUT`（页内 Ctrl+G 族）按 `registry.resolve(wc)` 解析到 **panel**，`shouldHandleShortcutFrom(wc)` 判归属 ⇒ 达笔主窗/分离窗是**同一 panel 的两个 renderFrame**，查找动作两窗共用；应用层 `f→panel.openFind()`、`g→panel.findNext()`。
-- **对齐结论**：ecclaw 架构不同（view 换父、无 popover 总线），但语义可 1:1 映射到既有 `host:find-*` IPC 面 —— 见 J2。
+## 2. B 取证：C2 剩余 4 条口径对拍
 
-## 3. ecclaw 现状现场核（file:line 实证，2026-11-30 读码）
+达笔原文铁证沿用 `docs/relay/stage-1-c2-inventory.md`（chunk `mermaid-GHXKKRXX-BVo0TXde.js`，本环核该文档在库、偏移与语义未变），此处不重复粘贴，只列 ecclaw 现状差量：
 
-### 3.1 查找链路（IPC 已天然通到分离窗，缺的只是 UI）
+| # | 口径 | 达笔铁证位置（stage-1-c2-inventory.md） | ecclaw 现状（本环实测） | 差量 |
+|---|---|---|---|---|
+| ① | 落点细条坐标换算 | §2.2 he/Ce=组内相对 inset；§2.3 CSS 裁切 | `Workbench.tsx:1528-1537 toStripPos`（视口→内容坐标，含 scrollLeft/scrollTop）；`:1584-1593,1621-1628` caret=缝隙左/上边，落尾=右/下边+gap；`styles.css:882-898` `::after` 横/竖两版 | 换算已实现；**缺位置断言口径**（套件须按内容坐标断言，含滚动后场景）+ 缝隙口径对拍注释 |
+| ② | `deltaX` 被拖者跟随指针 | §2.4 `ie===I → k.set('t'+id, Z.deltaX)`；group 档同 `k.set(Ce, Z.deltaX)`；§2.5 pointermove 即更新（无节流，阈值 jne=4） | `Workbench.tsx:420-427` tabDrag/groupDrag 仅记 id+起点；被拖者只 `opacity:.5`（`styles.css:865` 族），transform 恒 0 | **未做**。tn Map 本就把被拖者单列一档，让位位移与跟随位移不冲突，可叠加 |
+| ③ | `--group-preview-*` 精确裁切 + `c{id}` 徽标补偿 | §2.1-2.3 裁切语义；§2.4 `c{id} = min(余成员 left+t位移) - he[0].left`（被拖成员出组时徽标跟剩余成员） | `GiveWayPlan` 只有 tabOffsets/groupOffsets 两表（`tab-groups.ts:674-679`）；徽标 `Workbench.tsx:3097-3110` 只吃 groupOffsets——**单标签档拖出组员时徽标无位移**，与成员脱开 | c{id} **未做**；`--group-preview-*` 1:1 裁切因 ecclaw 扁平渲染**无组容器**不照搬 DOM（C2 裁定维持），以 c{id}+现有细条为等价 |
+| ④ | 竖排整组档 | group 档 `translate${T?"Y":"X"}`（§2.1）；单成员组 `!T` 仅横排（§2.4/记忆） | 单成员组入口已有 `!vertical` 门（`Workbench.tsx:1707`，对齐 `!T`）✓；`computeGroupGiveWay` 已传 axis ✓；chip transform 已分轴 ✓；**`captureGiveWayBase:1519-1524` 的 slots 只带 left/right（`collectGroupSlots` 返回值是否含 top/bottom 未证）** | 竖排下 `resolveGroupSlotDrop` 若无 top/bottom 会跳过全部槽位 → 落点恒 null → 整组让位在竖排静默失效。**stage 2 第一步核 `collectGroupSlots`**，缺则补 |
 
-- `electron/main/browser-host.ts`
-  - `findInPage()` L1405 按 `activeTab()` 取 view，**与发起 invoke 的窗口无关**；flag 语义探针实证注释在位。
-  - `stopFindInPage()` L1428、`emitFindResult()` L1443（requestId 防过期）、`emitFindCommand()` L1459。
-  - 结果/命令都走 `broadcastToHostWindows`（L1455/L1465）⇒ **主窗+分离窗都收**（注册表 L161-184）。
-  - `emitFindCommand` open 时 `this.owner.webContents.focus()`（L1464）—— `owner` 随 `attachViewsTo` 换父而改（L1049）⇒ **detached 态焦点已交回分离窗本身，零改动**。
-  - 页内快捷键 `before-input-event` L685-698 挂在**每个 tab 的 wc** 上（Ctrl+F=open / Ctrl+G=next / Ctrl+Shift+G=prev）⇒ 分离窗页面同样触发、广播已有、无人接收 = R6 全貌。
-- `electron/preload/index.ts` L184-201：`host.findInPage/stopFindInPage/onFindResult/onFindCommand` 全量暴露；分离窗共用同一 preload（`electron/main/index.ts` L343）⇒ **分离窗渲染侧直接可用，零 IPC 契约改动**。
-- `electron/main/index.ts` L606：`ipcMain.handle('host:find-in-page')` 单点注册，双窗 invoke 均可达。
-- `src/browser-detached/main.ts`（全文核）：**无任何 find 代码**；已有快照订阅 + `viewportBox` ResizeObserver→`reportViewport()`（L203-214/L260-265）——查找条只要**插在文档流**，占位盒自然缩、view 自然让位（主窗同款机制）。
-- `src/browser-detached.html`：`#tab-strip → #nav-bar → .wb-page > #wb-viewport`；查找条插入点 = nav-bar 与 .wb-page 之间。
-- 主窗参照系：`src/views/Workbench.tsx` L2595-2709（openFind/closeFind/runFind waiter FIFO/stepFind 快路径+自愈/searchFind）、L2833-2882（onFindResult 按 activeTabId 过滤、onFindCommand、补焦、切页收条）、L3740-3796（DOM+testid）、全局 Esc L2948；CSS `src/styles.css` L1098-1120（`.wb-find` 在流横条）。
-- 主窗 `panelMode` 状态已存在（L627-630 订阅快照）⇒ 归属判定可纯渲染侧完成。
-- 既有断言落点：`tools/suites/phase95-e2e.cjs` L1006-1089 主窗查找全流程（夹具 `/find` 页 4 处 `ecclawfindtarget`；L1058-1064 OS 真按键 SKIP 口径注记）。
+## 3. 写死裁定
 
-### 3.2 生命周期（R2 现状）
+### J1 · A 载荷字段与归属口径
 
-- 分离窗 `close` 拦截（index.ts L402-410）：当前分离窗 + 主窗健在 ⇒ `preventDefault()+mergePanel()`（C9 偏离 ①）；主窗没了 ⇒ 放行。
-- `mergePanel()` L418-438：view 换父回主窗 + destroy 分离窗 + 广播；主窗没了 ⇒ 保持 detached。
-- **主窗无 `close` 处理**（grep 证实）⇒ 关主窗 = 直接销毁；分离窗残留 ⇒ `window-all-closed`（L811-813）不触发 ⇒ 进程留存 = R2 事故路径。
-- `before-quit` L818-820 现仅 `stopGateway()`。
-- 会话持久化：`schedulePersist()`（browser-host.ts L1141，12+ 事件驱动点）与窗口存活无关；`restoreSession()` L1188 由 `host-service.ts:94` 启动时调 ⇒ **销毁分离窗不触碰标签页数据 ⇒ 持久化天然不丢**（登录态在 partition，与 view 宿主窗口无关）。
+- `BrowserPanelSnapshot` 新增 **`tabGroupOf?: Record<number, string>`**（运行时 tabId→groupId）。
+- 分离窗归属判定改为：`snap.tabGroupOf?.[tab.tabId] ?? entries.get(tabGroupKey(...)) ?? null`——运行时优先，key 对拍降级为兼容回退。
+- 快照 `groups` 定义同享运行时优先（report 载荷带 groups，避免新组名/色落盘前分离窗拿不到）。
 
-## 4. 裁定（写死，Stage 2 依此实施）
+### J2 · A 上报通道与全量 L1
 
-| # | 裁定 | 依据 |
+- 新 IPC：`ipcMain.handle('browser:cmd:sync-groups', ...)`（invoke，渲染→主），载荷 `{ groups: TabGroup[], tabGroupOf: GroupAssignment }`；主进程存 `BrowserHost` 单例内存字段（**不落盘**，持久化语义不变）。
+- 主窗上报点：挂在既有写回 effect（`Workbench.tsx:1217`）同段落，state 变化即 invoke；关闭标签后 `pruneAssignment` 口径由主窗 state 自然收敛。
+- `panelSnapshot()`：有运行时缓存 → `groups`/`tabGroupOf` 出缓存，`groupEntries` 照旧出盘（重启恢复语义零改动）；无缓存 → 现行为。
+- preload 增 `browser.syncGroups(payload)`（复用 `browser:cmd:*` 扁平通道族，模式照抄 detach/merge）。
+- **触 IPC 契约 ⇒ 全量 L1 必跑**（计划已预判），对照 run186 = 3148/0/5。
+
+### J3 · B 四条做/不做
+
+| 条 | 裁定 | 实现口径 |
 |---|---|---|
-| **J1** | 分离窗查找条 = **在流横条**，插 `#nav-bar` 与 `.wb-page` 之间；**不新建独立窗口、不做浮层 overlay**。DOM/testid 沿用主窗同名族：`wb-find / wb-find-input / wb-find-count / wb-find-prev / wb-find-next / wb-find-close` | ecclaw 分离窗是原生 view 子窗（DOM 浮不住）；在流横条借既有 ResizeObserver→`setViewport` 让位通道，零新增布局机制；达笔「查找条不是独立窗口」语义保留 |
-| **J2** | **复用既有 `host:find-in-page`/`host:find-stop` invoke + `host:find-result`/`host:find-command` 广播；不新增 IPC、不改 payload、不改 preload/types** ⇒ 无「契约变更」附加判据（Stage 3 仍按计划跑全量 L1） | §3.1 实证链路全通、分离窗共用 preload |
-| **J3** | 行为语义 = 达笔 popover ∪ ecclaw 主窗：输入即查（**分离窗按达笔做 120ms 防抖 + 动作前冲刷**；主窗不回改防抖——避免无谓回归面）；IME `isComposing/keyCode===229` 保护 + `compositionend` 补发（纯 DOM 版）；计数 `n/m`、无结果 **`0/0`** 且输入/计数红字（danger）；`Enter`=下一个 / `Shift+Enter`=上一个 / `Escape`=关闭并 `stopFindInPage`；应用层 `Ctrl+F` 开条 + `Ctrl+G/Shift+G`，页内同键族走 `onFindCommand`；↑↓× 按钮同款；**stepFind 快路径+自愈移植进分离窗**（Chromium 续查僵死是 webContents 级事实，两窗同病） | §2.1/§2.2 达笔原文；主窗 L2659-2700/L3740-3796 键位一致 |
-| **J4** | **R2 = 主窗关闭 ⇒ 先销毁分离窗再退出，不执行换父回主窗（不 merge）**：`mainWindow.on('close')` 里若分离窗健在 ⇒ `detachedWindow.destroy()`（destroy 绕过分离窗 close 拦截的 merge 分支），`closed` 走既有 unregister；另在 `app.before-quit` 加防御行兜旁路销毁。主窗照常销毁 ⇒ `window-all-closed` ⇒ `app.quit()`，进程干净。**裁定写明「换父与否」= 不换**：merge 回一个正在关闭的窗口毫无收益，view 反正随进程销毁 | 用户裁决原文「随主窗一起关闭（推荐）」；§3.2 |
-| **J5** | **find UI 事件按窗归属**：主窗 `onFindCommand` 回调加 `panelMode==='detached'` 守卫（detached 时主窗不开条）；分离窗查找逻辑只在分离窗 DOM 内（无跨窗串扰面）；主窗 `onFindResult` 保持 activeTabId 过滤不动；**快照 mode 变化 ⇒ 两窗各自收掉已开查找条**（换父后命中位置语义不可靠） | 广播双窗皆收（§3.1），不判定会双开；panelMode L627 现成 |
-| **J6** | 窗口事件与广播**不回归**：`host:tab-updated / browser:panel-snapshot / host:download-event / host:find-result / host:find-command` 等推送面零改动；J4 只新增主窗 close 侧，分离窗 close/closed 逻辑不动 | C9 单点广播架构；stage-3-c9-l1-diff §10.4 环境纪律仍有效 |
-| **J7** | **R1 本链不根除，留候选**。① 非持久缺陷（C9 §8：补偿链在，最坏瞬时闪烁）；② 根除 = `browser:panel-snapshot` 载荷扩「运行时 tabId→groupId 归属」= **IPC 契约改动**，顶撞 J2，且把 L1 归因面从 UI 层扩到数据层；③ R1 与 C10 主题（窗口生命周期）不同源。若 Stage 2/3 实测发现查找条在掉组瞬间行为异常 ⇒ 登记 blocked_on 而非擅自扩面 | 目标句授权语义 =「评估」，允许结论为不做 |
-| **J8** | 会话持久化与登录态不丢（验收判据）：联关退出前已落盘——`schedulePersist` 事件驱动、关窗不改 tabs，**预期零新增改动**（Stage 2 现场核 U4）；重启 `restoreSession` 正常恢复 | §3.2 |
-| **J9** | **MCP 工具恒 27、零新增依赖、不新建套件文件**（C10 断言并入 `tools/suites/phase95-e2e.cjs`） | AGENTS.md 铁律 + 计划 Stage 2 验收 |
+| ① 细条坐标 | **做（断言收口）** | 不改换算逻辑；phase95 断言按内容坐标（读 `--wb-drop-caret` 值，非视口 rect），补「滚动后拖拽」边界用例 |
+| ② deltaX 跟随 | **做** | 拖拽 state 增 `deltaX/deltaY`（pointer−start，激活阈值 4px 对齐 jne）；被拖槽位 style transform = translate（分轴）；让位 plan 对被拖者不写位移（computeGiveWayOffsets 已排除 draggedId）⇒ 两位移天然不打架；松手清零（与 clearGiveWay 同点） |
+| ③ c{id} 徽标补偿 | **做（tn Map 第三表）** | `GiveWayPlan` 增 `chipOffsets: Map<string, number>`；纯函数口径照达笔：单标签档拖出某组成员时，该组 chip 位移 = `min(余成员 left + tabOffset) - 首成员 left`；`--group-preview-*` 1:1 裁切 **不做**（无组容器，维持细条等价——C2 §3.1 裁定延续，理由在 stage-1-c2-inventory.md） |
+| ④ 竖排整组档 | **做（补差量）** | stage 2 先核 `collectGroupSlots` 是否带 top/bottom，缺则补竖排 rect；单成员组 `!vertical` 门保持（已对齐 `!T`） |
 
-## 5. Stage 2 写集（逐文件声明）
+### J4 · 通道互斥不回归
 
-| 文件 | 动作 | 内容 |
-|---|---|---|
-| `src/browser-detached/main.ts` | 改 | 查找条状态机（开/关/120ms 防抖+冲刷/stepFind 快路径+自愈）、onFindResult/onFindCommand 订阅、应用层 Ctrl+F/G/Shift+G/Esc 键位、快照 mode 变化收条 |
-| `src/browser-detached.html` | 改 | nav-bar 与 .wb-page 之间插查找条 DOM（wb-find 族 testid，缺省隐藏） |
-| `src/browser-detached/browser-detached.css` | 改 | 补 `.wb-find*` 样式（对齐 styles.css L1098-1120 + 达笔 danger 红字无结果态） |
-| `electron/main/index.ts` | 改 | J4：mainWindow `close` 拦截 destroy 分离窗 + `before-quit` 防御行；createWindow 处接线 |
-| `src/views/Workbench.tsx` | 改（微） | J5：onFindCommand 回调 panelMode 守卫；快照 mode 变化 ⇒ closeFind（复用既有订阅） |
-| `tools/suites/phase95-e2e.cjs` | 改 | 并入 C10 断言：分离窗条开/输入/计数 n/m/无结果 0/0+红字/Esc 收条/↑↓ 走位/页内 Ctrl+F 只开分离窗条/切模式收条 + R2 主窗关闭⇒进程退出 |
+- `dragRef`/`groupDragRef` 互斥（phase151 铁律）：②的 deltaX 各自挂在对应 ref 的 move 回调，两通道不共享位移 state 字段名（tabDrag.delta vs groupDrag.delta）。
+- 让位只在拖拽中存在、pointerup 复位、pinned 不参与：三条既有口径不动。
 
-**禁改**：`electron/preload/index.ts`、`electron/shared/types.ts`、`electron/main/browser-host.ts`、`electron/main/host-service.ts`、`docs/relay/*.ps1`、门禁/发布脚本。Stage 2 若判定必须触碰禁改面 ⇒ 写 blocked_on 停下，不擅自扩面。
+### J5 · 红线
 
-## 6. 未决项（Stage 2 现场核并落产物）
+- 零新增依赖；MCP 工具恒 27（sync-groups 是内部 IPC，不暴露为 MCP 工具——stage 2 用既有 MCP 计数断言自证）；不碰明文密码页；**会话持久化不回归**：`browserTabGroups` 落盘键、serialize/parse/merge 语义零改动，运行时上报纯内存。
 
-- U1：分离窗 stepFind 自愈的 waiter 队列语义——纯 DOM 版按主窗 FIFO 同构实现，断言定形。
-- U2：J4 destroy 与分离窗 `revealTimer`（15s 兜底 show）竞态——定时器已 unref，预期无害，断言核。
-- U3：主窗 detached 态收 find 广播的显示面残留（条关了但 state 更新）——守卫后核一次「分离窗页内 Ctrl+F ⇒ 主窗不弹条、焦点留分离窗」。
-- U4：R2 断言需 OS 级 PID 观察（`window-all-closed`⇒quit）——按 phase104/L1058 既有 SKIP-with-reason 口径处理，不强求沙箱内硬跑。
+### J6 · 兼容性（旧载荷缺字段回退）
 
-## 7. Stage 3 门禁预告
+- `tabGroupOf` 为可选字段：盘上无运行时缓存（主窗未加载/未上报）→ 分离窗走 key 对拍 = 现行为（闪但不错）。
+- 旧渲染侧收到新快照：多余字段自然忽略。IPC handle 新增不破坏既有通道。
 
-- 全量 L1（计划明文），对照 run185b = 3116/0/4；先起 8897/8898 夹具；跑批禁第二 ecclaw 实例。
-- 受影响族必读：phase95（主窗查找 + C9 分离窗断言 + 本环新增）、phase112 所在段、phase141-144/150-152（窗口/标签面）。
+### J7 · Stage 2 写集（逐文件，唯一允许改动面）
 
-## 8. 本环工具调用与并发检测
+| 文件 | 改动 |
+|---|---|
+| `electron/shared/types.ts` | BrowserPanelSnapshot 增 `tabGroupOf?` |
+| `electron/main/browser-host.ts` | 运行时 groups/assignment 缓存 + panelSnapshot 优先输出 |
+| `electron/main/index.ts` | `browser:cmd:sync-groups` handle + 上报后广播 |
+| `electron/preload/index.ts` | `browser.syncGroups` 暴露 |
+| `src/views/Workbench.tsx` | 上报 effect；②delta 跟随；③chipOffsets 消费；④collectGroupSlots 补竖排 rect |
+| `src/lib/tab-groups.ts` | GiveWayPlan 增 chipOffsets + computeGiveWayOffsets 第三表口径 |
+| `src/browser-detached/main.ts` | groupIdOfTab 运行时优先 + groups 定义优先 |
+| `src/styles.css` | 被拖者跟随位移过渡样式（零裸 hex，复用 --wb-*） |
+| `tools/suites/phase95-e2e.cjs` | A 掉组断言 + B 四条断言并入（不新建套件） |
+| `docs/relay/stage-2-inventory.md` | 本环产物 |
 
-- 起环即 `relay-lock.ps1 -Action renew` 成功（holder=bc55d9bb…，TTL 1800s recorded）。
-- 台账校验：status=running / current_stage=1 / max_stages=4 ✅。
-- 工具调用数在预算内（单环 ≤40）；产物路径按 RELAY_ARTIFACT=`docs/relay/stage-1-inventory.md`（计划文档旧名 `stage-1-c10-inventory.md` 以 RELAY_ARTIFACT/台账 ledger_docs 为准）。
+## 4. Stage 2 风险与坑（必读）
+
+1. **上报死循环**：Workbench 上报 effect 若依赖 tabs 会造成「导航→上报→广播→…」放大；上报只在 `groups/tabGroupOf` 变化时发（依赖数组收紧），广播节流由主进程既有触点承担。
+2. **tabGroupKey 注释骗人**：注释说 `\0`，实现是空格（types.ts:1148 / tab-groups.ts:374-377）——别按注释改实现，改了就对不上盘上数据。
+3. **transform 矩阵读值**：断言 `getComputedStyle().transform` 是 `matrix(...)`，解析 tx/ty 比对（C2 坑 11 延续）。
+4. **被拖者跟随与让位复位**：pointerup 必须同时清 delta 与 giveWay（同点 clearGiveWay），否则松手错位。
+5. **竖排 caret**：`--wb-drop-caret` 竖排吃 y（Workbench.tsx:3059）——④补 rect 后回归测这一处。
+6. **collectGroupSlots 是本环唯一未读实现体**（④差量落点），stage 2 开工第一步先读它。
+7. **全量 L1**：A 触契约 ⇒ 必跑（J2）；起批前起 8897/8898 夹具；跑批禁第二实例。
+8. `host-service.ts:254 hostPanelSnapshot()` 透传新字段无害，但若有 schema 校验点需同步——stage 2 grep 确认后处理（预计零改动）。
+
+## 5. 下一环输入清单
+
+- 本文件 = stage 2 唯一规格源（J1-J7 + §4）。
+- 参考：`docs/relay/stage-1-c2-inventory.md`（达笔原文）、`docs/relay/stage-4-inventory.md` §5-§6（R1 登记原文）、`handoff-ecclaw-phase155-final-2026-11-30.md`。
+
+## 6. 本环写集自证
+
+- 唯一仓库改动：`docs/relay/stage-1-inventory.md`（本文件）+ `docs/relay.json`（仅经闸门追加）。
+- 产品码（src/electron/tools）零改动；README/task.md 未动。
+- 未执行任何 git 写；未起环前 renew 锁；中间日志 `C:/Temp/ecclaw-verify/stage1-c11-typecheck.log`（仓库外）。
+
+## 7. 门禁证据（本环实测）
+
+```
+$ pnpm typecheck
+tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit
+RC=0
+```
+
+- 本环零产品码改动，build/L1 证据沿用 run186（链起点，README §5.160 记录在案）。
+
+## 8. 编码自检
+
+- 本文件：UTF-8 无 BOM + 纯 LF。

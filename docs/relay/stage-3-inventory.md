@@ -1,49 +1,78 @@
-# Stage 3 · C10 验证与门禁（全量 L1） [1130-1048]
+# Stage 3 · C11 验证与门禁（全量 L1）[1130-1449]
 
-> 链：relay-chain-20261130-104811 · link relay-03of04 · 基线 run185b = 3116 PASS / 0 FAIL / 4 SKIP（107 套）
-> 依据：`docs/relay/stage-1-inventory.md`（J1-J9）· `docs/relay/stage-2-inventory.md`（6 文件改动清单）
+> 链：relay-chain-20261130-144912 · link relay-03of04 · 基线 run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）
+> 输入：`docs/relay/stage-1-inventory.md`（J1–J7）+ `docs/relay/stage-2-inventory.md`（实施与风险 §6）
+> 本环：只做验证与归因；产品修复 1 处（stage 2 回归），其余改动全在套件。无 git 写操作。
+> 时间：2026-11-30 17:30 (+08)。
 
-## 0. 结论摘要（先结论后细节）
+## 1. 环境纪律
 
-1. **门禁三项全绿**：`pnpm typecheck` RC=0；`pnpm build` 成功（`out/renderer/browser-detached.html` 3.99 kB + js 14.82 kB + css 8.28 kB）；全量 L1 = **3148 PASS / 0 FAIL / 5 SKIP（107 套）**。
-2. **对拍基线 run185b（3116 / 0 / 4）**：**+32 PASS / +1 SKIP / 0 FAIL**；107 套逐套对拍**唯一差异 = `phase95-e2e.cjs`（471 → 503，SKIP 1 → 2）**，其余 106 套逐字一致。
-3. **净增全部是 C10 新断言**：C10 静态 22 条 + 动态 10 条 = 32 条全过；+1 SKIP = R2 动态进程观察（U4 口径 SKIP-with-reason，静态接线断言已覆盖）。
-4. **零新增红，无需归因**（无真 bug / 无断言脆弱 / 无多实例假红 / 无缺夹具迹象）。
-5. **C10 动态 R6 实测通过**：分离窗 Ctrl+F 开条 → 焦点在输入框 → 1/4 → 2/4 → 无结果 0/0 染红 → Esc 收条 → 并回 embedded 恢复。
+- 夹具 8897/8898 全程 LISTENING；跑批前无残留 Electron 实例，跑批期间不并行第二实例。
+- 全量跑批 `ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs`（真实 profile 自起沙箱实例 @9238，虚拟桌面）。
+- 聚焦跑批 5 轮（run187b–run187f）只在 phase95-e2e 单套件上收敛断言；每轮先 `node --check`。
+- 日志：`C:/Temp/ecclaw-verify/run187{b,c,d,e,f}-console.log`、`run188-console.log`、`gui-summary-run18{6,8}.txt`（仓库外）。
 
-## 1. 环境纪律（跑前）
+## 2. 门禁（最终树实测）
 
-- 夹具 8897 / 8898 已起（`fixture-writer.cjs` pid 217420；`fixture-server.cjs` pid 206492；日志 `C:/Temp/ecclaw-verify/fixture-*-run186.log`）。
-- 跑批期间无第二个 ecclaw 实例（跑前 `Get-Process electron` 为空，实例全部由跑批器自起自停）。
-- 跑法：`ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs`（独立虚拟桌面，不抢前台）。
-
-## 2. 门禁三项
-
-| 项 | 命令 | 结果 |
+| 门 | 结果 | 证据 |
 |---|---|---|
-| 类型 | `pnpm typecheck` | **RC=0**（tsc node + web 两份 tsconfig，0 error） |
-| 构建 | `pnpm build` | **成功**（主进程 657.34 kB；preload 12.49 kB + browser-tab 0.60 kB；`browser-detached.html` 3.99 kB / js 14.82 kB / css 8.28 kB） |
-| 回归 | `ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs` | **3148 / 0 / 5（107 套）**，rc=0 |
+| `pnpm typecheck` | RC=0 | `final-typecheck.log` |
+| `pnpm build` | RC=0 | `final-build.log` |
+| `node --check tools/suites/phase95-e2e.cjs` | RC=0 | 终端 |
+| `git diff --check` | RC=0（仅 LF/CRLF 提示） | `final-diffcheck.log` |
+| **全量 L1** | **3175 PASS / 0 FAIL / 4 SKIP · 107 套 · 0 红** | `gui-summary-run188.txt` |
+| 新套件 | 0（断言并入既有 phase95-e2e） | git status |
+| MCP 工具数 | 27 未变（本环未注册 MCP） | stage 2 同口径 |
+| 新增依赖 | 0（package.json / lock 未动） | git status |
 
-证据：`C:/Temp/ecclaw-verify/gui-summary.txt`（本轮）；基线副本 `gui-summary-run185b.txt`；套件日志 `gui-phase95-e2e.log`。
+## 3. 逐套件 diff vs run186
 
-## 3. 逐套差分（vs run185b）
+```
+BASE 107 suites / CUR 107 suites
+CUR TOTAL: 3175 PASS / 0 FAIL / 4 SKIP
+DIFFS:
+phase95-e2e.cjs: 503/0/2 -> 529/0/2
+phase96-e2e.cjs: 59/0/2 -> 60/0/1
+REDS: none
+```
 
-107 套逐行对拍，**唯一差异**：
+- **phase95 +26 PASS**：C11 A（7 条）+ B①–B④（含素材/坐标/漂移守卫）净增断言。
+- **phase96 59/2→60/1**：其中一条 SKIP 是「发送有明确结果（内核在跑但 60s 内没回）」的条件跳过；本轮内核在预算内应答 → 转 PASS。与 stage 2/3 改动无交集（phase96 是保活/侧栏浏览器），属环境方差，非回归。
+- 其余 105 套逐字一致。
 
-| 套件 | run185b 基线 | 本轮 | 归因 |
-|---|---|---|---|
-| `phase95-e2e.cjs` | 471 / 0 / 1 | **503 / 0 / 2** | **C10 断言域**：静态 22 条 + 动态 10 条 = +32 PASS 全过；+1 SKIP = R2 动态进程观察（U4） |
-| 其余 106 套 | — | **逐字一致** | 无差异 |
+## 4. run187 首轮 10 FAIL 的归因（已全部结案）
 
-`rc=1` 套件（login-state / phase64 / phase65 / phase66 / poll-subscribe / whitelist）与基线**同形同名**（依赖真实 profile 常驻），runner 未计红，非本轮引入。
+1. **产品回归（stage 2 B② 引入）**：`src/views/Workbench.tsx` 的 `collectDropZones()` 用 `[data-group-id]` 成员包围盒时把**被拖标签自己**（跟随指针平移后的 rect）算进本组落点区 → 拖到空白仍命中「本组 members」判成 `self`，标签永远移不出分组。级联 8 条红（成员数 2/4、无未分组素材对、B①/B② 素材、pinned 素材 null）。
+   - 修复：`collectDropZones(excludeTabId?)` 过滤 `data-tab-id === excludeTabId` 的成员元素；`resolveDrop` 传入 `tabId`（Workbench.tsx:1330-1356）。修复后 drop-to-blank 正常移出。
+2. **断言过期（套件侧）**：两条「被拖者自身不让位（tx = 0）」与 B② 跟随特性冲突 → 改为断言 `tx ≈ 指针位移`（组档/单标签档各一条）。产品语义不变：被拖者跟随、其余让位。
+3. **B④ 取证选错对象（套件侧）**：测试量最上方徽标 g1，而让位只作用于相邻 g3；DBG 证明 `g3 translateY(116px)`、`g1 none`。改为量相邻上一枚徽标。
 
-## 4. C10 断言明细（`gui-phase95-e2e.log`）
+## 5. 收敛过程中的套件加固（后续轮次）
 
-- 静态（22 PASS）：DOM 顺序在 nav-bar 与 wb-page 之间、6 个 testid、缺省 hidden、120ms 防抖、IME+compositionend、复用 `host:find-*` 零 IPC 改动、stepFind 快路径+自愈、键位族、0/0 红字、hidden 样式优先级、n/m 文案、切页/模式收条；R2 静态 4 条（主窗 close 接线、destroy 绕过 merge、before-quit 兜底、分离窗自身 close merge 语义未改）；J5 2 条（detached 守卫、模式变化收条）。
-- 动态 R6（10 PASS）：分离窗 CDP 就绪 → 条缺省隐藏 → Ctrl+F 开条 → 焦点入输入框 → 防抖计 1/4 → 下一个 2/4 → 无结果 0/0 → 染红（is-empty）→ Esc 收条 → 并回 embedded。
-- R2 动态（1 SKIP）：主窗关闭 ⇒ 进程干净退出需 OS 级 PID 观察且会终止共享实例，按 U4 SKIP-with-reason；静态接线已覆盖。
+- **遗留分组污染**：`browserTabGroups` 是浅合并键，中断轮次可能把测试分组残留进 settings（本轮见到 93 条 entries / 6 组）→ p142 段前置「无分组」分支不成立（5 条红）。套件在 p142 前新增**每轮环境净化**：逐个徽标 → 面板 → 删除分组 → 确认，直到 `[data-group-chip]` 为 0，并显式断言「遗留分组已清空」；收尾仍按原值还原。
+- **B② 归零断言时序**：松手 reset 走 React 提交 + 过渡样式，单次读取会抓到中间值（-156）→ 改为轮询至 `transform` 为 none/单位矩阵。
+- **B③ 素材选取**：原用 `c2Slots` 槽位归类，会与异步 panel-snapshot 刷新赛跑（观察到素材 gid 与拖拽时 `data-group-id` 漂移）；且若选中标签条最左组，往左拖是空操作（F===I 本就不让位）。改为按 DOM `data-group-id` 权威取组、跳过「首成员即首个 live 槽位」的组，并加「拖拽期间素材归属未漂移」守卫。终态 `chip=92 expect=92` PASS。
 
-## 5. 结论
+## 6. 写集自证
 
-Stage 3 门禁通过：**全量 L1 零新增红**，产品码与断言保持 Stage 2 交付状态（本环未改产品码、未改套件）。C10 的 R6 与 R2 静态接线均已实证；R2 动态进程观察保留为已知 SKIP。链可进 Stage 4 收尾。
+- `git diff --stat`：9 文件，+509/−27 —— types.ts、browser-host.ts、index.ts、preload/index.ts、Workbench.tsx、tab-groups.ts、browser-detached/main.ts、styles.css、phase95-e2e.cjs。
+- 本环相对 stage 2 起点的增量：`Workbench.tsx` drop-zone 剔除被拖者（产品修复）；`phase95-e2e.cjs` 断言收敛与环境净化（套件）。
+- 写集外产品码零改动；docs 仅本文件（+ `docs/relay.json` 仅经闸门）。
+- 未执行任何 git 写操作（commit/push/tag/stash/checkout 全未执行）。
+- 仓库内 `electron/shared/{types,clear-data}.js`、`src/logo_ec.psd` 为历史遗留未跟踪物，非本环产物。
+
+## 7. 残余风险
+
+1. 套件收尾会把原值（含历史残留组）写回 settings → 下一轮仍靠环境净化自洽；若净化路径改动需与 p142 同步。
+2. B③ 依赖「存在非最左的 ≥2 成员组」；极端素材不足时该 check 会红而不是 SKIP（目前素材充足，连跑 5 轮稳定）。
+3. phase96 条件 SKIP 随内核响应时间波动；SKIP≠回归，红才是门禁。
+
+## 8. Stage 4 输入
+
+- 必读：本文件 + stage 1（J1–J7）+ stage 2（实施/风险）。
+- 收尾口径：README §5 追加本轮小节（版本行按现规则递增）、`task.md` 第一百五十六阶段、台账 done、handoff（不提交）。
+- 交付物：`docs/relay/stage-4-inventory.md`。
+
+## 9. 编码自检
+
+- 本文件：UTF-8 无 BOM + LF。

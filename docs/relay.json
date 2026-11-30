@@ -1,0 +1,119 @@
+{
+  "goal": "C11 标签页归属稳定性（A：瞬时掉组根除）+ 分组拖拽收口（B：C2 剩余 4 条口径）",
+  "plan_doc": "docs\\plan-relay-next8.md",
+  "stage_titles": "1. stage 1 C11 取证与范围裁定（产品码零改动）; 2. stage 2 C11 实施 A+B; 3. stage 3 C11 验证与门禁（全量 L1）; 4. stage 4 C11 收尾与交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261130-144912",
+  "chain_tag": "1130-1449",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-11-30T14:49:12.8738578+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C11 标签页归属稳定性（A：瞬时掉组根除）+ 分组拖拽收口（B：C2 剩余 4 条口径）",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C11 取证与范围裁定（产品码零改动）",
+      "deliverable": "docs\\relay\\stage-1-inventory.md",
+      "acceptance": "A 取证根因链（分离窗 groupIdOfTab 派生键对拍 browser-detached/main.ts:104-108、panelSnapshot 盘读 browser-host.ts:1010-1020、主窗运行时归属 Workbench.tsx:407、写回多跳异步无定向广播）；B 四条对拍 stage-1-c2-inventory.md 达笔原文与 ecclaw 现值（细条坐标已实现缺断言口径 / deltaX 未做 / c{id} 未做 / 竖排整组缺 slot rect）；写死裁定 J1-J7（tabGroupOf 载荷字段、browser:cmd:sync-groups 上报+全量 L1 必跑、B 四条做/不做口径、通道互斥保持、零新依赖 MCP 恒 27 持久化不回归、旧载荷回退、Stage 2 写集逐文件）；本环产品码零改动；typecheck RC=0",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "verdicts": "J1 snapshot gains optional tabGroupOf (runtime tabId->groupId), detached groupIdOfTab prefers runtime with key-match fallback; J2 new internal IPC browser:cmd:sync-groups reports groups+assignment to BrowserHost memory (no disk write), panelSnapshot prefers runtime cache, full L1 mandatory (contract change); J3 B-items: 1 caret coord assertions closed to content coords, 2 dragged item deltaX follow implemented, 3 c{id} chipOffsets implemented while 1:1 group-preview crop not ported (flat render, no group container), 4 vertical whole-group gap fixed via collectGroupSlots top/bottom check; J4 dragRef/groupDragRef mutex preserved, per-channel delta state; J5 zero new deps, MCP stays 27, session persistence semantics untouched; J6 old payloads fall back to current behavior; J7 stage-2 write set declared per-file in artifact",
+      "write_set_stage2": "electron/shared/types.ts; electron/main/browser-host.ts; electron/main/index.ts; electron/preload/index.ts; src/views/Workbench.tsx; src/lib/tab-groups.ts; src/browser-detached/main.ts; src/styles.css; tools/suites/phase95-e2e.cjs; docs/relay/stage-2-inventory.md",
+      "product_code_changed": "none",
+      "open_items": "U1 collectGroupSlots vertical rect (only unread impl, stage 2 first check); U2 tabGroupKey comment says NUL but code uses space (do not fix silently); U3 host-service snapshot passthrough schema spot (grep in stage 2, expected zero change); U4 settings.set has no dedicated broadcast, recovery relies on next arbitrary broadcast (runtime report fixes the window)",
+      "status": "done",
+      "finished_at": "2026-11-30T15:03:14.6144338+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 C11 implementation A+B",
+      "deliverable": "docs\\relay\\stage-2-inventory.md",
+      "acceptance": "Implement J1-J7 write set; typecheck and build green; assertions merged into phase95 suite; MCP 27; zero new deps",
+      "session_id": "1b844a17-eb68-4b17-bb6d-3add6eebbf70",
+      "model": "deepseek-v4.1-flash-1017",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "product_code_changed": "yes (9 files, stage-1 J7 write set)",
+      "verification": "pnpm typecheck RC=0; pnpm build RC=0; node --check phase95-e2e.cjs RC=0; git diff --check clean",
+      "status": "done",
+      "finished_at": "2026-11-30T15:33:08.3716289+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 C11 verification and full L1 gate",
+      "deliverable": "docs\\relay\\stage-3-inventory.md",
+      "acceptance": "Start 8897/8898 fixtures; full L1 vs run186 3148/0/5; per-suite diff and attribution; no new suite; verdict in artifact",
+      "artifact": "docs\\relay\\stage-3-inventory.md",
+      "verification": "phase95-e2e focused 529 PASS / 0 FAIL / 2 SKIP; full L1 run188 = 3175 PASS / 0 FAIL / 4 SKIP over 107 suites (run186 baseline 3148/0/5; only phase95 +26 PASS and one conditional phase96 SKIP resolved); pnpm typecheck RC=0; pnpm build RC=0; node --check RC=0; git diff --check RC=0",
+      "product_code_changed": "yes - one regression fix in src/views/Workbench.tsx collectDropZones(excludeTabId) (stage-2 follow transform leaked the dragged tab into its own group drop zone, blocking ungroup) plus suite phase95-e2e.cjs hardening; write set stays the stage-2 9 files (+509/-27)",
+      "verdict": "gate green: zero red suites, no new suite, MCP stays 27, zero new deps; no git writes",
+      "status": "done",
+      "finished_at": "2026-11-30T17:29:08.3425988+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C11 收尾与交接",
+      "deliverable": "docs\\relay\\stage-4-inventory.md",
+      "acceptance": "Update README.md (section 5 next version + section 8), task.md phase 156 section; ledger status=done via gate; final handoff at repo root (not committed) plus next-chain candidates; handoff-*.md / prompt-*.md not tracked",
+      "verification": "stage3 run188 = 3175 PASS / 0 FAIL / 4 SKIP over 107 suites (baseline run186 3148/0/5); typecheck/build/node-check/diff-check RC=0",
+      "product_code_changed": "no (closeout only)",
+      "status": "done",
+      "finished_at": "2026-11-30T17:33:39.3240954+08:00"
+    }
+  ],
+  "sessions": [
+    "96f41825-5f3c-4a2f-95f8-a4da37272f0b",
+    "1b844a17-eb68-4b17-bb6d-3add6eebbf70",
+    "6552605d-3784-4714-b009-e85e28e72b94",
+    "b04ae53b-c726-4ed0-9690-d5087ea9b0a8"
+  ],
+  "notes": [
+    "stage1 c11 done 2026-11-30 (relay-01of04 [1130-1449]): root cause of transient group-drop pinned to browser-detached/main.ts:104-108 key-match on drifting partition+url key while groupEntries come from disk (browser-host.ts:1010-1020) and runtime assignment lives only in Workbench.tsx:407 state; broadcast set has no post-settings-write signal so window is unbounded. B four items diffed against stage-1-c2-inventory.md evidence: caret coord already converted (1528-1537), deltaX not done, c{id} not done, vertical whole-group only missing slot rects. Adjudications J1-J7 + stage-2 write set in artifact. typecheck RC=0. product code untouched this stage.",
+    "stage2 c11 done 2026-11-30 (relay-02of04 [1130-1449]): A implemented runtime tabGroupOf in snapshot (types.ts optional field; module RuntimeGroupCache in browser-host.ts; browser:cmd:sync-groups handler + one broadcast in index.ts; preload browser.syncGroups; Workbench report effect deps [groups,tabGroupOf,groupsLoaded] no tabs; detached runtime-first groupIdOfTab with derived-key fallback; host-service passthrough untouched). B: delta follow dx/dy with pointerup reset; chipOffsets c{id} third table; collectGroupSlots and resolveGroupSlotDrop already vertical-capable so item 4 product-zero-change with suite guard. Suite phase95-e2e.cjs +225 lines (no new suite). typecheck/build/node-check green; independent typecheck rerun green. Ledger gap repaired: previous link never appended stage 2; appended here before closing, plus stage 3 entry. No git writes.",
+    "stage3 c11 done 2026-11-30 (relay-03of04 [1130-1449]): full L1 run188 3175/0/4 (107 suites) vs run186 3148/0/5; per-suite diff only phase95 503/0/2 -> 529/0/2 and phase96 59/0/2 -> 60/0/1 (conditional SKIP resolved, environment variance). run187 first-pass 10 FAILs attributed: real stage-2 regression (collectDropZones counted the drag-followed tab in its own group member union -> drop-to-blank judged self -> tabs could never leave a group; cascaded 8 reds) fixed in Workbench.tsx; two stale no-give-way assertions and the B4 witness selection fixed in suite. Later rounds: persisted browserTabGroups residue normalized per run in suite before p142; B2 zero-reset assertion polls transition; B3 material now DOM-authoritative, skips the leftmost group and guards against gid drift. Final gates typecheck/build/node-check/diff-check all RC=0. Handoff uncommitted; no git writes.",
+    "stage4 c11 done 2026-11-30 (relay-04of04 [1130-1449]): closeout delivered README 5.161 + nav line (156 phases) + section 8, task.md phase156, final handoff handoff-ecclaw-phase156-final-2026-11-30.md at repo root (gitignored, not committed); ledger set status=done, current_stage bumped past max_stages as the chain-complete signal, next_session_id cleared; no next link started. C11 worktree (9 product files + suite + closeout docs) remains uncommitted: git writes are a human checkpoint. Next-chain candidates: B3 group-container 1:1 preview crop, R6 detached find-bar visible feedback."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-2-inventory.md",
+    "docs\\relay\\stage-3-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-11-30T17:33:39.4228377+08:00"
+}

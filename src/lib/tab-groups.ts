@@ -668,14 +668,21 @@ export interface GiveWayItem<TId = string> {
   kind: GiveWayKind
   /** 固定页（pinned）不参与让位（既不被挤开，也不占下标） */
   pinned?: boolean
+  /** 所属分组 id（单标签档 c{id} 徽标补偿用；拖组档无需填） */
+  groupId?: string
 }
 
-/** 让位计划（两档各一张表；缺省 = 不位移） */
+/** 让位计划（两档各一张表 + 徽标补偿；缺省 = 不位移） */
 export interface GiveWayPlan<TId = string> {
   /** 单标签档位移量：槽位 id → translate(px) */
   tabOffsets: Map<TId, number>
   /** 整组档位移量：分组 id → translate(px) */
   groupOffsets: Map<TId, number>
+  /**
+   * C11（B-③）：组徽标补偿（达笔 `c{id}`）——单标签档拖出某组成员时，
+   * 该组徽标跟随**剩余成员**平移（分组 id → translate(px)）。
+   */
+  chipOffsets: Map<string, number>
 }
 
 /**
@@ -717,7 +724,11 @@ export function computeGiveWayOffsets<TId = string>(
   targetIndex: number,
   gap: number
 ): GiveWayPlan<TId> {
-  const plan: GiveWayPlan<TId> = { tabOffsets: new Map(), groupOffsets: new Map() }
+  const plan: GiveWayPlan<TId> = {
+    tabOffsets: new Map(),
+    groupOffsets: new Map(),
+    chipOffsets: new Map()
+  }
   // 固定页既不被挤开，也不占下标（与 singleMemberGroupId 的 pinned 早退同风格）
   const live = items.filter((it) => !it.pinned)
   const I = live.findIndex((it) => it.id === draggedId)
@@ -741,6 +752,26 @@ export function computeGiveWayOffsets<TId = string>(
     const it = live[j < I ? j : j + 1]
     if (it.kind === 'group') plan.groupOffsets.set(it.id, offset)
     else plan.tabOffsets.set(it.id, offset)
+  }
+  // 第三表 c{id}（达笔公式）：单标签档拖出某组成员时，该组徽标跟随**剩余成员**。
+  //   c{id} = min(余成员 baseLeft + 该成员 tabOffset) - 首成员 baseLeft
+  //   ⇒ 徽标平移到「落位后最左的剩余成员」处，与 D 达笔扁平等价（无组容器）。
+  // 拖组档（slotItems 是分组槽位、无 groupId）天然不进这段。
+  const draggedGroupId = live[I].groupId
+  if (draggedGroupId) {
+    const members = live.filter((m) => m.groupId === draggedGroupId)
+    const remaining = members.filter((m) => m.id !== draggedId)
+    if (remaining.length > 0) {
+      const firstMemberLeft = members[0].left
+      let minLeft = Infinity
+      for (const m of remaining) {
+        const left = m.left + (plan.tabOffsets.get(m.id) ?? 0)
+        if (left < minLeft) minLeft = left
+      }
+      if (Number.isFinite(minLeft)) {
+        plan.chipOffsets.set(draggedGroupId, minLeft - firstMemberLeft)
+      }
+    }
   }
   return plan
 }

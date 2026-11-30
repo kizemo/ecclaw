@@ -4444,6 +4444,35 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **状态**：C10 写集 6 文件 + 收尾产物**仍在工作树未 commit**（git 属人工验收点）；台账经闸门
   `stage_done=4` + `set_status=done` + `next_session_id` 清空，stages 1–4 全 done，链终止。
 
+## 第一百五十六阶段（2026-11-30 · 接力 C11 链 Stage 4/4）：工作台「标签页归属稳定性」+ 分组拖拽收口收官 ✅
+
+- **性质**：C11 链收尾交接轮（文档 + 台账；本环产品码零改动、零套件运行、无起环）。链：`relay-chain-20261130-144912`。
+- **本链四环**：stage1 取证与 J1–J7 裁定（产品码零改动）→ stage2 实施 A+B（9 文件 +406/−22）→
+  stage3 全量 L1 run188 门禁（+1 处 stage-2 回归修复）→ stage4 收尾交接（本阶段）。
+- **做成 A（瞬时掉组根除，C10 遗留 R1）**：`browser:panel-snapshot` 载荷增可选 `tabGroupOf`（运行时
+  tabId→groupId）；新增**内部** IPC `browser:cmd:sync-groups` → `browser-host.ts` 模块级运行时缓存 →
+  `panelSnapshot()` 优先出运行时归属、`groupEntries` 仍出盘；Workbench 上报 effect 依赖
+  `[groups, tabGroupOf, groupsLoaded]` **不含 tabs**（防自放大）；分离窗 `groupIdOfTab` 运行时优先、
+  旧载荷回退派生键。消除切换/导航写回窗口内标签短暂跳到别处的闪烁。
+- **做成 B（C2 剩余 4 条）**：①细条内容坐标断言（含 scrollLeft）；②`deltaX/deltaY` 跟随指针 + 松手归零；
+  ③`c{id}` 徽标补偿位移（`chipOffsets` 第三表；达笔 `--group-preview-*` 1:1 裁切不移植，平铺渲染无组容器）；
+  ④竖排整组档 product-zero-change（`collectGroupSlots` 本已带 top/bottom，仅补套件守卫）。
+- **stage 3 唯一产品修复**：`Workbench.tsx` `collectDropZones(excludeTabId)` 剔除被拖标签自身，
+  修复「拖到空白仍判 self、永远移不出分组」（run187 首轮 8 条级联红的根因）。
+- **产品改动（9 文件）**：`electron/shared/types.ts` · `electron/main/browser-host.ts` · `electron/main/index.ts` ·
+  `electron/preload/index.ts` · `src/views/Workbench.tsx` · `src/lib/tab-groups.ts` · `src/browser-detached/main.ts` ·
+  `src/styles.css` · `tools/suites/phase95-e2e.cjs`（断言并入，未新建套件）。零新增依赖、MCP 工具恒 27。
+- **门禁**：typecheck / build / `node --check` / `git diff --check` 均 RC=0；全量 L1 **run188 = 3175 PASS /
+  0 FAIL / 4 SKIP（107 套）**；对拍 run186（3148/0/5）：仅 phase95-e2e 503→529（+26 条 C11 断言）与
+  phase96 条件 SKIP 转 PASS，其余 105 套逐字一致。**新 L1 基线 = run188。**
+- **遗留（下一链候选）**：B③ 组容器 1:1 预览裁切 · 分离窗查找条可见反馈（R6）；
+  明文密码页 / 已保存密码不做（红线 / 无后端）。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间禁第二个 ecclaw 实例。
+- **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、
+  `stage-4-inventory.md`、`handoff-ecclaw-phase156-final-2026-11-30.md`、README §5.161。
+- **状态**：C11 写集 9 文件 + 收尾产物**仍在工作树未 commit**（git 属人工验收点）；台账经闸门
+  `stage_done=4` + `set_status=done` + `next_session_id` 清空，stages 1–4 全 done，链终止。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

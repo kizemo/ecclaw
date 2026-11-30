@@ -101,8 +101,19 @@ function normalizeUrl(raw: string): string {
  * 渲染
  * ------------------------------------------------------------------ */
 
-/** 标签页 → 分组 id（派生键口径与 src/lib/tab-groups.ts 一致） */
-function groupIdOfTab(tab: HostTabInfo, entries: Map<string, string>): string | null {
+/**
+ * 标签页 → 分组 id。
+ *
+ * C11：运行时归属（`snap.tabGroupOf` 的 tabId→groupId）优先 —— 导航改 URL 也不会掉组；
+ * 缺运行时归属则回退到派生键（partition+url，口径与 src/lib/tab-groups.ts 一致）对拍（J6 旧行为）。
+ */
+function groupIdOfTab(
+  tab: HostTabInfo,
+  entries: Map<string, string>,
+  tabGroupOf?: Record<number, string>
+): string | null {
+  const runtime = tabGroupOf?.[tab.tabId]
+  if (runtime) return runtime
   const gid = entries.get(tabGroupKey(tab.partition, tab.url))
   return gid ?? null
 }
@@ -159,12 +170,15 @@ function renderTabs(snap: BrowserPanelSnapshot): void {
   tabStrip.textContent = ''
   const entries = new Map<string, string>()
   for (const e of snap.groupEntries) entries.set(e.key, e.groupId)
+  // C11：定义优先取运行时 groups（主进程已在有缓存时用运行时值填充 snap.groups）；
+  // 无缓存时 snap.groups 仍是盘上定义 → 行为不变。
   const groups = new Map<string, BrowserPanelSnapshot['groups'][number]>()
   for (const g of snap.groups) groups.set(g.id, g)
+  const runtimeGroupOf = snap.tabGroupOf
 
   const emitted = new Set<string>()
   for (const tab of snap.tabs) {
-    const gid = groupIdOfTab(tab, entries)
+    const gid = groupIdOfTab(tab, entries, runtimeGroupOf)
     if (!gid) {
       tabStrip.appendChild(tabButton(tab, null))
       continue
@@ -172,7 +186,7 @@ function renderTabs(snap: BrowserPanelSnapshot): void {
     if (emitted.has(gid)) continue
     emitted.add(gid)
     const g = groups.get(gid)
-    const members = snap.tabs.filter((t) => groupIdOfTab(t, entries) === gid)
+    const members = snap.tabs.filter((t) => groupIdOfTab(t, entries, runtimeGroupOf) === gid)
     tabStrip.appendChild(groupChip(gid, g?.name ?? '', g?.color ?? 'grey', members.length))
     for (const m of members) tabStrip.appendChild(tabButton(m, gid))
   }

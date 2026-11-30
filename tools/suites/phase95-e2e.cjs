@@ -1777,6 +1777,25 @@ function restoreWindow() {
   //   - 点徽标 → 分组面板：改名（缺省「未命名分组」）/ 9 色 / 折叠展开 / 组内加页 / 关闭分组 / 取消分组 / 删除分组
   //   - 取消分组、删除分组走确认弹层（group-confirm-overlay）
   //   - 关闭分组 → 组内标签全关，整组进「最近关闭」，可恢复整组
+  // 环境净化：历史中断轮次可能把分组残留在 settings（浅合并删不掉键）→
+  // 本段前置条件是「无分组」（ctx 菜单才出「添加到新分组」），先删净遗留分组，保证每轮自洽。
+  {
+    for (let guard = 0; guard < 12; guard += 1) {
+      const gid = await evaluate(`(() => { const c = document.querySelector('[data-group-chip]'); return c ? c.getAttribute('data-group-chip') : null })()`)
+      if (!gid) break
+      await click(`wb-group-chip-${gid}`)
+      if ((await waitFor(`!!document.querySelector('[data-testid="wb-group-panel"]')`, 3000)) !== true) break
+      await click('wb-group-delete')
+      await sleep(250)
+      if ((await waitFor(`!!document.querySelector('[data-testid="wb-group-confirm-ok"]')`, 2500)) === true) {
+        await click('wb-group-confirm-ok')
+      }
+      await sleep(500)
+    }
+    check('环境净化：遗留分组已清空',
+      (await evaluate(`document.querySelectorAll('[data-group-chip]').length`)) === 0,
+      String(await evaluate(`document.querySelectorAll('[data-group-chip]').length`)))
+  }
   // 准备：开两个确定性标签页（套件自带本地小站 /a 与 /b）
   await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/a'); await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/b'); })()`)
   await sleep(1000)
@@ -2614,7 +2633,11 @@ function restoreWindow() {
         const expect = A.width + 2
         check('拖拽中：标签条进入让位态（give-way-dragging）', stripCls.includes('give-way-dragging'), stripCls)
         check('拖拽中：落点插入标记已落位（--wb-drop-caret 是 px 值）', /^-?\d+(\.\d+)?px$/.test(caretV), caretV)
-        check('拖拽中：被拖标签自身不让位（tx = 0）', aTx === 0, String(aTx))
+        // C11（B-②）：被拖标签现在跟随指针 → 自身位移 = 指针位移（让位贡献 0）
+        const followDx = to && from ? to.x - from.x : null
+        check('拖拽中：被拖标签只跟随指针、不让位（tx = 跟随位移）',
+          aTx !== null && followDx !== null && Math.abs(aTx - followDx) <= 3,
+          `tx=${aTx} follow=${followDx}`)
         check('单标签档：被挤开的标签让位一格（右移 ≈ 被拖宽 + 2）',
           bTx !== null && Math.abs(bTx - expect) <= 3, `tx=${bTx} expect=${expect}`)
       }
@@ -2677,7 +2700,11 @@ function restoreWindow() {
         check('整组档：组内成员与徽标同量位移（整块一起让位）',
           memberTx !== null && chipTx !== null && Math.abs(memberTx - chipTx) <= 0.5,
           `chip=${chipTx} member=${memberTx}`)
-        check('整组档：被拖的组自身不让位（tx = 0）', rTx === 0, String(rTx))
+        // C11（B-②）：被拖组自身现在按指针位移跟随（tx = 落点 - 起点）；
+        // 原口径「不给让位位移」改写为「自身位移 = 跟随位移（让位贡献 0）」。
+        const followDx = to.x - from.x
+        check('整组档：被拖组自身只跟随指针、不让位（tx = 跟随位移）',
+          rTx !== null && Math.abs(rTx - followDx) <= 3, `tx=${rTx} follow=${followDx}`)
       }
     }
   }
@@ -2741,6 +2768,226 @@ function restoreWindow() {
       Array.isArray(chipTx) && chipTx.every((t) => t === 'none'), JSON.stringify(chipTx))
     const caret = await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); return s ? getComputedStyle(s).getPropertyValue('--wb-drop-caret').trim() : '' })()`)
     check('松手后：落点插入标记已撤除', caret === '', JSON.stringify(caret))
+  }
+
+  /* ---------- C11 · B 四条口径（C2 剩余 4 条） ----------
+   * B-① 落点细条内容坐标（含滚动）：caret = 锚点视口 left - 标签条 left + scrollLeft
+   * B-② 被拖者跟随指针（transform 沿轴 = 指针位移；松手归零）
+   * B-③ 单标签档拖出组首成员 → 组徽标补偿（达笔 c{id}）
+   * B-④ 竖排整组档：拖组徽标上下移动 → 让位沿 y（非静默 null） */
+  /** 读元素 transform 的 ty 分量（matrix 第 6 项） */
+  const c11Ty = async (sel) => evaluate(`(() => {
+    const e = document.querySelector('${sel}');
+    if (!e) return null;
+    const t = getComputedStyle(e).transform;
+    if (!t || t === 'none') return 0;
+    const a = t.indexOf('('), b = t.lastIndexOf(')');
+    if (a < 0 || b < 0) return 0;
+    const p = t.slice(a + 1, b).split(',');
+    return Math.round((parseFloat(p[5]) || 0) * 100) / 100;
+  })()`)
+
+  /** C11 B①② 素材：同桶相邻即可（前段跑完后未分组标签可能已耗尽；同组相邻同样能排序） */
+  const c11FindPair = async () => {
+    for (const mode of ['right', 'left']) {
+      await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); if (s) s.scrollLeft = ${mode === 'right' ? 's.scrollWidth' : '0'}; return true })()`)
+      await sleep(400)
+      const { stripLeft, stripRight, tabs } = await c2Live()
+      const vis = (t) => t.left >= stripLeft - 1 && t.right <= stripRight + 1
+      for (let i = tabs.length - 1; i >= 1; i -= 1) {
+        if ((tabs[i].gid ?? null) !== (tabs[i - 1].gid ?? null)) continue
+        if (!vis(tabs[i]) || !vis(tabs[i - 1])) continue
+        return { tabs, i, a: tabs[i], b: tabs[i - 1] }
+      }
+    }
+    return null
+  }
+
+  // B-①：细条内容坐标
+  {
+    const pair = await c11FindPair()
+    check('C11 B①：找到素材（落点细条）', !!pair)
+    if (pair) {
+      const A = pair.a, B = pair.b
+      const bPos = await evaluate(`(() => {
+        const s = document.querySelector('[data-testid="wb-tabs"]');
+        const e = document.querySelector('[data-testid="wb-tab-${B.id}"]');
+        if (!s || !e) return null;
+        return { left: e.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft, scrollLeft: s.scrollLeft };
+      })()`)
+      const from = await p148Point(`[data-testid="wb-tab-${A.id}"]`, 0.5)
+      const to = await p148Point(`[data-testid="wb-tab-${B.id}"]`, 0.25)
+      check('C11 B①：取到坐标', !!bPos && !!from && !!to, JSON.stringify([bPos, from, to]))
+      if (bPos && from && to) {
+        let caretPx = null
+        await p143Drag(from, to, async () => {
+          await sleep(200)
+          caretPx = await evaluate(`(() => { const s = document.querySelector('[data-testid="wb-tabs"]'); const v = s ? getComputedStyle(s).getPropertyValue('--wb-drop-caret').trim() : ''; return v ? parseFloat(v) : null })()`)
+        })
+        check('C11 B①：caret 是内容坐标（≈ 锚点内容 left，含 scrollLeft）',
+          caretPx !== null && Math.abs(caretPx - bPos.left) <= 3,
+          `caret=${caretPx} expect=${Math.round(bPos.left)} scrollLeft=${bPos.scrollLeft}`)
+      }
+    }
+  }
+
+  // B-②：被拖者跟随指针
+  {
+    const pair = await c11FindPair()
+    check('C11 B②：找到素材（被拖跟随）', !!pair)
+    if (pair) {
+      const A = pair.a, B = pair.b
+      const from = await p148Point(`[data-testid="wb-tab-${A.id}"]`, 0.5)
+      const to = await p148Point(`[data-testid="wb-tab-${B.id}"]`, 0.25)
+      check('C11 B②：取到坐标', !!from && !!to, JSON.stringify([from, to]))
+      if (from && to) {
+        let aTx = null
+        await p143Drag(from, to, async () => {
+          await sleep(200)
+          aTx = await c2Tx(`[data-testid="wb-tab-${A.id}"]`)
+        })
+        const expectFollow = Math.round((to.x - from.x) * 100) / 100
+        check('C11 B②：被拖标签跟随指针（tx ≈ 指针位移）',
+          aTx !== null && Math.abs(aTx - expectFollow) <= 3, `tx=${aTx} expect=${expectFollow}`)
+        // 松手后 reset 走 React 状态提交 + 过渡样式，读一次会抓到中间值 → 轮询到归零
+        const after = await waitFor(`(() => {
+          const e = document.querySelector('[data-testid="wb-tab-${A.id}"]');
+          if (!e) return false;
+          const t = getComputedStyle(e).transform;
+          if (!t || t === 'none') return true;
+          const m = /^matrix\(1, 0, 0, 1, 0, 0\)$/;
+          return m.test(t);
+        })()`, 4000)
+        check('C11 B②：松手后被拖标签位移归零', after === true, String(after))
+      }
+    }
+  }
+
+  // B-③：拖出组首成员 → 组徽标补偿（c{id}）
+  {
+    // 素材按 DOM 真实归属取：c2Slots 的槽位归类会被异步 panel-snapshot 刷新改写，不能当拖拽靶依据
+    const grpInfo = await evaluate(`(() => {
+      const els = Array.from(document.querySelectorAll('[data-testid="wb-tabs"] [data-tab-id]'));
+      const live = els.filter((e) => !e.querySelector('[data-testid^="wb-tab-pinned-"]'));
+      const firstLive = live.length ? Number(live[0].getAttribute('data-tab-id')) : null;
+      const byGid = new Map(); const order = [];
+      for (const e of live) {
+        const gid = e.getAttribute('data-group-id'); if (!gid) continue;
+        if (!byGid.has(gid)) { byGid.set(gid, []); order.push(gid); }
+        byGid.get(gid).push(Number(e.getAttribute('data-tab-id')));
+      }
+      // 首成员就是标签条第一个 live 槽位时，往左拖是空操作（F===I 不让位）→ 换下一个组
+      for (const gid of order) {
+        const ids = byGid.get(gid);
+        if (ids.length >= 2 && ids[0] !== firstLive) return { gid, ids };
+      }
+      return null
+    })()`)
+    check('C11 B③：找到含 ≥2 成员的分组（徽标补偿素材）', !!grpInfo, JSON.stringify(grpInfo))
+    if (grpInfo) {
+      const grp = { gid: grpInfo.gid }
+      const m1 = grpInfo.ids[0]
+      const m2 = grpInfo.ids[1]
+      const base = await evaluate(`(() => {
+        const a = document.querySelector('[data-testid="wb-tab-${m1}"]');
+        const b = document.querySelector('[data-testid="wb-tab-${m2}"]');
+        if (!a || !b) return null;
+        return { m1Left: a.getBoundingClientRect().left, m2Left: b.getBoundingClientRect().left };
+      })()`)
+      const from = await p148Point(`[data-testid="wb-tab-${m1}"]`, 0.5)
+      const home = await p143Point('[data-testid="wb-tab-home"]')
+      check('C11 B③：取到坐标', !!base && !!from && !!home, JSON.stringify([base, from, home]))
+      if (base && from && home) {
+        let chipTx = null
+        await p143Drag(from, home, async () => {
+          await sleep(200)
+          chipTx = await c2Tx(`[data-testid="wb-group-chip-${grp.gid}"]`)
+          const dbg3 = await evaluate(`(() => {
+            const t = document.querySelector('[data-testid="wb-tab-${m1}"]');
+            const c = document.querySelector('[data-testid="wb-group-chip-${grp.gid}"]');
+            const s = document.querySelector('[data-testid="wb-tabs"]');
+            const tx = (e) => (e ? getComputedStyle(e).transform : null);
+            return { cls: s ? s.className : null, tabGid: t ? t.getAttribute('data-group-id') : null,
+              tabTf: tx(t), tabCls: t ? t.className : null,
+              chipStyle: c ? c.getAttribute('style') : null, chipTf: tx(c),
+              chips: document.querySelectorAll('[data-group-chip]').length };
+          })()`)
+          check('C11 B③：拖拽期间素材归属未漂移', !!dbg3 && dbg3.tabGid === grp.gid, JSON.stringify(dbg3))
+        })
+        const expect = Math.round(base.m2Left - base.m1Left)
+        check('C11 B③：拖出组首成员时组徽标跟随剩余成员（chip tx ≈ 首/次成员间距）',
+          chipTx !== null && Math.abs(chipTx - expect) <= 3, `chip=${chipTx} expect=${expect}`)
+      }
+      await sleep(600)
+    }
+  }
+
+  // B-④：竖排整组档
+  {
+    const origPos2 = (await settingsGet()).browserTabPosition
+    if (origPos2 !== 'vertical') {
+      const anyTab = await evaluate(`(() => { const e = document.querySelector('[data-tab-id]'); return e ? Number(e.getAttribute('data-tab-id')) : null })()`)
+      if (anyTab !== null) {
+        await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${anyTab}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+        await sleep(600)
+        if (await evaluate(`!!document.querySelector('[data-testid="wb-tab-ctx-tab-position"]')`)) {
+          await click('wb-tab-ctx-tab-position')
+          await sleep(1400)
+        }
+      }
+    }
+    check('C11 B④ 准备：竖排标签栏', (await settingsGet()).browserTabPosition === 'vertical',
+      JSON.stringify((await settingsGet()).browserTabPosition))
+    const vChips = await evaluate(`(() => {
+      const strip = document.querySelector('[data-testid="wb-tabs"]');
+      if (!strip) return [];
+      return Array.from(strip.querySelectorAll('[data-group-chip]')).map((c) => {
+        const r = c.getBoundingClientRect();
+        return { gid: c.getAttribute('data-group-chip'), top: r.top, bottom: r.bottom, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      }).sort((a, b) => a.top - b.top);
+    })()`)
+    check('C11 B④：竖排下至少两个分组徽标', Array.isArray(vChips) && vChips.length >= 2, JSON.stringify(vChips))
+    if (Array.isArray(vChips) && vChips.length >= 2) {
+      // C11 B④：见证者必须是**相邻**上方组（原取最顶组 g1；让位只推相邻槽位 g3）
+      const lower = vChips[vChips.length - 1]
+      const upper = vChips[vChips.length - 2]
+      const vh = await evaluate(`window.innerHeight`)
+      if (upper.top >= 0 && lower.bottom <= vh && lower.top > upper.bottom) {
+        const from = { x: lower.cx, y: lower.cy }
+        const to = { x: lower.cx, y: upper.top + 2 }
+        let upperTy = null
+        let draggedTy = null
+        await p143Drag(from, to, async () => {
+          await sleep(200)
+          upperTy = await c11Ty(`[data-testid="wb-group-chip-${upper.gid}"]`)
+          draggedTy = await c11Ty(`[data-testid="wb-group-chip-${lower.gid}"]`)
+          const dbg = await evaluate(`(() => {
+            const strip = document.querySelector('[data-testid="wb-tabs"]');
+            if (!strip) return null;
+            return {
+              cls: strip.className,
+              chips: Array.from(strip.querySelectorAll('[data-group-chip]')).map((c) => ({
+                gid: c.getAttribute('data-group-chip'),
+                style: c.getAttribute('style'),
+                tf: getComputedStyle(c).transform,
+                top: c.getBoundingClientRect().top
+              }))
+            };
+          })()`)
+          console.log('[*] DBG C11 B④', JSON.stringify(dbg))
+        })
+        const expectFollow = Math.round((to.y - from.y) * 100) / 100
+        check('C11 B④：被拖组徽标沿竖轴跟随指针（ty ≈ 指针位移）',
+          draggedTy !== null && Math.abs(draggedTy - expectFollow) <= 3, `ty=${draggedTy} expect=${expectFollow}`)
+        check('C11 B④：竖排整组让位沿 y（相邻组 ty ≠ 0，非静默 null）',
+          upperTy !== null && upperTy !== 0, String(upperTy))
+      } else {
+        console.log('[*] SKIP C11 B④ 动态观察（两徽标未同时进入竖排可视区）')
+      }
+    }
+    // 还原原位置
+    await evaluate(`(async () => { await window.ecclaw.settings.set({ browserTabPosition: ${JSON.stringify(origPos2 === 'vertical' ? 'vertical' : 'horizontal')} }); return true })()`)
+    await sleep(900)
   }
 
   // 还原用户真实 profile 的分组设置（浅合并 → 键删不掉 → 原样写回原值；原本没有则写回 null）
@@ -3232,6 +3479,77 @@ function restoreWindow() {
 
     // ⑥ 动态 R2（进程退出）按 U4 口径 SKIP
     console.log('[*] SKIP C10 R2 动态观察（主窗关闭 ⇒ 进程退出需 OS 级 PID 观察且会终止共享实例；U4 口径，静态断言已覆盖接线）')
+  }
+
+  /* ---------- C11 · A：运行时归属补快照（分离窗按 tabId 归属，导航不闪掉组） ----------
+   * 口径：主窗 state（tabId→groupId）经 browser.syncGroups 上报主进程（纯内存）→ 快照带 tabGroupOf；
+   *   分离窗 groupIdOfTab 运行时优先 → 导航改 URL（派生键失效）后 wb-tab 仍 data-group-id。 */
+  {
+    // 静态：契约 / 通道 / 渲染侧接线（零产品码即可复核）
+    const REPO11 = path.resolve(__dirname, '..', '..')
+    const rs11 = (rel) => { try { return fs.readFileSync(path.join(REPO11, rel), 'utf8') } catch { return '' } }
+    check('C11 A：快照载荷含可选 tabGroupOf', rs11('electron/shared/types.ts').includes('tabGroupOf?'))
+    check('C11 A：新增 sync-groups IPC handle', rs11('electron/main/index.ts').includes("'browser:cmd:sync-groups'"))
+    check('C11 A：preload 暴露 browser.syncGroups', rs11('electron/preload/index.ts').includes('syncGroups:'))
+    check('C11 A：主进程运行时缓存 setter', rs11('electron/main/browser-host.ts').includes('setRuntimeGroupCache'))
+    check('C11 A：分离窗 groupIdOfTab 运行时优先',
+      /function groupIdOfTab\([\s\S]{0,220}tabGroupOf\?\.\[tab\.tabId\]/.test(rs11('src/browser-detached/main.ts')))
+    check('C11 A：主窗上报 effect 不依赖 tabs',
+      /syncGroups\(\{\s*groups,\s*tabGroupOf\s*\}\)[\s\S]{0,80}\},\s*\[groups,\s*tabGroupOf,\s*groupsLoaded\]/.test(rs11('src/views/Workbench.tsx')))
+
+    try {
+      // 保证有一个真实标签并给它建一个分组（右键 → 添加到新分组 / 添加到分组→新建）
+      await evaluate(`(async () => { await window.ecclaw.host.openTab('http://127.0.0.1:${PORT}/c11a'); return true })()`)
+      await sleep(1200)
+      const aList = await tabs()
+      const aTab = aList[aList.length - 1]
+      const aOldChips = await evaluate(`Array.from(document.querySelectorAll('[data-group-chip]')).map((c) => c.getAttribute('data-group-chip'))`)
+      await evaluate(`(() => { const e = document.querySelector('[data-testid="wb-tab-${aTab && aTab.tabId}"]'); if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 60 })); return true })()`)
+      await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx"]')`, 4000)
+      if (await evaluate(`!!document.querySelector('[data-testid="wb-tab-ctx-group-add"]')`)) {
+        await click('wb-tab-ctx-group-add')
+        await waitFor(`!!document.querySelector('[data-testid="wb-tab-ctx-group-submenu"]')`, 4000)
+        await click('wb-tab-ctx-group-new')
+      } else {
+        await click('wb-tab-ctx-group-create')
+      }
+      await sleep(1000)
+      const aNewChips = await evaluate(`Array.from(document.querySelectorAll('[data-group-chip]')).map((c) => c.getAttribute('data-group-chip'))`)
+      const aGid = aNewChips.find((id) => !aOldChips.includes(id)) || null
+      check('C11 A 准备：已建分组并归属', !!aGid && !!aTab, JSON.stringify({ aGid, tabId: aTab && aTab.tabId }))
+      if (aGid && aTab) {
+        // 运行时上报是异步的 → 等一下确保主进程缓存已就绪再分离
+        await sleep(600)
+        await evaluate(`(async () => { await window.ecclaw.host.switchTab(${aTab.tabId}); await window.ecclaw.browser.detach(); return true })()`)
+        const dtA = await findTarget('browser-detached.html').catch(() => null)
+        check('C11 A 动态：分离窗就绪', !!dtA)
+        if (dtA) {
+          const aws = await connect(dtA.webSocketDebuggerUrl)
+          const ac = client(aws)
+          const aEval = ac.evaluate
+          // 分离窗先按运行时归属渲染
+          const beforeGid = await (async () => {
+            const end = Date.now() + 8000
+            while (Date.now() < end) {
+              const g = await aEval(`(() => { const e = document.querySelector('[data-testid="wb-tab-${aTab.tabId}"]'); return e ? e.getAttribute('data-group-id') : null })()`)
+              if (g) return g
+              await sleep(250)
+            }
+            return null
+          })()
+          check('C11 A：分离窗按运行时归属渲染分组', beforeGid === aGid, `gid=${beforeGid} expect=${aGid}`)
+          // 主窗把该组标签导航到新 URL（派生键改变）→ 广播快照
+          await evaluate(`(async () => { await window.ecclaw.host.navigate('http://127.0.0.1:${PORT}/c11a-moved', true); return true })()`)
+          await sleep(1200)
+          const afterGid = await aEval(`(() => { const e = document.querySelector('[data-testid="wb-tab-${aTab.tabId}"]'); return e ? e.getAttribute('data-group-id') : null })()`)
+          check('C11 A：导航后分离窗仍保持分组（不闪掉组）', afterGid === aGid, `gid=${afterGid} expect=${aGid}`)
+          try { aws.close() } catch {}
+        }
+      }
+    } finally {
+      try { await evaluate(`(async () => { await window.ecclaw.browser.merge(); return true })()`) } catch {}
+      await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-tabs"]'); return !!e && e.getAttribute('data-mode') === 'embedded' })()`, 8000)
+    }
   }
 
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)

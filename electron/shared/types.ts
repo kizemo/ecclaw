@@ -1168,6 +1168,11 @@ export interface BrowserPanelSnapshot {
   groups: BrowserPanelGroupInfo[]
   /** 分组归属条目（渲染侧按 tabGroupKey 对拍） */
   groupEntries: BrowserPanelGroupEntry[]
+  /**
+   * C11：运行时分组归属（tabId → groupId，实时；由渲染侧经 `browser:cmd:sync-groups` 上报，纯内存）。
+   * 缺省 = 尚未上报 → 分离窗回退到 groupEntries 派生键对拍（J6：旧行为，闪但不错）。
+   */
+  tabGroupOf?: Record<number, string>
 }
 
 export interface EcclawApi {
@@ -1416,6 +1421,14 @@ export interface EcclawApi {
     merge(): Promise<BrowserPanelSnapshot>
     /** 切换分离窗置顶（embedded 态 = no-op，返回当前快照） */
     toggleAlwaysOnTop(): Promise<BrowserPanelSnapshot>
+    /**
+     * C11：渲染侧上报运行时分组态（纯内存，不落盘）→ 主进程据此把快照补上运行时归属，
+     * 分离窗按 tabId 归属（导航改 URL 也不会瞬时掉组）。
+     */
+    syncGroups(payload: {
+      groups: BrowserPanelGroupInfo[]
+      tabGroupOf: Record<number, string>
+    }): Promise<void>
     /** 订阅面板全量快照（主进程广播 → 渲染侧；返回取消订阅函数） */
     onPanelSnapshot(cb: (snapshot: BrowserPanelSnapshot) => void): () => void
   }

@@ -417,11 +417,20 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const [groupConfirm, setGroupConfirm] = useState<'ungroup' | 'delete' | null>(null)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
   /* 第一百四十三阶段：标签拖拽入组（达笔渲染层 gs() 落点判定） */
-  const [tabDrag, setTabDrag] = useState<{ tabId: number; overGroupId: string | null } | null>(null)
+  const [tabDrag, setTabDrag] = useState<{
+    tabId: number
+    overGroupId: string | null
+    dx: number
+    dy: number
+  } | null>(null)
   const dragRef = useRef<{ tabId: number; startX: number; startY: number; active: boolean } | null>(null)
   const dragSuppressRef = useRef(0)
   /* 第一百四十九阶段：整组拖拽（第四条独立通道 —— 拖分组徽标 = 整段挪位，对齐达笔 Us()） */
-  const [groupDrag, setGroupDrag] = useState<{ groupId: string } | null>(null)
+  const [groupDrag, setGroupDrag] = useState<{
+    groupId: string
+    dx: number
+    dy: number
+  } | null>(null)
   const groupDragRef = useRef<{ groupId: string; startX: number; startY: number; active: boolean } | null>(
     null
   )
@@ -1236,6 +1245,14 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     void api.settings.set({ [TAB_GROUPS_KEY]: merged })
   }, [groups, tabGroupOf, tabs, groupsLoaded])
 
+  // C11（A）：上报运行时分组态给主进程（纯内存）→ 补进面板快照的运行时归属 → 分离窗按 tabId 归属，
+  // 导航改 URL 也不会瞬时掉组。关键：**只依赖 groups/tabGroupOf**（不依赖 tabs）——
+  // 否则「导航 → 上报 → 广播 → …」会自我放大成死循环（stage 1 §4 风险 1）。
+  useEffect(() => {
+    if (!groupsLoaded) return
+    void api.browser.syncGroups({ groups, tabGroupOf })
+  }, [groups, tabGroupOf, groupsLoaded])
+
   /* ------------------------------------------------------------------
    * 标签顺序跨重启持久化（第一百四十九阶段 · 对齐达笔会话 V2 tabs 数组序）
    *
@@ -1306,7 +1323,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
    * ------------------------------------------------------------------ */
 
   /** 拖拽落点区域（徽标矩形 + 组内标签整体包围盒） */
-  const collectDropZones = useCallback((): GroupDropZone[] => {
+  const collectDropZones = useCallback((excludeTabId?: number): GroupDropZone[] => {
     const strip = document.querySelector('[data-testid="wb-tabs"]')
     if (!strip) return []
     const zones: GroupDropZone[] = []
@@ -1314,7 +1331,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       const chipEl = strip.querySelector(`[data-group-chip="${g.id}"]`)
       if (!chipEl) continue
       const cr = chipEl.getBoundingClientRect()
-      const memberEls = Array.from(strip.querySelectorAll(`[data-group-id="${g.id}"]`))
+      // C11（B-②）回归修复：被拖标签跟随指针（transform）后，若仍算进本组 members
+      // 包围盒，它会拖着「本组落点区」跟到指针下 → 落空白被判成落回本组（self），
+      // 标签永远移不出分组。被拖者不是自己的落点对象 → 从本组 members 里剔除。
+      const memberEls = Array.from(strip.querySelectorAll(`[data-group-id="${g.id}"]`)).filter(
+        (el) => excludeTabId === undefined || Number(el.getAttribute('data-tab-id')) !== excludeTabId
+      )
       const rects: DropRect[] = memberEls.map((el) => {
         const r = el.getBoundingClientRect()
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
@@ -1331,7 +1353,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 落点 → 目标分组（null = 落点不在任何分组 → 移出分组） */
   const resolveDrop = useCallback(
     (x: number, y: number, tabId: number): GroupDropResult =>
-      resolveGroupDrop(x, y, collectDropZones(), tabGroupOf[tabId] ?? null),
+      resolveGroupDrop(x, y, collectDropZones(tabId), tabGroupOf[tabId] ?? null),
     [collectDropZones, tabGroupOf]
   )
 
@@ -1514,7 +1536,14 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       const r = el.getBoundingClientRect()
       order.push(id)
       rects.push({ tabId: id, left: r.left, right: r.right, top: r.top, bottom: r.bottom })
-      tabItems.push({ id: String(id), left: r.left, width: giveWayExtent(r), kind: 'tab' })
+      tabItems.push({
+        id: String(id),
+        left: r.left,
+        width: giveWayExtent(r),
+        kind: 'tab',
+        // C11（B-③）：带上所属分组，供 computeGiveWayOffsets 算徽标补偿（c{id}）
+        groupId: tabGroupOfRef.current[id]
+      })
     }
     const slots = collectGroupSlots()
     const slotItems: GiveWayItem[] = slots.map((s) =>
@@ -1545,6 +1574,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         ? `${Array.from(plan.tabOffsets.entries())
             .map(([k, v]) => `${k}=${v}`)
             .join(',')}|${Array.from(plan.groupOffsets.entries())
+            .map(([k, v]) => `${k}=${v}`)
+            .join(',')}|${Array.from(plan.chipOffsets.entries())
             .map(([k, v]) => `${k}=${v}`)
             .join(',')}`
         : ''
@@ -1655,10 +1686,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         if (Math.abs(e.clientX - d.startX) < 4 && Math.abs(e.clientY - d.startY) < 4) return
         d.active = true
         dragSuppressRef.current = Date.now()
-        setGroupDrag({ groupId: d.groupId })
         // 第一百五十二阶段（C2）：量一次未位移基准（整组档的槽位矩形）
         captureGiveWayBase()
       }
+      // C11（B-②）：被拖组跟随指针（每次 pointermove 更新位移；与让位位移叠加）
+      setGroupDrag({
+        groupId: d.groupId,
+        dx: e.clientX - d.startX,
+        dy: e.clientY - d.startY
+      })
       // 第一百五十二阶段（C2）：整组档让位计划（每次 pointermove 重算）
       applyGiveWay(computeGroupGiveWay(d.groupId, e.clientX, e.clientY))
     },
@@ -1733,11 +1769,13 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         captureGiveWayBase()
       }
       const hit = resolveDrop(e.clientX, e.clientY, d.tabId)
-      setTabDrag((prev) =>
-        prev && prev.tabId === d.tabId && prev.overGroupId === hit.groupId
-          ? prev
-          : { tabId: d.tabId, overGroupId: hit.groupId }
-      )
+      // C11（B-②）：被拖标签跟随指针（每次 pointermove 更新位移；与让位位移叠加）
+      setTabDrag({
+        tabId: d.tabId,
+        overGroupId: hit.groupId,
+        dx: e.clientX - d.startX,
+        dy: e.clientY - d.startY
+      })
       // 第一百五十二阶段（C2）：单标签档让位计划（每次 pointermove 重算）
       applyGiveWay(computeTabGiveWay(d.tabId, e.clientX, e.clientY))
     },
@@ -3095,6 +3133,12 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             const g = item.group
             /* 第一百五十二阶段（C2）：整组档 —— 组徽标随整组一起平移 */
             const gwChip = giveWay?.groupOffsets.get(g.id) ?? 0
+            /* C11（B-③）：组徽标补偿（单标签档拖出组员时跟随剩余成员） */
+            const chipComp = giveWay?.chipOffsets.get(g.id) ?? 0
+            /* C11（B-②）：整组档 —— 被拖组徽标跟随指针 */
+            const followChip =
+              groupDrag && groupDrag.groupId === g.id ? (vertical ? groupDrag.dy : groupDrag.dx) : 0
+            const chipShift = gwChip + chipComp + followChip
             return (
               <button
                 key={`chip-${g.id}`}
@@ -3104,8 +3148,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                 data-group-chip={g.id}
                 draggable={false}
                 style={
-                  gwChip
-                    ? { transform: `translate${vertical ? 'Y' : 'X'}(${gwChip}px)` }
+                  chipShift
+                    ? { transform: `translate${vertical ? 'Y' : 'X'}(${chipShift}px)` }
                     : undefined
                 }
                 onDragStart={(e) => e.preventDefault()}
@@ -3137,7 +3181,15 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
           const gwTab = giveWay?.tabOffsets.get(String(t.tabId)) ?? 0
           const gwOwn =
             item.group && !t.pinned ? (giveWay?.groupOffsets.get(item.group.id) ?? 0) : 0
-          const gw = gwTab || gwOwn
+          /* C11（B-②）：被拖标签 / 被拖组内成员跟随指针（沿拖拽轴；与让位位移叠加） */
+          const followTab = tabDrag && tabDrag.tabId === t.tabId ? (vertical ? tabDrag.dy : tabDrag.dx) : 0
+          const followGroup =
+            groupDrag && item.group && !t.pinned && item.group.id === groupDrag.groupId
+              ? vertical
+                ? groupDrag.dy
+                : groupDrag.dx
+              : 0
+          const gw = gwTab + gwOwn + followTab + followGroup
           return (
           <div
             key={t.tabId}
