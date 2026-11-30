@@ -30,6 +30,7 @@ docs/relay/.jobs.json
 docs/relay/.spawn-permit.json
 docs/relay/.relay.lock*
 docs/relay/p*.json
+docs/relay/stage-*-patch-*.json
 docs/relay/relay-spawn-output/
 docs/relay/relay-settings.json
 
