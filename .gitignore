@@ -21,6 +21,8 @@ pnpm-debug.log*
 # 会话交接与接力提示词（不入库，仅本地保留）
 handoff-*.md
 prompt-*.md
+docs/relay/next-relay-prompt*.txt
+docs/relay/ACTIVATION-PROMPT.txt
 
 # 编辑器 / 系统
 .vscode/

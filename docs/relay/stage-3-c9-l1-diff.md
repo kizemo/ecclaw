@@ -208,7 +208,15 @@ C9 断言数：45 → **47**（净 +2；arity 那条被替换掉）。
 
 ## 9. 权威轮 run185b（修完后重跑全量）
 
-<!-- RUN185B -->
+权威轮 run185b（2026-11-30 02:59 完成；证据 `C:/Temp/ecclaw-verify/gui-summary.txt`、`stage3-c9-l1-run185b.log`）：
+
+- **3116 PASS / 0 FAIL / 4 SKIP（0 个套件有红）**，107 套与基线一致。
+- 对拍基线 run184f（3070 / 0 / 3）：**+46 PASS / +1 SKIP**，净增全部来自 C9 新增断言
+  （`phase95-e2e.cjs` 425 → 471，+46）；SKIP +1 为 `phase96-e2e.cjs` 的 OS 级真按键环境差异（同 run185a 口径）。
+- 夹具纪律：跑前先起 8897 / 8898（`fixture-writer-8897-run185.log` / `fixture-server-8898-run185.log` 有输出），
+  跑批期间无第二个 ecclaw 实例 ⇒ run185a 的缺夹具 / 多实例假红全部消失。
+- 2 套 `rc=1` 且 PASS=0（`poll-subscribe-e2e.cjs` / `whitelist-e2e.cjs`）：套件未起（依赖真实 profile 常驻），
+  runner 未计为红；run185a 同形，非本次改动引入，记录备查。
 
 ---
 

@@ -10,7 +10,6 @@
   "chain_id": "relay-chain-20261130-005351",
   "chain_tag": "1130-0053",
   "initiator_session": "unknown",
-  "status": "running",
   "auto_relay": true,
   "max_stages": 4,
   "started_at": "2026-11-30T00:53:51.5333146+08:00",
@@ -48,17 +47,9 @@
   "blocked_on": [],
   "sessions": [
     "923b7749-f551-4b9e-94f8-6a5068e0a8e8",
-    "2e0864d8-6849-488d-922a-b708436f51fa"
+    "2e0864d8-6849-488d-922a-b708436f51fa",
+    "5466d4b1-2821-4a7f-a4d8-3415b2cb13d8"
   ],
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md",
-    "docs\\relay\\stage-1-c9-inventory.md",
-    "docs\\relay\\stage-1-c9-evidence.md",
-    "docs\\relay\\stage-1-c9-ecclaw-now.md",
-    "docs\\relay\\stage-2-c9-implementation.md"
-  ],
-  "current_stage": 3,
-  "next_session_id": "5466d4b1-2821-4a7f-a4d8-3415b2cb13d8",
   "stages": [
     {
       "id": 1,
@@ -86,8 +77,32 @@
       "title": "stage 3 C9 验证与门禁（全量 L1 run185）",
       "deliverable": "docs\\relay\\stage-3-c9-l1-diff.md",
       "acceptance": "跑全量 L1（新窗口 + 新 IPC ⇒ 必跑全量），基线 run184f = 3070 PASS / 0 FAIL / 3 SKIP；逐套对拍，任何新增红必须归因（真 bug / 断言脆弱 / 多实例假红），不回退产品去迁就旧断言；结论写入 docs\\relay\\stage-3-c9-l1-diff.md。本阶段写集 = 交付物 + tools/suites/* + tools/lib/*（只改断言）；若归因结论为真 bug 且必须改产品码才能让门禁转绿，则该改动须在产物中显式记为「写集外最小修复」并附复测证据（不回退产品、不迁就旧断言）。",
-      "status": "pending"
+      "result": "stage 3 C9 full L1 gate closed. Two full L1 runs. run185a = 3085 PASS / 15 FAIL / 4 SKIP (5 suites red); every red triaged as missing fixtures 8897/8898, multi-instance false red, or one fragile assertion; none is a C9 defect. Authoritative run185b after fixes = 3116 PASS / 0 FAIL / 4 SKIP, 0 suites red. Versus baseline run184f (3070/0/3): +46 PASS / +1 SKIP, the +46 being exactly the new C9 assertions (phase95-e2e 425 -> 471); +1 SKIP is the phase96 OS-level real-key environment difference. typecheck RC=0, pnpm build OK, out/renderer/browser-detached.html present. One out-of-write-set product fix was made and is recorded in section 10: the session-persistence race in electron/main/browser-host.ts where closing a page within ~0.4s of opening it left the tab unsaved. Leftovers recorded for stage 4: R6 detached find-in-page has no visible feedback, R2 detached-window process handling after the main window closes, and the environment discipline (start fixtures 8897/8898 first, no second ecclaw instance during the run).",
+      "docs_backfill": "docs/relay/stage-3-c9-l1-diff.md",
+      "finished_at": "2026-11-30T10:33:00+08:00",
+      "status": "done"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C9 收尾与交接",
+      "deliverable": "docs\\relay\\stage-4-c9-closeout.md",
+      "acceptance": "Update README.md (section 5.x delivery log + section 8 status), task.md, docs/relay.json status=done; write the final handoff handoff-ecclaw-phase<next>-final-<date>.md plus next chain candidates; handoff-*.md and prompt-*.md are NOT committed (project rule 9). Record the two leftovers from stage 3 section 10 as candidate follow-ups (R6 detached find-in-page visible feedback; R2 detached-window process handling after the main window closes) and restate the environment discipline (start fixtures 8897/8898 first; no second ecclaw instance during the run). The stage 3 out-of-write-set product fix (session-persistence race in electron/main/browser-host.ts) must be named in the closeout.",
+      "result": "stage 4 C9 closeout done. Deliverables: docs/relay/stage-4-c9-closeout.md, README section 5.159 (phase 154) plus nav line and section 8 current-status block, task.md phase-154 entry, final handoff handoff-ecclaw-phase154-final-2026-11-30.md (not committed, rule 9). Chain record: stage 1 wrote 15 rulings with zero product code; stage 2 shipped the detached panel window and in-window toolbar (new 3 + changed 8 files, exactly 3 new IPC channels browser:cmd:detach/merge/toggle-always-on-top, re-parent without reload, main-process single-point broadcast, per-window viewport slots, MCP tools stay 27, no new dependency); stage 3 full L1 gate run185b = 3116 PASS / 0 FAIL / 4 SKIP over 107 suites, 0 red suites, +46 PASS vs baseline run184f exactly the new C9 assertions, plus one out-of-write-set product fix named in the closeout (session-persistence race in electron/main/browser-host.ts, pre-existing, C9 only amplified). The 4 stage-2 deviations were all kept. Leftovers registered as next-chain candidates: R6 detached find-in-page has no visible feedback, R2 detached-window process handling after the main window closes, R1 transient group-ownership flicker root-fix (snapshot needs runtime tabId-to-groupId), and the 4 remaining C2 give-way rulings. Environment discipline restated: start fixtures 8897/8898 before any L1 run and allow no second ecclaw instance during the run. The C9 write set is already committed and pushed by the human (42527fa + housekeeping 030f5e5/8914448/8b9de5a); this closeout's three tracked files await human commit. No next link spawned (final stage).",
+      "docs_backfill": "docs/relay/stage-4-c9-closeout.md",
+      "finished_at": "2026-11-30T10:37:18+08:00",
+      "status": "done"
     }
   ],
-  "updated_at": "2026-11-30T02:34:14.3787309+08:00"
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-1-c9-inventory.md",
+    "docs\\relay\\stage-1-c9-evidence.md",
+    "docs\\relay\\stage-1-c9-ecclaw-now.md",
+    "docs\\relay\\stage-2-c9-implementation.md",
+    "docs\\relay\\stage-3-c9-l1-diff.md"
+  ],
+  "current_stage": 4,
+  "status": "done",
+  "next_session_id": "",
+  "updated_at": "2026-11-30T10:37:46.0736393+08:00"
 }

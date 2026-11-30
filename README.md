@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（153 个阶段） | §5.x 各小节，§5.158 为最新 |
+| 逐阶段交付流水（154 个阶段） | §5.x 各小节，§5.159 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -4341,6 +4341,47 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **未做（下一链候选）**：C9 分离窗口 / 工具栏（先补生命周期取证，必跑全量）· C2 剩余 4 条口径；
   C1 明文密码页 = 安全红线，不做；C10 已保存密码 = 无后端，不做。
 
+## 5.159 工作台「分离窗口 / 工具栏」（面板级分离 + 换父不重载 + 主进程单点广播）（第一百五十四阶段 · 接力 C9 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next6.md`；证据
+> `docs/relay/stage-1-c9-inventory.md` / `stage-2-c9-implementation.md` / `stage-3-c9-l1-diff.md` /
+> `stage-4-c9-closeout.md`；终版交接 `handoff-ecclaw-phase154-final-2026-11-30.md`。
+> **新窗口 + 新增 3 条 IPC ⇒ 已跑全量 L1 run185b = 3116 / 0 / 4（107 套）**，基线 run184f = 3070 / 0 / 3。
+
+- **本环做成**：工作台浏览器面板可**整体分离为独立窗口**（面板级粒度，对齐达笔 `createDetachedWindow`：
+  无边框自绘 chrome、1080×720 / min 800×600、show:false→show+focus、alwaysOnTop 默认 true + level
+  floating、无 parent / 无独立 partition、落位主窗 bounds +48px 并 clamp）；标签页 view **换父不重载**
+  （同一批 webContents `removeChildView→addChildView`）⇒ 登录态天然共享；`embedded / detached` 模式是
+  主进程单例 `BrowserHost` 内的宿主级单例（不是第 10 个 View，View 枚举与 `data-view` 语义未动）。
+- **对照达笔原文要点**（stage 1 十五条裁定）：跨窗同步 = **主进程单点广播 + 全量快照**
+  （`broadcastToHostWindows` + `browser:panel-snapshot`；全仓无 BroadcastChannel、不新增状态层）；
+  既有 8 条 main→renderer 推送全部广播化（**单窗时与旧行为逐字等价 ⇒ 既有断言零红面**）、设置项不广播；
+  `host:set-viewport` **按目标窗口分槽**（第二参可选、缺省=主窗、旧调用零改动 —— 最易漏点）；
+  工具栏 = 分离窗内浏览器 chrome（`wb-*` 沿用，detached 追加 `#btn-pin-on-top` / `#btn-detach-merge`，
+  `#tab-strip` 挂 `data-mode`）；达笔渲染层 0 个 detach 调用点 ⇒ 入口自建（工作台 `wb-detach` 走 IPC）；
+  **无独立工具栏窗口**（`browser-toolbar.html` 在达笔 asar 中 0 引用，证伪）。
+- **产品改动（新建 3 + 改动 8 = 11 文件，零新增依赖，MCP 工具数恒 27）**：新建 `src/browser-detached.html` ·
+  `src/browser-detached/main.ts` · `src/browser-detached/browser-detached.css`；改动
+  `electron/main/browser-host.ts` · `index.ts` · `host-service.ts` · `electron/preload/index.ts` ·
+  `electron/shared/types.ts` · `electron.vite.config.ts` · `src/views/Workbench.tsx` ·
+  `tools/suites/phase95-e2e.cjs`（并入 **46 条**断言，**未新建套件文件**）。
+  新增 IPC 恰好 3 条：`browser:cmd:detach` / `browser:cmd:merge` / `browser:cmd:toggle-always-on-top`
+  （扁平、幂等、`ipcMain.handle` 返回快照）。
+- **门禁**：`pnpm typecheck` RC=0 / `pnpm build` 0（产物含 `out/renderer/browser-detached.html`）；
+  全量 L1 两轮 —— run185a 3085/15/4（15 红逐条归因：缺夹具 / 多实例假红 / 1 脆弱断言 / 1 既有竞态，
+  **无一为 C9 缺陷**）→ **run185b 权威轮 = 3116 PASS / 0 FAIL / 4 SKIP（107 套，0 套件红）**；
+  对拍基线 run184f：**+46 PASS 恰为 C9 新断言**（phase95-e2e 425→471），+1 SKIP = phase96 OS 级真按键环境差异。
+- **stage 3 写集外修复（须点名）**：`electron/main/browser-host.ts` 既有会话持久化竞态 —— `schedulePersist`
+  400ms 去抖 + 只记 `wc.getURL()` ⇒ **开页后 ~400ms 内关实例该页不落盘（跨重启丢标签，数据丢失级）**；
+  C9 未引入、只放大。修复 3 处（`intendedUrl` 字段 + `persistNow` 兜底 + `openTab` 建页立刻落盘），
+  探针复测竞态消除，证书警告页语义不变。
+- **stage 2 四条偏离全部采纳保留**：分离窗关闭=合并回主窗（非销毁标签页）· 分离窗 `sandbox:false`
+  与主窗自洽 · 分组数据主进程只读解析渲染侧落盘态（坏数据 fail-closed）· 写审批广播但主进程唯一裁决。
+- **未做（下一链候选）**：R6 分离窗查找条无可见反馈（达笔有）· R2 主窗关闭后分离窗进程处置 ·
+  R1 瞬时掉组根除（快照扩运行时 tabId→groupId 归属，属同步范围调整）· C2 剩余 4 条口径；
+  明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **环境纪律**：跑 L1 前先起 8897 / 8898 夹具（否则 6 套必红）；跑批期间不得有第二个 ecclaw 实例。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
@@ -5848,6 +5889,11 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-11-30）**：接力链 C9「分离窗口 / 工具栏」四环收官（§5.159 / 第一百五十四阶段），
+**L1 基线 = run185b = 3116 PASS / 0 FAIL / 4 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
+下一链候选：C9 遗留（R6 分离窗查找反馈 / R2 主窗关闭后分离窗进程处置 / R1 瞬时掉组根除）·
+C2 剩余 4 条口径；明文密码页 = 安全红线不做。
 
 **已验证**：两段 typecheck 通过、三段 build 通过、`openclaw config validate` 对生成的配置返回 `valid:true`、
 Provider 增删改写入 openclaw.json 并通过上游 schema 校验。

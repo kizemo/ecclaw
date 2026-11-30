@@ -4390,6 +4390,33 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   `stage-4-c8-closeout.md`、`handoff-ecclaw-phase153-final-2026-11-29.md`、README §5.158。
 - **状态**：C8 写集 10 文件**仍在工作树未 commit**（git commit 属人工验收点）；台账 `status=done`、`current_stage=4`。
 
+## 第一百五十四阶段（2026-11-30 · 接力 Stage 4/4）：工作台「分离窗口 / 工具栏」收官 ✅
+
+- **性质**：C9 链收尾交接轮（文档 + 台账；本环产品码零改动、零套件运行、无起环）。
+- **本链四环**：stage1 取证与 15 条裁定（产品码零改动）→ stage2 实施（新建 3 + 改动 8）→
+  stage3 全量 L1 run185 门禁 → stage4 收尾交接（本阶段）。链：`relay-chain-20261130-005351`。
+- **做成（C9 本体，stage 2/3 交付）**：浏览器面板**整体分离为独立窗口**（面板级，窗口参数对照达笔原文；
+  换父不重载 ⇒ 登录态天然共享）；`embedded/detached` 宿主级单例；主进程单点广播 + 全量快照
+  `browser:panel-snapshot`（8 条推送广播化、设置项不广播、无 BroadcastChannel、无新状态层）；
+  `host:set-viewport` 按窗口分槽；分离窗内工具栏 chrome（`#btn-pin-on-top` / `#btn-detach-merge` /
+  `data-mode`）；新增 IPC 恰好 3 条 `browser:cmd:{detach,merge,toggle-always-on-top}`；
+  MCP 工具恒 27、零新增依赖。
+- **门禁**：typecheck RC=0 / build 0；全量 L1 两轮 —— run185a 3085/15/4（15 红全归因：缺夹具/多实例假红/
+  1 脆弱断言/1 既有竞态，无一为 C9 缺陷）→ **权威轮 run185b = 3116 PASS / 0 FAIL / 4 SKIP（107 套，
+  0 套件红）**；对拍 run184f（3070/0/3）**+46 PASS 恰为 C9 新断言**（phase95-e2e 425→471）、+1 SKIP=
+  phase96 OS 按键环境差异。**新 L1 基线 = run185b。**
+- **写集外修复（stage 3，链上唯一产品码改动）**：`electron/main/browser-host.ts` 既有会话持久化竞态
+  （开页后 ~400ms 内关实例丢标签 = 数据丢失级；C9 是放大器非引入者）；3 处最小修复 + 探针复测消除。
+- **stage 2 四条偏离**：全部采纳保留（合并语义关闭 / sandbox:false 自洽 / 分组只读解析落盘态 /
+  写审批广播但主进程唯一裁决）。
+- **遗留（下一链候选）**：R6 分离窗查找无可见反馈 · R2 主窗关闭后分离窗进程处置 · R1 瞬时掉组根除
+  （快照扩运行时归属）· C2 剩余 4 条口径；明文密码页/已保存密码不做（红线/无后端）。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间禁第二个 ecclaw 实例。
+- **交付**：`docs/relay/stage-1-c9-inventory.md`、`stage-2-c9-implementation.md`、`stage-3-c9-l1-diff.md`、
+  `stage-4-c9-closeout.md`、`handoff-ecclaw-phase154-final-2026-11-30.md`、README §5.159。
+- **状态**：C9 写集 18 文件**已由人 commit 并 push**（`42527fa` + 整备 `030f5e5`/`8914448`/`8b9de5a`）；
+  本收尾环产物（README / task.md / closeout 文档）待人 commit。台账经闸门 `status=done`、stages 1–4 全 done。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：
