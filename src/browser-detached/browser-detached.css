@@ -60,6 +60,12 @@
   --wb-group-purple: #a371f7;
   --wb-group-cyan: #39c5cf;
   --wb-group-orange: #e0823d;
+  /* ===== 窗口按钮组（C12 · 红绿灯；口径对齐达笔）===== */
+  --traffic-close: #ff5f57;
+  --traffic-minimize: #febc2e;
+  --traffic-zoom: #28c840;
+  --traffic-unfocused-bg: #4b4b4b;
+  --traffic-unfocused-border: #6a6a6a;
 }
 
 [data-theme='light'] {
@@ -82,6 +88,9 @@
   --wb-menu-bg: #ffffff;
   --wb-accent: #2f6bff;
   --wb-danger: #c72e0f;
+  /* 亮色主题下失焦圆点用浅灰（达笔同款两档口径） */
+  --traffic-unfocused-bg: #c4c4c4;
+  --traffic-unfocused-border: #b0b0b0;
 }
 
 /* 界面字号：只改根字号 → 全部 rem 字号等比缩放（与主窗同一机制） */
@@ -194,6 +203,51 @@ body {
 .group-cyan { --wb-group-color: var(--wb-group-cyan); }
 .group-orange { --wb-group-color: var(--wb-group-orange); }
 
+/* ---------- 窗口按钮组（C12 · 红绿灯）---------- */
+/* 分离窗 frame:false ⇒ 系统标题栏不存在 ⇒ 关闭/最小化/缩放自绘（达笔 `dw` 组件口径）。
+   容器与按钮都带 no-drag：不得抢走窗口拖拽区。 */
+.wb-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 1px solid var(--wb-line-soft);
+  -webkit-app-region: no-drag;
+}
+
+.wb-traffic-btn {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--traffic-unfocused-bg);
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.wb-traffic-close { background: var(--traffic-close); }
+.wb-traffic-minimize { background: var(--traffic-minimize); }
+.wb-traffic-zoom { background: var(--traffic-zoom); }
+
+/* 符号默认隐藏，hover 才显（达笔同款） */
+.wb-traffic-symbol { opacity: 0; pointer-events: none; }
+.wb-traffic-btn:hover .wb-traffic-symbol { opacity: 1; }
+
+/* 窗口失焦 ⇒ 三色圆点统一降为灰（达笔 --traffic-unfocused-bg 口径） */
+[data-window-focus='0'] .wb-traffic-btn {
+  background: var(--traffic-unfocused-bg);
+  border-color: var(--traffic-unfocused-border);
+}
+
 /* ---------- 导航条 ---------- */
 .wb-bar {
   display: flex;
@@ -222,6 +276,8 @@ body {
 
 .wb-btn:hover:not(:disabled) { background: var(--wb-hover); color: var(--wb-text-strong); }
 .wb-btn:disabled { color: var(--wb-faint); cursor: default; }
+/* hidden 属性优先级要高于本文件的 display:grid（作者样式会覆盖 UA 样式） */
+.wb-btn[hidden] { display: none; }
 
 /* 带文字的按钮（置顶 / 合并回主窗口） */
 .wb-btn-text {

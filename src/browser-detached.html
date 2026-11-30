@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-window-focus="1">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -23,6 +23,51 @@
     <div id="root" class="wb" data-testid="wb-detached">
       <div id="tab-strip" class="wb-tabs" data-testid="wb-tabs" data-mode="detached"></div>
       <div id="nav-bar" class="wb-bar" data-testid="wb-toolbar">
+        <!--
+          C12 · 窗口按钮组（红绿灯；口径对齐达笔 `dw` 组件）：
+          分离窗 frame:false ⇒ 系统标题栏不存在 ⇒ 关闭/最小化/缩放必须自绘。
+          顺序与配色同达笔：关闭 #ff5f57 / 最小化 #febc2e / 缩放 #28c840。
+          缩放语义：Alt+点击 = 最大化，普通点击 = 全屏。
+          容器带 no-drag：不得抢走窗口拖拽区（达笔同款标记）。
+        -->
+        <div
+          id="wb-window-controls"
+          class="wb-window-controls no-drag"
+          data-testid="wb-window-controls"
+          role="group"
+          aria-label="窗口控制"
+        >
+          <button
+            type="button"
+            id="btn-window-close"
+            class="wb-traffic-btn wb-traffic-close no-drag"
+            data-testid="wb-window-close"
+            aria-label="关闭"
+            title="关闭（合并回主窗口）"
+          >
+            <span class="wb-traffic-symbol">✕</span>
+          </button>
+          <button
+            type="button"
+            id="btn-window-minimize"
+            class="wb-traffic-btn wb-traffic-minimize no-drag"
+            data-testid="wb-window-minimize"
+            aria-label="最小化"
+            title="最小化"
+          >
+            <span class="wb-traffic-symbol">−</span>
+          </button>
+          <button
+            type="button"
+            id="btn-window-zoom"
+            class="wb-traffic-btn wb-traffic-zoom no-drag"
+            data-testid="wb-window-zoom"
+            aria-label="缩放"
+            title="缩放（Alt+点击 = 最大化）"
+          >
+            <span class="wb-traffic-symbol">⤢</span>
+          </button>
+        </div>
         <button
           type="button"
           id="btn-back"
@@ -50,6 +95,18 @@
         >
           ⟳
         </button>
+        <!-- C12 · 加载中把「刷新」换成「停止」（达笔 nav-bar 同款；宿主 host:stop 已存在） -->
+        <button
+          type="button"
+          id="btn-stop"
+          class="wb-btn"
+          data-testid="wb-stop"
+          title="停止加载"
+          aria-label="停止加载"
+          hidden
+        >
+          ✕
+        </button>
         <div class="wb-url">
           <input
             id="wb-url-input"
@@ -65,6 +122,8 @@
           class="wb-btn wb-btn-text"
           data-testid="wb-pin-on-top"
           title="窗口置顶"
+          aria-label="窗口置顶"
+          aria-pressed="false"
         >
           置顶
         </button>

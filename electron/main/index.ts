@@ -790,6 +790,35 @@ function registerIpc(): void {
   ipcMain.handle('browser:cmd:detach', () => detachPanel())
   ipcMain.handle('browser:cmd:merge', () => mergePanel())
   ipcMain.handle('browser:cmd:toggle-always-on-top', () => toggleAlwaysOnTop())
+
+  /* ------------------------------------------------------------------
+   * C12 · 分离窗窗口控件（红绿灯组；内部 IPC，不进 MCP 工具集 ⇒ MCP 恒 27）
+   *
+   * 口径：命令一律作用于**发起调用的那个窗口**（event.sender → BrowserWindow），
+   * 不看 detachedWindow 全局态 ⇒ 主窗与分离窗互不误伤。
+   * `close` 复用分离窗既有的 merge 语义（win.on('close') → mergePanel）：
+   * 关窗 = 合并回主窗口，**不销毁标签页、不清会话**。
+   * ------------------------------------------------------------------ */
+  ipcMain.handle('browser:cmd:window-minimize', (e) => {
+    BrowserWindow.fromWebContents(e.sender)?.minimize()
+  })
+  ipcMain.handle('browser:cmd:window-toggle-maximize', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win) return
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
+  ipcMain.handle('browser:cmd:window-toggle-fullscreen', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win) return
+    win.setFullScreen(!win.isFullScreen())
+  })
+  ipcMain.handle('browser:cmd:window-close', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win) return
+    // 分离窗走它自己的 close 拦截（mergePanel）；主窗走系统 close 流程
+    win.close()
+  })
   // C11：渲染侧上报运行时分组态（纯内存、不落盘）→ 存缓存后补一次快照广播
   ipcMain.handle(
     'browser:cmd:sync-groups',

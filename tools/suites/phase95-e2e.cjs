@@ -85,11 +85,33 @@ function restoreWindow() {
 
 ;(async () => {
   /* ---------- 本地小站：确定性导航（不依赖外网） ---------- */
+  // /slow 的服务端侧计数器（C12：证明加载真被掐断，见路由处注释）
+  let slowHits = 0
+  let slowDelivered = 0
   const server = http.createServer((req, res) => {
     // /find：页内查找用例页（第一百一十二阶段）—— 4 处**可见**的 ecclawfindtarget
     if (req.url === '/find') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       res.end(`<!doctype html><html><head><title>Find Page</title></head><body><h1>查找用例页</h1><p>ecclawfindtarget 一</p><p>ecclawfindtarget 二</p><p>ecclawfindtarget 三</p><p>ecclawfindtarget 四</p></body></html>`)
+      return
+    }
+    // /slow：慢响应页（C12：加载中切「停止」按钮的动态用例）—— 响应延迟 6s，
+    // 客户端中途 abort 时清掉定时器（否则写已断开的 socket）。
+    // 服务端侧计数器：slowHits = 请求确实到达过；slowDelivered = 响应确实送达过。
+    // 二者组合（hits≥1 且 delivered=0）才能证明「加载真被掐断」，而不是只翻了 UI 状态。
+    if (req.url === '/slow') {
+      slowHits += 1
+      res.on('error', () => {})
+      const slowTimer = setTimeout(() => {
+        try {
+          if (!req.destroyed && !res.writableEnded) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+            res.end('<!doctype html><html><head><title>Slow</title></head><body><h1>slow</h1></body></html>')
+            slowDelivered += 1
+          }
+        } catch {}
+      }, 6000)
+      req.on('close', () => clearTimeout(slowTimer))
       return
     }
     // /dl：下载用例页（第一百二十二阶段）—— attachment 触发 will-download，~200KB 确定性内容
@@ -3184,9 +3206,9 @@ function restoreWindow() {
       typesSrc.includes('toggleAlwaysOnTop(): Promise<BrowserPanelSnapshot>') &&
       typesSrc.includes('onPanelSnapshot(cb: (snapshot: BrowserPanelSnapshot) => void): () => void'))
 
-    // ③ 命令通道（扁平 browser:cmd:*，本链只新增 3 条）
+    // ③ 命令通道（扁平 browser:cmd:*；C12 新增 4 条窗口控件 ⇒ 3 → 7）
     const cmdHandles = indexSrc.match(/ipcMain\.handle\('browser:cmd:[a-z-]+'/g) || []
-    check('C9 命令通道：恰好 3 条 browser:cmd:*', cmdHandles.length === 3, cmdHandles.join(','))
+    check('C9 命令通道：恰好 7 条 browser:cmd:*', cmdHandles.length === 7, cmdHandles.join(','))
     check('C9 命令通道：detach / merge / toggle-always-on-top',
       cmdHandles.some((c) => c.includes('detach')) &&
       cmdHandles.some((c) => c.includes('merge')) &&
@@ -3195,6 +3217,20 @@ function restoreWindow() {
       preloadSrc.includes("ipcRenderer.invoke('browser:cmd:detach')") &&
       preloadSrc.includes("ipcRenderer.invoke('browser:cmd:merge')") &&
       preloadSrc.includes("ipcRenderer.invoke('browser:cmd:toggle-always-on-top')"))
+    // C12：4 条窗口控件命令（红绿灯组；内部 IPC，MCP 工具数不受影响）
+    check('C12 命令通道：4 条窗口控件命令齐备',
+      cmdHandles.some((c) => c.includes('window-minimize')) &&
+      cmdHandles.some((c) => c.includes('window-toggle-maximize')) &&
+      cmdHandles.some((c) => c.includes('window-toggle-fullscreen')) &&
+      cmdHandles.some((c) => c.includes('window-close')))
+    check('C12 preload：4 条窗口控件命令都走 invoke',
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:window-minimize')") &&
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:window-toggle-maximize')") &&
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:window-toggle-fullscreen')") &&
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:window-close')"))
+    check('C12 主进程：窗口命令作用于**发起窗口**（event.sender → BrowserWindow）',
+      /browser:cmd:window-minimize[\s\S]{0,160}BrowserWindow\.fromWebContents\(e\.sender\)/.test(indexSrc) &&
+      /browser:cmd:window-close[\s\S]{0,160}BrowserWindow\.fromWebContents\(e\.sender\)/.test(indexSrc))
     check('C9 preload：快照订阅可取消',
       preloadSrc.includes("ipcRenderer.on('browser:panel-snapshot'") &&
       preloadSrc.includes("ipcRenderer.removeListener('browser:panel-snapshot'"))
@@ -3335,6 +3371,181 @@ function restoreWindow() {
       snapSeen.ok === true && snapSeen.mode === 'embedded' && snapSeen.alwaysOnTop === true &&
       snapSeen.tabs >= 0 && snapSeen.hasGroups && snapSeen.hasEntries,
       JSON.stringify(snapSeen))
+
+    /* ---------- C12 · 分离窗窗口控件（红绿灯组）+ 停止加载 ----------
+       口径：①DOM/样式/接线静态断言 ②真开分离窗做**关键交互断言**
+             （点「关闭」⇒ 窗口控件 IPC 全链打通 ⇒ 合并回主窗口，不销毁标签页）。
+       依据：docs/relay/stage-1-inventory.md §1（D1/D2）/§3（第 1~5 行判定）。 */
+
+    // ① DOM：窗口按钮组三颗圆点 + 无障碍 + no-drag
+    check('C12 渲染：分离窗含窗口按钮组容器（no-drag）',
+      detHtml.includes('id="wb-window-controls"') &&
+      detHtml.includes('class="wb-window-controls no-drag"'))
+    for (const id of ['btn-window-close', 'btn-window-minimize', 'btn-window-zoom']) {
+      check(`C12 渲染：窗口按钮组含 ${id}`, detHtml.includes(`id="${id}"`))
+    }
+    check('C12 渲染：三颗按钮带 aria-label（关闭/最小化/缩放）',
+      detHtml.includes('aria-label="关闭"') &&
+      detHtml.includes('aria-label="最小化"') &&
+      detHtml.includes('aria-label="缩放"'))
+    check('C12 渲染：置顶按钮带 aria-pressed / aria-label',
+      /id="btn-pin-on-top"[\s\S]{0,400}aria-pressed="false"/.test(detHtml) &&
+      detHtml.includes('aria-label="窗口置顶"'))
+    check('C12 渲染：含停止加载按钮（缺省隐藏）',
+      /id="btn-stop"[\s\S]{0,300}\bhidden\b/.test(detHtml))
+
+    // ② 样式：三色圆点 / 失焦降灰 / hover 显符号 / no-drag
+    check('C12 样式：三色圆点 token 齐备',
+      detCss.includes('--traffic-close') && detCss.includes('--traffic-minimize') &&
+      detCss.includes('--traffic-zoom'))
+    check('C12 样式：失焦态变量与降灰规则',
+      detCss.includes('--traffic-unfocused-bg') && detCss.includes('--traffic-unfocused-border') &&
+      detCss.includes("[data-window-focus='0'] .wb-traffic-btn"))
+    check('C12 样式：hover 才显符号 + no-drag（不得抢拖拽区）',
+      detCss.includes('.wb-traffic-btn:hover .wb-traffic-symbol') &&
+      detCss.includes('-webkit-app-region: no-drag'))
+    check('C12 样式：hidden 优先级（.wb-btn[hidden]）',
+      detCss.includes('.wb-btn[hidden] { display: none; }'))
+
+    // ③ 渲染侧接线
+    check('C12 渲染：缩放语义 Alt=最大化 / 否则全屏（达笔口径）',
+      /altKey[\s\S]{0,240}toggleMaximize/.test(detTs) &&
+      /altKey[\s\S]{0,240}toggleFullscreen/.test(detTs))
+    check('C12 渲染：三颗按钮都接到窗口控件桥',
+      detTs.includes('windowCtl.close()') && detTs.includes('windowCtl.minimize()') &&
+      detTs.includes('windowCtl.toggleMaximize()') && detTs.includes('windowCtl.toggleFullscreen()'))
+    check('C12 渲染：停止按钮接宿主 host.stop（零新 IPC 语义）',
+      detTs.includes('api.host.stop()'))
+    check('C12 渲染：加载中切「停止」（loading 驱动）',
+      detTs.includes('active?.loading === true') && detTs.includes('reloadBtn.hidden = loading'))
+    check('C12 渲染：置顶态同步 aria-pressed',
+      detTs.includes("pinBtn.setAttribute('aria-pressed'"))
+
+    // ④ 动态：真开分离窗 → 验红绿灯 DOM → 点「关闭」⇒ 合并回主窗（IPC 全链打通）
+    try {
+      await evaluate(`(async () => { await window.ecclaw.browser.detach(); return true })()`)
+      const dt12 = await findTarget('browser-detached.html').catch(() => null)
+      check('C12 动态：分离窗 CDP 目标就绪', !!dt12)
+      if (dt12) {
+        const ws12 = await connect(dt12.webSocketDebuggerUrl)
+        const c12 = client(ws12)
+        const e12 = c12.evaluate
+        await sleep(900)
+        const dom12 = await e12(`(() => {
+          const q = (sel) => document.querySelector(sel)
+          const g = q('[data-testid="wb-window-controls"]')
+          const dots = ['wb-window-close','wb-window-minimize','wb-window-zoom'].map((id) => {
+            const el = q('[data-testid="' + id + '"]')
+            return el ? {
+              id: id,
+              label: el.getAttribute('aria-label'),
+              w: el.getBoundingClientRect().width,
+              h: el.getBoundingClientRect().height
+            } : null
+          })
+          const pin = q('[data-testid="wb-pin-on-top"]')
+          const reload = q('[data-testid="wb-reload"]')
+          const stop = q('[data-testid="wb-stop"]')
+          return {
+            group: !!g,
+            groupClass: g ? g.className : null,
+            dots: dots,
+            stop: !!stop,
+            stopHidden: stop ? stop.hidden : null,
+            reloadHidden: reload ? reload.hidden : null,
+            pinPressed: pin ? pin.getAttribute('aria-pressed') : null,
+            focusAttr: document.documentElement.getAttribute('data-window-focus'),
+            winApi: typeof (window.ecclaw.window && window.ecclaw.window.minimize)
+          }
+        })()`)
+        check('C12 动态：分离窗含窗口按钮组容器（no-drag）',
+          dom12.group === true && /no-drag/.test(String(dom12.groupClass)),
+          JSON.stringify(dom12.groupClass))
+        check('C12 动态：三颗圆点齐备、各带 aria-label、尺寸 12px',
+          Array.isArray(dom12.dots) && dom12.dots.length === 3 &&
+          dom12.dots.every((d) => d && typeof d.label === 'string' && d.label.length > 0) &&
+          dom12.dots.every((d) => Math.abs(d.w - 12) < 0.75 && Math.abs(d.h - 12) < 0.75),
+          JSON.stringify(dom12.dots))
+        check('C12 动态：置顶按钮 aria-pressed 已同步',
+          dom12.pinPressed === 'true' || dom12.pinPressed === 'false', String(dom12.pinPressed))
+        check('C12 动态：分离窗拿到窗口控件桥（window.ecclaw.window）',
+          dom12.winApi === 'function', String(dom12.winApi))
+        check('C12 动态：窗口聚焦态已上报（data-window-focus）',
+          dom12.focusAttr === '1' || dom12.focusAttr === '0', String(dom12.focusAttr))
+        check('C12 动态：刷新 / 停止 二选一（按 loading 切）',
+          dom12.stop === true && dom12.reloadHidden !== dom12.stopHidden,
+          JSON.stringify({ reloadHidden: dom12.reloadHidden, stopHidden: dom12.stopHidden }))
+
+        // C12 动态：加载中把「刷新」换成「停止」→ 点「停止」真能掐断加载（6s 慢响应）
+        const slowUrl12 = `http://127.0.0.1:${PORT}/slow`
+        const t0_12 = Date.now()
+        // 不能 await：host.navigate 内部 await safeLoad ⇒ 会阻塞到慢响应到达（6s）才返回，
+        // 那样等我们再看按钮时加载早已结束 ⇒ 永远观察不到「停止」。必须 fire-and-forget。
+        await evaluate(`(() => { window.ecclaw.host.navigate(${JSON.stringify(slowUrl12)}, true).catch(() => {}); return true })()`)
+        const readNav12 = `(() => {
+          const reload = document.querySelector('[data-testid="wb-reload"]')
+          const stop = document.querySelector('[data-testid="wb-stop"]')
+          return { reloadHidden: reload ? reload.hidden : null, stopHidden: stop ? stop.hidden : null }
+        })()`
+        let loadingUi12 = null
+        for (let i = 0; i < 20; i++) {
+          loadingUi12 = await e12(readNav12)
+          if (loadingUi12 && loadingUi12.stopHidden === false) break
+          await sleep(150)
+        }
+        check('C12 动态：加载中「刷新」换成「停止」',
+          loadingUi12 && loadingUi12.stopHidden === false && loadingUi12.reloadHidden === true,
+          JSON.stringify(loadingUi12))
+        await e12(`(() => {
+          const b = document.querySelector('[data-testid="wb-stop"]')
+          if (!b) return false
+          b.click()
+          return true
+        })()`)
+        let stoppedUi12 = null
+        for (let i = 0; i < 20; i++) {
+          stoppedUi12 = await e12(readNav12)
+          if (stoppedUi12 && stoppedUi12.reloadHidden === false) break
+          await sleep(150)
+        }
+        const elapsed12 = Date.now() - t0_12
+        check('C12 动态：点「停止」⇒ 加载被掐断（6s 慢响应到达前就回到「刷新」）',
+          stoppedUi12 && stoppedUi12.reloadHidden === false && elapsed12 < 5000,
+          `elapsed=${elapsed12}ms ${JSON.stringify(stoppedUi12)}`)
+
+        // 服务端侧铁证：请求确实到达过（hits≥1），但 6s 后响应从未送达（delivered=0）
+        // ⇒ 「停止」不是只翻了 UI 状态，而是真把这次加载掐断了。
+        await sleep(6500)
+        check('C12 动态：服务端侧证实加载真被掐断（请求到达过但响应从未送达）',
+          slowHits >= 1 && slowDelivered === 0, JSON.stringify({ slowHits, slowDelivered }))
+
+        // 点「关闭」⇒ 合并回主窗口（窗口控件 IPC 全链：preload → ipcMain → BrowserWindow.close → mergePanel）
+        const clicked = await e12(`(() => {
+          const b = document.querySelector('[data-testid="wb-window-close"]')
+          if (!b) return false
+          b.click()
+          return true
+        })()`)
+        check('C12 动态：点得到「关闭」按钮', clicked === true)
+        await sleep(1200)
+        const merged12 = await evaluate(`(() => {
+          const e = document.querySelector('[data-testid="wb-tabs"]')
+          return e ? e.getAttribute('data-mode') : null
+        })()`)
+        check('C12 动态：点「关闭」⇒ 分离窗合并回主窗口（模式回 embedded，不销毁标签页）',
+          merged12 === 'embedded', String(merged12))
+        let gone12 = null
+        for (let i = 0; i < 10; i++) {
+          gone12 = await findTarget('browser-detached.html').catch(() => null)
+          if (!gone12) break
+          await sleep(400)
+        }
+        check('C12 动态：关闭后分离窗窗口已销毁', !gone12)
+        try { ws12.close() } catch {}
+      }
+    } finally {
+      try { await evaluate(`(async () => { await window.ecclaw.browser.merge(); return true })()`) } catch {}
+    }
   }
 
   /* ---------- C10 · 分离窗查找条（R6）+ 主窗联关（R2） ----------

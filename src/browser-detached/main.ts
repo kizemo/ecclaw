@@ -17,7 +17,12 @@
 import { api } from '../api'
 import { applyUiPrefs, readBootPrefs } from '../ui-prefs'
 import { tabGroupKey } from '../lib/tab-groups'
-import type { BrowserPanelSnapshot, HostFindResult, HostTabInfo } from '../../electron/shared/types'
+import type {
+  BrowserPanelSnapshot,
+  EcclawApi,
+  HostFindResult,
+  HostTabInfo
+} from '../../electron/shared/types'
 
 /* ------------------------------------------------------------------
  * 启动参数
@@ -69,6 +74,48 @@ const findCountEl = pick<HTMLSpanElement>('wb-find-count')
 const findPrevBtn = pick<HTMLButtonElement>('btn-find-prev')
 const findNextBtn = pick<HTMLButtonElement>('btn-find-next')
 const findCloseBtn = pick<HTMLButtonElement>('btn-find-close')
+// C12 · 窗口按钮组（红绿灯）+ 停止加载按钮
+const winCloseBtn = pick<HTMLButtonElement>('btn-window-close')
+const winMinimizeBtn = pick<HTMLButtonElement>('btn-window-minimize')
+const winZoomBtn = pick<HTMLButtonElement>('btn-window-zoom')
+const stopBtn = pick<HTMLButtonElement>('btn-stop')
+
+/* ------------------------------------------------------------------
+ * C12 · 窗口控件（红绿灯组）
+ *
+ * 分离窗 frame:false ⇒ 系统标题栏不存在 ⇒ 用户原本无法最小化/最大化，
+ * 唯一能点的是「合并回主窗口」。这里补上窗口级操作入口（达笔 `dw` 组件口径）。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 分离窗窗口控件的跨桥契约类型。
+ *
+ * 就地声明而非从 `electron/shared/types.ts` 引：`EcclawApi` 里没有 `window` 组，
+ * 而阶段二写集不含 types.ts ⇒ 两侧同名同形，改一处必须同步另一处
+ * （见 `electron/preload/index.ts` 的同名接口）。
+ */
+interface DetachedWindowControls {
+  minimize(): Promise<void>
+  toggleMaximize(): Promise<void>
+  toggleFullscreen(): Promise<void>
+  close(): Promise<void>
+}
+
+/** 窗口控件桥（主进程按 event.sender 解析发起窗口 ⇒ 只作用于本窗） */
+const windowCtl = (api as EcclawApi & { window: DetachedWindowControls }).window
+
+/**
+ * 窗口聚焦态 → `data-window-focus`（红绿灯聚焦彩色 / 失焦降灰）。
+ * 达笔口径：失焦时三色圆点统一灰化。
+ */
+function syncWindowFocus(): void {
+  const focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true
+  document.documentElement.setAttribute('data-window-focus', focused ? '1' : '0')
+}
+
+window.addEventListener('focus', syncWindowFocus)
+window.addEventListener('blur', syncWindowFocus)
+syncWindowFocus()
 
 /* ------------------------------------------------------------------
  * 状态（只存快照，不造状态层）
@@ -192,7 +239,7 @@ function renderTabs(snap: BrowserPanelSnapshot): void {
   }
 }
 
-/** 画导航条（后退 / 前进可用性 + 地址栏 + 置顶态） */
+/** 画导航条（后退 / 前进可用性 + 地址栏 + 置顶态 + 加载中切「停止」） */
 function renderBar(snap: BrowserPanelSnapshot): void {
   const active = snap.tabs.find((t) => t.active) ?? null
   if (backBtn) backBtn.disabled = !active?.canGoBack
@@ -200,9 +247,15 @@ function renderBar(snap: BrowserPanelSnapshot): void {
   if (urlInput && !urlEditing) {
     urlInput.value = !active || active.url === 'about:blank' ? '' : active.url
   }
+  // C12：加载中把「刷新」换成「停止」（达笔 nav-bar 同款；宿主 host:stop 已存在）
+  const loading = active?.loading === true
+  if (reloadBtn) reloadBtn.hidden = loading
+  if (stopBtn) stopBtn.hidden = !loading
   if (pinBtn) {
     pinBtn.textContent = snap.alwaysOnTop ? '已置顶' : '置顶'
     pinBtn.setAttribute('data-always-on-top', String(snap.alwaysOnTop))
+    // C12：置顶按钮补无障碍属性（达笔 btn-pin-on-top 带 aria-pressed）
+    pinBtn.setAttribute('aria-pressed', String(snap.alwaysOnTop))
   }
 }
 
@@ -515,6 +568,33 @@ forwardBtn?.addEventListener('click', () => {
 
 reloadBtn?.addEventListener('click', () => {
   void api.host.reload()
+})
+
+// C12：停止加载（宿主 host:stop 已存在 ⇒ 零新 IPC 语义）
+stopBtn?.addEventListener('click', () => {
+  void api.host.stop()
+})
+
+/* ---- C12 · 窗口按钮组（红绿灯）接线 ---- */
+
+// 关闭：语义 = 合并回主窗口（主进程侧复用分离窗既有的 merge 拦截，不销毁标签页）
+winCloseBtn?.addEventListener('click', () => {
+  void windowCtl.close()
+})
+
+// 最小化
+winMinimizeBtn?.addEventListener('click', () => {
+  void windowCtl.minimize()
+})
+
+// 缩放：达笔口径 —— Alt+点击 = 最大化，普通点击 = 全屏
+winZoomBtn?.addEventListener('click', (e) => {
+  const ev = e as MouseEvent
+  if (ev.altKey) {
+    void windowCtl.toggleMaximize()
+    return
+  }
+  void windowCtl.toggleFullscreen()
 })
 
 urlInput?.addEventListener('focus', () => {

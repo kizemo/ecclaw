@@ -66,9 +66,23 @@ import type {
 import type { ClearDataPrefs, ClearDataRequest, ClearDataResult } from '../shared/clear-data'
 
 /**
+ * C12：分离窗窗口控件（红绿灯组）的跨桥契约类型。
+ *
+ * 就地声明而非放进 `electron/shared/types.ts`：阶段二写集不含该文件
+ * （`EcclawApi` 里没有 `window` 组，无法只改 preload 就让渲染侧类型通过）。
+ * 两侧同名同形，改一处必须同步另一处 —— 见 `src/browser-detached/main.ts`。
+ */
+interface DetachedWindowControls {
+  minimize(): Promise<void>
+  toggleMaximize(): Promise<void>
+  toggleFullscreen(): Promise<void>
+  close(): Promise<void>
+}
+
+/**
  * 渲染进程只拿到这层白名单 API，不暴露 node/electron 能力。
  */
-const api: EcclawApi = {
+const api: EcclawApi & { window: DetachedWindowControls } = {
   gateway: {
     status: (): Promise<GatewayStatus> => ipcRenderer.invoke('gateway:status'),
     start: (): Promise<GatewayStatus> => ipcRenderer.invoke('gateway:start'),
@@ -292,6 +306,13 @@ const api: EcclawApi = {
       ipcRenderer.invoke('host:profile-use', id),
     removeProfile: (id: string): Promise<HostProfileState> =>
       ipcRenderer.invoke('host:profile-remove', id)
+  },
+  /* ----- C12 · 分离窗窗口控件（红绿灯组；内部 IPC，不进 MCP 工具集）----- */
+  window: {
+    minimize: (): Promise<void> => ipcRenderer.invoke('browser:cmd:window-minimize'),
+    toggleMaximize: (): Promise<void> => ipcRenderer.invoke('browser:cmd:window-toggle-maximize'),
+    toggleFullscreen: (): Promise<void> => ipcRenderer.invoke('browser:cmd:window-toggle-fullscreen'),
+    close: (): Promise<void> => ipcRenderer.invoke('browser:cmd:window-close')
   },
   /* ----- C9 · 浏览器面板（分离窗口 / 工具栏）----- */
   browser: {
