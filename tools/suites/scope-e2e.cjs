@@ -217,6 +217,16 @@ function log(step, msg) { console.log(`[${step}] ${msg}`) }
   log('0', `MCP 工具数 = ${tools.length}；phase = ${phase}`)
   log('0', `白名单初始 = ${JSON.stringify(allowlist())}`)
 
+  // C13：phase 缺失/非法 ⇒ 显式失败退出。绝不允许「零断言却报整体通过」。
+  if (!['p1', 'p2', 'p3'].includes(phase)) {
+    console.log(`[*] FAIL · phase 参数缺失或非法 · phase=${String(phase)}（合法值 p1/p2/p3）`)
+    console.log('断言合计：0 PASS / 1 FAIL')
+    polling = false
+    clearInterval(timer)
+    child.kill()
+    process.exit(1)
+  }
+
   const results = []
   const record = (name, ok, detail) => { results.push({ name, ok, detail }); log('*', `${ok ? 'PASS' : 'FAIL'} · ${name} · ${detail}`) }
 
@@ -295,9 +305,12 @@ function log(step, msg) { console.log(`[${step}] ${msg}`) }
   }
 
   const ok = results.every((r) => r.ok)
+  const nPass = results.filter((r) => r.ok).length
+  const nFail = results.length - nPass
   console.log('=== 汇总 ===')
   console.log(JSON.stringify(results, null, 2))
-  console.log(`断言整体通过 = ${ok}（${results.filter((r) => r.ok).length}/${results.length}）`)
+  console.log(`断言整体通过 = ${ok}（${nPass}/${results.length}）`)
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
   console.log(`观察到的确认卡片 ${cards.length} 张`)
   polling = false
   clearInterval(timer)

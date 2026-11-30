@@ -53,6 +53,65 @@ const ISOLATED = [
   'phase88', 'phase89', 'phase92-gui', 'phase93-gui', 'phase93-r2-gui', 'phase94-snap'
 ]
 
+/**
+ * REAL 族多阶段计划表（C13 计数口径修复）。
+ *
+ * **为什么需要**：这几个套件的签名带第三参（phase），而跑批器历史上只传两参
+ * ⇒ `phase === undefined` ⇒ 断言分支整段不执行 ⇒ 套件「零断言」却报「整体通过」。
+ * 只有跑批器把 phase 传进去，断言才真的跑。
+ *
+ * 段与段之间**要重启实例**（p2/p3 的语义依赖「宿主重启后」）：
+ *   - 自起实例时（realReused === false）：按整条序列跑，段间重启实例。
+ *   - 复用用户实例时：**绝不重启**（只连、绝不杀是硬约束）⇒ 只跑第一段，
+ *     其余段标 `phases_skipped=…` 进缺段清单（不算红，但必须结案）。
+ */
+const REAL_PHASE_PLANS = {
+  'scope-e2e.cjs': ['p1', 'p2', 'p3'],
+  'login-state-e2e.cjs': ['set', 'check']
+}
+
+/** 仓内夹具根（ENV_MISS 豁免判据：ENOENT 的路径在它下面 ⇒ 不算环境缺夹具） */
+const FIXTURES_DIR = path.join(__dirname, 'fixtures')
+
+/**
+ * 套件间状态隔离：写操作白名单（hostWriteGuardAllowlist）会跨套件泄漏。
+ *
+ * 为什么必须有（C13 实测）：`scope` 的 p2/p3 段会往**真实 profile** 的 settings 里
+ * 落盘 `127.0.0.1` / `localhost` 的 persistent 白名单条目 ⇒ 排在它后面的
+ * `two-stage` / `whitelist` 再点同一站点时**根本不再弹卡**，ecclaw_click 直接返回
+ * `executed` ⇒ 它们的「pending 票据」断言全红 —— 这不是产品缺陷，是跑批器把
+ * 上一个套件的状态带给了下一个套件。
+ *
+ * 处置：每个 REAL 套件跑前快照该键、跑完还原（只动这一个键，文件其余内容不动）。
+ * 套件内部阶段之间不还原（`scope` 的 p2→p3 语义依赖 persistent 条目跨重启存活）。
+ */
+const SETTINGS_FILE = path.join(require(path.join(LIB_DIR, 'suite-paths.cjs')).USERDATA, 'ecclaw-settings.json')
+
+function readAllowlistSnapshot() {
+  try {
+    const j = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))
+    return Object.prototype.hasOwnProperty.call(j, 'hostWriteGuardAllowlist')
+      ? j.hostWriteGuardAllowlist
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function restoreAllowlist(snapshot) {
+  if (snapshot === undefined) return false
+  try {
+    const raw = fs.readFileSync(SETTINGS_FILE, 'utf8')
+    const j = JSON.parse(raw)
+    if (JSON.stringify(j.hostWriteGuardAllowlist) === JSON.stringify(snapshot)) return false
+    j.hostWriteGuardAllowlist = snapshot
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(j, null, 2), 'utf8')
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** 端口 */
 const USER_CDP_PORT = 9223 // 用户自己开着的实例（只连、绝不杀）
 const ISOLATED_CDP_PORT = Number(process.env.ECCLAW_ISOLATED_CDP_PORT || 9231)
@@ -185,6 +244,29 @@ async function waitBridgeFile(file, timeoutMs = 60000) {
   }
 }
 
+/**
+ * 等桥接文件被**新实例**重写（mtime 变新）—— 段间重启实例后用。
+ *
+ * 为什么不能直接用 waitBridgeFile：旧实例写的桥接文件还在那儿，内容也能解析出 port，
+ * 等它「存在」会立刻返回 ⇒ 新实例还没起来就开始跑下一段 ⇒ 整族「CDP 目标未就绪」假红。
+ */
+async function waitBridgeRefreshed(file, prevMtime, timeoutMs = 90000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      const st = fs.statSync(file)
+      if (st.mtimeMs > prevMtime) {
+        const ep = JSON.parse(fs.readFileSync(file, 'utf8'))
+        if (ep && ep.port) return ep
+      }
+    } catch {
+      /* 还没写 / 还在写 */
+    }
+    if (Date.now() > deadline) return null
+    await sleep(500)
+  }
+}
+
 /** 宿主服务端路径：优先真实 profile，其次仓内 resources */
 function hostServerPath() {
   const real = path.join(REAL_STATE, 'mcp', 'host-server.mjs')
@@ -260,9 +342,14 @@ async function main() {
   }
 
   const summary = []
+  const zeroList = []        // 零断言套件（PASS=0 FAIL=0 rc=0）
+  const exemptList = []      // rc≠0 但属环境缺夹具 / 整族假红（不计红，但不许消失）
+  const skippedPhaseList = [] // 阶段没跑全的套件（复用用户实例）
+  const skipHeavyList = []   // SKIP ≥ PASS 且 PASS ≥ 1（不判红，但进 Stage 3 复核清单）
   let totalPass = 0
   let totalFail = 0
   let totalSkip = 0
+  let totalRcFail = 0
   let bad = 0
 
   const baseEnv = {
@@ -273,12 +360,16 @@ async function main() {
       path.join(process.env.APPDATA || '', 'ecclaw', 'platform-packages')
   }
 
-  /** 跑一个套件并记账 */
-  function runOne(file, env, extraArgs) {
+  /**
+   * 跑一个套件（只跑不记账）：返回计数 + 原始输出 + 退出码 + 超时标记。
+   *
+   * 计数器只认 `[*] PASS` / `[*] FAIL` / `[*] SKIP` 三种行首标记（C13 口径）。
+   */
+  function execSuite(file, env, extraArgs) {
     const p = path.join(SUITES_DIR, file)
-    const logFile = path.join(LOG_DIR, `gui-${file.replace(/\.cjs$/, '')}.log`)
     let out = ''
     let rc = 0
+    let timedOut = false
     try {
       out = execFileSync(process.execPath, [p, ...(extraArgs || [])], {
         encoding: 'utf8',
@@ -292,30 +383,134 @@ async function main() {
     } catch (e) {
       out = String(e.stdout || '') + String(e.stderr || '')
       rc = e.status ?? 1
-    }
-    try {
-      fs.writeFileSync(logFile, out, 'utf8')
-    } catch {
-      /* 日志写不下去不影响判定 */
+      timedOut = Boolean(e.signal) || e.code === 'ETIMEDOUT'
     }
     const pass = (out.match(/\[\*\]\s*PASS/g) || []).length
     const fail = (out.match(/\[\*\]\s*FAIL/g) || []).length
     const skip = (out.match(/\[\*\]\s*SKIP/g) || []).length
-    totalPass += pass
-    totalFail += fail
-    totalSkip += skip
-    if (fail) bad += 1
-    const line = `${file}: PASS=${pass} FAIL=${fail}${skip ? ` SKIP=${skip}` : ''}${rc ? ` rc=${rc}` : ''}`
+    return { pass, fail, skip, rc, out, timedOut }
+  }
+
+  /**
+   * rc≠0 时读日志首条错误并归类（C13 §豁免口）。
+   *
+   * ENOENT + 仓外绝对路径 ⇒ ENV_MISS（环境缺夹具，不算红，但必须单列）
+   * CDP 主应用目标未就绪      ⇒ MULTI_INSTANCE_FAKE_RED（整族假红，不算红，但必须单列）
+   * 超时 / 其它               ⇒ 真红
+   */
+  function classifyRcFailure(out, timedOut) {
+    if (timedOut) return { cls: 'TIMEOUT', reason: '套件超时（单套 10 分钟上限）' }
+    const line = out.split(/\r?\n/).find((l) => /Error:|FATAL|ENOENT/.test(l)) || ''
+    if (!line) return { cls: 'TRUE_RED', reason: 'rc≠0 且日志里没有 Error/FATAL 行' }
+    if (/CDP 主应用目标未就绪/.test(line)) {
+      return { cls: 'MULTI_INSTANCE_FAKE_RED', reason: 'CDP 主应用目标未就绪（整族假红）' }
+    }
+    const m = /ENOENT[^\n]*?['"]([^'"]+)['"]/.exec(line)
+    if (m && path.isAbsolute(m[1])) {
+      const p = path.resolve(m[1])
+      const fx = path.resolve(FIXTURES_DIR)
+      if (!p.toLowerCase().startsWith(fx.toLowerCase() + path.sep)) {
+        return { cls: 'ENV_MISS', reason: `夹具缺失（仓外路径）：${m[1]}` }
+      }
+    }
+    return { cls: 'TRUE_RED', reason: line.trim().slice(0, 160) }
+  }
+
+  /**
+   * 一个套件跑完后的记账（C13 §什么算红）：
+   *   RED    = FAIL>0 或 rc≠0（未被豁免）—— 计入 bad
+   *   EXEMPT = rc≠0 但属 ENV_MISS / 整族假红 —— 不计入 bad，但必须出现在 summary 里
+   *   ZERO   = PASS=0 且 FAIL=0 且 rc=0 —— 零断言套件，单列，不绿也不红
+   *   GREEN  = 其余
+   */
+  function account(res) {
+    if (res.fail > 0) {
+      return { state: 'RED', cls: 'FAIL', reason: `${res.fail} 条断言失败` }
+    }
+    if (res.rc !== 0) {
+      const c = classifyRcFailure(res.out, res.timedOut)
+      if (c.cls === 'ENV_MISS' || c.cls === 'MULTI_INSTANCE_FAKE_RED') {
+        return { state: 'EXEMPT', cls: c.cls, reason: c.reason }
+      }
+      return { state: 'RED', cls: c.cls, reason: c.reason }
+    }
+    if (res.pass === 0) {
+      return { state: 'ZERO', cls: 'ZERO', reason: '零断言套件（PASS=0 FAIL=0 rc=0）' }
+    }
+    return { state: 'GREEN', cls: '', reason: '' }
+  }
+
+  /**
+   * 汇总一个套件（可能多段）的计数 → 一条 summary 行 + 日志落盘。
+   *
+   * summary 每套**只出一行**（多段计数合并相加，phase 标行尾）——
+   * 差分器 `tools/regress-diff.cjs` 按名字索引 summary，出多行会把同名套件覆盖掉。
+   */
+  function finishSuite(file, results, opts) {
+    const agg = results.reduce(
+      (a, r) => ({ pass: a.pass + r.pass, fail: a.fail + r.fail, skip: a.skip + r.skip }),
+      { pass: 0, fail: 0, skip: 0 }
+    )
+    const rc = results.some((r) => r.rc !== 0) ? results.find((r) => r.rc !== 0).rc : 0
+    const timedOut = results.some((r) => r.timedOut)
+    const merged = { ...agg, rc, out: results.map((r) => r.out).join('\n'), timedOut }
+
+    const acc = account(merged)
+    totalPass += agg.pass
+    totalFail += agg.fail
+    totalSkip += agg.skip
+    if (acc.state === 'RED') {
+      bad += 1
+      if (agg.fail === 0) totalRcFail += 1
+    }
+    if (acc.state === 'ZERO') zeroList.push(`${file}: ${acc.reason}`)
+    if (acc.state === 'EXEMPT') exemptList.push(`${file}: class=${acc.cls} · ${acc.reason}`)
+    if (agg.skip >= agg.pass && agg.pass >= 1) {
+      skipHeavyList.push(`${file}: SKIP=${agg.skip} PASS=${agg.pass}（条件跳过占多数，进 Stage 3 复核清单）`)
+    }
+
+    const phases = opts && opts.phases ? opts.phases.join(',') : ''
+    const skipped = opts && opts.skipped && opts.skipped.length ? opts.skipped.join(',') : ''
+    let line = `${file}: PASS=${agg.pass} FAIL=${agg.fail}`
+    if (agg.skip) line += ` SKIP=${agg.skip}`
+    if (rc) line += ` rc=${rc}`
+    if (acc.state === 'RED' && agg.fail === 0) line += ' RC_FAIL=1'
+    if (acc.cls && acc.state !== 'GREEN') line += ` class=${acc.cls}`
+    if (phases) line += ` phases=${phases}`
+    if (skipped) line += ` phases_skipped=${skipped} reason=reused_user_instance`
     summary.push(line)
+    if (skipped) {
+      skippedPhaseList.push(`${file}: phases_skipped=${skipped} · 复用用户实例，不重启（只连不杀是硬约束）`)
+    }
+
+    // 日志落盘：多段拼一份，末尾追加汇总行 —— 差分器的 scanLog 优先读收尾行，
+    // 追加它可保证「日志口径 == summary 口径」，不会各算各的。
+    const logFile = path.join(LOG_DIR, `gui-${file.replace(/\.cjs$/, '')}.log`)
+    const tail = `断言合计：${agg.pass} PASS / ${agg.fail} FAIL${agg.skip ? ` / ${agg.skip} SKIP` : ''}`
+    try {
+      fs.writeFileSync(logFile, merged.out + '\n' + tail + '\n', 'utf8')
+    } catch {
+      /* 日志写不下去不影响判定 */
+    }
+
     console.log(`>>> ${line}`)
-    if (fail) console.log(out.split('\n').filter((l) => l.includes('[*] FAIL')).join('\n'))
-    return fail
+    if (acc.state === 'RED') {
+      console.log(`    判定：红（${acc.cls}）· ${acc.reason}`)
+      console.log(
+        merged.out.split('\n').filter((l) => l.includes('[*] FAIL')).join('\n')
+      )
+    } else if (acc.state === 'EXEMPT') {
+      console.log(`    判定：豁免不计红（${acc.cls}）· ${acc.reason}`)
+    } else if (acc.state === 'ZERO') {
+      console.log(`    判定：零断言套件（单列，不绿不红）· ${acc.reason}`)
+    }
+    return acc
   }
 
   /* ---- ① 自带实例族：直接跑 ---- */
   for (const f of selfSuites) {
     console.log(`\n===== ${f}（自带实例） =====`)
-    runOne(f, baseEnv, [])
+    finishSuite(f, [execSuite(f, baseEnv, [])], null)
   }
 
   /* ---- ② 隔离 profile 共享实例族：跑批器起一个隔离实例 ---- */
@@ -335,7 +530,7 @@ async function main() {
         }
         const env = { ...baseEnv, ECCLAW_CDP_PORT: String(ISOLATED_CDP_PORT) }
         console.log(`\n===== ${f}（隔离实例） =====`)
-        runOne(f, env, [])
+        finishSuite(f, [execSuite(f, env, [])], null)
       }
     } finally {
       if (isoPid) stopPort(ISOLATED_CDP_PORT)
@@ -364,6 +559,17 @@ async function main() {
       if (!bridge) {
         console.log(`!! 桥接文件未就绪：${bridgeFile}（MCP 宿主桥相关套件会红）`)
       }
+      /** 段间重启 REAL 实例（只对自起实例；复用用户实例时绝不动） */
+      const restartReal = async () => {
+        const prevMtime = fs.existsSync(bridgeFile) ? fs.statSync(bridgeFile).mtimeMs : 0
+        stopPort(REAL_CDP_PORT)
+        realPid = startRealProfileInstance(REAL_CDP_PORT)
+        realPort = REAL_CDP_PORT
+        await sleep(6000)
+        bridge = await waitBridgeRefreshed(bridgeFile, prevMtime, 90000)
+        if (!bridge) bridge = await waitBridgeFile(bridgeFile, 30000)
+      }
+
       for (const f of realSuites) {
         // 实例掉线 → 重启（掉线不重启，后面几十套会整族「CDP 目标未就绪」假红）
         if (!cdpAlive(realPort)) {
@@ -372,11 +578,7 @@ async function main() {
             break
           }
           console.log(`!! REAL 实例 @${realPort} 已掉线 → 重启`)
-          stopPort(REAL_CDP_PORT)
-          realPid = startRealProfileInstance(REAL_CDP_PORT)
-          realPort = REAL_CDP_PORT
-          await sleep(6000)
-          bridge = await waitBridgeFile(bridgeFile, 60000)
+          await restartReal()
         }
         const env = {
           ...baseEnv,
@@ -384,8 +586,39 @@ async function main() {
           ECCLAW_HOST_BRIDGE_FILE: bridgeFile
         }
         console.log(`\n===== ${f}（真实 profile${realReused ? '·复用' : ''}${needsBridge(f) ? ' · 用宿主桥' : ''}） =====`)
-        // REAL 族一律带 MCP 宿主桥两参（第一百三十阶段：靠字面量判断会漏 35 套）
-        runOne(f, env, [hs, bridgeFile])
+        // 套件间状态隔离：跑前快照写操作白名单，跑完还原（防止上一个套件的
+        // persistent 白名单让下一个套件「根本不弹卡」而假红）。见 SETTINGS_FILE 注释。
+        const allowlistSnapshot = readAllowlistSnapshot()
+        const plan = REAL_PHASE_PLANS[f]
+        if (!plan) {
+          // REAL 族一律带 MCP 宿主桥两参（第一百三十阶段：靠字面量判断会漏 35 套）
+          finishSuite(f, [execSuite(f, env, [hs, bridgeFile])], null)
+          if (restoreAllowlist(allowlistSnapshot)) {
+            console.log('    隔离：已还原写操作白名单（防跨套件污染）')
+          }
+          continue
+        }
+        // 多阶段套件：按计划跑；段与段之间重启实例（仅自起实例时）。
+        // 复用用户实例时只跑第一段（绝不重启用户实例），其余段进缺段清单。
+        const phases = realReused ? [plan[0]] : plan
+        const skipped = realReused ? plan.slice(1) : []
+        const results = []
+        for (let i = 0; i < phases.length; i++) {
+          if (i > 0) {
+            console.log(`!! ${f} 阶段切换（${phases[i]}）→ 重启 REAL 实例 @${realPort}`)
+            await restartReal()
+          }
+          const res = execSuite(f, env, [hs, bridgeFile, phases[i]])
+          results.push(res)
+          console.log(
+            `>>> ${f} [${phases[i]}]: PASS=${res.pass} FAIL=${res.fail}` +
+            `${res.skip ? ` SKIP=${res.skip}` : ''}${res.rc ? ` rc=${res.rc}` : ''}`
+          )
+        }
+        finishSuite(f, results, { phases: phases.slice(0, results.length), skipped })
+        if (restoreAllowlist(allowlistSnapshot)) {
+          console.log('    隔离：已还原写操作白名单（防跨套件污染）')
+        }
       }
     } finally {
       if (realPid) stopPort(REAL_CDP_PORT)
@@ -393,13 +626,35 @@ async function main() {
   }
 
   const sumFile = path.join(LOG_DIR, 'gui-summary.txt')
+  // summary 文件 = 每套一行（机器口径）+ 三段单列统计（人看口径）。
+  // 单列段的行都缩进两格 ⇒ 差分器按 `^(\S+): PASS=` 解析时不会把它们当成套件。
+  const sections = [
+    ...summary,
+    `=== ZERO: ${zeroList.length} 个零断言套件 ===`,
+    ...zeroList.map((z) => `  - ${z}`),
+    `=== 缺段: ${skippedPhaseList.length} 个套件阶段未跑全 ===`,
+    ...skippedPhaseList.map((z) => `  - ${z}`),
+    `=== 豁免: ${exemptList.length} 个套件 rc≠0 但不计红 ===`,
+    ...exemptList.map((z) => `  - ${z}`),
+    `=== SKIP_HEAVY: ${skipHeavyList.length} 个套件 SKIP≥PASS ===`,
+    ...skipHeavyList.map((z) => `  - ${z}`)
+  ]
   try {
-    fs.writeFileSync(sumFile, summary.join('\n') + '\n', 'utf8')
+    fs.writeFileSync(sumFile, sections.join('\n') + '\n', 'utf8')
   } catch {
     /* 忽略 */
   }
+  console.log(`\n=== ZERO: ${zeroList.length} 个零断言套件 ===`)
+  zeroList.forEach((z) => console.log(`  - ${z}`))
+  console.log(`=== 缺段: ${skippedPhaseList.length} 个套件阶段未跑全 ===`)
+  skippedPhaseList.forEach((z) => console.log(`  - ${z}`))
+  console.log(`=== 豁免: ${exemptList.length} 个套件 rc≠0 但不计红 ===`)
+  exemptList.forEach((z) => console.log(`  - ${z}`))
+  console.log(`=== SKIP_HEAVY: ${skipHeavyList.length} 个套件 SKIP≥PASS ===`)
+  skipHeavyList.forEach((z) => console.log(`  - ${z}`))
   console.log(
-    `\n=== ALL: ${totalPass} PASS / ${totalFail} FAIL / ${totalSkip} SKIP（${bad} 个套件有红）===`
+    `\n=== ALL: ${totalPass} PASS / ${totalFail} FAIL / ${totalSkip} SKIP` +
+    `${totalRcFail ? ` / ${totalRcFail} RC_FAIL` : ''}（${bad} 个套件有红）===`
   )
   process.exit(bad ? 1 : 0)
 }

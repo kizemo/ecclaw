@@ -53,6 +53,8 @@ let n = 0, fails = 0
 const record = (msg, cond, detail) => {
   n++
   console.log(`${cond ? 'PASS' : 'FAIL'}: ${msg}` + (cond || !detail ? '' : ` :: ${detail}`))
+  // C13：追加跑批器可计数的 [*] 标记行（原文保留，判据与条数零改动）
+  console.log(`[*] ${cond ? 'PASS' : 'FAIL'} · ${msg}${detail ? ` · ${detail}` : ''}`)
   if (!cond) fails++
 }
 async function preview(fileName) {
@@ -98,6 +100,7 @@ async function main() {
   record('外部引用公式文本在位', ext.includes('[公式: [1]Sheet1!$A$1+5]'))
 
   console.log(`phase4v e2e: ${n - fails}/${n} 通过`)
+  console.log(`断言合计：${n - fails} PASS / ${fails} FAIL`)
   child.kill()
   process.exit(fails ? 1 : 0)
 }

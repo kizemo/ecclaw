@@ -149,9 +149,40 @@ async function main() {
   out.after = await (await fetch('http://127.0.0.1:8897/api/writer/stats')).json()
   out.pendingLeft = await app.evaluate('window.ecclaw.host.pendingApprovals().then(a=>a.length)')
   console.log(JSON.stringify(out, null, 2))
+
+  // ---- C13：把「已经采集到的字段」变成「判定」（判据全部取自已采集的 out.* 字段）----
+  let nPass = 0
+  let nFail = 0
+  const record = (name, ok, detail) => {
+    if (ok) nPass++
+    else nFail++
+    console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name}${detail ? ` · ${detail}` : ''}`)
+  }
+  record('护栏处于 ask 档', out.mode === 'ask', `mode=${out.mode}`)
+  record('确认卡片出现', out.cardSeen === true, `cardSeen=${out.cardSeen}`)
+  record(
+    '卡片文案含目标选择器',
+    typeof out.cardText === 'string' && out.cardText.includes('#btn-increment'),
+    `cardText=${String(out.cardText).slice(0, 80)}`
+  )
+  record('「允许」被点到', out.approved === true, `approved=${out.approved}`)
+  record(
+    'agent 子进程正常退出',
+    out.exitCode === 0 && !out.agentTimeout,
+    `exitCode=${out.exitCode}${out.agentTimeout ? '（超时）' : ''}`
+  )
+  record('无遗留待批', out.pendingLeft === 0, `pendingLeft=${out.pendingLeft}`)
+  record(
+    '页面真被点了',
+    out.after?.echoCount === out.before?.echoCount + 1,
+    `before=${out.before?.echoCount} after=${out.after?.echoCount}`
+  )
+  record('无 MCP 报错', out.mcpErrorCount === 0, `mcpErrorCount=${out.mcpErrorCount}`)
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
+
   // WebSocket 不关 + 成功路径不 exit → Node 事件循环不退出 → 套件永久挂死（实测卡了 15 分钟）
   try { ws.close() } catch { /* 已断开 */ }
-  process.exit(0)
+  process.exit(nFail ? 1 : 0)
 }
 
 main().catch((e) => {

@@ -11,6 +11,13 @@ const [script, bridgeFile] = process.argv.slice(2)
 const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/* C13：逐条判定 → 跑批器可计数（[*] PASS/FAIL），判据与条数零改动 */
+const results = []
+const record = (name, ok, detail) => {
+  results.push({ name, ok, detail })
+  console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name}${detail ? ` · ${detail}` : ''}`)
+}
+
 const child = spawn(process.execPath, [script], {
   env: { ...process.env, ECCLAW_HOST_BRIDGE_FILE: bridgeFile },
   stdio: ['pipe', 'pipe', 'pipe']
@@ -99,6 +106,7 @@ function cdpClient(ws) {
   const names = (list.result?.tools ?? []).map((t) => t.name)
   const hasAll = ['ecclaw_watch', 'ecclaw_watch_stop', 'ecclaw_next_event'].every((n) => names.includes(n))
   console.log(`[0] MCP 工具总数 = ${names.length}；三个新工具齐备 = ${hasAll}`)
+  record('MCP 工具面含 watch/watch_stop/next_event', hasAll, `工具数=${names.length}`)
 
   await call('ecclaw_open_page', { url: 'http://127.0.0.1:8898/demo' })
 
@@ -109,18 +117,22 @@ function cdpClient(ws) {
   console.log(`[1] ecclaw_watch → ${JSON.stringify(watches)}`)
   const watchId = Array.isArray(watches) ? watches[0]?.watchId : undefined
   const okWatch = typeof watchId === 'string'
+  record('ecclaw_watch 返回 watchId', okWatch, `watchId=${String(watchId).slice(0, 40)}`)
 
   const e1 = await call('ecclaw_next_event', { timeoutMs: 15000 })
   console.log(`[2] next_event#1 → ${JSON.stringify(e1)}`)
   const okE1 = e1 && e1.kind === 'observe' && typeof e1.seq === 'number' && e1.seq > 0
+  record('next_event#1 取到 observe 事件', okE1, `kind=${e1?.kind} seq=${e1?.seq}`)
 
   const e2 = await call('ecclaw_next_event', { sinceSeq: e1?.seq ?? 0, timeoutMs: 15000 })
   console.log(`[3] next_event#2 → ${JSON.stringify(e2)}`)
   const okE2 = e2 && e2.seq > (e1?.seq ?? 0)
+  record('next_event#2 seq 递增', okE2, `seq ${e1?.seq}→${e2?.seq}`)
 
   const e3 = await call('ecclaw_next_event', { sinceSeq: e2?.seq ?? 0, timeoutMs: 15000 })
   console.log(`[4] next_event#3 → ${JSON.stringify(e3)}`)
   const okE3 = e3 && e3.seq > (e2?.seq ?? 0)
+  record('next_event#3 seq 递增', okE3, `seq ${e2?.seq}→${e3?.seq}`)
 
   // 界面侧：切到「宿主事件」页，看事件流是否增量出现
   const target = await findAppTarget()
@@ -134,6 +146,7 @@ function cdpClient(ws) {
   )
   console.log(`[5] 界面事件流前几条 = ${uiText}`)
   const okUi = typeof uiText === 'string' && uiText.includes('observe')
+  record('宿主事件页出现 observe 事件', okUi, String(uiText).slice(0, 120))
 
   const stopped = await call('ecclaw_watch_stop', { watchId })
   console.log(`[6] watch_stop → ${JSON.stringify(stopped)}`)
@@ -150,12 +163,16 @@ function cdpClient(ws) {
   }
   console.log(`[7] 停止后排干：残留 ${drained} 条，最终 null = ${nullSeen}`)
   const okStop = nullSeen
+  record('watch_stop 后不再产出新事件', okStop, `残留 ${drained} 条，null=${nullSeen}`)
 
   const ok = hasAll && okWatch && okE1 && okE2 && okE3 && okUi && okStop
+  const nPass = results.filter((r) => r.ok).length
+  const nFail = results.length - nPass
   console.log(`断言整体通过 = ${ok}`)
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
   clearInterval(timer)
   child.kill()
-  process.exit(ok ? 0 : 1)
+  process.exit(nFail ? 1 : 0)
 })().catch((e) => {
   console.error(e)
   child.kill()

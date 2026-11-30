@@ -9,6 +9,13 @@ const HERE = __dirname
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/* C13：逐条判定 → 跑批器可计数（[*] PASS/FAIL），判据与条数零改动 */
+const results = []
+const record = (name, ok, detail) => {
+  results.push({ name, ok, detail })
+  console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name}${detail ? ` · ${detail}` : ''}`)
+}
+
 async function stats() {
   try {
     const r = await fetch('http://127.0.0.1:8897/api/writer/stats')
@@ -106,6 +113,7 @@ function payload(msg) {
   const ok1 = ticket && ticket.status === 'pending' && typeof ticket.approvalId === 'string'
   console.log(`[1] ecclaw_click 返回耗时 ${elapsed}ms → ${JSON.stringify(ticket)}`)
   console.log(`    断言 status=pending 且带 approvalId = ${ok1}`)
+  record('ecclaw_click 返回 pending 票据且带 approvalId', ok1, `status=${ticket?.status} approvalId=${String(ticket?.approvalId).slice(0, 40)}`)
 
   let final = null
   const seen = []
@@ -140,9 +148,17 @@ function payload(msg) {
     ? final?.status === 'executed' && after.echoCount === before.echoCount + 1
     : final?.status === 'rejected' && after.echoCount === before.echoCount
   console.log(`断言整体通过 = ${ok2}`)
+  record(
+    expectExecuted ? '票据终态 executed 且 fixture 计数 +1' : '票据终态 rejected 且 fixture 计数不变',
+    ok2,
+    `final=${final?.status} before=${before.echoCount} after=${after.echoCount}`
+  )
+  const nPass = results.filter((r) => r.ok).length
+  const nFail = results.length - nPass
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
   clearInterval(timer)
   child.kill()
-  process.exit(ok1 && ok2 ? 0 : 1)
+  process.exit(nFail ? 1 : 0)
 })().catch((e) => {
   console.error(e)
   watcher.kill()

@@ -56,6 +56,13 @@ async function call(name, args) {
   return payload(await send('tools/call', { name, arguments: args }))
 }
 
+/* C13：逐条判定 → 跑批器可计数（[*] PASS/FAIL），判据与条数零改动 */
+const results = []
+const record = (name, ok, detail) => {
+  results.push({ name, ok, detail })
+  console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name}${detail ? ` · ${detail}` : ''}`)
+}
+
 function domText(res) {
   if (!res) return ''
   if (typeof res === 'string') return res
@@ -87,11 +94,17 @@ function domText(res) {
   const hasPartition = fs.existsSync(path.join(partDir, 'Network'))
   console.log(`[3] 持久 partition 目录存在 = ${hasPartition}（${partDir}）`)
 
+  record('浏览器侧带回登录 cookie', hasCookie, `probe=${text.slice(0, 120)}`)
+  record('持久 partition 目录存在', hasPartition, partDir)
+
   const ok = hasCookie && hasPartition
+  const nPass = results.filter((r) => r.ok).length
+  const nFail = results.length - nPass
   console.log(`断言整体通过 = ${ok}（phase=${phase}）`)
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
   clearInterval(timer)
   child.kill()
-  process.exit(ok ? 0 : 1)
+  process.exit(nFail ? 1 : 0)
 })().catch((e) => {
   console.error(e)
   clearInterval(timer)

@@ -11,6 +11,13 @@ const HERE = __dirname
 const SETTINGS = path.join(require('../lib/suite-paths.cjs').USERDATA, 'ecclaw-settings.json')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/* C13：逐条判定 → 跑批器可计数（[*] PASS/FAIL），判据与条数零改动 */
+const results = []
+const record = (name, ok, detail) => {
+  results.push({ name, ok, detail })
+  console.log(`[*] ${ok ? 'PASS' : 'FAIL'} · ${name}${detail ? ` · ${detail}` : ''}`)
+}
+
 async function stats() {
   const r = await fetch('http://127.0.0.1:8897/api/writer/stats')
   return r.json()
@@ -103,17 +110,20 @@ async function pollStatus(id) {
   console.log(`[1] 首次 ecclaw_click ${c1.elapsed}ms → ${JSON.stringify(c1.ticket)}`)
   const ok1a = c1.ticket?.status === 'pending' && typeof c1.ticket.approvalId === 'string'
   console.log(`    断言 pending+approvalId = ${ok1a}`)
+  record('首次点击返回 pending 票据且带 approvalId', ok1a, `status=${c1.ticket?.status}`)
   const rec1 = c1.ticket?.approvalId ? await pollStatus(c1.ticket.approvalId) : null
   console.log(`[2] 票据终态 = ${JSON.stringify(rec1)}`)
   const after1 = await stats()
   console.log(`[3] 计数 ${before.echoCount} → ${after1.echoCount}`)
   const ok1 = rec1?.status === 'executed' && after1.echoCount === before.echoCount + 1
   console.log(`    断言 executed 且计数 +1 = ${ok1}`)
+  record('首次点击票据终态 executed 且计数 +1', ok1, `final=${rec1?.status} ${before.echoCount}→${after1.echoCount}`)
 
   const wl = settings().hostWriteGuardAllowlist
   console.log(`[4] settings.hostWriteGuardAllowlist = ${JSON.stringify(wl)}`)
   const okWl = Array.isArray(wl) && wl.includes('127.0.0.1')
   console.log(`    断言已落盘 127.0.0.1 = ${okWl}`)
+  record('白名单已落盘 127.0.0.1', okWl, JSON.stringify(wl))
 
   // ---- 步骤2：再次点击（应直接放行，不再弹卡）----
   await sleep(1500)
@@ -121,19 +131,24 @@ async function pollStatus(id) {
   console.log(`[5] 二次 ecclaw_click ${c2.elapsed}ms → ${JSON.stringify(c2.ticket)}`)
   const ok2a = c2.ticket?.status === 'executed'
   console.log(`    断言直接 executed（不弹卡）= ${ok2a}`)
+  record('二次点击直接放行（不再弹卡）', ok2a, `status=${c2.ticket?.status}`)
   await sleep(1200)
   const after2 = await stats()
   console.log(`[6] 计数 ${after1.echoCount} → ${after2.echoCount}`)
   const ok2 = after2.echoCount === after1.echoCount + 1
   console.log(`    断言计数再 +1 = ${ok2}`)
+  record('二次点击计数再 +1', ok2, `${after1.echoCount}→${after2.echoCount}`)
 
   console.log(`[7] 看门狗：${watcherOut.replace(/\s+/g, ' ').trim().slice(0, 300)}`)
   const ok = ok1a && ok1 && okWl && ok2a && ok2
+  const nPass = results.filter((r) => r.ok).length
+  const nFail = results.length - nPass
   console.log(`断言整体通过 = ${ok}`)
+  console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
   clearInterval(timer)
   watcher.kill()
   child.kill()
-  process.exit(ok ? 0 : 1)
+  process.exit(nFail ? 1 : 0)
 })().catch((e) => {
   console.error(e)
   watcher.kill()
