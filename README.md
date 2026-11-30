@@ -4436,6 +4436,43 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 - **环境纪律**：跑 L1 前先起 8897 / 8898 夹具；跑批期间不得有第二个 ecclaw 实例。
 
+## 5.162 工作台「分离窗窗口控件补齐」（红绿灯窗钮组 + 缩放语义 + 加载中停止钮）（第一百五十七阶段 · 接力 C12 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next9.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`；
+> 终版交接 `handoff-ecclaw-c12-closeout-2026-11-30.md`。
+> **新 L1 基线 = run190 = 3206 PASS / 0 FAIL / 5 SKIP（107 套）**，对照 run188（3175 / 0 / 4）。
+
+- **对齐缺口（stage 1 取证）**：达笔分离窗相对 ecclaw 的**唯一功能性缺口是窗口级操作入口** ——
+  ecclaw 分离窗 `frame:false` 隐藏了系统标题栏，用户**无法最小化 / 最大化**，只能靠「合并回主窗口」离开。
+  逐项对拍达笔渲染层 chunk 真身（`mermaid-GHXKKRXX-BVo0TXde.js`）得 **16 行差量表**：
+  **做 5 项**（3 项并成 1 个组件批次）+ **不做 11 项**（宿主无该能力 / 超本链范围 / 渲染模型改造）。
+- **做成 4 条（stage 2）**：
+  ①**红绿灯窗口按钮组**（关闭 / 最小化 / 缩放，12px 三色圆点，聚焦彩色 / 失焦降灰，hover 才显符号，
+  容器与按钮 `no-drag`）；②**缩放语义按达笔口径分流**（Alt+点击 = 最大化，普点 = 全屏）；
+  ③置顶按钮补 `aria-label` / `aria-pressed`（随置顶态同步）；④**加载中「刷新」切「停止」**
+  （由既有 `HostTabInfo.loading` 驱动、走既有 `host:stop`，**零新 IPC 语义**）。
+  新增 4 个内部 IPC `browser:cmd:window-minimize / window-toggle-maximize / window-toggle-fullscreen / window-close`，
+  均按 `BrowserWindow.fromWebContents(event.sender)` 解析**发起窗口**；`close` 走分离窗既有 close 拦截 ⇒
+  **合并回主窗口，不销毁标签页 / 会话**。
+- **产品改动（6 文件，零新增依赖，MCP 工具恒 27）**：`electron/main/index.ts`（+29）·
+  `electron/preload/index.ts`（+23）· `src/browser-detached.html`（+61）· `src/browser-detached/browser-detached.css`（+56）·
+  `src/browser-detached/main.ts`（+84）· `tools/suites/phase95-e2e.cjs`（+215，断言并入，未新建套件）。
+- **断言**：新增 **32 条 C12 断言**（21 静态接线 + 11 真开分离窗 CDP 动态），
+  含「点停止后加载被掐断」的**服务端侧铁证**（`slowHits=1, slowDelivered=0` ⇒ 请求到达过、响应从未送达）。
+- **门禁**：typecheck / build / `node --check` 均 RC=0；全量 L1 **run190 = 3206 / 0 / 5（107 套）**；
+  对拍 run188：仅 phase95-e2e 529→561（**+32 = 新增 C12 断言，纯增量**）与 phase96 条件 SKIP（−1 PASS / +1 SKIP，
+  **非回归**：单跑复现 59/0/2，独立批次 run189 同形），其余 105 套逐字一致，**零新增红**。
+  stage 3 **产品码零改动、套件零改动、无一条断言被放宽**。
+- **未做 / 下一链候选**：① 8 个套件输出格式与跑批器计数口径（**静默失败是真风险面**）；
+  ② `tools/regress-diff.cjs` 日志名约定（误判「必须单跑复核」）；③ `DetachedWindowControls` 收口进
+  `electron/shared/types.ts`（**需人工批准写集**）；④ 分离窗拖拽区 + 竖排标签栏族；
+  明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **残余风险（交人工）**：phase96「发送有可见结果」的在线半条当前 SKIP（需活内核复验一次）·
+  分离窗 OS 级窗口态（最小化/最大化/全屏）未在真机点过 · 失焦降灰未人工目视 ·
+  `DetachedWindowControls` 两处声明未收口 · 分离窗仍无拖拽区。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间不得有第二个 ecclaw 实例。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
@@ -5944,10 +5981,14 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-11-30）**：接力链 C11「标签页归属稳定性 + 分组拖拽收口」四环收官（§5.161 / 第一百五十六阶段），
-**L1 基线 = run188 = 3175 PASS / 0 FAIL / 4 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
-下一链候选：B③ 组容器 1:1 预览裁切（`--group-preview-*`）· 分离窗查找条可见反馈（R6）；
+**当前状态（2026-11-30）**：接力链 C12「分离窗窗口控件补齐」四环收官（§5.162 / 第一百五十七阶段），
+**L1 基线 = run190 = 3206 PASS / 0 FAIL / 5 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
+下一链候选：① 8 个「数不到」的套件输出格式 / 跑批器计数口径（**静默失败是真风险面**）·
+② `tools/regress-diff.cjs` 日志名约定（误判「必须单跑复核」）· ③ `DetachedWindowControls` 收口进
+`electron/shared/types.ts`（需人工批准写集）· ④ 分离窗拖拽区 + 竖排标签栏族；
 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+**交人工复验**：phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）·
+分离窗 OS 级窗口态（最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视。
 
 **已验证**：两段 typecheck 通过、三段 build 通过、`openclaw config validate` 对生成的配置返回 `valid:true`、
 Provider 增删改写入 openclaw.json 并通过上游 schema 校验。

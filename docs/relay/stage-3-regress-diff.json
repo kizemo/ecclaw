@@ -1,0 +1,68 @@
+{
+  "suites": 107,
+  "prevSuites": 107,
+  "pass": 3206,
+  "fail": 0,
+  "prevPass": 3175,
+  "prevFail": 0,
+  "added": [],
+  "mustRecheck": [],
+  "healed": [],
+  "lost": [
+    {
+      "name": "phase96-e2e.cjs",
+      "mustRecheck": false,
+      "text": "phase96-e2e.cjs: 60/0 → 59/0（FAIL 未增但 PASS 少 1 条；原始日志有 2 条 SKIP → 条件断言跳过，非回归）"
+    }
+  ],
+  "sameNoise": [],
+  "misc": [
+    {
+      "name": "agent-guard-e2e.cjs",
+      "text": "agent-guard-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "agent-two-stage-e2e.cjs",
+      "text": "agent-two-stage-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "login-state-e2e.cjs",
+      "text": "login-state-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "phase4v-e2e.cjs",
+      "text": "phase4v-e2e.cjs: 摘要记 PASS=0 FAIL=0，原始日志实为 17/0（行首计数）→ 按原始日志校正",
+      "corrected": {
+        "pass": 17,
+        "fail": 0,
+        "skip": 0,
+        "from": "行首计数"
+      }
+    },
+    {
+      "name": "poll-subscribe-e2e.cjs",
+      "text": "poll-subscribe-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "scope-e2e.cjs",
+      "text": "scope-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "two-stage-e2e.cjs",
+      "text": "two-stage-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    },
+    {
+      "name": "whitelist-e2e.cjs",
+      "text": "whitelist-e2e.cjs: 摘要记 PASS=0 FAIL=0 → 计数口径漏计，读原始日志确认",
+      "corrected": null
+    }
+  ],
+  "newSuites": [],
+  "missing": []
+}

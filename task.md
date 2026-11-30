@@ -4473,6 +4473,46 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **状态**：C11 写集 9 文件 + 收尾产物**仍在工作树未 commit**（git 属人工验收点）；台账经闸门
   `stage_done=4` + `set_status=done` + `next_session_id` 清空，stages 1–4 全 done，链终止。
 
+## 第一百五十七阶段（2026-11-30 · 接力 C12 链 Stage 4/4）：工作台「分离窗窗口控件补齐」收官 ✅
+
+- **性质**：C12 链收尾交接轮（文档 + 台账；本环产品码零改动、零套件运行、无起环）。链：`relay-chain-20261130-175753`。
+- **本链四环**：stage1 取证与范围裁定（16 行差量表 + 七条裁定，产品码零改动）→ stage2 实施（6 文件 +462/−6，
+  32 条新 C12 断言）→ stage3 全量 L1 run190 门禁 → stage4 收尾交接（本阶段）。
+- **对齐缺口**：达笔分离窗相对 ecclaw 的**唯一功能性缺口是窗口级操作入口** —— ecclaw 分离窗 `frame:false`
+  隐藏系统标题栏 ⇒ 用户**无法最小化 / 最大化**，只能靠「合并回主窗口」离开。达笔渲染层 chunk 真身
+  `mermaid-GHXKKRXX-BVo0TXde.js` 逐项对拍得 **16 行差量表**：做 5 项（3 项并成 1 个组件批次）/ 不做 11 项。
+- **做成 4 条**：①**红绿灯窗口按钮组**（关闭/最小化/缩放，12px 三色圆点，聚焦彩色 / 失焦降灰，hover 才显符号，
+  容器与按钮 `no-drag`）；②**缩放语义按达笔口径分流**（Alt+点击 = 最大化，普点 = 全屏）；③置顶按钮补
+  `aria-label` / `aria-pressed`（随置顶态同步）；④**加载中「刷新」切「停止」**（既有 `HostTabInfo.loading` 驱动、
+  既有 `host:stop`，**零新 IPC 语义**）。新增 4 个内部 IPC `browser:cmd:window-*`，均按
+  `BrowserWindow.fromWebContents(event.sender)` 解析**发起窗口**；`close` 走既有 close 拦截 ⇒ **合并回主窗口，
+  不销毁标签页 / 会话**。
+- **产品改动（6 文件）**：`electron/main/index.ts` · `electron/preload/index.ts` · `src/browser-detached.html` ·
+  `src/browser-detached/browser-detached.css` · `src/browser-detached/main.ts` · `tools/suites/phase95-e2e.cjs`
+  （断言并入，未新建套件）。零新增依赖、MCP 工具恒 27、会话持久化语义零改动、标签分组与拖拽零改动。
+- **断言**：新增 **32 条 C12 断言**（21 静态 + 11 真开分离窗 CDP），含「点停止后加载被掐断」的**服务端侧铁证**
+  （`slowHits=1, slowDelivered=0` ⇒ 请求到达过、响应从未送达）。
+- **门禁**：typecheck / build / `node --check` 均 RC=0；全量 L1 **run190 = 3206 PASS / 0 FAIL / 5 SKIP（107 套）**，
+  退出码 0、零套件有红；对拍 run188（3175/0/4）：仅 phase95-e2e 529→561（**+32 = 新增 C12 断言，纯增量**）与
+  phase96 条件 SKIP（60/0/1 → 59/0/2，**非回归**：单跑复现同形、独立批次 run189 同形），其余 105 套逐字一致，
+  **零新增红**。stage 3 **产品码零改动、套件零改动、无一条断言被放宽**。**新 L1 基线 = run190。**
+- **两条先前就存在的工具链遗留（与 run188 同形，非本链引入）**：① 8 个套件（agent-guard / agent-two-stage /
+  login-state / phase4v / poll-subscribe / scope / two-stage / whitelist）输出格式不被跑批器计数 ⇒
+  `PASS=0 FAIL=0`，**失败会静默**；② `tools/regress-diff.cjs` 日志名约定与跑批器不一致 ⇒ 条件 SKIP 被误报成
+  「必须单跑复核」。
+- **遗留（下一链候选，按优先级）**：① 8 个「数不到」的套件输出格式 / 跑批器计数口径（**静默失败是真风险面**）；
+  ② `tools/regress-diff.cjs` 日志名约定；③ `DetachedWindowControls` 收口进 `electron/shared/types.ts`
+  （**需人工批准写集**）；④ 分离窗拖拽区 + 竖排标签栏族；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **交人工复验**：phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）· 分离窗 OS 级窗口态
+  （最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视 · `DetachedWindowControls` 两处声明未收口 ·
+  分离窗仍无拖拽区。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间禁第二个 ecclaw 实例。
+- **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、
+  `stage-4-inventory.md`、`handoff-ecclaw-c12-closeout-2026-11-30.md`、README §5.162。
+- **状态**：C12 产品码已由人工提交（`cd4a34b`）、stage 1 裁定已提交（`4574510`）；**stage 2/3/4 产物与
+  README/task.md 更新仍在工作树未 commit**（git 属人工验收点）；台账经闸门 `stage_done=4` +
+  `set_status=done` + `next_session_id` 清空，stages 1–4 全 done，链终止。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

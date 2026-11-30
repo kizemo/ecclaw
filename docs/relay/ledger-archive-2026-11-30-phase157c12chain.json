@@ -1,0 +1,114 @@
+{
+  "goal": "C12 = 分离窗剩余对齐项：对拍达笔分离窗窗口控件清单，补齐 ecclaw 分离窗自身窗口控件缺口；逐项验收后收尾。",
+  "plan_doc": "docs\\plan-relay-next9.md",
+  "stage_titles": "1. stage 1 C12 取证与范围裁定（产品码零改动）; 2. stage 2 C12 实施; 3. stage 3 C12 验证与门禁（全量 L1）; 4. stage 4 C12 收尾与交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261130-175753",
+  "chain_tag": "1130-1757",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-11-30T17:57:53.7159173+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C12 = 分离窗剩余对齐项：对拍达笔分离窗窗口控件清单，补齐 ecclaw 分离窗自身窗口控件缺口；逐项验收后收尾。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "C12 stage 1: detached-window control inventory and scope ruling (no product code change) [1130-1757]",
+      "acceptance": "docs/relay/stage-1-inventory.md holds: (a) the dabi detached-window control inventory with chunk byte offsets, (b) a 16-row difference table with a do/skip ruling and a reason per row, (c) the stage-2 write set listed file by file, (d) the seven rulings. Product code is unchanged in this stage.",
+      "session_id": "a3dfac2c-a1dc-407c-9f8e-c1354a995eb8",
+      "deliverable": "docs/relay/stage-1-inventory.md",
+      "status": "done",
+      "finished_at": "2026-11-30T18:33:26.0984625+08:00"
+    },
+    {
+      "id": 2,
+      "title": "C12 stage 2: detached-window control group implementation (traffic lights, zoom semantics, aria, stop-loading) [1130-1757]",
+      "acceptance": "docs/relay/stage-2-inventory.md holds: (a) the implementation table for the four ruled items (traffic-light window button group, zoom = alt maximize else fullscreen, pin-button aria attributes, stop-loading button replacing reload while loading), (b) the recorded deviation (electron/shared/types.ts untouched; DetachedWindowControls declared on both preload and detached renderer), (c) the verification evidence (typecheck/build/node-check green, phase95 suite 611 PASS / 0 FAIL / 2 SKIP incl. 32 new C12 assertions with live detached-window CDP observation), (d) the known limits and the stage-3 input. Write set respected: 6 files, no git writes.",
+      "session_id": "0a443caf-6f74-4ae3-a6af-3de24a05eae8",
+      "deliverable": "docs/relay/stage-2-inventory.md",
+      "model": "MiniMax-M3.1-Flash",
+      "tool_calls": 125,
+      "status": "done",
+      "finished_at": "2026-11-30T19:14:16.7194555+08:00"
+    },
+    {
+      "id": 3,
+      "title": "C12 stage 3: full L1 verification and gates (new IPC => full L1 against run188) [1130-1757]",
+      "deliverable": "docs/relay/stage-3-inventory.md",
+      "session_id": "d43969e8-9dd7-4412-ab88-f88d0d9bd6fa",
+      "model": "MiniMax-M3.1-Flash",
+      "acceptance": "Full L1 run190 vs run188 = 107 suites / 3206 PASS / 0 FAIL / 5 SKIP, 0 suites red, per-suite diff recorded in docs/relay/stage-3-inventory.md; only 2 suites differ: phase95-e2e +32 PASS (exactly the 32 new C12 assertions, 21 static + 11 live) and phase96-e2e -1 PASS / +1 SKIP (conditional assertion skipped, single-run recheck reproduced identically, independent batch run189 shows the same delta, kernel root cause NOT located and recorded as unresolved). Zero new FAILs, zero product code changes, zero suite changes, no assertion weakened. Gates green: typecheck RC=0, build RC=0, node --check RC=0, MCP tool count 27, package.json untouched, no git writes. Fixtures 8897/8898 kept up and never restarted, no second ecclaw instance during the batch. Residual risk: phase96 live half of 'send must produce a visible result' is currently SKIP and needs one human re-verify on a live kernel.",
+      "status": "done",
+      "finished_at": "2026-11-30T20:45:37.1141789+08:00"
+    },
+    {
+      "id": 4,
+      "title": "C12 stage 4: 收尾与交接 [1130-1757]",
+      "session_id": "5d2222ed-3cef-43ee-91ec-e8e415db41e8",
+      "model": "MiniMax-M3.1-Flash",
+      "acceptance": "docs/relay/stage-4-inventory.md holds: (a) C12 four-stage delivery summary, (b) verification evidence (run190 = 107 suites / 3206 PASS / 0 FAIL / 5 SKIP, exit code 0; per-suite diff vs run188: only 2 suites differ - phase95-e2e +32 PASS = exactly the 32 new C12 assertions, phase96-e2e -1 PASS / +1 SKIP = conditional assertion skip, not a regression, root cause NOT located), (c) the residual risks and the two pre-existing tooling findings, (d) the README.md new section 5.162 + updated section 8 current state and task.md stage entry plus the repo-root handoff path, (e) the open human checkpoints (git commit/push/tag, release artifacts, phase96 live re-verify on a live kernel, OS-level window state on real hardware, unfocused greying eyeball, DetachedWindowControls consolidation needing write-set approval), (f) next-chain candidates in priority order, (g) a plain-language summary. README.md gained section 5.162 and its current-state section was updated; task.md gained the stage entry; the final handoff handoff-ecclaw-c12-closeout-2026-11-30.md was written at the repo root and NOT committed; the ledger reached status=done through the gate with stage_done=4, bump_current_stage and an empty next_session_id. No product code change, no suite change, no git write operation.",
+      "deliverable": "docs/relay/stage-4-inventory.md",
+      "finished_note": "chain closed: 4 of 4 stages done, current_stage 5 > max_stages 4 is the completion signal, not a fault; no next session started (AGENT-RELAY.md: the human opens the next chain)",
+      "status": "done",
+      "finished_at": "2026-11-30T20:52:36.7644472+08:00"
+    }
+  ],
+  "sessions": [
+    "a3dfac2c-a1dc-407c-9f8e-c1354a995eb8",
+    "0a443caf-6f74-4ae3-a6af-3de24a05eae8",
+    "d43969e8-9dd7-4412-ab88-f88d0d9bd6fa",
+    "5d2222ed-3cef-43ee-91ec-e8e415db41e8"
+  ],
+  "notes": [
+    "2026-11-30 18:15 激活会话记录：百炼 token-plan 通道对 auto 与 deepseek-v4.1-flash-1017 均返 API 400 (2013 unknown model)，首环改用 MiniMax-M3.1-Flash；首环 session=a3dfac2c-a1dc-407c-9f8e-c1354a995eb8；前两次起环失败 session=99dd2b70(模型)/90c67ed6(会话 id 复用)",
+    "2026-11-30 stage 1 (C12) done: deliverable docs/relay/stage-1-inventory.md; no product code changed. Ruling: build the detached window button group (close/minimize/zoom, zoom = alt maximize else fullscreen), the aria attributes of the pin button, and the stop-loading button (host:stop already exists). Skip 11 items (bookmark has no host IPC, menu/popover/history/downloads/group-panel are separate dabi windows, vertical tab strip is a model refactor, tab-strip double-click maximize stays with the gesture family). Write set for stage 2 is 6 files; new IPC means full L1 in stage 3 against run188 = 3175 PASS / 0 FAIL / 4 SKIP. Next link session id allocated here is 0a443caf-6f74-4ae3-a6af-3de24a05eae8.",
+    "stage2 c12 done 2026-11-30 (relay-02of04 [1130-1757]): built the 4 ruled items - traffic-light window button group (close/minimize/zoom, 12px dots, focused colored / unfocused dimmed, symbol on hover, container+buttons no-drag), zoom = alt+click maximize else fullscreen, pin button aria-label/aria-pressed, and a stop-loading button that replaces reload while the active tab is loading (driven by the existing HostTabInfo.loading, zero new IPC semantics). 4 new ipcMain handlers in electron/main/index.ts (browser:cmd:window-minimize/window-toggle-maximize/window-toggle-fullscreen/window-close), each resolving the window via BrowserWindow.fromWebContents(event.sender); close goes through the detached window's existing close interceptor so it merges back to the main window and never destroys a tab or a session. Preload gained a window namespace; src/browser-detached.html + browser-detached.css + browser-detached/main.ts gained the controls, the focus-driven data-window-focus attribute and the loading-driven reload/stop swap. Recorded deviation: electron/shared/types.ts was NOT touched (it is outside the stage-2 write set), so DetachedWindowControls is declared twice (preload + detached renderer) - stage 4 may consolidate it with human approval. Suite tools/suites/phase95-e2e.cjs +215 lines, 32 new C12 assertions (21 static + 11 live detached-window CDP), no new suite. One first-pass false red was traced to the test itself (awaiting host.navigate blocks until the slow response arrives, so the stop window had already closed) - fixed by fire-and-forget, product code unchanged. The stop test now also proves server-side that the load was truly aborted (request reached the mock, response never delivered: slowHits=1 slowDelivered=0). Gates: typecheck RC=0, build RC=0, node --check RC=0, phase95 = 611 PASS / 0 FAIL / 2 SKIP (phase95-e2e 561/0/2, phase95-workbench-e2e 50/0; both SKIPs are pre-existing environment/OS-level ones). Diff stat 6 files +462/-6, write set respected, zero new dependencies, MCP tool count still 27, no git writes. Ledger gap repaired: the previous link never appended stage 2, so it was appended here before closing; stage 3 entry appended in this closing patch. Next link session id allocated here is 7f303626-dbcf-42da-b1a4-12f1c3ecd8dc.",
+    "2026-11-30 19:2x stage 3 first spawn attempt FAILED on the provider, not on the product: the cc-haha link session 7f303626-dbcf-42da-b1a4-12f1c3ecd8dc died after one turn with API Error 429 (2056) 'Token Plan usage limit reached'; the driver released the chain lock (SPAWN_LOCK_RELEASED reason=link_failed) and left docs/relay.json untouched (status=running, current_stage=3, stages 1:done 2:done 3:pending). The same 429 was reported by this link's own quota-guard (100% of the 19:00 block used). The 20:00 block reset at 20:01, so stage 3 is re-spawned with a fresh session id d43969e8-9dd7-4412-ab88-f88d0d9bd6fa and an updated RELAY_SESSION_ID in docs/relay/next-relay-prompt.txt. No stage state was touched: stage 3 remains pending and unowned. The link's single failing turn had consumed 128K input + 3.4M cache-read tokens, i.e. the per-link static prefix is the dominant cost - keep the resuming session's context small.",
+    "2026-11-30 stage 3 done (relay-03of04 [1130-1757]): full L1 run190 = 107 suites / 3206 PASS / 0 FAIL / 5 SKIP, exit code 0, zero suites red; diff vs baseline run188 (107/3175/0/4) shows only 2 suites changed. phase95-e2e 529/0/2 -> 561/0/2 = +32 PASS, exactly the 32 new C12 assertions added in stage 2 (21 static wiring + 11 live detached-window CDP) - pure increment, no old assertion lost, no new red. phase96-e2e 60/0/1 -> 59/0/2 = the live half of 'send must produce a visible result' hit the suite's own skipCheck branch (botBefore=0, no assistant bubble and no explicit failure bubble within 60s); the guarantee itself stays covered by the pure-function payload assertions, all PASS. Not batch jitter: single-run recheck reproduced 59/0/2 byte-identically. Not a stage-2 regression: stage 2 touched no chat/kernel/provider file, only phase95 references browser-detached / browser:cmd:*, and an independent batch run189 (19:49, stage-2 code already live) shows the same phase96 delta. Kernel-side forensics dead-ended (openclaw.sqlite worker_inference_turns count=0) so the root cause is recorded as NOT located rather than asserted. Disposition: no suite change, no product change, no assertion weakened - the deviation is a persistent environment state, logged as residual risk for a human re-verify on a live kernel. Deliverable docs/relay/stage-3-inventory.md (overwrote the C11 chain same-named artifact, tracked file, follows this chain's convention). Gates on the final tree: typecheck RC=0, build RC=0 (out/main/index.js 658742 B), node --check RC=0, MCP tool count 27 == HEAD 27, package.json untouched, git writes not performed. Two pre-existing tooling findings registered for the next chain, not fixed here (outside write set): (1) 8 suites report PASS=0 FAIL=0 because they do not emit the [*] PASS/FAIL format the runner counts - failures there are silent; (2) tools/regress-diff.cjs expects raw logs named <prefix>-<suite>.log while the runner writes gui-<suite>.log, so without --logs it mis-classifies conditional SKIPs as 'must re-run'. Next link session id allocated here is 5d2222ed-3cef-43ee-91ec-e8e415db41e8.",
+    "2026-11-30 stage 4 done (relay-04of04 [1130-1757], last link): C12 chain closed honestly. Deliverable docs/relay/stage-4-inventory.md; README.md gained section 5.162 (C12 stage section) and its section 8 current state was rewritten (new L1 baseline run190); task.md gained the stage entry 第一百五十七阶段; final handoff handoff-ecclaw-c12-closeout-2026-11-30.md written at the repo root and NOT committed (handoffs never enter the repo). This stage changed zero product code and zero suite files and performed no git write operation - C12 is closed on the product side (built in stage 2, verified in stage 3). What C12 delivered across the four stages: stage 1 ruled the scope (16-row difference table against the dabi detached-window control inventory, 7 rulings, product code untouched); stage 2 built the 4 ruled items (traffic-light window button group close/minimize/zoom with 12px dots and focused/unfocused states, zoom = alt maximize else fullscreen, pin-button aria-label/aria-pressed, stop-loading button replacing reload while loading, 4 new internal IPC browser:cmd:window-* resolved via BrowserWindow.fromWebContents(event.sender), close routed through the existing merge interceptor so no tab or session is destroyed) with 6 files +462/-6 and 32 new C12 assertions (21 static + 11 live detached-window CDP, incl. the server-side proof slowHits=1 slowDelivered=0 that the load was really aborted); stage 3 ran the full L1 = run190 107 suites / 3206 PASS / 0 FAIL / 5 SKIP exit code 0 zero red suites, and the per-suite diff vs run188 (3175/0/4) showed 105 of 107 suites byte-identical with only phase95-e2e +32 PASS (pure increment, exactly the new assertions) and phase96-e2e -1 PASS / +1 SKIP (the live half of 'send must produce a visible result' hit the suite's own skipCheck branch, botBefore=0; reproduced identically on a single-run recheck and shown by an independent batch run189, kernel root cause NOT located and recorded as unresolved); stage 3 changed no suite and weakened no assertion. Gates on the final tree: typecheck RC=0, build RC=0, node --check RC=0, MCP tool count 27, package.json untouched, no git writes. Residual risks handed to a human (recorded, not fixed here): phase96's live half is currently SKIP and needs one re-verify on a live kernel; the OS-level window states (minimize/maximize/fullscreen) of the detached window were never clicked on real hardware; the unfocused greying of the traffic lights was never eyeballed; DetachedWindowControls is still declared twice (preload + detached renderer) because electron/shared/types.ts is outside the chain write set - consolidating it needs explicit human approval of the write set; the detached window still has no drag region. Two PRE-EXISTING tooling findings registered but not fixed (identical to run188, so not introduced by this chain): (1) 8 suites (agent-guard, agent-two-stage, login-state, phase4v, poll-subscribe, scope, two-stage, whitelist, 3 of them rc=1) report PASS=0 FAIL=0 in the runner summary because they do not emit the [*] PASS/FAIL format the runner counts, so their failures are SILENT - this is the real risk surface; (2) tools/regress-diff.cjs expects raw logs named <prefix>-<suite>.log while the runner writes gui-<suite>.log, so without --logs it mis-classifies a conditional SKIP as 'must single-run recheck' - stage 3 worked around it with a throwaway renamed copy directory outside the repo, no repo file changed. Next-chain candidates in priority order: (1) the 8 uncounted suites' output format / runner counting rule; (2) tools/regress-diff.cjs log naming convention; (3) consolidating DetachedWindowControls into electron/shared/types.ts (needs human write-set approval); (4) the detached-window drag region plus the vertical tab strip family (the #9 vertical-window-actions container carries the traffic-light group this chain added, so it is coupled to C12); (5) bookmarks / browser menu / standalone window family / home page / merchant account switching - no host backend or out of scope, needs its own project; (6) plaintext password pages are a hard security no; (7) saved passwords have no backend. Ledger closed through the gate: stage_done=4 + bump_current_stage + set_status=done + next_session_id cleared; current_stage now reads 5 > max_stages 4, which is the completion signal and not a fault; NO next session was started because this was the last link - status=running is reserved for the human who opens the next chain."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-2-inventory.md",
+    "docs\\relay\\stage-3-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-11-30T20:52:36.8367412+08:00"
+}

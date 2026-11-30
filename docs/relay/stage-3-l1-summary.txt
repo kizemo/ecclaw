@@ -1,0 +1,107 @@
+phase100-e2e.cjs: PASS=19 FAIL=0
+phase102-e2e.cjs: PASS=13 FAIL=0
+phase103-e2e.cjs: PASS=20 FAIL=0
+phase105-e2e.cjs: PASS=14 FAIL=0
+phase106-e2e.cjs: PASS=15 FAIL=0
+phase127-e2e.cjs: PASS=18 FAIL=0
+phase128-e2e.cjs: PASS=19 FAIL=0
+phase130-e2e.cjs: PASS=20 FAIL=0
+phase132-e2e.cjs: PASS=50 FAIL=0
+phase133-e2e.cjs: PASS=33 FAIL=0
+phase135-e2e.cjs: PASS=19 FAIL=0
+phase98-e2e.cjs: PASS=25 FAIL=0
+phase99-e2e.cjs: PASS=22 FAIL=0
+phase88-e2e.cjs: PASS=33 FAIL=0
+phase89-e2e.cjs: PASS=19 FAIL=0 SKIP=1
+phase92-gui-e2e.cjs: PASS=22 FAIL=0
+phase93-gui-e2e.cjs: PASS=23 FAIL=0
+phase93-r2-gui-e2e.cjs: PASS=20 FAIL=0
+phase94-snap-e2e.cjs: PASS=22 FAIL=0
+agent-guard-e2e.cjs: PASS=0 FAIL=0
+agent-two-stage-e2e.cjs: PASS=0 FAIL=0
+event-replay-e2e.cjs: PASS=12 FAIL=0
+event-summary-e2e.cjs: PASS=22 FAIL=0
+export-guard-e2e.cjs: PASS=46 FAIL=0
+login-state-e2e.cjs: PASS=0 FAIL=0 rc=1
+phase123-gui-e2e.cjs: PASS=28 FAIL=0
+phase124-gui-e2e.cjs: PASS=20 FAIL=0
+phase3m-e2e.cjs: PASS=69 FAIL=0
+phase3o-e2e.cjs: PASS=44 FAIL=0
+phase3p-e2e.cjs: PASS=45 FAIL=0
+phase3r-e2e.cjs: PASS=31 FAIL=0
+phase3t-e2e.cjs: PASS=16 FAIL=0
+phase3u-e2e.cjs: PASS=24 FAIL=0
+phase3v-e2e.cjs: PASS=29 FAIL=0
+phase3w-e2e.cjs: PASS=27 FAIL=0
+phase3x-e2e.cjs: PASS=41 FAIL=0
+phase3y-e2e.cjs: PASS=31 FAIL=0
+phase3z-e2e.cjs: PASS=37 FAIL=0
+phase49-e2e.cjs: PASS=34 FAIL=0
+phase4a-e2e.cjs: PASS=20 FAIL=0
+phase4b-e2e.cjs: PASS=18 FAIL=0
+phase4c-e2e.cjs: PASS=26 FAIL=0
+phase4d-e2e.cjs: PASS=31 FAIL=0
+phase4e-e2e.cjs: PASS=21 FAIL=0
+phase4f-e2e.cjs: PASS=26 FAIL=0
+phase4g-e2e.cjs: PASS=30 FAIL=0
+phase4h-e2e.cjs: PASS=48 FAIL=0
+phase4i-e2e.cjs: PASS=53 FAIL=0
+phase4j-e2e.cjs: PASS=39 FAIL=0
+phase4k-e2e.cjs: PASS=37 FAIL=0
+phase4l-e2e.cjs: PASS=37 FAIL=0
+phase4m-e2e.cjs: PASS=50 FAIL=0
+phase4n-e2e.cjs: PASS=78 FAIL=0
+phase4o-e2e.cjs: PASS=17 FAIL=0
+phase4p-e2e.cjs: PASS=23 FAIL=0
+phase4q-e2e.cjs: PASS=22 FAIL=0
+phase4r-e2e.cjs: PASS=26 FAIL=0
+phase4s-e2e.cjs: PASS=38 FAIL=0
+phase4t-e2e.cjs: PASS=30 FAIL=0
+phase4u-e2e.cjs: PASS=43 FAIL=0
+phase4v-e2e.cjs: PASS=0 FAIL=0
+phase4w-e2e.cjs: PASS=34 FAIL=0
+phase50-e2e.cjs: PASS=39 FAIL=0
+phase51-e2e.cjs: PASS=32 FAIL=0
+phase52-e2e.cjs: PASS=21 FAIL=0
+phase53-e2e.cjs: PASS=17 FAIL=0
+phase54-e2e.cjs: PASS=20 FAIL=0
+phase55-e2e.cjs: PASS=8 FAIL=0
+phase56-e2e.cjs: PASS=12 FAIL=0
+phase57-e2e.cjs: PASS=19 FAIL=0
+phase58-e2e.cjs: PASS=19 FAIL=0
+phase59-e2e.cjs: PASS=22 FAIL=0
+phase60-e2e.cjs: PASS=24 FAIL=0
+phase61-e2e.cjs: PASS=27 FAIL=0
+phase62-e2e.cjs: PASS=16 FAIL=0
+phase63-e2e.cjs: PASS=15 FAIL=0
+phase64-e2e.cjs: PASS=1 FAIL=0 rc=1
+phase65-e2e.cjs: PASS=1 FAIL=0 rc=1
+phase66-e2e.cjs: PASS=1 FAIL=0 rc=1
+phase67-e2e.cjs: PASS=21 FAIL=0
+phase72-e2e.cjs: PASS=16 FAIL=0
+phase73-e2e.cjs: PASS=20 FAIL=0
+phase74-e2e.cjs: PASS=33 FAIL=0
+phase75-e2e.cjs: PASS=33 FAIL=0
+phase76-e2e.cjs: PASS=51 FAIL=0
+phase77-e2e.cjs: PASS=27 FAIL=0
+phase78-e2e.cjs: PASS=43 FAIL=0
+phase79-e2e.cjs: PASS=24 FAIL=0
+phase80-e2e.cjs: PASS=26 FAIL=0
+phase81-e2e.cjs: PASS=28 FAIL=0
+phase82-e2e.cjs: PASS=18 FAIL=0
+phase83-e2e.cjs: PASS=11 FAIL=0
+phase84-e2e.cjs: PASS=12 FAIL=0
+phase85-e2e.cjs: PASS=13 FAIL=0
+phase86-e2e.cjs: PASS=24 FAIL=0
+phase87-e2e.cjs: PASS=12 FAIL=0
+phase91-e2e.cjs: PASS=27 FAIL=0
+phase92-e2e.cjs: PASS=27 FAIL=0
+phase95-e2e.cjs: PASS=561 FAIL=0 SKIP=2
+phase95-workbench-e2e.cjs: PASS=50 FAIL=0
+phase96-e2e.cjs: PASS=59 FAIL=0 SKIP=2
+phase97-e2e.cjs: PASS=33 FAIL=0
+poll-subscribe-e2e.cjs: PASS=0 FAIL=0 rc=1
+scope-e2e.cjs: PASS=0 FAIL=0
+sse-e2e.cjs: PASS=14 FAIL=0
+two-stage-e2e.cjs: PASS=0 FAIL=0
+whitelist-e2e.cjs: PASS=0 FAIL=0 rc=1
