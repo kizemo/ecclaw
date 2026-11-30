@@ -1,1 +1,0 @@
-承接 `F:\soft\00selfmade\ecclaw\handoff-ecclaw-phase54-final-2026-11-08.md`：按其第 0 节顺序读完全部必读文档（项目记忆在 `E:\Users\Duanyi\.claude\projects\F--soft-00selfmade-ecclaw\memory\`），掌握项目背景、硬约束、八步法与第五十四阶段交付后，从第五十五阶段的**探针实测**开始推进（候选清单第 16 次过期，先复验再选题；基线、必交付、禁区见该 handoff 第 3、4、5、6 节）。

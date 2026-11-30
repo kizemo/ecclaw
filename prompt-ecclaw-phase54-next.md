@@ -1,1 +1,0 @@
-承接 `F:\soft\00selfmade\ecclaw\handoff-2026-11-07.md`：先做完它第 5 节的收尾提交，再按第 9 节顺序读完全部必读文档（含项目记忆目录 `C:\Users\Duanyi\.claude\projects\F--soft-00selfmade-ecclaw\memory\`），掌握项目背景、硬约束、八步法与第五十三阶段交付后，按第 6 节先探针实测、等我显式勾选选题再推进第五十四阶段（约束与禁区见该文件第 7、10 节）。

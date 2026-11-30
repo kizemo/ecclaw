@@ -2,12 +2,13 @@
 
 **基于 OpenClaw 内核的电商 AI 桌面端 —— 并且开放自定义大模型接入。**
 
-ecclaw 是对 [dabi-desktop 3.0.18](https://xishui-oc.oss-cn-shanghai.aliyuncs.com)（闭源商业软件）的逆向复刻。
-逆向结论见 [`docs/逆向分析-dabi-vs-openclaw.md`](docs/逆向分析-dabi-vs-openclaw.md)。
+ecclaw 的产品形态与 [达笔（dabi-desktop 3.0.18）](https://xishui-oc.oss-cn-shanghai.aliyuncs.com) 对齐：
+**完整覆盖其电商工作台的全部功能** —— 平台包、内嵌浏览器、标签分组与拖拽、历史 / 下载、无限画布、文档预览等，
+并会在这套能力基线上**持续补充新功能**。
 
-一句话结论：**dabi = 上游 OpenClaw 原版内核 + 自研 Electron 外壳 + 电商平台技能包**，
-电商能力全部落在平台包与技能层，内核未改；dabi 的模型接入是**白名单式**（openai / anthropic / deepseek / moonshot），
-**ecclaw 的增量就是把这个白名单拆掉** —— 任意 OpenAI 兼容 / Anthropic 兼容端点、本地推理（Ollama / LM Studio / vLLM），
+技术底座：**上游 OpenClaw 原版内核 + 自研 Electron 外壳 + 电商平台技能包**，
+电商能力全部落在平台包与技能层，内核未改一行。模型接入**不设白名单** ——
+任意 OpenAI 兼容 / Anthropic 兼容端点、本地推理（Ollama / LM Studio / vLLM），
 以及从包目录一键安装第三方 Provider。
 
 ---
@@ -243,7 +244,7 @@ pnpm typecheck    # tsc 类型检查
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**接缝约定**（与 dabi 完全一致，见逆向报告第 4 节）：
+**接缝约定**（与达笔的目录布局一致）：
 
 | 项 | 路径 |
 |---|---|
@@ -278,7 +279,6 @@ src/
   views/Chat.tsx             对话
   views/Models.tsx           ★ 大模型接入
 resources/platform-packages/  内置示例包（taobao / 1688 / douyin）
-docs/逆向分析-dabi-vs-openclaw.md
 ```
 
 ---
