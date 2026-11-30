@@ -29,7 +29,9 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/index.html'),
-          'cert-warning': resolve(__dirname, 'src/cert-warning.html')
+          'cert-warning': resolve(__dirname, 'src/cert-warning.html'),
+          // C9 · 分离窗口的第二个渲染入口（浏览器面板脱离主窗口）
+          'browser-detached': resolve(__dirname, 'src/browser-detached.html')
         }
       }
     }

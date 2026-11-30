@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  BrowserPanelSnapshot,
   CanvasCrop,
   CanvasDocumentMeta,
   CanvasHistory,
@@ -123,8 +124,8 @@ const api: EcclawApi = {
   host: {
     open: (url: string): Promise<HostPageInfo> => ipcRenderer.invoke('host:open', url),
     readDom: (url: string): Promise<DomSnapshot> => ipcRenderer.invoke('host:read-dom', url),
-    setViewport: (bounds: HostViewportBounds | null): Promise<void> =>
-      ipcRenderer.invoke('host:set-viewport', bounds),
+    setViewport: (bounds: HostViewportBounds | null, target?: string): Promise<void> =>
+      ipcRenderer.invoke('host:set-viewport', bounds, target),
     status: (): Promise<HostStatus> => ipcRenderer.invoke('host:status'),
     // 标签页（第九十五阶段：工作台）
     tabs: (): Promise<HostTabInfo[]> => ipcRenderer.invoke('host:tabs'),
@@ -290,6 +291,21 @@ const api: EcclawApi = {
       ipcRenderer.invoke('host:profile-use', id),
     removeProfile: (id: string): Promise<HostProfileState> =>
       ipcRenderer.invoke('host:profile-remove', id)
+  },
+  /* ----- C9 · 浏览器面板（分离窗口 / 工具栏）----- */
+  browser: {
+    detach: (): Promise<BrowserPanelSnapshot> => ipcRenderer.invoke('browser:cmd:detach'),
+    merge: (): Promise<BrowserPanelSnapshot> => ipcRenderer.invoke('browser:cmd:merge'),
+    toggleAlwaysOnTop: (): Promise<BrowserPanelSnapshot> =>
+      ipcRenderer.invoke('browser:cmd:toggle-always-on-top'),
+    // 面板全量快照：主进程单点广播（主窗 + 分离窗都收）
+    onPanelSnapshot: (cb: (snapshot: BrowserPanelSnapshot) => void): (() => void) => {
+      const listener = (_e: unknown, snapshot: BrowserPanelSnapshot): void => cb(snapshot)
+      ipcRenderer.on('browser:panel-snapshot', listener)
+      return () => {
+        ipcRenderer.removeListener('browser:panel-snapshot', listener)
+      }
+    }
   },
   skills: {
     list: (): Promise<SkillInfo[]> => ipcRenderer.invoke('skills:list'),

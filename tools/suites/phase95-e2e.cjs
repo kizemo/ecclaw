@@ -2899,6 +2899,197 @@ function restoreWindow() {
     }
   }
 
+  /* ---------- C9 · 分离窗口 / 工具栏 ----------
+     口径：**契约级 + 静态级**断言（不开第二个真机窗口、不抢前台）。
+     断言面 = ①契约形状 ②新建文件 ③命令通道 ④广播化 ⑤窗口参数
+             ⑥渲染侧接线 ⑦View 枚举 / data-view 语义未被改动 ⑧运行时 API 形状 + 广播可达。
+     依据：docs/relay/stage-1-c9-inventory.md §4（15 条裁定）。 */
+  {
+    const REPO = path.resolve(__dirname, '..', '..')
+    const readSrc = (rel) => {
+      try { return fs.readFileSync(path.join(REPO, rel), 'utf8') } catch { return '' }
+    }
+    const typesSrc = readSrc('electron/shared/types.ts')
+    const preloadSrc = readSrc('electron/preload/index.ts')
+    const indexSrc = readSrc('electron/main/index.ts')
+    const hostSrc = readSrc('electron/main/browser-host.ts')
+    const svcSrc = readSrc('electron/main/host-service.ts')
+    const viteSrc = readSrc('electron.vite.config.ts')
+    const wbSrc = readSrc('src/views/Workbench.tsx')
+    const appSrc = readSrc('src/App.tsx')
+    const detHtml = readSrc('src/browser-detached.html')
+    const detTs = readSrc('src/browser-detached/main.ts')
+    const detCss = readSrc('src/browser-detached/browser-detached.css')
+
+    // ① 新建文件（恰好 3 个）
+    check('C9 新建 src/browser-detached.html', detHtml.length > 0)
+    check('C9 新建 src/browser-detached/main.ts', detTs.length > 0)
+    check('C9 新建 src/browser-detached/browser-detached.css', detCss.length > 0)
+
+    // ② 契约（electron/shared/types.ts）
+    check('C9 契约：BrowserPanelMode 存在', typesSrc.includes('export type BrowserPanelMode'))
+    check('C9 契约：BrowserPanelSnapshot 存在', typesSrc.includes('BrowserPanelSnapshot'))
+    check('C9 契约：setViewport 增目标窗口参数',
+      typesSrc.includes('setViewport(bounds: HostViewportBounds | null, target?: string)'))
+    check('C9 契约：browser 组含 4 个方法',
+      typesSrc.includes('detach(): Promise<BrowserPanelSnapshot>') &&
+      typesSrc.includes('merge(): Promise<BrowserPanelSnapshot>') &&
+      typesSrc.includes('toggleAlwaysOnTop(): Promise<BrowserPanelSnapshot>') &&
+      typesSrc.includes('onPanelSnapshot(cb: (snapshot: BrowserPanelSnapshot) => void): () => void'))
+
+    // ③ 命令通道（扁平 browser:cmd:*，本链只新增 3 条）
+    const cmdHandles = indexSrc.match(/ipcMain\.handle\('browser:cmd:[a-z-]+'/g) || []
+    check('C9 命令通道：恰好 3 条 browser:cmd:*', cmdHandles.length === 3, cmdHandles.join(','))
+    check('C9 命令通道：detach / merge / toggle-always-on-top',
+      cmdHandles.some((c) => c.includes('detach')) &&
+      cmdHandles.some((c) => c.includes('merge')) &&
+      cmdHandles.some((c) => c.includes('toggle-always-on-top')))
+    check('C9 preload：三条命令都走 invoke',
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:detach')") &&
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:merge')") &&
+      preloadSrc.includes("ipcRenderer.invoke('browser:cmd:toggle-always-on-top')"))
+    check('C9 preload：快照订阅可取消',
+      preloadSrc.includes("ipcRenderer.on('browser:panel-snapshot'") &&
+      preloadSrc.includes("ipcRenderer.removeListener('browser:panel-snapshot'"))
+
+    // ④ 八条推送广播化（裁定 8）—— 主进程单点广播，不再只发单窗
+    const allSrc = indexSrc + hostSrc
+    const broadcasted = [
+      'host:download-event', 'host:tab-updated', 'host:find-result', 'host:find-command',
+      'host:write-approval-request', 'host:write-approval-update', 'host:host-event', 'files:changed'
+    ]
+    const notBroadcast = broadcasted.filter((c) => {
+      const re = new RegExp(`webContents\\.send\\('${c.replace(/[-:]/g, '\\$&')}'`)
+      return re.test(allSrc)
+    })
+    check('C9 八条推送全部广播化（无残留单窗 send）', notBroadcast.length === 0, notBroadcast.join(','))
+    check('C9 广播辅助函数存在', hostSrc.includes('export function broadcastToHostWindows'))
+
+    // ⑤ 窗口参数（照抄达笔语义，裁定 3）
+    const detBlock = indexSrc.slice(indexSrc.indexOf('function createDetachedWindow'),
+      indexSrc.indexOf('function mergePanel'))
+    check('C9 分离窗：无边框 frame:false', detBlock.includes('frame: false'))
+    check('C9 分离窗：先隐藏 show:false', detBlock.includes('show: false'))
+    check('C9 分离窗：1080×720 / min 800×600',
+      detBlock.includes('width: 1080') && detBlock.includes('height: 720') &&
+      detBlock.includes('minWidth: 800') && detBlock.includes('minHeight: 600'))
+    check('C9 分离窗：标题「AI 浏览器」', detBlock.includes("title: 'AI 浏览器'"))
+    check('C9 分离窗：默认置顶 + floating 层级',
+      detBlock.includes('alwaysOnTop: true') && detBlock.includes("setAlwaysOnTop(true, 'floating')"))
+    check('C9 分离窗：contextIsolation + sandbox 开关',
+      detBlock.includes('contextIsolation: true') && detBlock.includes('sandbox: false'))
+    check('C9 分离窗：无 parent / 无 modal / 不新建 partition',
+      !detBlock.includes('parent:') && !detBlock.includes('modal:') && !detBlock.includes('partition'))
+    check('C9 分离窗：落位主窗 +48px 并 clamp',
+      indexSrc.includes('base.x + 48') && indexSrc.includes('base.y + 48') &&
+      indexSrc.includes('workArea'))
+
+    // ⑥ 换父不重载 + 分槽 + 广播（裁定 2 / 6 / 7 / 10）
+    check('C9 宿主：viewport 按窗口分槽', hostSrc.includes('viewportSlots'))
+    check('C9 宿主：换父 attachViewsTo 存在', hostSrc.includes('attachViewsTo'))
+    check('C9 宿主：换父只挪 view 不新建 webContents',
+      hostSrc.includes('removeChildView(tab.view)') && hostSrc.includes('addChildView(tab.view)'))
+    check('C9 宿主：模式状态机在主进程单例', hostSrc.includes('panelModeValue'))
+    check('C9 宿主：分组只读解析渲染侧落盘态',
+      hostSrc.includes('readPersistedGroups') && hostSrc.includes('browserTabGroups'))
+    check('C9 服务层：set-viewport 透传窗口键',
+      svcSrc.includes('hostSetViewport(bounds: HostViewportBounds | null, windowKey?: string)') &&
+      svcSrc.includes('hostAttachViewsTo'))
+
+    // ⑦ 渲染侧接线
+    check('C9 渲染：vite 增第二入口 browser-detached', viteSrc.includes("'browser-detached'"))
+    check('C9 渲染：分离窗含 tab-strip / nav-bar',
+      detHtml.includes('id="tab-strip"') && detHtml.includes('id="nav-bar"'))
+    check('C9 渲染：分离窗含置顶 / 合并按钮',
+      detHtml.includes('id="btn-pin-on-top"') && detHtml.includes('id="btn-detach-merge"'))
+    check('C9 渲染：分离窗标签条挂 data-mode=detached', detHtml.includes('data-mode="detached"'))
+    check('C9 渲染：分离窗按窗口键报 viewport',
+      detTs.includes('WINDOW_KEY') && detTs.includes('setViewport(null, WINDOW_KEY)'))
+    check('C9 渲染：分离窗订阅面板快照', detTs.includes('onPanelSnapshot'))
+    check('C9 渲染：主窗有分离入口 + 合并按钮',
+      wbSrc.includes('data-testid="wb-detach"') && wbSrc.includes('data-testid="wb-detached-merge"'))
+    check('C9 渲染：主窗标签条挂 data-mode', wbSrc.includes('data-mode={panelMode}'))
+    check('C9 渲染：分离后主窗显示占位文案',
+      wbSrc.includes('浏览器已分离到独立窗口') && wbSrc.includes('合并回主窗口'))
+
+    // ⑧ 裁定 14：分离态是窗口级 mode —— View 枚举 / data-view 语义一律不动
+    const viewBlock = (appSrc.match(/type View =([\s\S]*?)\n\n/) || ['', ''])[1]
+    const viewMembers = (viewBlock.match(/'[^']+'/g) || []).length
+    check('C9 View 枚举仍是 9 值（未加第 10 个 view）', viewMembers === 9, `count=${viewMembers}`)
+    check('C9 View 枚举不含 detached', !viewBlock.includes("'detached'"))
+    check('C9 data-view 语义未改', wbSrc.includes('data-testid="wb"') && !wbSrc.includes("data-view='detached'"))
+
+    // ⑨ 运行时：API 形状 + 广播可达（不开第二个真机窗口）
+    const apiShape = await evaluate(`(() => {
+      const b = window.ecclaw.browser
+      return {
+        hasBrowser: !!b,
+        detach: typeof (b && b.detach),
+        merge: typeof (b && b.merge),
+        toggle: typeof (b && b.toggleAlwaysOnTop),
+        onSnap: typeof (b && b.onPanelSnapshot),
+        setViewportArity: window.ecclaw.host.setViewport.length,
+        snapshot: b && b.onPanelSnapshot ? (() => { try { return typeof b.onPanelSnapshot(() => {}) } catch (e) { return 'err' } })() : 'n/a'
+      }
+    })()`)
+    check('C9 运行时：window.ecclaw.browser 存在', apiShape.hasBrowser === true)
+    check('C9 运行时：browser 组四方法齐备',
+      apiShape.detach === 'function' && apiShape.merge === 'function' &&
+      apiShape.toggle === 'function' && apiShape.onSnap === 'function',
+      JSON.stringify(apiShape))
+    check('C9 运行时：onPanelSnapshot 返回取消订阅函数', apiShape.snapshot === 'function')
+
+    // ⚠️ 不要再用 `host.setViewport.length` 判 arity —— contextBridge 暴露的是代理函数，
+    // `.length` 恒为 0（stage 3 实测 arity=0 而 preload 明明有第二参）⇒ 断言本身脆弱。
+    // 改用**行为探针**：给一个不存在的目标窗口键上报 viewport，必须被接受，
+    // 且**不得**覆写主窗自己的槽位（裁定 6：按窗口分槽）。
+    const vpProbe = await evaluate(`(async () => {
+      const before = await window.ecclaw.host.status()
+      try {
+        await window.ecclaw.host.setViewport(null, 'ecclaw-c9-probe')
+      } catch (e) {
+        return { ok: false, err: String((e && e.message) || e) }
+      }
+      const after = await window.ecclaw.host.status()
+      return { ok: true, before: before && before.bounds, after: after && after.bounds }
+    })()`)
+    check('C9 运行时：host.setViewport 接受目标窗口参数（第二参被接受）', vpProbe.ok === true,
+      JSON.stringify(vpProbe))
+    check('C9 运行时：按窗口分槽 ⇒ 异窗上报不覆写主窗 viewport',
+      vpProbe.ok === true && JSON.stringify(vpProbe.before) === JSON.stringify(vpProbe.after),
+      JSON.stringify(vpProbe))
+    // 静态口径：preload 确实把第二参透给主进程
+    check('C9 preload：set-viewport 透传目标窗口参数',
+      /setViewport:\s*\([^)]*target\?/s.test(preloadSrc) &&
+      preloadSrc.includes("ipcRenderer.invoke('host:set-viewport', bounds, target)"))
+
+    // 广播可达：触发一次标签页广播 → 渲染侧收到面板快照
+    const snapSeen = await evaluate(`(async () => {
+      let got = null
+      const off = window.ecclaw.browser.onPanelSnapshot((s) => { got = s })
+      const tabs = await window.ecclaw.host.tabs()
+      await window.ecclaw.host.reorderTabs(tabs.map((t) => t.tabId))
+      const end = Date.now() + 4000
+      while (Date.now() < end && !got) { await new Promise((r) => setTimeout(r, 100)) }
+      off()
+      if (!got) return { ok: false }
+      return {
+        ok: true,
+        mode: got.mode,
+        alwaysOnTop: got.alwaysOnTop,
+        tabs: Array.isArray(got.tabs) ? got.tabs.length : -1,
+        hasGroups: Array.isArray(got.groups),
+        hasEntries: Array.isArray(got.groupEntries),
+        activeTabId: got.activeTabId === undefined ? 'missing' : got.activeTabId
+      }
+    })()`)
+    check('C9 运行时：主进程广播 → 渲染侧收到面板快照', snapSeen.ok === true, JSON.stringify(snapSeen))
+    check('C9 运行时：快照字段齐备（mode/alwaysOnTop/tabs/groups/activeTabId）',
+      snapSeen.ok === true && snapSeen.mode === 'embedded' && snapSeen.alwaysOnTop === true &&
+      snapSeen.tabs >= 0 && snapSeen.hasGroups && snapSeen.hasEntries,
+      JSON.stringify(snapSeen))
+  }
+
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
   ws.close()

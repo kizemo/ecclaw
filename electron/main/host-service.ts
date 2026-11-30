@@ -1,5 +1,11 @@
 import { session, shell, type BrowserWindow, type Cookie, type WebContents } from 'electron'
-import { BrowserHost } from './browser-host'
+import {
+  BrowserHost,
+  MAIN_WINDOW_KEY,
+  broadcastToHostWindows,
+  registerHostWindow,
+  unregisterHostWindow
+} from './browser-host'
 import { suggest as historySuggestFn, listHostHistory as historyListFn, removeHostHistory } from './host-history'
 import {
   getHostDownloadSavePath,
@@ -49,6 +55,8 @@ import {
   type ClearDataResult
 } from '../shared/clear-data'
 import type {
+  BrowserPanelMode,
+  BrowserPanelSnapshot,
   DomSnapshot,
   GuardRuleGroups,
   HostCommandResult,
@@ -79,10 +87,18 @@ let host: BrowserHost | null = null
 /** 绑定到主窗口（窗口重建时重新绑定） */
 export function initHost(win: BrowserWindow, certWarningBaseUrl: string = ''): void {
   // 第十五阶段：按当前激活的店铺 profile 建 partition（默认仍是 `persist:ecclaw-host`）
-  host = new BrowserHost(win, getActiveProfile().partition, certWarningBaseUrl)
+  host = new BrowserHost(win, getActiveProfile().partition, certWarningBaseUrl, MAIN_WINDOW_KEY)
+  // C9：主窗口登记进宿主窗口注册表（跨窗广播的收件人之一）
+  registerHostWindow(MAIN_WINDOW_KEY, win)
   // 第一百零五阶段：恢复上次的标签页会话（对齐达笔 panel session restore）
   host.restoreSession()
 }
+
+/* ------------------------------------------------------------------
+ * C9 · 宿主窗口注册表（主窗 + 分离窗）
+ * ------------------------------------------------------------------ */
+
+export { MAIN_WINDOW_KEY, broadcastToHostWindows, registerHostWindow, unregisterHostWindow }
 
 /* ------------------------------------------------------------------
  * 证书警告（第一百五十三阶段 · C8）
@@ -205,9 +221,12 @@ export async function hostRunExtract(
   return runPageExtract(runtime, pageId?.trim() || undefined, h)
 }
 
-/** 摆放宿主页面（可见内嵌浏览器）；bounds 为 null 时隐藏 */
-export function hostSetViewport(bounds: HostViewportBounds | null): void {
-  requireHost().setViewport(bounds)
+/**
+ * 摆放宿主页面（可见内嵌浏览器）；bounds 为 null 时隐藏。
+ * `windowKey` = 目标窗口键（缺省 = 主窗口）；分离窗必须传自己的键（裁定 6）。
+ */
+export function hostSetViewport(bounds: HostViewportBounds | null, windowKey?: string): void {
+  requireHost().setViewport(bounds, windowKey || MAIN_WINDOW_KEY)
 }
 
 /** 跑一次包内页面观察（observations → 宿主捕获网络事件 → page.observe(context)） */
@@ -225,6 +244,42 @@ export async function hostRunObserve(
 /** 宿主当前状态（页面信息 + 摆放位置） */
 export function hostStatus(): HostStatus {
   return requireHost().status()
+}
+
+/* ------------------------------------------------------------------
+ * C9 · 浏览器面板（分离窗口 / 工具栏）
+ * ------------------------------------------------------------------ */
+
+/** 面板全量快照 */
+export function hostPanelSnapshot(): BrowserPanelSnapshot {
+  return requireHost().panelSnapshot()
+}
+
+/** 当前面板模式 */
+export function hostPanelMode(): BrowserPanelMode {
+  return requireHost().panelMode()
+}
+
+/** 设置面板模式 */
+export function hostSetPanelMode(mode: BrowserPanelMode): void {
+  requireHost().setPanelMode(mode)
+}
+
+/** 分离窗置顶态 */
+export function hostPanelAlwaysOnTop(): boolean {
+  return requireHost().panelAlwaysOnTop()
+}
+
+/** 设置分离窗置顶态 */
+export function hostSetPanelAlwaysOnTop(value: boolean): void {
+  requireHost().setPanelAlwaysOnTop(value)
+}
+
+/**
+ * 把标签页 view 换父到另一个窗口（换父不重载 ⇒ 登录态天然共享，裁定 2 / 10）。
+ */
+export function hostAttachViewsTo(win: BrowserWindow, windowKey: string): void {
+  requireHost().attachViewsTo(win, windowKey)
 }
 
 /* ------------------------------------------------------------------

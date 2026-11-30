@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, screen, shell } from 'electron'
 import { paths } from './paths'
 import {
   chatSend,
@@ -77,7 +77,17 @@ import {
   hostCertError,
   browserCertProceed,
   browserCertGoBack,
-  initHost
+  initHost,
+  // C9 · 分离窗口（面板跨窗同步）
+  MAIN_WINDOW_KEY,
+  broadcastToHostWindows,
+  registerHostWindow,
+  unregisterHostWindow,
+  hostPanelSnapshot,
+  hostSetPanelMode,
+  hostPanelAlwaysOnTop,
+  hostSetPanelAlwaysOnTop,
+  hostAttachViewsTo
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
 import { hostAccounts, hostExtractContent, hostOpenAccountTab, hostSavePageMarkdown } from './host-service'
@@ -101,6 +111,19 @@ import { registerCanvasIpc } from './canvas'
 import { installCanvasSkill } from './canvas/skill'
 
 let mainWindow: BrowserWindow | null = null
+
+/* ------------------------------------------------------------------
+ * C9 · 分离窗口（浏览器面板脱离主窗口）
+ *
+ * 形态 = 第二个 BrowserWindow + 第二个渲染入口 HTML（裁定 2）。
+ * 标签页 view **换父**过去（不新建 webContents、不重载）⇒ 登录态天然共享（裁定 10）。
+ * ------------------------------------------------------------------ */
+
+/** 分离窗口键（宿主窗口注册表里的第二个键） */
+const DETACHED_WINDOW_KEY = 'detached'
+
+/** 分离窗口实例（null = 当前没有分离窗） */
+let detachedWindow: BrowserWindow | null = null
 
 /** 主题 → 原生窗口底色 + 标题栏覆盖色（覆盖色必须与渲染侧 .topbar 背景一致） */
 const THEME_CHROME: Record<'dark' | 'light', { bg: string; title: string; symbol: string }> = {
@@ -244,32 +267,206 @@ function createWindow(): void {
   initHost(mainWindow, certWarningBaseUrl())
 
   // 写操作确认：主进程发起 → 渲染进程弹确认卡片 → 用户点「允许/拒绝」回传
+  // C9：广播到所有宿主窗口（主窗 + 分离窗）；裁决权始终在主进程（裁定 8）
   setWriteApprovalEmitter((request) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send('host:write-approval-request', request)
+    broadcastToHostWindows('host:write-approval-request', request)
   })
   // 票据状态变化（批准 / 执行完 / 失败 / 超时）→ 卡片就地更新状态
   setWriteApprovalUpdateEmitter((approval) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send('host:write-approval-update', approval)
+    broadcastToHostWindows('host:write-approval-update', approval)
   })
   // 宿主增量事件（poll 持续刷新产出）→ 渲染进程增量追加
   setHostEventEmitter((event) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send('host:host-event', event)
+    broadcastToHostWindows('host:host-event', event)
   })
 
   // 主题 + 界面偏好挂到 URL 查询上：渲染侧首帧就能读到，避免深/浅色与字号闪一下
+  // C9：win = 本窗口键（主窗 = main；分离窗 = detached）—— 两个窗口用同一套约定读自己的键
   const prefs = currentUiPrefs()
-  const query = `theme=${theme}&font=${prefs.font}&fs=${prefs.fs}&density=${prefs.density}`
+  const query = `theme=${theme}&font=${prefs.font}&fs=${prefs.fs}&density=${prefs.density}&win=${MAIN_WINDOW_KEY}`
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) {
     void mainWindow.loadURL(`${devServer}${devServer.includes('?') ? '&' : '?'}${query}`)
   } else {
     void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'), {
-      query: { theme, font: prefs.font, fs: String(prefs.fs), density: prefs.density }
+      query: {
+        theme,
+        font: prefs.font,
+        fs: String(prefs.fs),
+        density: prefs.density,
+        win: MAIN_WINDOW_KEY
+      }
     })
   }
+}
+
+/**
+ * 分离窗口落位：主窗 bounds **+48px**，再 clamp 到所在显示器的 workArea。
+ * （对齐达笔：@3293900 —— 主窗右下偏移 48px，超出屏幕就夹回来）
+ */
+function placeDetachedWindow(win: BrowserWindow): void {
+  const width = 1080
+  const height = 720
+  const base = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : null
+  const area = screen.getDisplayMatching(base ?? win.getBounds()).workArea
+  let x = base ? base.x + 48 : area.x + 48
+  let y = base ? base.y + 48 : area.y + 48
+  x = Math.min(Math.max(x, area.x), area.x + Math.max(0, area.width - width))
+  y = Math.min(Math.max(y, area.y), area.y + Math.max(0, area.height - height))
+  win.setBounds({ x, y, width, height })
+}
+
+/**
+ * 创建分离窗口（第二个渲染入口：`browser-detached.html`）。
+ *
+ * 窗口参数照抄达笔语义（裁定 3）：无边框自绘 chrome、1080×720 / min 800×600、
+ * `show:false` → 首帧就绪后 show+focus、alwaysOnTop 默认 true 且 level = floating、
+ * contextIsolation + sandbox、**无 parent / 无 modal / 不新建 partition**。
+ */
+function createDetachedWindow(): BrowserWindow {
+  const theme = currentTheme()
+  const prefs = currentUiPrefs()
+  const win = new BrowserWindow({
+    width: 1080,
+    height: 720,
+    minWidth: 800,
+    minHeight: 600,
+    // 无边框：分离窗里的浏览器 chrome 自绘（与主窗同一套 wb-* 约定）
+    frame: false,
+    // 先隐藏 → 首帧就绪后再显示（达笔同款：避免白屏闪一下）
+    show: false,
+    backgroundColor: THEME_CHROME[theme].bg,
+    title: 'AI 浏览器',
+    // 达笔默认置顶（floating 层级：不抢全屏）
+    alwaysOnTop: true,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      // 与主窗保持一致（sandbox:false）：两个窗口共用同一个 preload 文件，
+      // contextBridge / ipcRenderer 语义必须完全相同，否则同一个 API 在两个窗口表现不一。
+      sandbox: false
+    }
+  })
+  win.setAlwaysOnTop(true, 'floating')
+  placeDetachedWindow(win)
+
+  // 与主窗同款：window.open 一律 deny + 交给系统浏览器（裁定 4 / U5：入口走 IPC，不走 window.open）
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  // 首帧就绪 → 显示 + 聚焦（达笔同款）
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return
+    win.show()
+    win.focus()
+  })
+  // 兜底：首帧没来（页面加载异常）时最多等 15s 也要显示出来，否则分离窗「凭空消失」
+  const revealTimer = setTimeout(() => {
+    if (win.isDestroyed() || win.isVisible()) return
+    win.show()
+  }, 15000)
+  if (typeof revealTimer.unref === 'function') revealTimer.unref()
+
+  // 载入第二个渲染入口（dev = Vite 服务；prod = out/renderer/browser-detached.html）
+  const query = {
+    theme,
+    font: prefs.font,
+    fs: String(prefs.fs),
+    density: prefs.density,
+    win: DETACHED_WINDOW_KEY
+  }
+  const devServer = process.env.ELECTRON_RENDERER_URL
+  if (devServer) {
+    const base = devServer.endsWith('/') ? devServer.slice(0, -1) : devServer
+    void win.loadURL(`${base}/browser-detached.html?${new URLSearchParams(query).toString()}`)
+  } else {
+    void win.loadFile(path.join(__dirname, '../renderer/browser-detached.html'), { query })
+  }
+
+  // 首帧就绪 → 推一次**全量快照**（裁定 9-A：创建时推全量快照）。
+  // 必需：分离窗的渲染脚本是异步加载的，创建那一刻的广播它还收不到。
+  win.webContents.on('did-finish-load', () => {
+    broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+  })
+
+  // 登记进宿主窗口注册表（广播收件人）
+  registerHostWindow(DETACHED_WINDOW_KEY, win)
+  win.on('closed', () => {
+    unregisterHostWindow(DETACHED_WINDOW_KEY)
+    if (detachedWindow === win) detachedWindow = null
+  })
+  // 直接点关闭 ⇒ 走「合并回主窗口」而不是销毁标签页（本链自决，偏离 ①）
+  win.on('close', (e) => {
+    if (win.isDestroyed()) return
+    // 已经不是当前分离窗（已被合并 / 替换）→ 正常关闭，别把窗口卡住
+    if (detachedWindow !== win) return
+    // 主窗没了 ⇒ 无处可并 → 正常关闭（视图随之销毁）
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    e.preventDefault()
+    mergePanel()
+  })
+  return win
+}
+
+/**
+ * 合并回主窗口（把标签页 view 换回主窗 → 模式回 embedded → 关掉分离窗）。
+ * 幂等：已经 embedded 时直接返回当前快照。
+ */
+function mergePanel(): ReturnType<typeof hostPanelSnapshot> {
+  const win = detachedWindow
+  if (!win || win.isDestroyed()) {
+    // 没有分离窗 ⇒ 已经是 embedded
+    hostSetPanelMode('embedded')
+    broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+    return hostPanelSnapshot()
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    // 主窗没了 ⇒ 无处可并（保持 detached，等主窗重建后再并）
+    return hostPanelSnapshot()
+  }
+  hostAttachViewsTo(mainWindow, MAIN_WINDOW_KEY)
+  hostSetPanelMode('embedded')
+  unregisterHostWindow(DETACHED_WINDOW_KEY)
+  detachedWindow = null
+  win.destroy()
+  broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+  mainWindow.focus()
+  return hostPanelSnapshot()
+}
+
+/**
+ * 分离到独立窗口（幂等）。
+ * 顺序：先建窗 → 换父 → 切模式 → 广播快照（裁定 9-A：创建后推全量快照）。
+ */
+function detachPanel(): ReturnType<typeof hostPanelSnapshot> {
+  const existing = detachedWindow
+  if (existing && !existing.isDestroyed()) {
+    hostSetPanelMode('detached')
+    existing.focus()
+    broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+    return hostPanelSnapshot()
+  }
+  const win = createDetachedWindow()
+  detachedWindow = win
+  hostAttachViewsTo(win, DETACHED_WINDOW_KEY)
+  hostSetPanelMode('detached')
+  hostSetPanelAlwaysOnTop(true)
+  win.setAlwaysOnTop(true, 'floating')
+  broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+  return hostPanelSnapshot()
+}
+
+/** 切换分离窗置顶（embedded 态 = no-op，只回当前快照） */
+function toggleAlwaysOnTop(): ReturnType<typeof hostPanelSnapshot> {
+  const next = !hostPanelAlwaysOnTop()
+  hostSetPanelAlwaysOnTop(next)
+  const win = detachedWindow
+  if (win && !win.isDestroyed()) win.setAlwaysOnTop(next, 'floating')
+  broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+  return hostPanelSnapshot()
 }
 
 /**
@@ -349,7 +546,9 @@ function registerIpc(): void {
 
   ipcMain.handle('host:open', (_e, url: string) => hostOpen(url))
   ipcMain.handle('host:read-dom', (_e, url: string) => hostReadDom(url))
-  ipcMain.handle('host:set-viewport', (_e, bounds: HostViewportBounds | null) => hostSetViewport(bounds))
+  ipcMain.handle('host:set-viewport', (_e, bounds: HostViewportBounds | null, target?: string) =>
+    hostSetViewport(bounds, target)
+  )
   ipcMain.handle('host:status', () => hostStatus())
   // 标签页（第九十五阶段：工作台）
   ipcMain.handle('host:tabs', () => hostTabs())
@@ -382,7 +581,7 @@ function registerIpc(): void {
   ipcMain.handle('host:save-markdown', async () => {
     const res = await hostSavePageMarkdown()
     // 文件库变了 → 通知渲染侧重拉清单（谁触发的保存都算，不只界面按钮那条路）
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('files:changed')
+    broadcastToHostWindows('files:changed')
     return res
   })
   ipcMain.handle('host:tab-close', (_e, tabId: number) => hostCloseTab(tabId))
@@ -553,8 +752,19 @@ function registerIpc(): void {
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'uiTheme')) {
       applyTheme(mainWindow, String(next.uiTheme) === 'light' ? 'light' : 'dark')
     }
+    // 分组态改了 → 两个窗口的分组视图都要跟着变（裁定 8：分组参与同步）
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'browserTabGroups')) {
+      broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
+    }
     return next
   })
+
+  /* ------------------------------------------------------------------
+   * C9 · 浏览器面板命令（扁平通道 `browser:cmd:*`，本链只新增 3 条 —— 裁定 13）
+   * ------------------------------------------------------------------ */
+  ipcMain.handle('browser:cmd:detach', () => detachPanel())
+  ipcMain.handle('browser:cmd:merge', () => mergePanel())
+  ipcMain.handle('browser:cmd:toggle-always-on-top', () => toggleAlwaysOnTop())
 
   // 画布视图（第八十八阶段）：普通 IPC，不动 MCP 工具数
   registerCanvasIpc()

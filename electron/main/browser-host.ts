@@ -7,6 +7,7 @@ import { buildExtractPayload, type MdNode } from './browser-markdown'
 import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import { recordVisit } from './host-history'
+import { readSettings } from './openclaw-config'
 import {
   CertExceptionStore,
   certWarningHostOf,
@@ -23,7 +24,16 @@ import {
   uniquePath,
   updateDownloadProgress
 } from './host-downloads'
-import type { HostContentExtract, HostDownloadEvent, HostFindCommand, HostFindResult } from '../shared/types'
+import type {
+  BrowserPanelGroupEntry,
+  BrowserPanelGroupInfo,
+  BrowserPanelMode,
+  BrowserPanelSnapshot,
+  HostContentExtract,
+  HostDownloadEvent,
+  HostFindCommand,
+  HostFindResult
+} from '../shared/types'
 
 /**
  * 内嵌浏览器宿主（ecclaw 最小宿主原型）。
@@ -89,6 +99,15 @@ interface HostTab {
   /** 下一次导航是否是用户在地址栏键入并提交（达笔 transition==="typed"） */
   navTyped: boolean
   /**
+   * 这一页**打算去**的地址（最近一次 loadURL 的目标 / 最近一次实际导航的地址）。
+   *
+   * 会话落盘时用它兜底：新开的页在导航提交前 `wc.getURL()` 可能还是 `about:blank`，
+   * 若这时实例被关（落盘去抖 400ms 窗口内），该页会被会话的 http 白名单丢掉
+   * ⇒ 重启后标签消失（探针 `C:/Temp/ecclaw-verify/c9-p144-repro2.cjs` 复现：
+   * 杀实例紧跟 openTab 时，host-session.json 只剩前一个标签）。
+   */
+  intendedUrl: string
+  /**
    * 是否被「固定」（第一百二十阶段 · 对齐达笔 `setPinned`）。
    * 达笔口径：**固定只是打标记，不改标签顺序**；且固定与分组互斥（固定会清掉分组）。
    * ecclaw 无分组 → 只保留标记语义。
@@ -126,6 +145,107 @@ export interface HostViewportBounds {
  * `persist:` 前缀是 Electron 的约定：不加前缀的 partition 是内存态，退出即丢。
  */
 export const HOST_PARTITION = 'persist:ecclaw-host'
+
+/* ------------------------------------------------------------------
+ * C9 · 宿主窗口注册表（主窗 + 分离窗）
+ *
+ * 跨窗同步的唯一机制：**主进程单点广播**（裁定 7）。
+ * 不引入 BroadcastChannel、不新增状态层 —— 标签页 / 活动页 / 分组 / 模式
+ * 全部留在主进程单例（BrowserHost）里，两个窗口都是它的「视图」。
+ * ------------------------------------------------------------------ */
+
+/** 主窗口键（宿主窗口注册表的主键；也是 host:set-viewport 的缺省目标） */
+export const MAIN_WINDOW_KEY = 'main'
+
+/** 宿主窗口注册表：窗口键 → 窗口（主窗 + 分离窗） */
+const hostWindows = new Map<string, BrowserWindow>()
+
+/** 登记一个宿主窗口（主窗 / 分离窗） */
+export function registerHostWindow(key: string, win: BrowserWindow): void {
+  hostWindows.set(key, win)
+}
+
+/** 注销一个宿主窗口（窗口关闭时调用） */
+export function unregisterHostWindow(key: string): void {
+  hostWindows.delete(key)
+}
+
+/** 当前所有宿主窗口的键 */
+export function hostWindowKeys(): string[] {
+  return [...hostWindows.keys()]
+}
+
+/**
+ * 主进程单点广播：把一条 main→renderer 推送发给**所有**宿主窗口。
+ * 分离窗不存在时只有一个目标 ⇒ 与旧的「只发单窗」行为完全一致。
+ */
+export function broadcastToHostWindows(channel: string, payload?: unknown): void {
+  for (const win of hostWindows.values()) {
+    try {
+      if (win.isDestroyed()) continue
+      win.webContents.send(channel, payload)
+    } catch {
+      /* 窗口没了就不推了 */
+    }
+  }
+}
+
+/** 分组色白名单（与渲染侧 src/lib/tab-groups.ts 的 GROUP_COLORS 同款；主进程不 import src） */
+const PANEL_GROUP_COLORS = new Set([
+  'grey',
+  'blue',
+  'red',
+  'green',
+  'yellow',
+  'pink',
+  'purple',
+  'cyan',
+  'orange'
+])
+
+/**
+ * 只读解析渲染侧落盘的分组态（settings 顶层扁平键 `browserTabGroups`）。
+ *
+ * 权威存储口径在渲染侧 `src/lib/tab-groups.ts`；主进程只做**只读解析**，
+ * 好让分离窗也能看到分组。坏数据一律当空（fail-closed：宁可不分组也别让面板起不来）。
+ */
+function readPersistedGroups(): { groups: BrowserPanelGroupInfo[]; entries: BrowserPanelGroupEntry[] } {
+  const empty = { groups: [] as BrowserPanelGroupInfo[], entries: [] as BrowserPanelGroupEntry[] }
+  let raw: unknown
+  try {
+    raw = readSettings().browserTabGroups
+  } catch {
+    return empty
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty
+  const obj = raw as { groups?: unknown; entries?: unknown }
+  const groups: BrowserPanelGroupInfo[] = []
+  if (Array.isArray(obj.groups)) {
+    for (const g of obj.groups) {
+      if (!g || typeof g !== 'object') continue
+      const gg = g as { id?: unknown; name?: unknown; color?: unknown; collapsed?: unknown }
+      if (typeof gg.id !== 'string' || !gg.id) continue
+      groups.push({
+        id: gg.id,
+        name: typeof gg.name === 'string' ? gg.name : '',
+        color:
+          typeof gg.color === 'string' && PANEL_GROUP_COLORS.has(gg.color) ? gg.color : 'grey',
+        collapsed: gg.collapsed === true
+      })
+    }
+  }
+  const entries: BrowserPanelGroupEntry[] = []
+  if (Array.isArray(obj.entries)) {
+    for (const e of obj.entries) {
+      if (!e || typeof e !== 'object') continue
+      const ee = e as { key?: unknown; groupId?: unknown }
+      if (typeof ee.key !== 'string' || !ee.key) continue
+      if (typeof ee.groupId !== 'string' || !ee.groupId) continue
+      entries.push({ key: ee.key, groupId: ee.groupId })
+    }
+  }
+  return { groups, entries }
+}
 
 /** 宿主捕获到的网络事件（对齐 dabi 的 context.event，mode=network-response） */
 export interface HostNetworkEvent {
@@ -235,8 +355,24 @@ export class BrowserHost {
   private findRequests = new Map<number, number>()
   /** 标签页数量上限：超出后关掉最老的**非活动**页（防止 agent 反复开页把内存吃光） */
   private static readonly MAX_TABS = 12
-  /** 当前可视区域（null = 隐藏，只作为「可求值的页面容器」存在） */
-  private viewport: HostViewportBounds | null = null
+  /**
+   * 当前可视区域 —— **按窗口键分槽**（C9 · 裁定 6）。
+   *
+   * 之前是单例单值：第二个窗口一报位置就会覆写第一个窗口的摆放位置。
+   * 现在每个宿主窗口一个槽位（主窗 = MAIN_WINDOW_KEY，分离窗 = 自己的键），
+   * `applyViewport()` 只用**当前持有标签页那个窗口**的槽位摆位。
+   */
+  private viewportSlots = new Map<string, HostViewportBounds | null>()
+  /** 当前持有标签页 view 的窗口键（决定用哪个槽位摆位） */
+  private viewOwnerKey = MAIN_WINDOW_KEY
+  /**
+   * 面板模式（宿主级单例；裁定 5）。
+   * `embedded` = 标签页 view 挂在主窗；`detached` = 挂在独立窗口。
+   * 本链不实现 `hidden`。
+   */
+  private panelModeValue: BrowserPanelMode = 'embedded'
+  /** 分离窗是否置顶（达笔默认 true；embedded 态下无意义） */
+  private panelAlwaysOnTopValue = true
   /** CDP Network 域：requestId → 请求信息 */
   private netRequests = new Map<string, { url: string; method: string; headers: Record<string, string>; postData?: string; status?: number; wc: Electron.WebContents }>()
   private netMatchers: HostNetworkMatcher[] = []
@@ -282,12 +418,14 @@ export class BrowserHost {
   private certPending = new Map<Electron.WebContents, string>()
 
   constructor(
-    private readonly owner: BrowserWindow,
+    private owner: BrowserWindow,
     partition: string = HOST_PARTITION,
-    certWarningBaseUrl: string = ''
+    certWarningBaseUrl: string = '',
+    ownerKey: string = MAIN_WINDOW_KEY
   ) {
     this.partition = partition
     this.certWarningBaseUrl = certWarningBaseUrl
+    this.viewOwnerKey = ownerKey
   }
 
   /* ------------------------------------------------------------------
@@ -449,6 +587,7 @@ export class BrowserHost {
       partition: tabPartition,
       navSource: 'user',
       navTyped: false,
+      intendedUrl: '',
       pinned: false,
       muted: false
     }
@@ -479,6 +618,8 @@ export class BrowserHost {
     }
     wc.on('page-title-updated', emit)
     wc.on('did-navigate', (_event, navUrl: string) => {
+      // 实际导航过的地址 —— 覆盖「打算去的地址」（用户可能又跳去了别处）
+      tab.intendedUrl = navUrl
       emit()
       // 第一百一十二阶段：换页 → 旧的查找会话作废（高亮随页面卸载）
       this.findRequests.delete(tab.id)
@@ -648,24 +789,16 @@ export class BrowserHost {
     }
   }
 
-  /** 推下载事件给渲染侧（emitTabs 同款风格） */
+  /** 推下载事件给渲染侧（C9：广播到所有宿主窗口 —— 主窗 + 分离窗） */
   private emitDownload(ev: HostDownloadEvent): void {
-    try {
-      if (this.owner.isDestroyed()) return
-      this.owner.webContents.send('host:download-event', ev)
-    } catch {
-      /* 窗口没了就不推了 */
-    }
+    broadcastToHostWindows('host:download-event', ev)
   }
 
-  /** 推标签页快照给渲染侧（主进程 → 渲染进程） */
+  /** 推标签页快照给渲染侧（C9：广播到所有宿主窗口 —— 主窗 + 分离窗） */
   private emitTabs(): void {
-    try {
-      if (this.owner.isDestroyed()) return
-      this.owner.webContents.send('host:tab-updated', this.tabs())
-    } catch {
-      /* 窗口没了就不推了 */
-    }
+    broadcastToHostWindows('host:tab-updated', this.tabs())
+    // 标签页列表变了 → 面板全量快照也跟着变（裁定 9-B）
+    this.emitPanelSnapshot()
   }
 
   /** 切换活动标签页 */
@@ -751,7 +884,7 @@ export class BrowserHost {
    */
   async usePartition(partition: string): Promise<void> {
     if (partition === this.partition) return
-    const box = this.viewport
+    const box = this.currentViewport()
     const previous = this.partition
     for (const [id, tab] of [...this.tabMap.entries()]) {
       if (tab.partition === previous) this.destroyTab(id)
@@ -762,7 +895,7 @@ export class BrowserHost {
       const last = [...this.tabMap.keys()].sort((a, b) => a - b).pop()
       if (last !== undefined) this.setActiveTab(last)
     }
-    this.viewport = box
+    this.viewportSlots.set(this.viewOwnerKey, box)
     this.partition = partition
     this.applyViewport()
     this.emitTabs()
@@ -780,7 +913,7 @@ export class BrowserHost {
    * 其余页退到隐藏布局（继续加载、保留登录态，只是不显示）。
    */
   private applyViewport(): void {
-    const box = this.viewport
+    const box = this.currentViewport()
     const visible = !!box && box.width > 0 && box.height > 0
     for (const tab of this.tabMap.values()) {
       const isActive = tab.id === this.activeTabId
@@ -801,16 +934,27 @@ export class BrowserHost {
 
   /** 宿主页面当前是否真的显示在屏幕上（决定走真实鼠标事件还是 DOM 事件） */
   private get pageVisible(): boolean {
-    const box = this.viewport
+    const box = this.currentViewport()
     return this.activeTabId !== null && !!box && box.width > 0 && box.height > 0
   }
 
   /**
-   * 设置宿主页面在主窗口里的位置（渲染进程把占位盒的 getBoundingClientRect 传进来）。
-   * 传 null 表示隐藏宿主页面。
+   * 当前可视区域（取**持有标签页那个窗口**的槽位）。
+   * 两个窗口各有各的槽位，互不覆写（裁定 6）。
    */
-  setViewport(bounds: HostViewportBounds | null): void {
-    this.viewport = bounds
+  private currentViewport(): HostViewportBounds | null {
+    return this.viewportSlots.get(this.viewOwnerKey) ?? null
+  }
+
+  /**
+   * 设置宿主页面在某个窗口里的位置（渲染进程把占位盒的 getBoundingClientRect 传进来）。
+   * 传 null 表示隐藏宿主页面。
+   *
+   * `windowKey` = 目标窗口键（缺省 = 主窗口，保持旧调用兼容）；
+   * 分离窗必须传自己的键，否则会覆写主窗的摆放位置。
+   */
+  setViewport(bounds: HostViewportBounds | null, windowKey: string = MAIN_WINDOW_KEY): void {
+    this.viewportSlots.set(windowKey, bounds)
     this.applyViewport()
   }
 
@@ -827,7 +971,88 @@ export class BrowserHost {
 
   /** 宿主当前状态（页面信息 + 摆放位置） */
   status(): { info: HostPageInfo; bounds: HostViewportBounds | null } {
-    return { info: this.info(), bounds: this.viewport }
+    return { info: this.info(), bounds: this.currentViewport() }
+  }
+
+  /* ------------------------------------------------------------------
+   * C9 · 面板模式（分离窗口 / 工具栏）
+   *
+   * 状态住在主进程单例 BrowserHost 里 ⇒ 两个窗口天然共享同一份状态，
+   * 不需要「状态层」，也不需要 BroadcastChannel（裁定 7）。
+   * ------------------------------------------------------------------ */
+
+  /** 当前面板模式（embedded / detached） */
+  panelMode(): BrowserPanelMode {
+    return this.panelModeValue
+  }
+
+  /** 设置面板模式（调用方负责随后广播快照） */
+  setPanelMode(mode: BrowserPanelMode): void {
+    this.panelModeValue = mode
+  }
+
+  /** 分离窗是否置顶（达笔默认 true） */
+  panelAlwaysOnTop(): boolean {
+    return this.panelAlwaysOnTopValue
+  }
+
+  /** 设置分离窗置顶（调用方负责随后广播快照 + 应用到窗口） */
+  setPanelAlwaysOnTop(value: boolean): void {
+    this.panelAlwaysOnTopValue = value
+  }
+
+  /**
+   * 面板全量快照（跨窗同步的唯一载荷）。
+   *
+   * 分组来自渲染侧落盘的 settings 顶层扁平键 `browserTabGroups`（主进程只读解析，
+   * 避免 main → src 反向耦合；权威口径仍是 src/lib/tab-groups.ts）。
+   */
+  panelSnapshot(): BrowserPanelSnapshot {
+    const { groups, entries } = readPersistedGroups()
+    return {
+      mode: this.panelModeValue,
+      alwaysOnTop: this.panelAlwaysOnTopValue,
+      tabs: this.tabs(),
+      activeTabId: this.activeTabId,
+      groups,
+      groupEntries: entries
+    }
+  }
+
+  /** 广播面板全量快照到所有宿主窗口（裁定 7 / 9） */
+  emitPanelSnapshot(): void {
+    broadcastToHostWindows('browser:panel-snapshot', this.panelSnapshot())
+  }
+
+  /**
+   * 把全部标签页 view **换父**到另一个窗口（裁定 2）。
+   *
+   * 关键点：换父**不新建 webContents、不重载** ⇒ 登录态 / partition 天然共享（裁定 10）。
+   * 换完之后 `this.owner` 跟着换 ⇒ 后续新建 / 销毁标签页都挂在新窗口上。
+   */
+  attachViewsTo(target: BrowserWindow, targetKey: string): void {
+    if (target.isDestroyed()) return
+    const from = this.owner
+    const fromKey = this.viewOwnerKey
+    for (const tab of this.tabMap.values()) {
+      try {
+        if (!from.isDestroyed()) from.contentView.removeChildView(tab.view)
+      } catch {
+        /* 源窗口没了就跳过 */
+      }
+      try {
+        target.contentView.addChildView(tab.view)
+      } catch {
+        /* 加不进去就算了（不阻断模式切换） */
+      }
+    }
+    this.owner = target
+    this.viewOwnerKey = targetKey
+    // 换父期间两边都还没量到新的占位盒 ⇒ 先清槽位，等渲染侧回报再摆位
+    this.viewportSlots.set(targetKey, null)
+    // 源窗口不再显示这些 view ⇒ 它的槽位也作废（否则合并回来时会被旧值摆错位）
+    this.viewportSlots.set(fromKey, null)
+    this.applyViewport()
   }
 
   /* ------------------------------------------------------------------
@@ -930,7 +1155,15 @@ export class BrowserHost {
     for (const tab of this.tabMap.values()) {
       const wc = tab.view.webContents
       if (wc.isDestroyed()) continue
-      const url = wc.getURL()
+      const raw = wc.getURL()
+      // 新开的页在导航提交前 wc.getURL() 可能还是 about:blank ⇒ 用「这页打算去的地址」兜底。
+      // 否则「开页后落盘去抖窗口（400ms）内实例被关」会把这一页从会话里丢掉 ⇒ 重启后标签消失。
+      const url =
+        /^https?:\/\//i.test(raw) || isCertWarningUrl(raw, this.certWarningBaseUrl)
+          ? raw
+          : /^https?:\/\//i.test(tab.intendedUrl)
+            ? tab.intendedUrl
+            : raw
       // 第一百五十三阶段：证书警告页 URL 绝不落盘（dev 下是 http://localhost，必须显式排除）
       if (isCertWarningUrl(url, this.certWarningBaseUrl)) continue
       // 只记 http/https：about:blank 之类没必要恢复，本地协议更不该被自动打开
@@ -995,7 +1228,11 @@ export class BrowserHost {
     const tab = this.createTab(options?.partition)
     tab.navSource = 'user'
     tab.navTyped = options?.typed === true
+    tab.intendedUrl = url
     this.setActiveTab(tab.id)
+    // 立刻落盘，不等去抖窗口：新开的页此刻还没提交导航，
+    // 若这时实例被杀，去抖窗口内的下一次落盘会把这页丢掉 ⇒ 重启后标签消失。
+    this.persistNow()
     await this.safeLoad(tab, url)
     this.emitTabs()
     this.schedulePersist()
@@ -1019,6 +1256,8 @@ export class BrowserHost {
    * 抛出去会让整个工作台动作链断掉。
    */
   private async safeLoad(tab: HostTab, url: string): Promise<void> {
+    // 这页要去哪 —— 落盘兜底用（导航提交前 wc.getURL() 可能还是 about:blank）
+    tab.intendedUrl = url
     try {
       await tab.view.webContents.loadURL(url)
     } catch {
@@ -1213,23 +1452,17 @@ export class BrowserHost {
       activeIndex: result.activeMatchOrdinal,
       matchCount: result.matches
     }
-    try {
-      if (this.owner.isDestroyed()) return
-      this.owner.webContents.send('host:find-result', payload)
-    } catch {
-      /* 窗口没了就不推了 */
-    }
+    broadcastToHostWindows('host:find-result', payload)
   }
 
   /** 页面内按了 Ctrl+F / Ctrl+G → 渲染侧（达笔把快捷键挂在页面 webContents 上） */
   private emitFindCommand(command: HostFindCommand): void {
     try {
-      if (this.owner.isDestroyed()) return
       // 打开查找条时把键盘焦点从页面交回应用层（Chrome 同款：查找框要能直接打字）。
       // ⚠️ 不交回焦点的话页面会继续吃按键 —— 实测（diag-find8）：页面一收到按键，
       //    Chromium 的查找会话就被重置，续查（Ctrl+G）会退化成「从头找」（命中第 1 个）。
-      if (command === 'open') this.owner.webContents.focus()
-      this.owner.webContents.send('host:find-command', command)
+      if (command === 'open' && !this.owner.isDestroyed()) this.owner.webContents.focus()
+      broadcastToHostWindows('host:find-command', command)
     } catch {
       /* 窗口没了就不推了 */
     }
@@ -1922,7 +2155,7 @@ export class BrowserHost {
 
   /** 关闭宿主页面（不销毁主窗口）；第九十五阶段：关掉**全部**标签页 */
   async close(): Promise<void> {
-    this.viewport = null
+    this.viewportSlots.set(this.viewOwnerKey, null)
     this.activeTabId = null
     this.agentTabId = null
     for (const id of [...this.tabMap.keys()]) this.destroyTab(id)

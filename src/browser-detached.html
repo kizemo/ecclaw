@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>AI 浏览器</title>
+    <link rel="stylesheet" href="./browser-detached/browser-detached.css" />
+  </head>
+  <body>
+    <!--
+      C9 · 分离窗口的渲染入口（第二个渲染入口，对齐达笔 browser-detached 的形态）。
+
+      结构约定（裁定 12）：
+      - `#tab-strip` = 标签条（挂 data-mode 做模式感知，沿用 wb-* 类名与 testid）
+      - `#nav-bar`  = 导航条（达笔同名）
+      - `#btn-pin-on-top` / `#btn-detach-merge` = detached 态专属按钮
+      不做独立工具栏窗口（达笔已证伪：browser-toolbar.html 全 asar 无引用）。
+    -->
+    <div id="root" class="wb" data-testid="wb-detached">
+      <div id="tab-strip" class="wb-tabs" data-testid="wb-tabs" data-mode="detached"></div>
+      <div id="nav-bar" class="wb-bar" data-testid="wb-toolbar">
+        <button
+          type="button"
+          id="btn-back"
+          class="wb-btn"
+          data-testid="wb-back"
+          title="后退"
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          id="btn-forward"
+          class="wb-btn"
+          data-testid="wb-forward"
+          title="前进"
+        >
+          ›
+        </button>
+        <button
+          type="button"
+          id="btn-reload"
+          class="wb-btn"
+          data-testid="wb-reload"
+          title="刷新"
+        >
+          ⟳
+        </button>
+        <div class="wb-url">
+          <input
+            id="wb-url-input"
+            data-testid="wb-url"
+            placeholder="输入网址"
+            spellcheck="false"
+            autocomplete="off"
+          />
+        </div>
+        <button
+          type="button"
+          id="btn-pin-on-top"
+          class="wb-btn wb-btn-text"
+          data-testid="wb-pin-on-top"
+          title="窗口置顶"
+        >
+          置顶
+        </button>
+        <button
+          type="button"
+          id="btn-detach-merge"
+          class="wb-btn wb-btn-text"
+          data-testid="wb-detach-merge"
+          title="合并回主窗口"
+        >
+          合并回主窗口
+        </button>
+      </div>
+      <div class="wb-page" data-testid="wb-page">
+        <div class="wb-viewport" id="wb-viewport" data-testid="wb-viewport"></div>
+      </div>
+    </div>
+    <script type="module" src="./browser-detached/main.ts"></script>
+  </body>
+</html>

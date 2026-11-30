@@ -1,0 +1,269 @@
+/**
+ * C9 · 分离窗口的浏览器 chrome 样式。
+ *
+ * 约定（裁定 12 / 15）：
+ * - 与主窗**共用样式约定**（同一套 wb-* 类名、同一组 --wb-* token 值），**不共用状态**；
+ * - token 一律定义在这里（本文件是独立渲染入口，拿不到主窗的 styles.css）。
+ *   token 值与 src/styles.css 的 :root / [data-theme='light'] 两块**逐字一致**。
+ */
+
+:root {
+  color-scheme: dark;
+  /* ===== 界面字体 / 字号 / 密度（与主窗 src/styles.css 同值）===== */
+  --font-ui: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --ui-fs: 13px;
+  --fs-9: 0.69230769rem;
+  --fs-11: 0.84615385rem;
+  --fs-115: 0.88461538rem;
+  --fs-12: 0.92307692rem;
+  --fs-13: 1rem;
+  --fs-15: 1.15384615rem;
+  --fs-17: 1.30769231rem;
+  --fs-19: 1.46153846rem;
+  --dens-line: 1.55;
+  --dens-row: 5px;
+  --dens-head: 24px;
+  --dens-pad: 10px;
+  --dens-card: 14px;
+  --dens-gap: 10px;
+  --dens-grid: 14px;
+  --dens-row-gap: 8px;
+  /* ===== 强调色（地址栏聚焦框 / 落点高亮）===== */
+  --accent: #0e639c;
+  --wb-on-accent: #ffffff;
+  /* ===== 工作台 token（深色，与主窗 :root 逐字一致）===== */
+  --wb-strip-bg: #252526;
+  --wb-bar-bg: #2d2d30;
+  --wb-bm-bg: #1e1e1e;
+  --wb-page-bg: #181818;
+  --wb-home-bg: #1b1b1d;
+  --wb-line: #3c3c3c;
+  --wb-line-soft: #2a2a2a;
+  --wb-text: #cccccc;
+  --wb-text-strong: #e7e7e7;
+  --wb-muted: #8b8b8b;
+  --wb-faint: #6f6f6f;
+  --wb-hover: #2a2d2e;
+  --wb-active: #37373d;
+  --wb-url-bg: #3c3c3c;
+  --wb-menu-bg: #252526;
+  --wb-accent: #2f6bff;
+  --wb-danger: #f48771;
+  /* 分组色（与主窗 :root 逐字一致） */
+  --wb-group-grey: #8b8b8b;
+  --wb-group-blue: #4d8bf5;
+  --wb-group-red: #e5534b;
+  --wb-group-green: #57ab5a;
+  --wb-group-yellow: #c69026;
+  --wb-group-pink: #d565b5;
+  --wb-group-purple: #a371f7;
+  --wb-group-cyan: #39c5cf;
+  --wb-group-orange: #e0823d;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --accent: #005fb8;
+  --wb-strip-bg: #f3f3f3;
+  --wb-bar-bg: #f8f8f8;
+  --wb-bm-bg: #ffffff;
+  --wb-page-bg: #ffffff;
+  --wb-home-bg: #fafafa;
+  --wb-line: #e5e5e5;
+  --wb-line-soft: #ededed;
+  --wb-text: #3b3b3b;
+  --wb-text-strong: #1f1f1f;
+  --wb-muted: #6b6b6b;
+  --wb-faint: #8a8a8a;
+  --wb-hover: #e8e8e8;
+  --wb-active: #e0e0e0;
+  --wb-url-bg: #ffffff;
+  --wb-menu-bg: #ffffff;
+  --wb-accent: #2f6bff;
+  --wb-danger: #c72e0f;
+}
+
+/* 界面字号：只改根字号 → 全部 rem 字号等比缩放（与主窗同一机制） */
+[data-font-size='12'] { --ui-fs: 12px; }
+[data-font-size='13'] { --ui-fs: 13px; }
+[data-font-size='14'] { --ui-fs: 14px; }
+[data-font-size='15'] { --ui-fs: 15px; }
+[data-font-size='16'] { --ui-fs: 16px; }
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--wb-page-bg);
+  color: var(--wb-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-12);
+  line-height: var(--dens-line);
+}
+
+/* 界面字体族 */
+[data-font='mono'] body { font-family: var(--font-mono); }
+[data-font='serif'] body { font-family: Georgia, "Songti SC", "SimSun", serif; }
+
+/* ---------- 整体骨架 ---------- */
+.wb {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--wb-page-bg);
+  color: var(--wb-text);
+}
+
+/* ---------- 标签条 ---------- */
+.wb-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 4px 8px 0;
+  background: var(--wb-strip-bg);
+  border-bottom: 1px solid var(--wb-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  user-select: none;
+}
+
+.wb-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  max-width: 220px;
+  min-width: 90px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.wb-tab:hover { background: var(--wb-hover); color: var(--wb-text); }
+.wb-tab.active { background: var(--wb-page-bg); color: var(--wb-text-strong); }
+.wb-tab-title { overflow: hidden; text-overflow: ellipsis; }
+.wb-tab-flag { display: inline-flex; align-items: center; color: var(--wb-faint); }
+
+/* 分组徽标（对齐达笔 group chip） */
+.wb-group-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wb-group-chip:hover { background: var(--wb-hover); color: var(--wb-text); }
+.wb-group-name { overflow: hidden; text-overflow: ellipsis; }
+.wb-group-count { color: var(--wb-faint); font-size: var(--fs-11); }
+.wb-group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wb-muted);
+}
+
+/* 分组色映射（与主窗 styles.css 的 .group-* 同一套 token 名） */
+.group-grey { --wb-group-color: var(--wb-group-grey); }
+.group-blue { --wb-group-color: var(--wb-group-blue); }
+.group-red { --wb-group-color: var(--wb-group-red); }
+.group-green { --wb-group-color: var(--wb-group-green); }
+.group-yellow { --wb-group-color: var(--wb-group-yellow); }
+.group-pink { --wb-group-color: var(--wb-group-pink); }
+.group-purple { --wb-group-color: var(--wb-group-purple); }
+.group-cyan { --wb-group-color: var(--wb-group-cyan); }
+.group-orange { --wb-group-color: var(--wb-group-orange); }
+
+/* ---------- 导航条 ---------- */
+.wb-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  background: var(--wb-bar-bg);
+  border-bottom: 1px solid var(--wb-line-soft);
+}
+
+.wb-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wb-text);
+  font-size: var(--fs-15);
+  cursor: pointer;
+}
+
+.wb-btn:hover:not(:disabled) { background: var(--wb-hover); color: var(--wb-text-strong); }
+.wb-btn:disabled { color: var(--wb-faint); cursor: default; }
+
+/* 带文字的按钮（置顶 / 合并回主窗口） */
+.wb-btn-text {
+  width: auto;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.wb-url {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.wb-url input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--wb-url-bg);
+  color: var(--wb-text);
+  font-size: var(--fs-12);
+  outline: none;
+}
+
+.wb-url input:focus { border-color: var(--accent); }
+.wb-url input::placeholder { color: var(--wb-faint); }
+
+/* ---------- 页面区 ---------- */
+.wb-page {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: var(--wb-page-bg);
+}
+
+.wb-viewport {
+  position: absolute;
+  inset: 0;
+  background: var(--wb-page-bg);
+}

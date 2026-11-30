@@ -1124,6 +1124,52 @@ export interface CanvasMediaInfo {
   dataUrl: string
 }
 
+/* ------------------------------------------------------------------
+ * C9 · 分离窗口 / 工具栏（浏览器面板跨窗同步）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 浏览器面板模式（宿主级单例；本链不实现 hidden —— 裁定 5）。
+ * `embedded` = 标签页 view 挂在主窗口；`detached` = 挂在独立窗口。
+ */
+export type BrowserPanelMode = 'embedded' | 'detached'
+
+/**
+ * 面板分组（对齐达笔 group 模型）。
+ * 数据源 = 主进程 settings 顶层扁平键 `browserTabGroups`（渲染侧 src/lib/tab-groups.ts 是权威口径）。
+ */
+export interface BrowserPanelGroupInfo {
+  id: string
+  name: string
+  color: string
+  collapsed: boolean
+}
+
+/** 面板分组归属条目（key 口径与 src/lib/tab-groups.ts 的 tabGroupKey 一致） */
+export interface BrowserPanelGroupEntry {
+  key: string
+  groupId: string
+}
+
+/**
+ * 主进程 → 渲染侧：浏览器面板**全量快照**（C9 跨窗同步的唯一载荷）。
+ * 主进程单点广播（主窗 + 分离窗都收），不引入 BroadcastChannel、不新增状态层。
+ */
+export interface BrowserPanelSnapshot {
+  /** 当前模式 */
+  mode: BrowserPanelMode
+  /** 分离窗是否置顶（达笔默认 true） */
+  alwaysOnTop: boolean
+  /** 全部标签页（顺序同 host:tab-updated） */
+  tabs: HostTabInfo[]
+  /** 活动标签页 id（null = 一个都没开） */
+  activeTabId: number | null
+  /** 分组定义 */
+  groups: BrowserPanelGroupInfo[]
+  /** 分组归属条目（渲染侧按 tabGroupKey 对拍） */
+  groupEntries: BrowserPanelGroupEntry[]
+}
+
 export interface EcclawApi {
   gateway: {
     status(): Promise<GatewayStatus>
@@ -1190,8 +1236,12 @@ export interface EcclawApi {
     open(url: string): Promise<HostPageInfo>
     /** 打开页面并读 DOM 概览（只读动作） */
     readDom(url: string): Promise<DomSnapshot>
-    /** 摆放宿主页面（可见内嵌浏览器）；传 null 隐藏 */
-    setViewport(bounds: HostViewportBounds | null): Promise<void>
+    /**
+     * 摆放宿主页面（可见内嵌浏览器）；传 null 隐藏。
+     * `target` = 目标窗口键（缺省 = 主窗口，保持旧调用兼容）；
+     * 分离窗必须传自己的键，否则两个窗口会互相覆写摆放位置（裁定 6）。
+     */
+    setViewport(bounds: HostViewportBounds | null, target?: string): Promise<void>
     /** 宿主当前状态（页面信息 + 摆放位置） */
     status(): Promise<HostStatus>
     /* ----- 标签页（第九十五阶段：工作台）----- */
@@ -1354,6 +1404,20 @@ export interface EcclawApi {
     useProfile(id: string): Promise<HostProfileState>
     /** 移除一个 profile 的配置记录（**不删**磁盘上的登录数据） */
     removeProfile(id: string): Promise<HostProfileState>
+  }
+  /**
+   * 浏览器面板（C9 · 分离窗口 / 工具栏）。
+   * 命令走扁平通道 `browser:cmd:*`；快照走主进程广播 `browser:panel-snapshot`。
+   */
+  browser: {
+    /** 把内嵌浏览器面板分离到独立窗口（已分离 → 幂等返回当前快照） */
+    detach(): Promise<BrowserPanelSnapshot>
+    /** 把面板合并回主窗口（已在主窗 → 幂等返回当前快照） */
+    merge(): Promise<BrowserPanelSnapshot>
+    /** 切换分离窗置顶（embedded 态 = no-op，返回当前快照） */
+    toggleAlwaysOnTop(): Promise<BrowserPanelSnapshot>
+    /** 订阅面板全量快照（主进程广播 → 渲染侧；返回取消订阅函数） */
+    onPanelSnapshot(cb: (snapshot: BrowserPanelSnapshot) => void): () => void
   }
   skills: {
     list(): Promise<SkillInfo[]>

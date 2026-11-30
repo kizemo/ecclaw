@@ -63,7 +63,8 @@ import {
   IconMute,
   IconPin,
   IconPlus,
-  IconReload
+  IconReload,
+  IconSplit
 } from './icons'
 import HistoryPanel from './HistoryPanel'
 import DownloadsPanel from './DownloadsPanel'
@@ -86,6 +87,7 @@ import {
   type ClearDataRequest,
   type ClearDataTimeRange
 } from '../../electron/shared/clear-data'
+import type { BrowserPanelMode } from '../../electron/shared/types'
 
 /**
  * 工作台（第九十五阶段）—— 达笔「桌面」同款：内置浏览器 + 多标签 + 首页磁贴。
@@ -619,6 +621,30 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     }
   }, [applyTabs])
 
+  /* ---------- C9 · 面板模式（分离窗口 / 工具栏） ----------
+     模式是**窗口级 mode**，不是第 10 个 view（裁定 14）：
+     View 枚举与 data-view 语义一律不动，只在标签条上挂 data-mode 做模式感知。 */
+  const [panelMode, setPanelMode] = useState<BrowserPanelMode>('embedded')
+
+  useEffect(() => {
+    const off = api.browser.onPanelSnapshot((snapshot) => {
+      setPanelMode(snapshot.mode)
+    })
+    return () => {
+      off()
+    }
+  }, [])
+
+  /** 分离到独立窗口（达笔侧无入口可抄 —— 入口自建，裁定 4） */
+  const detachPanel = useCallback((): void => {
+    void api.browser.detach()
+  }, [])
+
+  /** 合并回主窗口 */
+  const mergePanel = useCallback((): void => {
+    void api.browser.merge()
+  }, [])
+
   /* ---------- 第一百四十一阶段：标签页位置动作 ---------- */
 
   /** 当前是否垂直标签栏 */
@@ -792,6 +818,11 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       void api.host.setViewport(null)
       return
     }
+    // C9：面板已分离到独立窗口 → 主窗不再占位（标签页 view 在那个窗口里，由它自己报位置）
+    if (panelMode === 'detached') {
+      void api.host.setViewport(null)
+      return
+    }
     const sync = (): void => {
       const el = hostBoxRef.current
       if (!el) return
@@ -818,7 +849,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       ro.disconnect()
       void api.host.setViewport(null)
     }
-  }, [showHome, activeTabId])
+  }, [showHome, activeTabId, panelMode])
 
   /* ---------- 动作 ---------- */
 
@@ -3006,6 +3037,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         }
         data-testid="wb-tabs"
         data-tab-position={tabPosition}
+        data-mode={panelMode}
         style={
           // 第一百五十二阶段（C2）：落点插入标记的位置（标签条内容坐标；伪元素按它画细条）
           dropCaret
@@ -3560,6 +3592,18 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
             </div>
           ) : null}
         </div>
+        {/* C9：分离入口（达笔渲染层无任何 detach 调用点 ⇒ 入口自建，裁定 4） */}
+        {panelMode === 'embedded' ? (
+          <button
+            type="button"
+            className="wb-btn"
+            data-testid="wb-detach"
+            title="分离到独立窗口"
+            onClick={detachPanel}
+          >
+            <IconSplit width={15} height={15} />
+          </button>
+        ) : null}
         <div className="wb-menu-wrap">
           <button
             type="button"
@@ -4693,7 +4737,22 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
       {/* 页面区（第一百阶段：首页伪标签与空白新标签共用磁贴首页） */}
       <div className="wb-page" data-testid="wb-page">
-        {showHome ? (
+        {panelMode === 'detached' ? (
+          /* C9：面板已分离 → 主窗只留占位（达笔同款文案 + 合并回主窗口） */
+          <div className="wb-blank" data-testid="wb-detached-placeholder">
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ marginBottom: 12 }}>浏览器已分离到独立窗口</div>
+              <button
+                type="button"
+                className="wb-acct-act"
+                data-testid="wb-detached-merge"
+                onClick={mergePanel}
+              >
+                合并回主窗口
+              </button>
+            </div>
+          </div>
+        ) : showHome ? (
           <div className="wb-home" data-testid="wb-home">
             <header className="wb-home-head">
               <div className="wb-hello" data-testid="wb-hello">
