@@ -2,9 +2,6 @@
   "goal": "C10 分离窗生命周期与查找条（C9 遗留环：R6 分离窗页内查找可见反馈 + R2 主窗关闭随关分离窗 + R1 评估）",
   "plan_doc": "docs\\plan-relay-next7.md",
   "stage_titles": "1. stage 1 C10 取证与范围裁定（产品码零改动）; 2. stage 2 C10 实施查找条与主窗联关; 3. stage 3 C10 验证与门禁（全量 L1）; 4. stage 4 C10 收尾与交接",
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md"
-  ],
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "host_project": "F:\\soft\\00selfmade\\ecclaw",
   "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
@@ -13,11 +10,8 @@
   "chain_id": "relay-chain-20261130-104811",
   "chain_tag": "1130-1048",
   "initiator_session": "unknown",
-  "status": "running",
   "auto_relay": true,
-  "current_stage": 1,
   "max_stages": 4,
-  "next_session_id": "bc55d9bb-0a97-4ab5-a266-5813ffb8ac5d",
   "started_at": "2026-11-30T10:48:11.6572156+08:00",
   "started_by": "start-relay.ps1",
   "protocol": "docs\\AGENT-RELAY.md",
@@ -49,8 +43,76 @@
     "same acceptance failed twice -> status=blocked",
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
-  "stages": [],
-  "sessions": [],
-  "notes": [],
-  "blocked_on": []
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C10 取证与范围裁定（产品码零改动）",
+      "deliverable": "docs\\relay\\stage-1-inventory.md",
+      "acceptance": "取证达笔分离窗查找条原文（popover 形态、防抖、IME、0/0 无结果红字、键位）并现场核 ecclaw 现状（find IPC 链路、分离窗渲染入口、窗口生命周期、会话持久化）；写死裁定 J1-J9：J1 分离窗在流查找条（复用 wb-find testid 族，不新建窗口/浮层）；J2 复用既有 host:find-in-page/find-stop/find-result/find-command，零 IPC 契约改动；J3 行为=达笔 popover ∪ 主窗（120ms 防抖+冲刷、IME 保护、0/0 danger、stepFind 快路径+自愈移植、Enter/Shift+Enter/Esc/Ctrl+F/G/Shift+G）；J4 R2=主窗 close 时 destroy 分离窗（不 merge 回）+before-quit 兜底，进程干净退出；J5 find UI 事件按 panelMode 归属，模式变化两窗收条；J6 广播面零改动；J7 R1 本链不根除留候选（根除=契约改动，顶撞 J2）；J8 会话持久化零新增改动；J9 MCP 恒 27、零新依赖、断言并入 phase95-e2e；声明 Stage 2 写集（6 文件）与未决项 U1-U4；本阶段产品码零改动",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "verdicts": "J1 in-flow find bar in detached window (no new window, no overlay); J2 reuse existing host:find-* IPC, zero contract change; J3 dabi popover semantics union main-window bar (120ms debounce, IME guard, 0/0 danger state, stepFind self-heal ported); J4 main-window close destroys detached window before quit (no merge-back); J5 find UI events gated by panelMode, mode change closes bars; J6 broadcast set untouched; J7 R1 not eradicated this chain (contract change conflicts J2, keep candidate); J8 session persistence unaffected (event-driven, window-independent); J9 MCP stays 27, zero new deps, assertions merge into phase95-e2e",
+      "write_set_stage2": "src/browser-detached/main.ts; src/browser-detached.html; src/browser-detached/browser-detached.css; electron/main/index.ts; src/views/Workbench.tsx (micro); tools/suites/phase95-e2e.cjs",
+      "product_code_changed": "none",
+      "open_items": "U1 detached stepFind waiter FIFO shape; U2 revealTimer vs destroy race (unref, expected harmless); U3 cross-window find broadcast display residue after J5 guard; U4 R2 assertion needs OS-level PID observation, SKIP-with-reason allowed",
+      "status": "done",
+      "finished_at": "2026-11-30T11:27:44.5857611+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 C10 实施查找条与主窗联关",
+      "finished_at": "2026-11-30T11:50:00+08:00",
+      "artifact": "docs\\relay\\stage-2-inventory.md",
+      "deliverable": "docs\\relay\\stage-2-inventory.md",
+      "write_set": "src/browser-detached/main.ts; src/browser-detached.html; src/browser-detached/browser-detached.css; electron/main/index.ts; src/views/Workbench.tsx; tools/suites/phase95-e2e.cjs",
+      "product_code_changed": "yes (5 product files + phase95 suite)",
+      "open_items": "U1 waiter FIFO mirrored; U2 revealTimer unref harmless; U3 main window guarded; U4 R2 dynamic SKIP-with-reason",
+      "status": "done"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 C10 验证与门禁（全量 L1）",
+      "acceptance": "先起夹具 8897/8898，跑批期间禁第二个 ecclaw 实例；全量 L1 至少一轮，对照基线 run185b = 3116/0/4；任何新增红必须归因（真 bug / 断言脆弱 / 多实例假红 / 缺夹具），不回退产品迁就旧断言；结论与逐条归因写入产物。若 Stage 1 判定无需全量，则至少跑受影响族并在产物写明判据。",
+      "finished_at": "2026-11-30T12:18:38+08:00",
+      "artifact": "docs\\relay\\stage-3-inventory.md",
+      "deliverable": "docs\\relay\\stage-3-inventory.md",
+      "write_set": "docs/relay/stage-3-inventory.md (verification only; no product code or suite change)",
+      "product_code_changed": "none (verification-only stage)",
+      "open_items": "R2 dynamic process-exit observation remains SKIP-with-reason (U4); zero new red in full L1",
+      "status": "done"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C10 收尾与交接",
+      "deliverable": "docs\\relay\\stage-4-inventory.md",
+      "artifact": "docs\\relay\\stage-4-inventory.md",
+      "acceptance": "更新 README.md（§5.x 交付流水 + §8 状态）、task.md；docs/relay.json 经闸门置 status=done；写终版 handoff（根目录，不提交）与下一链候选；handoff-*.md / prompt-*.md 不入库。",
+      "open_items": "R1 root-cause left as next-chain candidate; R2 dynamic PID observation stays SKIP-with-reason (U4)",
+      "product_code_changed": "no (closeout only)",
+      "status": "done",
+      "finished_at": "2026-11-30T12:22:45.2195660+08:00"
+    }
+  ],
+  "sessions": [
+    "bc55d9bb-0a97-4ab5-a266-5813ffb8ac5d",
+    "2044388c-2717-4ed8-8d6e-61fc7139bdd4",
+    "3f1c9b6e-7a2d-4c58-9e14-b7a0c5d82f61",
+    "9dcda841-5ed5-4119-89f3-b56741b2b60d"
+  ],
+  "notes": [
+    "stage1 c10 done 2026-11-30 (relay-01of04 [1130-1048]): dabi find-bar popover captured from dabi-popover.js L43 + dabi-main.js L3664/3874/3876; ecclaw audit proves find IPC already reaches detached window (shared preload, owner follows re-parent, broadcasts to all host windows) so gap is UI-only; R2 root cause = main window has no close handler so detached window keeps window-all-closed from firing; adjudications J1-J9 + stage-2 write set declared in artifact; product code untouched this stage.",
+    "stage2 c10 done 2026-11-30 (relay-02of04 [1130-1048]): detached find bar implemented (HTML/CSS/main.ts) with 120ms debounce, IME guard, 0/0 danger, stepFind self-heal ported; R2 main-window close destroys detached window + before-quit defense; J5 panelMode guard + mode-change close in Workbench; typecheck+build pass; C10 static+dynamic-R6 assertions merged into phase95-e2e (R2 dynamic SKIP per U4).",
+    "stage3 c10 done 2026-11-30 (relay-03of04 [1130-1048]): full L1 with fixtures 8897/8898 = 3148 PASS / 0 FAIL / 5 SKIP (107 suites) vs baseline run185b 3116/0/4; only diff is phase95-e2e 471->503 +1 SKIP (C10 static 22 + dynamic R6 10 = +32 PASS; R2 dynamic SKIP per U4); typecheck RC=0 and build pass (detached 3.99/14.82/8.28 kB); zero new red, no attribution needed.",
+    "stage4 c10 done 2026-11-30 (relay-04of04 [1130-1048]): closeout delivered README 5.160 + nav + section 8, task.md phase155, final handoff at repo root (not committed); ledger set status=done, current_stage bumped past max_stages as the chain-complete signal, next_session_id cleared; no next link started. C10 worktree (6 product files + suite + closeout docs) remains uncommitted: git writes are a human checkpoint."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-2-inventory.md",
+    "docs\\relay\\stage-3-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-11-30T12:22:45.2902998+08:00"
 }

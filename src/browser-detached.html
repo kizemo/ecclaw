@@ -78,6 +78,45 @@
           合并回主窗口
         </button>
       </div>
+      <!-- C10 · R6：在流查找条（复刻主窗 wb-find 族；缺省隐藏，插在导航条与页面区之间 ⇒ 占位盒自然让位） -->
+      <div id="wb-find" class="wb-find" data-testid="wb-find" hidden>
+        <input
+          id="wb-find-input"
+          class="wb-find-input"
+          data-testid="wb-find-input"
+          placeholder="在页面中查找"
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <span id="wb-find-count" class="wb-find-count" data-testid="wb-find-count"></span>
+        <button
+          type="button"
+          id="btn-find-prev"
+          class="wb-find-btn"
+          data-testid="wb-find-prev"
+          title="上一个匹配（Shift+Enter）"
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          id="btn-find-next"
+          class="wb-find-btn"
+          data-testid="wb-find-next"
+          title="下一个匹配（Enter）"
+        >
+          ↓
+        </button>
+        <button
+          type="button"
+          id="btn-find-close"
+          class="wb-find-btn"
+          data-testid="wb-find-close"
+          title="关闭（Esc）"
+        >
+          ×
+        </button>
+      </div>
       <div class="wb-page" data-testid="wb-page">
         <div class="wb-viewport" id="wb-viewport" data-testid="wb-viewport"></div>
       </div>

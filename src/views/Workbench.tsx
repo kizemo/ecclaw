@@ -559,6 +559,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   const findPendingDir = useRef<boolean | null>(null)
   /** 上一次看到的活动标签页 id（变了 = 切页 → 查找条收掉，达笔 syncFindForActiveTab 同款） */
   const lastFindTabRef = useRef<number | null>(null)
+  /** C10 · J5：上一次看到的面板模式（分离/合一切换 → 主窗查找条收掉） */
+  const lastFindModeRef = useRef<BrowserPanelMode | null>(null)
   /** 页面占位盒（主进程按它的位置摆 WebContentsView） */
   const hostBoxRef = useRef<HTMLDivElement | null>(null)
   /** 地址栏是否有焦点（有焦点就别用后台事件覆盖用户正在输入的内容） */
@@ -2849,6 +2851,8 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 页面内按 Ctrl+F / Ctrl+G（主进程 before-input-event 转发）→ 打开 / 上一个 / 下一个 */
   useEffect(() => {
     const off = api.host.onFindCommand((cmd) => {
+      // C10 · J5：分离态下页面在分离窗里，主窗不弹条（否则两窗双开）
+      if (panelMode === 'detached') return
       if (cmd === 'open') {
         setFindOpen(true)
         window.setTimeout(focusFindInput, 0)
@@ -2861,7 +2865,7 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
       stepFind(false)
     })
     return off
-  }, [focusFindInput, stepFind])
+  }, [focusFindInput, stepFind, panelMode])
 
   /** 查找条开着 → 焦点给输入框（页面内 Ctrl+F 打开时主进程才刚把焦点交回来，要补一次） */
   useEffect(() => {
@@ -2884,6 +2888,17 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     setFindIndex(0)
     setFindCount(0)
   }, [activeTabId])
+
+  /** C10 · J5：分离 / 合一切换 → 主窗查找条收掉（换父后命中位置语义不可靠） */
+  useEffect(() => {
+    if (lastFindModeRef.current === null) {
+      lastFindModeRef.current = panelMode
+      return
+    }
+    if (lastFindModeRef.current === panelMode) return
+    lastFindModeRef.current = panelMode
+    if (findOpen) closeFind()
+  }, [panelMode, findOpen, closeFind])
 
   // 快捷键：Ctrl+Shift+A 搜索标签页 / Ctrl+Shift+T 恢复最近关闭 / Ctrl+Shift+B 书签栏开关 / Esc 关闭面板
   useEffect(() => {

@@ -17,7 +17,7 @@
 import { api } from '../api'
 import { applyUiPrefs, readBootPrefs } from '../ui-prefs'
 import { tabGroupKey } from '../lib/tab-groups'
-import type { BrowserPanelSnapshot, HostTabInfo } from '../../electron/shared/types'
+import type { BrowserPanelSnapshot, HostFindResult, HostTabInfo } from '../../electron/shared/types'
 
 /* ------------------------------------------------------------------
  * 启动参数
@@ -62,6 +62,13 @@ const reloadBtn = pick<HTMLButtonElement>('btn-reload')
 const urlInput = pick<HTMLInputElement>('wb-url-input')
 const pinBtn = pick<HTMLButtonElement>('btn-pin-on-top')
 const mergeBtn = pick<HTMLButtonElement>('btn-detach-merge')
+// C10 · R6：页内查找条（在流横条，复用主窗 wb-find testid 族）
+const findBar = pick<HTMLDivElement>('wb-find')
+const findInput = pick<HTMLInputElement>('wb-find-input')
+const findCountEl = pick<HTMLSpanElement>('wb-find-count')
+const findPrevBtn = pick<HTMLButtonElement>('btn-find-prev')
+const findNextBtn = pick<HTMLButtonElement>('btn-find-next')
+const findCloseBtn = pick<HTMLButtonElement>('btn-find-close')
 
 /* ------------------------------------------------------------------
  * 状态（只存快照，不造状态层）
@@ -192,6 +199,7 @@ function applySnapshot(snap: BrowserPanelSnapshot): void {
   if (tabStrip) tabStrip.setAttribute('data-mode', snap.mode)
   renderTabs(snap)
   renderBar(snap)
+  handleSnapshotForFind(snap)
   reportViewport()
 }
 
@@ -212,6 +220,272 @@ function reportViewport(): void {
     WINDOW_KEY
   )
 }
+
+/* ------------------------------------------------------------------
+ * C10 · R6：页内查找条（达笔 popover ∪ 主窗 wb-find 语义）
+ *
+ * 链路零新增：invoke `host:find-in-page` / `host:find-stop`，订阅
+ * `host:find-result` / `host:find-command`（主进程广播到所有宿主窗口）。
+ * 分离窗与主窗同病：Chromium 续查在焦点扰动后会僵死 ⇒ 移植主窗的
+ * stepFind 快路径 + 自愈。
+ * ------------------------------------------------------------------ */
+
+/** 120ms 防抖（达笔 Yi=120）：输入停手才查，键动作前先冲刷 */
+const FIND_DEBOUNCE_MS = 120
+
+let findOpen = false
+let findQuery = ''
+/** 当前命中序号 / 总数（走位要用最新值，不能用过期的 DOM） */
+const findState = { index: 0, count: 0 }
+/** 等待中的「下一次查找结果」回调（Chromium 每次查找只回一条） */
+const findWaiters: Array<(r: HostFindResult) => void> = []
+/** 正在走位中（连按 Ctrl+G 排队，不并发） */
+let findStepping = false
+/** 走位期间又按了 → 记下方向 */
+let findPendingDir: boolean | null = null
+/** 防抖定时器 */
+let findTimer: number | null = null
+/** IME 组字中（组字期间不查，compositionend 补发一次） */
+let findComposing = false
+/** 上一次快照的活动页 / 模式（变化 ⇒ 收掉查找条） */
+let lastFindTabId: number | null = null
+let lastFindMode: string | null = null
+
+/** 重画查找条（显隐 / 计数 / 无结果红字） */
+function renderFind(): void {
+  if (!findBar) return
+  const q = findQuery.trim()
+  findBar.hidden = !findOpen
+  findBar.classList.toggle('is-empty', q.length > 0 && findState.count === 0)
+  if (findCountEl) {
+    findCountEl.textContent = q ? `${findState.index}/${findState.count}` : ''
+  }
+  if (findInput && document.activeElement !== findInput) {
+    // 用户切走时不抢焦点；仅在内容与状态不同步时回填
+    if (findInput.value !== findQuery) findInput.value = findQuery
+  }
+}
+
+function focusFindInput(): void {
+  if (!findInput) return
+  findInput.focus()
+  findInput.select()
+}
+
+/** 打开查找条（Ctrl+F / 页面内 Ctrl+F 广播 / onFindCommand('open') 共用收口） */
+function openFind(): void {
+  findOpen = true
+  renderFind()
+  window.setTimeout(focusFindInput, 0)
+}
+
+/** 关闭查找条并清掉页面高亮 */
+function closeFind(): void {
+  if (findTimer !== null) {
+    window.clearTimeout(findTimer)
+    findTimer = null
+  }
+  findOpen = false
+  findQuery = ''
+  findState.index = 0
+  findState.count = 0
+  if (findInput) findInput.value = ''
+  renderFind()
+  void api.host.stopFindInPage()
+}
+
+/** 换关键词 → 另起一次会话（从头找）；主进程按 requestId 丢弃过期结果 */
+function searchFind(raw: string): void {
+  const q = raw.trim()
+  findState.index = 0
+  findState.count = 0
+  renderFind()
+  if (!q) {
+    void api.host.stopFindInPage()
+    return
+  }
+  void api.host.findInPage(q, { forward: true, restart: true })
+}
+
+/** 输入 → 120ms 防抖 */
+function scheduleFind(raw: string): void {
+  findQuery = raw
+  renderFind()
+  if (findTimer !== null) window.clearTimeout(findTimer)
+  findTimer = window.setTimeout(() => {
+    findTimer = null
+    searchFind(findQuery)
+  }, FIND_DEBOUNCE_MS)
+}
+
+/** 键动作前冲刷未决防抖（达笔同款） */
+function flushFind(): void {
+  if (findTimer === null) return
+  window.clearTimeout(findTimer)
+  findTimer = null
+  searchFind(findQuery)
+}
+
+/** 发起一次查找并等 Chromium 回报（FIFO；超时按「没动」处理 → 交自愈） */
+async function runFind(
+  opts: { forward: boolean; restart: boolean },
+  timeoutMs = 1500
+): Promise<HostFindResult | null> {
+  const q = findQuery.trim()
+  if (!q) return null
+  let onResult: (r: HostFindResult) => void = () => {}
+  const waiter = new Promise<HostFindResult | null>((resolve) => {
+    const timer = window.setTimeout(() => {
+      const i = findWaiters.indexOf(onResult)
+      if (i >= 0) findWaiters.splice(i, 1)
+      resolve(null)
+    }, timeoutMs)
+    onResult = (r: HostFindResult): void => {
+      window.clearTimeout(timer)
+      resolve(r)
+    }
+    findWaiters.push(onResult)
+  })
+  const ok = await api.host.findInPage(q, opts)
+  if (!ok) return null
+  return await waiter
+}
+
+/**
+ * 下一个 / 上一个命中（移植主窗 stepFind）：先试 Chromium 续查；
+ * 序号对不上就自愈（另起会话 → 从新序号朝目标序号走位）。
+ */
+function stepFind(forward: boolean): void {
+  const q = findQuery.trim()
+  if (!q) return
+  if (findStepping) {
+    findPendingDir = forward
+    return
+  }
+  findStepping = true
+  void (async () => {
+    try {
+      let dir = forward
+      for (;;) {
+        const count = findState.count
+        const cur = findState.index
+        if (!count || !cur) break
+        const expected = ((cur - 1 + (dir ? 1 : -1)) % count + count) % count + 1
+        let r = await runFind({ forward: dir, restart: false })
+        if (!r || r.activeIndex !== expected) {
+          r = await runFind({ forward: true, restart: true })
+          if (!r) break
+          let guard = 0
+          while (r.activeIndex !== expected && guard++ < count + 2) {
+            const n = await runFind({ forward: r.activeIndex < expected, restart: false })
+            if (!n || n.activeIndex === r.activeIndex) break
+            r = n
+          }
+        }
+        const next = findPendingDir
+        findPendingDir = null
+        if (next === null) break
+        dir = next
+      }
+    } finally {
+      findStepping = false
+    }
+  })()
+}
+
+/** 快照变化：切页 / 模式变化 ⇒ 收掉查找条（换父后命中位置语义不可靠） */
+function handleSnapshotForFind(snap: BrowserPanelSnapshot): void {
+  if (lastFindTabId !== null && snap.activeTabId !== lastFindTabId && findOpen) closeFind()
+  if (lastFindMode !== null && snap.mode !== lastFindMode && findOpen) closeFind()
+  lastFindTabId = snap.activeTabId
+  lastFindMode = snap.mode
+}
+
+/* ---- 查找条事件接线 ---- */
+
+findInput?.addEventListener('input', (e) => {
+  const ev = e as InputEvent
+  // IME 组字中不查（compositionend 补发）；主窗没有这层保护，分离窗按达笔口径补上
+  if (ev.isComposing || findComposing) {
+    findQuery = findInput.value
+    renderFind()
+    return
+  }
+  scheduleFind(findInput.value)
+})
+
+findInput?.addEventListener('compositionstart', () => {
+  findComposing = true
+})
+
+findInput?.addEventListener('compositionend', () => {
+  findComposing = false
+  scheduleFind(findInput?.value ?? '')
+})
+
+findInput?.addEventListener('keydown', (e) => {
+  // 组字中的按键不处理（keyCode 229 = IME 处理中，达笔同款）
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    e.stopPropagation()
+    flushFind()
+    stepFind(!e.shiftKey)
+    return
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    closeFind()
+    return
+  }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault()
+    e.stopPropagation()
+    focusFindInput()
+    return
+  }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'g' || e.key === 'G')) {
+    e.preventDefault()
+    e.stopPropagation()
+    flushFind()
+    stepFind(!e.shiftKey)
+  }
+})
+
+findPrevBtn?.addEventListener('click', () => {
+  flushFind()
+  stepFind(false)
+})
+
+findNextBtn?.addEventListener('click', () => {
+  flushFind()
+  stepFind(true)
+})
+
+findCloseBtn?.addEventListener('click', () => {
+  closeFind()
+})
+
+// 应用层键位（焦点不在输入框时；输入框内已由上面的 handler 处理并阻止冒泡）
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault()
+    openFind()
+    return
+  }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'g' || e.key === 'G')) {
+    e.preventDefault()
+    flushFind()
+    stepFind(!e.shiftKey)
+    return
+  }
+  if (e.key === 'Escape' && findOpen) {
+    e.preventDefault()
+    closeFind()
+  }
+})
 
 /* ------------------------------------------------------------------
  * 事件接线
@@ -273,6 +547,27 @@ api.browser.onPanelSnapshot((snap) => {
   applySnapshot(snap)
 })
 
+// C10 · R6：命中结果 → 计数（只认活动页）+ 唤醒走位等待者
+api.host.onFindResult((r) => {
+  const active = snapshot?.activeTabId ?? null
+  if (active !== null && r.tabId !== active) return
+  findState.index = r.activeIndex
+  findState.count = r.matchCount
+  renderFind()
+  const w = findWaiters.shift()
+  if (w) w(r)
+})
+
+// C10 · R6：页面内 Ctrl+F / Ctrl+G（主进程 before-input-event 广播）→ 开条 / 走位
+api.host.onFindCommand((cmd) => {
+  if (cmd === 'open') {
+    openFind()
+    return
+  }
+  flushFind()
+  stepFind(cmd === 'next')
+})
+
 // 标签页变化（新增 / 关闭 / 切页 / 导航）—— 与主窗同一路广播
 api.host.onTabUpdate((tabs) => {
   if (!snapshot) return
@@ -296,3 +591,6 @@ void api.host.tabs().then((tabs) => {
 window.addEventListener('load', () => {
   reportViewport()
 })
+
+// 查找条初始态（HTML 里带 hidden；这里同步一次计数与红字状态）
+renderFind()

@@ -264,6 +264,11 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  // C10 · R2：主窗关闭 ⇒ 分离窗随主窗一起关（不合并回一个正在关闭的窗口）
+  mainWindow.on('close', () => {
+    destroyDetachedOnMainClose()
+  })
+
   initHost(mainWindow, certWarningBaseUrl())
 
   // 写操作确认：主进程发起 → 渲染进程弹确认卡片 → 用户点「允许/拒绝」回传
@@ -435,6 +440,19 @@ function mergePanel(): ReturnType<typeof hostPanelSnapshot> {
   broadcastToHostWindows('browser:panel-snapshot', hostPanelSnapshot())
   mainWindow.focus()
   return hostPanelSnapshot()
+}
+
+/**
+ * C10 · R2：主窗关闭时销毁分离窗（`destroy()` 绕过分离窗自己的 merge 拦截），
+ * 主窗照常销毁 ⇒ `window-all-closed` 正常触发 ⇒ 应用干净退出。
+ * 不执行「合并回主窗」：合并目标正是要关闭的窗口，毫无收益。
+ */
+function destroyDetachedOnMainClose(): void {
+  const win = detachedWindow
+  if (!win || win.isDestroyed()) return
+  detachedWindow = null
+  unregisterHostWindow(DETACHED_WINDOW_KEY)
+  win.destroy()
 }
 
 /**
@@ -816,5 +834,7 @@ app.on('window-all-closed', () => {
 // 自动拉起后若不回收，反复开关应用会堆 openclaw 进程并占住 43117 端口，
 // 下次启动的新内核因端口占用起不来（表现为「未在 120s 内监听端口」）。
 app.on('before-quit', () => {
+  // C10 · R2 防御行：任何绕过主窗 close 的退出路径（如 app.quit 直调）也把分离窗收掉
+  destroyDetachedOnMainClose()
   void stopGateway()
 })

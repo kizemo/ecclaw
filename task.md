@@ -4417,6 +4417,33 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **状态**：C9 写集 18 文件**已由人 commit 并 push**（`42527fa` + 整备 `030f5e5`/`8914448`/`8b9de5a`）；
   本收尾环产物（README / task.md / closeout 文档）待人 commit。台账经闸门 `status=done`、stages 1–4 全 done。
 
+## 第一百五十五阶段（2026-11-30 · 接力 C10 链 Stage 4/4）：工作台「分离窗页内查找条 + 生命周期联关」收官 ✅
+
+- **性质**：C10 链收尾交接轮（文档 + 台账；本环产品码零改动、零套件运行、无起环）。链：`relay-chain-20261130-104811`。
+- **本链四环**：stage1 取证与 J1-J9 裁定（产品码零改动）→ stage2 实施（6 文件）→ stage3 全量 L1 run186 门禁 →
+  stage4 收尾交接（本阶段）。
+- **做成（C10 本体，stage 2/3 交付）**：分离窗内**在流查找条**（Ctrl+F 开条、120ms 防抖 + 动作前冲刷、
+  IME 保护、`n/m` 计数、`0/0` 染红、Esc 收条、Enter/Shift+Enter/Ctrl+G/Shift+G、↑↓× 按钮）；
+  `stepFind` 快路径 + 自愈移植；切页/模式变化收条。**复用既有 `host:find-in-page` / `find-stop` /
+  `find-result` / `find-command`，零 IPC 契约改动、零新增依赖、MCP 工具恒 27。**
+- **R2 主窗联关**：主窗 `close` → `destroyDetachedOnMainClose()` 先销毁分离窗（`win.destroy()` 绕过 merge 拦截，
+  不 merge 回），`before-quit` 兜底；标签页会话持久化不回归。
+- **R1 评估**：本链**不根除**瞬时掉组（根除需快照扩运行时 tabId→groupId 归属，属契约/同步范围调整），
+  保留为下一链候选。
+- **产品改动（6 文件）**：`src/browser-detached.html` · `src/browser-detached/browser-detached.css` ·
+  `src/browser-detached/main.ts` · `electron/main/index.ts` · `src/views/Workbench.tsx`（微改）·
+  `tools/suites/phase95-e2e.cjs`（并入 C10 静态 22 + 动态 R6 10 = **32 条**断言，未新建套件）。
+- **门禁**：typecheck RC=0 / build 成功；全量 L1 **run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）**；
+  对拍 run185b（3116/0/4）**+32 PASS 恰为 C10 新断言**（phase95-e2e 471→503）、+1 SKIP = R2 动态进程观察
+  （U4：需 OS 级 PID 观察，静态接线已覆盖），其余 106 套逐字一致。**新 L1 基线 = run186。**
+- **遗留（下一链候选）**：R1 瞬时掉组根除（快照扩运行时归属）· C2 剩余 4 条口径；
+  明文密码页 / 已保存密码不做（红线 / 无后端）。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间禁第二个 ecclaw 实例。
+- **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、
+  `stage-4-inventory.md`、`handoff-ecclaw-phase155-final-2026-11-30.md`、README §5.160。
+- **状态**：C10 写集 6 文件 + 收尾产物**仍在工作树未 commit**（git 属人工验收点）；台账经闸门
+  `stage_done=4` + `set_status=done` + `next_session_id` 清空，stages 1–4 全 done，链终止。
+
 ## 断言刷新轮（2026-11-26 · 额度收尾轮，不占阶段号）
 
 1、**刷五类长期红断言**（候选 2/3，只动 `tools/suites/`，未碰产品码，提交 `44c10e8`）：

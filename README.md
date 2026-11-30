@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（154 个阶段） | §5.x 各小节，§5.159 为最新 |
+| 逐阶段交付流水（155 个阶段） | §5.x 各小节，§5.160 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -4382,6 +4382,33 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 - **环境纪律**：跑 L1 前先起 8897 / 8898 夹具（否则 6 套必红）；跑批期间不得有第二个 ecclaw 实例。
 
+## 5.160 工作台「分离窗页内查找条」+ 分离窗生命周期联关（R6 / R2 收官，R1 评估）（第一百五十五阶段 · 接力 C10 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next7.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`；
+> 终版交接 `handoff-ecclaw-phase155-final-2026-11-30.md`。
+> **复用既有 find IPC、零新增 IPC ⇒ 仍跑全量 L1 run186 = 3148 / 0 / 5（107 套）**，基线 run185b = 3116 / 0 / 4。
+
+- **本环做成（C9 遗留环）**：分离窗内补**在流查找条**（`#nav-bar` 与 `.wb-page` 之间，6 个 `wb-find*` testid，
+  缺省 `hidden`）：Ctrl+F 开条并全选、输入即查（**120ms 防抖 + 动作前冲刷**）、IME `compositionend` 补发、
+  `n/m` 命中计数、**无结果 `0/0` 且输入/计数染红**、Esc 收条并 `stopFindInPage`、Enter/Shift+Enter 与
+  Ctrl+G/Shift+G 走位、↑↓× 按钮。`stepFind` 快路径 + 自愈整体移植自主窗；切页/模式变化自动收条。
+- **R2 主窗联关**：主窗 `close` 时 `destroyDetachedOnMainClose()` 先销毁分离窗（`win.destroy()` 绕过分离窗自身
+  close 的 merge 拦截，**不 merge 回主窗**），`app.on('before-quit')` 兜底；标签页会话持久化不受影响。
+- **R1 评估**：本链**不根除**瞬时掉组 —— 根除需把 `browser:panel-snapshot` 扩到运行时 tabId→groupId 归属，
+  属契约/同步范围调整（顶撞「零 IPC 契约改动」裁定），保留为下一链候选。
+- **J5 窗口归属**：find UI 事件按 `panelMode` 归属，分离态主窗不弹条；模式切换两窗收条；广播面与既有 8 条推送零改动。
+- **产品改动（6 文件，零新增依赖，MCP 工具恒 27）**：`src/browser-detached.html` ·
+  `src/browser-detached/browser-detached.css` · `src/browser-detached/main.ts` · `electron/main/index.ts` ·
+  `src/views/Workbench.tsx`（微改） · `tools/suites/phase95-e2e.cjs`（并入 **32 条**断言，未新建套件）。
+  preload / shared types / browser-host / host-service **一行未动**，复用 `host:find-in-page` / `find-stop` /
+  `find-result` / `find-command`。
+- **门禁**：`pnpm typecheck` RC=0 / `pnpm build` 成功；全量 L1 **run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）**；
+  对拍 run185b：**+32 PASS 恰为 C10 新断言**（phase95-e2e 471→503），+1 SKIP = R2 动态进程观察（U4 口径，
+  需 OS 级 PID 观察，静态接线断言已覆盖），其余 106 套逐字一致，**零新增红**。
+- **未做 / 保留**：R1 根除（见上）· C2 剩余 4 条口径；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **环境纪律**：跑 L1 前先起 8897 / 8898 夹具；跑批期间不得有第二个 ecclaw 实例。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
@@ -5890,10 +5917,10 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-11-30）**：接力链 C9「分离窗口 / 工具栏」四环收官（§5.159 / 第一百五十四阶段），
-**L1 基线 = run185b = 3116 PASS / 0 FAIL / 4 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
-下一链候选：C9 遗留（R6 分离窗查找反馈 / R2 主窗关闭后分离窗进程处置 / R1 瞬时掉组根除）·
-C2 剩余 4 条口径；明文密码页 = 安全红线不做。
+**当前状态（2026-11-30）**：接力链 C10「分离窗生命周期与查找条」四环收官（§5.160 / 第一百五十五阶段），
+**L1 基线 = run186 = 3148 PASS / 0 FAIL / 5 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
+下一链候选：R1 瞬时掉组根除（快照扩运行时 tabId→groupId 归属）· C2 剩余 4 条口径；
+明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 
 **已验证**：两段 typecheck 通过、三段 build 通过、`openclaw config validate` 对生成的配置返回 `valid:true`、
 Provider 增删改写入 openclaw.json 并通过上游 schema 校验。

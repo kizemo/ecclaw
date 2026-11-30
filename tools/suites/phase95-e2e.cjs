@@ -3090,6 +3090,150 @@ function restoreWindow() {
       JSON.stringify(snapSeen))
   }
 
+  /* ---------- C10 · 分离窗查找条（R6）+ 主窗联关（R2） ----------
+     口径：契约零改动 ⇒ 断言面 = ①分离窗查找条 DOM/CSS ②渲染侧行为移植
+             ③主窗 close 联关 ④主窗归属守卫。
+     依据：docs/relay/stage-1-inventory.md §4（J1-J9）/ §5（Stage 2 写集）。
+     R2 的动态观察需 OS 级 PID 观察且会终止实例 → 按 U4 口径 SKIP-with-reason。 */
+  {
+    const REPO10 = path.resolve(__dirname, '..', '..')
+    const readSrc10 = (rel) => {
+      try { return fs.readFileSync(path.join(REPO10, rel), 'utf8') } catch { return '' }
+    }
+    const detHtml10 = readSrc10('src/browser-detached.html')
+    const detTs10 = readSrc10('src/browser-detached/main.ts')
+    const detCss10 = readSrc10('src/browser-detached/browser-detached.css')
+    const indexSrc10 = readSrc10('electron/main/index.ts')
+    const wbSrc10 = readSrc10('src/views/Workbench.tsx')
+
+    // ① 分离窗查找条 DOM：wb-find 族 + 缺省隐藏 + 插在导航条与页面区之间
+    const iNav = detHtml10.indexOf('id="nav-bar"')
+    const iFind = detHtml10.indexOf('id="wb-find"')
+    const iPage = detHtml10.indexOf('class="wb-page"')
+    check('C10 分离窗：查找条 DOM 在 nav-bar 与 wb-page 之间（在流横条）',
+      iNav >= 0 && iFind > iNav && iPage > iFind, `nav=${iNav} find=${iFind} page=${iPage}`)
+    for (const id of ['wb-find-input', 'wb-find-count', 'wb-find-prev', 'wb-find-next', 'wb-find-close']) {
+      check(`C10 分离窗：查找条含 ${id}`, detHtml10.includes(`data-testid="${id}"`))
+    }
+    check('C10 分离窗：查找条缺省隐藏（hidden 属性）',
+      /<div id="wb-find"[^>]*\bhidden\b/.test(detHtml10))
+
+    // ② 渲染侧行为移植（达笔 ∪ 主窗）
+    check('C10 分离窗：120ms 防抖常量', detTs10.includes('FIND_DEBOUNCE_MS = 120') && detTs10.includes('setTimeout'))
+    check('C10 分离窗：IME 保护 + compositionend 补发',
+      detTs10.includes('isComposing') && detTs10.includes('keyCode === 229') &&
+      detTs10.includes('compositionend') && detTs10.includes('compositionstart'))
+    check('C10 分离窗：复用 host:find-* 链路（零 IPC 改动）',
+      detTs10.includes("api.host.findInPage(q, { forward: true, restart: true })") &&
+      detTs10.includes('api.host.stopFindInPage()') &&
+      detTs10.includes('api.host.onFindResult') && detTs10.includes('api.host.onFindCommand'))
+    check('C10 分离窗：stepFind 快路径 + 自愈移植', detTs10.includes('function stepFind') && detTs10.includes('findWaiters'))
+    check('C10 分离窗：键位 Enter/Shift+Enter/Esc/Ctrl+F/Ctrl+G',
+      detTs10.includes("e.key === 'Enter'") && detTs10.includes('e.shiftKey') &&
+      detTs10.includes("e.key === 'Escape'") && detTs10.includes("'f' || e.key === 'F'") &&
+      detTs10.includes("'g' || e.key === 'G'"))
+    check('C10 分离窗：无结果 0/0 红字（is-empty 类）',
+      detTs10.includes("classList.toggle('is-empty'") && detCss10.includes('.wb-find.is-empty'))
+    check('C10 分离窗：hidden 优先级样式', detCss10.includes('.wb-find[hidden] { display: none; }'))
+    check('C10 分离窗：计数 n/m 文案', detTs10.includes('findState.index}/${findState.count}'))
+    check('C10 分离窗：切页 / 模式变化收条',
+      detTs10.includes('handleSnapshotForFind') && detTs10.includes('snap.activeTabId !== lastFindTabId'))
+
+    // ③ R2：主窗 close ⇒ 销毁分离窗（不合并），before-quit 兜底
+    check('C10 R2：主窗 close 处理器存在', /mainWindow\.on\('close',\s*\(\)\s*=>\s*\{[^}]*destroyDetachedOnMainClose/.test(indexSrc10))
+    check('C10 R2：销毁辅助用 destroy 绕过 merge 拦截',
+      /function destroyDetachedOnMainClose\(\)[^}]*win\.destroy\(\)/s.test(indexSrc10))
+    check('C10 R2：before-quit 兜底销毁',
+      /before-quit',\s*\(\)\s*=>\s*\{[^}]*destroyDetachedOnMainClose/s.test(indexSrc10))
+    check('C10 R2：分离窗自身 close 的 merge 语义未改（用户直接关分离窗仍合并）',
+      indexSrc10.includes('e.preventDefault()') && indexSrc10.includes('mergePanel()'))
+
+    // ④ J5：主窗归属守卫 + 模式切换收条
+    check('C10 J5：主窗 onFindCommand 有 detached 守卫',
+      /onFindCommand\(\(cmd\)\s*=>\s*\{[^}]*panelMode === 'detached'\)\s*return/s.test(wbSrc10))
+    check('C10 J5：主窗模式变化收查找条', wbSrc10.includes('lastFindModeRef'))
+
+    // ⑤ 动态 R6：分离窗查找条可见反馈（开窗 → Ctrl+F → 输入 → 计数 → 无结果 → Esc → 合并回来）
+    try {
+      const FIND_URL10 = `http://127.0.0.1:${PORT}/find`
+      await evaluate(`(async () => { await window.ecclaw.host.navigate(${JSON.stringify(FIND_URL10)}, true); return true })()`)
+      await waitFor(`(async () => { const l = await window.ecclaw.host.tabs(); const a = l.find(t=>t.active); return a && a.url.indexOf('/find') >= 0 })()`, 8000)
+      await evaluate(`(async () => { await window.ecclaw.browser.detach(); return true })()`)
+      const dt = await findTarget('browser-detached.html').catch(() => null)
+      check('C10 动态：分离窗 CDP 目标就绪', !!dt)
+      if (dt) {
+        const dws = await connect(dt.webSocketDebuggerUrl)
+        const dc = client(dws)
+        const dq = (sel) => dc.evaluate(`(() => { const e = document.querySelector('${sel}'); return e ? e.textContent : null })()`)
+        const dEval = dc.evaluate
+        await sleep(600)
+        check('C10 动态：查找条缺省隐藏',
+          (await dEval(`(() => { const e = document.querySelector('[data-testid="wb-find"]'); return !!e && e.hidden })()`)) === true)
+        await dEval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`)
+        await sleep(300)
+        check('C10 动态：Ctrl+F 在分离窗打开查找条',
+          (await dEval(`(() => { const e = document.querySelector('[data-testid="wb-find"]'); return !!e && !e.hidden })()`)) === true)
+        check('C10 动态：打开后焦点在查找输入框',
+          (await dEval(`document.activeElement && document.activeElement.getAttribute('data-testid') === 'wb-find-input'`)) === true)
+        await dEval(`(() => {
+          const inp = document.querySelector('[data-testid="wb-find-input"]')
+          if (!inp) return false
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+          setter.call(inp, 'ecclawfindtarget')
+          inp.dispatchEvent(new Event('input', { bubbles: true }))
+          return true
+        })()`)
+        const dCnt = await (async () => {
+          const end = Date.now() + 8000
+          while (Date.now() < end) {
+            const t = String((await dq('[data-testid="wb-find-count"]')) || '').trim()
+            if (/^1\/4$/.test(t)) return t
+            await sleep(250)
+          }
+          return null
+        })()
+        check('C10 动态：输入后 120ms 防抖计为 1/4', dCnt === '1/4', `count=${JSON.stringify(dCnt)}`)
+        await dEval(`(() => { const b = document.querySelector('[data-testid="wb-find-next"]'); if (!b) return false; b.click(); return true })()`)
+        await sleep(800)
+        const dCnt2 = String((await dq('[data-testid="wb-find-count"]')) || '').trim()
+        check('C10 动态：点「下一个」计数前进到 2/4', dCnt2 === '2/4', `count=${JSON.stringify(dCnt2)}`)
+        await dEval(`(() => {
+          const inp = document.querySelector('[data-testid="wb-find-input"]')
+          if (!inp) return false
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+          setter.call(inp, 'zzz-no-such-text')
+          inp.dispatchEvent(new Event('input', { bubbles: true }))
+          return true
+        })()`)
+        const dEmpty = await (async () => {
+          const end = Date.now() + 8000
+          while (Date.now() < end) {
+            const t = String((await dq('[data-testid="wb-find-count"]')) || '').trim()
+            if (t === '0/0') return t
+            await sleep(250)
+          }
+          return null
+        })()
+        check('C10 动态：无结果显示 0/0', dEmpty === '0/0', `count=${JSON.stringify(dEmpty)}`)
+        check('C10 动态：无结果态染红（is-empty 类）',
+          (await dEval(`(() => { const e = document.querySelector('[data-testid="wb-find"]'); return !!e && e.classList.contains('is-empty') })()`)) === true)
+        await dEval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+        await sleep(300)
+        check('C10 动态：Esc 收条',
+          (await dEval(`(() => { const e = document.querySelector('[data-testid="wb-find"]'); return !!e && e.hidden })()`)) === true)
+        try { dws.close() } catch {}
+      }
+    } finally {
+      // 无论上面成败都要并回主窗：后续（Stage 3 其余套件 / 本套件收尾）依赖 embedded
+      try { await evaluate(`(async () => { await window.ecclaw.browser.merge(); return true })()`) } catch {}
+      const restored = await waitFor(`(() => { const e = document.querySelector('[data-testid="wb-tabs"]'); return !!e && e.getAttribute('data-mode') === 'embedded' })()`, 8000)
+      check('C10 动态：合并回主窗恢复 embedded', restored === true)
+    }
+
+    // ⑥ 动态 R2（进程退出）按 U4 口径 SKIP
+    console.log('[*] SKIP C10 R2 动态观察（主窗关闭 ⇒ 进程退出需 OS 级 PID 观察且会终止共享实例；U4 口径，静态断言已覆盖接线）')
+  }
+
   console.log(`\nRESULT: ${pass} PASS / ${fail} FAIL`)
   server.close()
   ws.close()

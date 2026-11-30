@@ -254,6 +254,36 @@ body {
 .wb-url input:focus { border-color: var(--accent); }
 .wb-url input::placeholder { color: var(--wb-faint); }
 
+/* ---------- 页内查找条（C10 · R6；样式对齐主窗 styles.css 的同名族） ---------- */
+.wb-find {
+  display: flex; align-items: center; gap: 6px;
+  flex: 0 0 auto; padding: 4px 8px;
+  background: var(--wb-menu-bg);
+  border-bottom: 1px solid var(--wb-line-soft);
+}
+/* hidden 属性优先级要高于本文件的 display:flex（UA 样式会被作者样式覆盖） */
+.wb-find[hidden] { display: none; }
+.wb-find-input {
+  flex: 1 1 auto; min-width: 0; box-sizing: border-box;
+  padding: 4px 8px; border: 1px solid var(--wb-line); border-radius: 3px;
+  background: var(--wb-url-bg); color: var(--wb-text-strong);
+  font-size: var(--fs-12); outline: none;
+}
+.wb-find-count {
+  flex: 0 0 auto; min-width: 44px; text-align: right;
+  font-size: var(--fs-9); color: var(--wb-faint);
+}
+/* 无结果态（达笔「0/0」）：输入文字与计数染 danger 红 */
+.wb-find.is-empty .wb-find-input { color: var(--wb-danger); border-color: var(--wb-danger); }
+.wb-find.is-empty .wb-find-count { color: var(--wb-danger); }
+.wb-find-btn {
+  flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
+  border: 1px solid transparent; border-radius: 3px;
+  background: transparent; color: var(--wb-muted);
+  font-size: var(--fs-12); line-height: 1; cursor: pointer;
+}
+.wb-find-btn:hover { background: var(--wb-hover); color: var(--wb-text-strong); }
+
 /* ---------- 页面区 ---------- */
 .wb-page {
   flex: 1;
