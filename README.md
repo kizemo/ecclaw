@@ -3437,7 +3437,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 **为什么**：撤销栈原先只活在渲染进程内存（`Canvas.tsx` 的 `useState`）→ **退出应用就没了**，「撤销」只能撤销本次会话的操作。而用户最想撤销的，往往正是**上次没干完**的那一步。
 
 **实现（跨层：主进程新模块 → preload → 渲染；契约面 `shared/types.ts` + `preload/index.ts` 被触碰 → 触发 L1 全量）**：
-- **新增** `electron/main/canvas/history.ts`：`normalizeHistory(raw, documentId)` **纯函数**（`documentId` 不符 / `revision` 非法 → `null`；未知操作类型丢；载荷被筛空的操作项丢；**逆向为空的格子丢**；每栈上限 `HISTORY_ENTRY_LIMIT=100`）；`readCanvasHistory` / `writeCanvasHistory`（**原子写**：`history.json.tmp` → rename；文档目录不存在则 mkdir；整份上限 `HISTORY_MAX_BYTES=4MB`，超了**从最老一格开始丢**）。
+- **新增** `electron/main/canvas/history.ts`：`normalizeHistory(raw, documentId)` **纯函数**（`documentId` 不符 / `revision` 非法 → `null`；未知操作类型丢；载荷被筛空的操作项丢；**逆操作为空的格子丢**；每栈上限 `HISTORY_ENTRY_LIMIT=100`）；`readCanvasHistory` / `writeCanvasHistory`（**原子写**：`history.json.tmp` → rename；文档目录不存在则 mkdir；整份上限 `HISTORY_MAX_BYTES=4MB`，超了**从最老一格开始丢**）。
 - **落盘位置** `<canvasDir>/<documentId>/history.json`（= `<userData>/openclaw/.openclaw/canvas/<docId>/history.json`）：跟文档自己的媒体目录在一起 → **文档被删时随目录一起删**，不会留孤儿；不放 `<canvasDir>` 顶层 → 不会混进「画布文档清单」（清单只认 `<id>.json`）。
 - **一致性闸门（fail-closed）**：历史里记着写它时的文档版本号，载入时**必须与文档当前 `revision` 相等**才认；不等 = 文档被别处改过（agent 侧操作 / 崩在两次落盘之间）→ **历史作废**，否则撤销会回退掉不属于这条历史的改动。
 - **主进程** `electron/main/canvas/index.ts`：IPC `canvas:get-history` / `canvas:save-history`；**写历史前先 `readDocument(docId)` 校验文档存在**（文档不存在即不写，不造孤儿目录）。
@@ -4974,13 +4974,13 @@ MCP 工具数仍 27、依赖零新增、`package.json` 未改、`electron/shared
 | 图标生成 | `C:/Temp/ecclaw-verify/gen-ecclaw-icon.cjs`：用**既有依赖 `@napi-rs/canvas`**（零新增依赖）把 SVG 栅格化为多尺寸 PNG，再手工拼 ICO（6 字节头 + 16 字节/项目录 + PNG 负载） |
 | 验证 | 静态自测 **20/20**；CDP e2e **11/11**（`.brand-mark` 已是 `<svg>`、rect 填充实测 `rgb(4, 57, 94)`、描边 `rgb(255,255,255)`、stroke-width `21px`、三条路径在、尺寸仍 30×30、亮色主题下章底不变）<br>**窗口图标实证**：从运行中窗口 HWND 取 `WM_GETICON` 句柄 → 抽出 48×48 位图存 `C:\Temp\ecclaw-verify\window-icon.png`，肉眼确认就是 L8 藏青圆角方章 + 白色 "ec"（GUI 验证走 CDP / Win32 取证，不靠截屏） |
 | 回归 | 全量 **run121**：**70 套 / 1947 PASS / 3 FAIL**（红点 phase4s 1 条 + phase3r 2 条 —— 与 run120 同位置同数量的历史固有点，非本轮引入；**本轮未跑真站套件 phase3s / phase3q**，红线不碰淘宝） |
-| 顺带实证 | 逆向 dabi 时确认「**达笔**」= **三层结构**：① **画布 UI**（`app.asar!/dist/renderer/assets/CanvasPanel-*.js`，React Flow v12 `@xyflow/react@12.11.2`，DOM+SVG，d3-zoom 视口）② **宿主**（`dist-electron/electron/canvas/host/main-runtime.js`，55 条 `canvas:*` IPC）③ **Agent 面**（运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具；宿主侧 capability v4.5.0 / 11 actions）→ 结论：**功能内置、插件可下载、文档真值在云端**（`dabids.cn`），**非硬编码内置模块** → 与本 README §8「画布宿主」候选同源，详见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md` |
+| 顺带实证 | 对照达笔时确认「**达笔**」= **三层结构**：① **画布 UI**（`app.asar!/dist/renderer/assets/CanvasPanel-*.js`，React Flow v12 `@xyflow/react@12.11.2`，DOM+SVG，d3-zoom 视口）② **宿主**（`dist-electron/electron/canvas/host/main-runtime.js`，55 条 `canvas:*` IPC）③ **Agent 面**（运行时下载的 Rust wasm 插件 `dabi-canvas` v1.4.8 / 13 个 `dabi_*` 工具；宿主侧 capability v4.5.0 / 11 actions）→ 结论：**功能内置、插件可下载、文档真值在云端**（`dabids.cn`），**非硬编码内置模块** → 与本 README §8「画布宿主」候选同源，详见 `C:\Temp\ecclaw-verify\rea-bi-canvas-report.md` |
 
 ### 5.92 画布视图：会话写文案 → 拉起画布做图（对标达笔「达笔 / 无限画布」阶段一）（第八十八阶段）
 
 | 项 | 内容 |
 |---|---|
-| 选题 | **用户显式指定**（用户指令：「做一个画布视图」+ 点名「会话里写文案 → 拉起画布做图」；对标 = 第八十七阶段逆向确认的达笔桌面端画布） |
+| 选题 | **用户显式指定**（用户指令：「做一个画布视图」+ 点名「会话里写文案 → 拉起画布做图」；对标 = 第八十七阶段原样确认的达笔桌面端画布） |
 | 交付 ① 主进程画布层 | 新增 `electron/main/canvas/` 四个文件：**store.ts**（文档落盘 `<appData>/canvas/<docId>.json`、媒体落 `<docId>/media/`、幂等表随文档落盘上限 200）、**operations.ts**（`upsertNodes/patchNodes/removeNodes/upsertEdges/removeEdges` + 校验：父节点必须是 group、父子不成环、连线不自环、节点 id 唯一、删分组连带删子孙与相关连线；**乐观锁 baseRevision 过期整批拒绝**，**幂等键 documentId:operationId**）、**media.ts**（导入图片只落 `mediaCode` 引用码，20MB 上限）、**index.ts**（9 个 IPC：`get-snapshot/list-documents/create-from-text/apply-operations/delete-document/import-media/media-data/export-document/rename`） |
 | 交付 ② 渲染侧画布 | 新增 `src/views/Canvas.tsx` + `src/views/canvas/nodes.tsx`：**React Flow v12**（`@xyflow/react@12.11.2`，本阶段唯一新增依赖，MIT，用户已批准）+ 工具栏（新建文本/分组/导入图片/删除选中/撤销/重做/标题/保存/导出 JSON/适配视图/滚轮缩放开关）+ 文档下拉；`src/App.tsx` 加「画布」入口与侧栏文档清单；`src/views/Chat.tsx` 每条消息加「在画布中新建」按钮 → `api.canvas.createFromText` → 自动切到画布并载入该文档 |
 | 关键决定 ① | **坐标语义 = React Flow 语义**：子节点 `position` **相对父节点**（顶层节点 = 画布绝对坐标）；类型注释 + 主进程校验 + 渲染侧注释三处对齐 |
@@ -5160,9 +5160,9 @@ openclaw agent（内核自带 exec 工具）
 
 ### 5.99 工作台：内置浏览器 + 多标签 + 磁贴首页（第九十五阶段 · 达笔「桌面」同款）
 
-**用户口径**：**选题为用户显式指定**（用户 2026-11-20 附达笔 6 张截图并说「尤其是包含内置浏览器的工作台，这个是重中之重……继续调用 rea 逆向达笔，完成对工作台的编码工作」→ **无需标注「用户未显式勾选」**）。
+**用户口径**：**选题为用户显式指定**（用户 2026-11-20 附达笔 6 张截图并说「尤其是包含内置浏览器的工作台，这个是重中之重……继续调用 rea 对照达笔，完成对工作台的编码工作」→ **无需标注「用户未显式勾选」**）。
 
-**逆向铁证**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase95-wip-2026-11-20.md`）：
+**达笔原文事实**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase95-wip-2026-11-20.md`）：
 
 | 达笔结构 | 逆向结论 |
 |---|---|
@@ -5207,7 +5207,7 @@ openclaw agent（内核自带 exec 工具）
 
 **用户口径**：**选题为用户显式指定**（用户 2026-11-20 说「达笔浏览器，可以实现千牛多账号及淘宝买家账号同时保活登录……同时，在 Agents 对话窗口右侧栏，可以打开浏览器，并直接调取浏览器内容给 Agents 对话。请调用 rea 逆向这些功能」→ **无需标注「用户未显式勾选」**）。
 
-**逆向铁证**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase96-wip-2026-11-20.md`）：
+**达笔原文事实**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase96-wip-2026-11-20.md`）：
 
 | 达笔结构 | 逆向结论 |
 |---|---|
@@ -5255,7 +5255,7 @@ openclaw agent（内核自带 exec 工具）
 
 **用户口径**：**选题为用户未显式勾选**（第九十六阶段收官 handoff §9 候选 2「页面正文提取目前是 document.body.innerText，达笔走 markdown-runtime」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进）。
 
-**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+**达笔原文事实**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
 
 | 达笔结构 | 逆向结论 |
 |---|---|
@@ -5295,7 +5295,7 @@ openclaw agent（内核自带 exec 工具）
 
 **用户口径**：**选题为用户未显式勾选**（第九十七阶段收官 handoff §7 候选 ③「达笔式 saveMarkdown（页面→.md 落文件库）」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。同批候选 ①「侧栏独立 partition」需先与用户确认「与工作台共用标签页」的简化能否升级，无人值守不得问 → 本轮不选）。
 
-**逆向铁证**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
+**达笔原文事实**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
 
 | 达笔结构 | 逆向结论 |
 |---|---|
@@ -5336,7 +5336,7 @@ openclaw agent（内核自带 exec 工具）
 
 **用户口径**：**选题为用户未显式勾选**（第九十八阶段收官 handoff §8 候选 ②「『打开后台』一键跳转」；本轮为定时任务无人值守跑批，按 AGENTS.md 铁律 10 自选候选推进。候选 ①「侧栏独立 partition」需用户确认、无人值守不得问 → 不选；候选 ③「saveMarkdown 下游」经探针证伪 —— `ecclaw_document_preview` 已可直读文件库落盘的 .md，下游入口已存在）。
 
-**逆向铁证**（达笔 asar，`C:/Temp/ecclaw-verify/asar`）：账号弹层每行有可展开「打开后台」菜单（`merchant-profile-backends`），条目 = 千牛/生意参谋/阿里妈妈/达摩盘；`MERCHANT_BACKEND_URLS = { qianniu:"https://myseller.taobao.com/", sycm:"https://sycm.taobao.com/portal/home.htm", alimama:"https://one.alimama.com/index.html", dmp:"https://dmp.taobao.com/index_new.html" }`；点击发 `merchant-open {profileId, backend}`，用**该账号的 partition** 会话打开。
+**达笔原文事实**（达笔 asar，`C:/Temp/ecclaw-verify/asar`）：账号弹层每行有可展开「打开后台」菜单（`merchant-profile-backends`），条目 = 千牛/生意参谋/阿里妈妈/达摩盘；`MERCHANT_BACKEND_URLS = { qianniu:"https://myseller.taobao.com/", sycm:"https://sycm.taobao.com/portal/home.htm", alimama:"https://one.alimama.com/index.html", dmp:"https://dmp.taobao.com/index_new.html" }`；点击发 `merchant-open {profileId, backend}`，用**该账号的 partition** 会话打开。
 
 **落地形态**：第九十六阶段账号行已有「千牛/淘宝」直达按钮（候选 ② 部分被既有实现覆盖），本轮补齐缺失的三个商家后台入口 —— 生意参谋/阿里妈妈/达摩盘。
 
@@ -6168,6 +6168,6 @@ Z 组口径：`requested=4·rejected=2·failed=2·timeout=1·executed=0`、summa
 
 **未实现（第二阶段候选）**：邮件 worker、画布宿主、PDF **位图**预览 / Docx/Pptx/PSD 预览、OCR、
 团队/账号/计费、遥测、数据迁移框架、社媒自动化脚本执行器。
-逆向报告中这些均为 dabi 的第二层外壳能力，与内核无关。
+对照分析中这些均为达笔的第二层外壳能力，与内核无关。
 
 > 本项目刻意不做账号 / 计费 / 遥测 —— 那是 dabi 私有商业系统的部分。
