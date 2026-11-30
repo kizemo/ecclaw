@@ -1,23 +1,29 @@
 {
-  "goal": "C9 分离窗口 / 工具栏（窗口生命周期与数据同步口径补齐）",
-  "plan_doc": "docs\\plan-relay-next6.md",
-  "stage_titles": "1. stage 1 C9 取证与范围裁定（产品码零改动）; 2. stage 2 C9 实施分离窗口与工具栏; 3. stage 3 C9 验证与门禁（全量 L1 run185）; 4. stage 4 C9 收尾与交接",
+  "goal": "C10 分离窗生命周期与查找条（C9 遗留环：R6 分离窗页内查找可见反馈 + R2 主窗关闭随关分离窗 + R1 评估）",
+  "plan_doc": "docs\\plan-relay-next7.md",
+  "stage_titles": "1. stage 1 C10 取证与范围裁定（产品码零改动）; 2. stage 2 C10 实施查找条与主窗联关; 3. stage 3 C10 验证与门禁（全量 L1）; 4. stage 4 C10 收尾与交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
   "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "host_project": "F:\\soft\\00selfmade\\ecclaw",
   "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
   "host_project_field": "workspace_dir",
   "host_project_mode": "exact",
-  "chain_id": "relay-chain-20261130-005351",
-  "chain_tag": "1130-0053",
+  "chain_id": "relay-chain-20261130-104811",
+  "chain_tag": "1130-1048",
   "initiator_session": "unknown",
+  "status": "running",
   "auto_relay": true,
+  "current_stage": 1,
   "max_stages": 4,
-  "started_at": "2026-11-30T00:53:51.5333146+08:00",
+  "next_session_id": "bc55d9bb-0a97-4ab5-a266-5813ffb8ac5d",
+  "started_at": "2026-11-30T10:48:11.6572156+08:00",
   "started_by": "start-relay.ps1",
   "protocol": "docs\\AGENT-RELAY.md",
   "adaptation_note": "docs\\RELAY-ADAPTATION.md",
   "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
-  "next_stage_target": "C9 分离窗口 / 工具栏（窗口生命周期与数据同步口径补齐）",
+  "next_stage_target": "C10 分离窗生命周期与查找条（C9 遗留环：R6 分离窗页内查找可见反馈 + R2 主窗关闭随关分离窗 + R1 评估）",
   "model_policy": {
     "preferred": "minimax/MiniMax-M3",
     "fallback_day": "custom_provider:provider-aa5659/auto",
@@ -43,66 +49,8 @@
     "same acceptance failed twice -> status=blocked",
     "two consecutive stages over the tool call budget -> status=blocked"
   ],
+  "stages": [],
+  "sessions": [],
   "notes": [],
-  "blocked_on": [],
-  "sessions": [
-    "923b7749-f551-4b9e-94f8-6a5068e0a8e8",
-    "2e0864d8-6849-488d-922a-b708436f51fa",
-    "5466d4b1-2821-4a7f-a4d8-3415b2cb13d8"
-  ],
-  "stages": [
-    {
-      "id": 1,
-      "title": "stage 1 C9 取证与范围裁定（产品码零改动）",
-      "deliverable": "docs\\relay\\stage-1-c9-inventory.md",
-      "acceptance": "C9 达笔分离窗口/工具栏真身重取（渲染层 chunk + 主进程，逐条记原文+偏移+结论：createDetachedWindow/PanelMode/attachAllTo-detachAllFrom 换父不重载/主进程单点广播 sendTo(panel.hostWindows())/BroadcastChannel 0 命中/工具栏=页内 React 组件且 browser-toolbar.html 无引用/渲染层 detach 调用点 0）；ecclaw 现状现场核（1 个 BrowserWindow、WebContentsView 标签页、owner 注入、IPC 113 条、8 条推送只发单窗、preload 两套、host:set-viewport 单例单值、状态真源）；写死 15 条裁定（分离粒度=面板级/形态=第二 BrowserWindow+第二渲染入口/窗口参数照抄达笔/入口自建/模式状态机 embedded-detached-hidden 本链不做 hidden/set-viewport 按窗口分槽/同步=主进程单点广播+全量快照不引 BroadcastChannel 不新增状态层/同步范围=标签页+分组+activeTab+模式+置顶+8 条推送广播化而设置项不广播/时机=创建快照+变更全量广播+窗口事件单播/登录态不参与同步/不做独立工具栏窗/工具栏=分离窗内浏览器 chrome 沿用 wb- 约定 detached 追加 btn-pin-on-top 与 btn-detach-merge/#tab-strip 挂 data-mode/命令集合=扁平 browser:cmd:* 本链只新增 detach merge toggle-always-on-top 三条/分离态是窗口级 mode 非第 10 个 view 不改 View 枚举与 data-view 语义/边界冲突仅一处共用样式不共用状态）；裁定触及新 IPC 且需契约变更 ⇒ 全量 L1 必跑 run185（基线 run184f = 3070 PASS / 0 FAIL / 3 SKIP / 107 套）；MCP 工具数恒 27 不变；无新增依赖；Stage 2 写集 = 新建 3（src/browser-detached.html、src/browser-detached/main.ts、src/browser-detached/browser-detached.css）+ 改动 ≤11；本阶段产品码零改动",
-      "session_id": "923b7749-f551-4b9e-94f8-6a5068e0a8e8",
-      "result": "stage 1 C9 evidence and scope ruling closed, product code untouched (0 changes). Dabi side re-taken from the 2026-11-17 asar snapshot at the render-layer chunks and the main-process chunk: detached window = createDetachedWindow (frameless 1080x720/min 800x600, show:false then show+focus, alwaysOnTop default true with level floating, contextIsolation+sandbox, no parent and no separate partition, placed at main-window bounds +48px and clamped); granularity is PANEL level (PanelMode embedded/detached/hidden), not per tab; re-parenting uses contentView addChildView/removeChildView over the SAME webContents (attachAllTo/detachAllFrom) so no reload and login state is shared for free; cross-window sync is a single main-process broadcast sendTo(panel.hostWindows(),...) with no BroadcastChannel anywhere and no settings in the broadcast set; timing = full snapshot on did-finish-load, full broadcast on change, single-window push on focus/blur/fullscreen; toolbar is a PAGE-INTERNAL React component (id toolbar, #tab-strip carries data-variant + data-mode, #btn-pin-on-top and #btn-detach-merge only in detached state, #nav-bar), browser-toolbar.html has zero asar references so there is NO separate toolbar window and no toolbar toggle setting, and the render layer has ZERO detach entry points so C9 must build its own entry. ecclaw side verified on the spot: exactly one BrowserWindow (electron/main/index.ts:187), all window.open denied at index.ts:241, tabs are WebContentsView (browser-host.ts:427) with owner injected at :285 and addChildView/removeChildView already paired (:445/:709), 113 IPC channels, all 8 main-to-renderer pushes sent to a single window only, two preload bridges, contract truth source electron/shared/types.ts, five self-drawn toolbars and no command palette, settings flat top-level keys with shallow merge, in-memory state lives in the single main-process BrowserHost instance. Ruling written down as 15 items (see docs/relay/stage-1-c9-inventory.md section 4), including the easiest-to-miss one: host:set-viewport is a single-valued singleton (index.ts:352 -> host-service.ts:210 -> browser-host.ts:812) and MUST be slotted per target window. Gate ruling: new IPC (3 browser:cmd:* channels) AND contract change are both touched, so a FULL L1 run185 is mandatory against baseline run184f = 3070 PASS / 0 FAIL / 3 SKIP over 107 suites; MCP tool count stays 27; no new runtime dependency. Stage 2 write set declared: create 3 (src/browser-detached.html, src/browser-detached/main.ts, src/browser-detached/browser-detached.css) + change at most 11 (electron/main/index.ts, electron/main/browser-host.ts, electron/main/host-service.ts, electron/preload/index.ts, electron/shared/types.ts, electron.vite.config.ts, src/views/Workbench.tsx, src/App.tsx, src/ui-prefs.ts, tools/suites/phase95-e2e.cjs, tools/lib/suite-paths.cjs); 8 risks and 5 unverified items registered. Verdict: implementable, not blocked.",
-      "docs_backfill": "docs/relay/stage-1-c9-inventory.md, docs/relay/stage-1-c9-evidence.md, docs/relay/stage-1-c9-ecclaw-now.md, dabi raw evidence C:/Temp/ecclaw-verify/stage1-c9-dabi-evidence.md",
-      "status": "done",
-      "finished_at": "2026-11-30T01:15:27.6484483+08:00"
-    },
-    {
-      "id": 2,
-      "title": "stage 2 C9 实施分离窗口与工具栏",
-      "deliverable": "docs\\relay\\stage-2-c9-implementation.md",
-      "acceptance": "按 stage-1 §4 的 15 条裁定实施 C9 分离窗口/工具栏，写集严格限于 stage-1 §6（新建 3：src/browser-detached.html、src/browser-detached/main.ts、src/browser-detached/browser-detached.css；改动 ≤11）。要点：分离粒度=面板级；形态=第二个 BrowserWindow + 第二渲染入口；标签页 view 换父不新建 webContents 不重载（登录态天然共享）；窗口参数照抄达笔（无边框自绘 chrome、1080x720/min 800x600、show:false→show+focus、alwaysOnTop 默认 true + level floating、无 parent/无独立 partition、落位主窗 bounds +48px 并 clamp）；触发入口自建（达笔渲染层 0 调用点）；模式状态机 embedded/detached（宿主级单例，本链不做 hidden）；host:set-viewport 按目标窗口分槽（payload 增可选窗口标识，缺省=主窗，旧调用零改动）；同步=主进程单点广播+全量快照（不引 BroadcastChannel、不新增状态层）；同步范围=标签页+分组+activeTab+模式+置顶+现存 8 条推送全部广播化（设置项不广播）；同步时机=创建时推全量快照/变更时全量广播/窗口事件单播本窗；登录态与 partition 不参与同步；不做独立工具栏窗口（达笔证伪）；工具栏=分离窗内浏览器 chrome（沿用 wb-* 约定，detached 态追加 #btn-pin-on-top 与 #btn-detach-merge，#tab-strip 挂 data-mode）；命令集合=扁平 browser:cmd:*，本链只新增 browser:cmd:detach / browser:cmd:merge / browser:cmd:toggle-always-on-top 三条；分离态是窗口级 mode 非第 10 个 view（不改 View 枚举、不改 data-view 语义）；边界冲突仅一处共用样式不共用状态。新增 IPC 必同步改 electron/shared/types.ts + electron/preload/index.ts 白名单；MCP 工具数恒 27 不变；不新增运行时依赖；不改 MCP 工具面；断言并入既有 tools/suites/phase95-e2e.cjs（不新建套件文件）；本阶段须当场核 stage-1 §8 的 U1-U5 并落 docs/relay/stage-2-c9-implementation.md；pnpm typecheck 与 pnpm build 必须通过；全量 L1 留 stage 3（run185，基线 run184f = 3070 PASS / 0 FAIL / 3 SKIP / 107 套）",
-      "result": "stage 2 C9 实施完成，写集零越界：新建 3（src/browser-detached.html、src/browser-detached/main.ts、src/browser-detached/browser-detached.css）+ 改动 8（electron/main/index.ts、browser-host.ts、host-service.ts、electron/preload/index.ts、electron/shared/types.ts、electron.vite.config.ts、src/views/Workbench.tsx、tools/suites/phase95-e2e.cjs）；src/App.tsx、src/ui-prefs.ts、tools/lib/suite-paths.cjs 未改（裁定 14 不动 View 枚举与 data-view 语义）。15 条裁定全部落地：模式状态机 embedded/detached 为主进程单例 BrowserHost 内的宿主级单例（不做 hidden）；形态=第二个 BrowserWindow（无边框自绘 chrome、1080x720/min 800x600、show:false→show+focus、alwaysOnTop 默认 true + level floating、无 parent/无独立 partition、落位主窗 bounds +48px 并 clamp）+ 第二渲染入口 browser-detached.html；标签页 view 换父不新建 webContents 不重载（同一批 webContents addChildView/removeChildView）⇒ 登录态天然共享；触发入口自建（工作台 wb-detach 按钮，走 IPC 不走 window.open）；host:set-viewport 按目标窗口分槽（Map 分槽 + payload 增可选窗口标识，缺省=主窗，旧调用零改动）；同步=主进程单点广播 broadcastToHostWindows + 全量快照 browser:panel-snapshot（无 BroadcastChannel、无新状态层）；8 条 main→renderer 推送全部广播化（host:download-event / host:tab-updated / host:find-result / host:find-command / host:write-approval-request / -update / host:host-event / files:changed），设置项不广播；工具栏=分离窗内浏览器 chrome（沿用 wb-*，detached 态追加 #btn-pin-on-top 与 #btn-detach-merge，#tab-strip 挂 data-mode），不做独立工具栏窗口；命令集合恰好 3 条扁平 browser:cmd:detach / browser:cmd:merge / browser:cmd:toggle-always-on-top；边界冲突仅一处且共用样式不共用状态。U1-U5 当场核结论：U1 分离窗与主窗同一 preload 文件 ⇒ window.ecclaw 必然注入（已核构建产物仅 require electron）；U2 set-viewport 新形状 target 可选、缺省=主窗、向后兼容；U3 单窗时广播收件人集合等价旧单窗 ⇒ 既有断言零红面；U4 Workbench 只碰 3 处（panelMode 订阅 / viewport effect / detached 占位），既有 wb-* testid 与 data-view 未动；U5 分离入口走 IPC 绕开 window.open 全 deny。pnpm typecheck 0 error；pnpm build 成功（out/renderer/browser-detached.html 2.77kB + assets js 7.50kB + css 6.93kB）；C9 静态断言并入 phase95-e2e.cjs 且自检 39 PASS / 0 FAIL。全量 L1 未跑（属 stage 3 run185）。偏离裁定 4 条已在产物 §6 写明（分离窗关闭改为合并回主窗而非销毁标签页；分离窗 sandbox:false 与主窗自洽；分组数据主进程只读解析渲染侧落盘态避免 main→src 耦合；写审批广播但主进程仍唯一裁决）。风险 R1（分离态分组归属按 partition+url 对拍，导航后可能掉组）未修，stage 3 须重点实测。",
-      "docs_backfill": "docs/relay/stage-2-c9-implementation.md",
-      "status": "done",
-      "finished_at": "2026-11-30T01:45:23.4373849+08:00"
-    },
-    {
-      "id": 3,
-      "title": "stage 3 C9 验证与门禁（全量 L1 run185）",
-      "deliverable": "docs\\relay\\stage-3-c9-l1-diff.md",
-      "acceptance": "跑全量 L1（新窗口 + 新 IPC ⇒ 必跑全量），基线 run184f = 3070 PASS / 0 FAIL / 3 SKIP；逐套对拍，任何新增红必须归因（真 bug / 断言脆弱 / 多实例假红），不回退产品去迁就旧断言；结论写入 docs\\relay\\stage-3-c9-l1-diff.md。本阶段写集 = 交付物 + tools/suites/* + tools/lib/*（只改断言）；若归因结论为真 bug 且必须改产品码才能让门禁转绿，则该改动须在产物中显式记为「写集外最小修复」并附复测证据（不回退产品、不迁就旧断言）。",
-      "result": "stage 3 C9 full L1 gate closed. Two full L1 runs. run185a = 3085 PASS / 15 FAIL / 4 SKIP (5 suites red); every red triaged as missing fixtures 8897/8898, multi-instance false red, or one fragile assertion; none is a C9 defect. Authoritative run185b after fixes = 3116 PASS / 0 FAIL / 4 SKIP, 0 suites red. Versus baseline run184f (3070/0/3): +46 PASS / +1 SKIP, the +46 being exactly the new C9 assertions (phase95-e2e 425 -> 471); +1 SKIP is the phase96 OS-level real-key environment difference. typecheck RC=0, pnpm build OK, out/renderer/browser-detached.html present. One out-of-write-set product fix was made and is recorded in section 10: the session-persistence race in electron/main/browser-host.ts where closing a page within ~0.4s of opening it left the tab unsaved. Leftovers recorded for stage 4: R6 detached find-in-page has no visible feedback, R2 detached-window process handling after the main window closes, and the environment discipline (start fixtures 8897/8898 first, no second ecclaw instance during the run).",
-      "docs_backfill": "docs/relay/stage-3-c9-l1-diff.md",
-      "finished_at": "2026-11-30T10:33:00+08:00",
-      "status": "done"
-    },
-    {
-      "id": 4,
-      "title": "stage 4 C9 收尾与交接",
-      "deliverable": "docs\\relay\\stage-4-c9-closeout.md",
-      "acceptance": "Update README.md (section 5.x delivery log + section 8 status), task.md, docs/relay.json status=done; write the final handoff handoff-ecclaw-phase<next>-final-<date>.md plus next chain candidates; handoff-*.md and prompt-*.md are NOT committed (project rule 9). Record the two leftovers from stage 3 section 10 as candidate follow-ups (R6 detached find-in-page visible feedback; R2 detached-window process handling after the main window closes) and restate the environment discipline (start fixtures 8897/8898 first; no second ecclaw instance during the run). The stage 3 out-of-write-set product fix (session-persistence race in electron/main/browser-host.ts) must be named in the closeout.",
-      "result": "stage 4 C9 closeout done. Deliverables: docs/relay/stage-4-c9-closeout.md, README section 5.159 (phase 154) plus nav line and section 8 current-status block, task.md phase-154 entry, final handoff handoff-ecclaw-phase154-final-2026-11-30.md (not committed, rule 9). Chain record: stage 1 wrote 15 rulings with zero product code; stage 2 shipped the detached panel window and in-window toolbar (new 3 + changed 8 files, exactly 3 new IPC channels browser:cmd:detach/merge/toggle-always-on-top, re-parent without reload, main-process single-point broadcast, per-window viewport slots, MCP tools stay 27, no new dependency); stage 3 full L1 gate run185b = 3116 PASS / 0 FAIL / 4 SKIP over 107 suites, 0 red suites, +46 PASS vs baseline run184f exactly the new C9 assertions, plus one out-of-write-set product fix named in the closeout (session-persistence race in electron/main/browser-host.ts, pre-existing, C9 only amplified). The 4 stage-2 deviations were all kept. Leftovers registered as next-chain candidates: R6 detached find-in-page has no visible feedback, R2 detached-window process handling after the main window closes, R1 transient group-ownership flicker root-fix (snapshot needs runtime tabId-to-groupId), and the 4 remaining C2 give-way rulings. Environment discipline restated: start fixtures 8897/8898 before any L1 run and allow no second ecclaw instance during the run. The C9 write set is already committed and pushed by the human (42527fa + housekeeping 030f5e5/8914448/8b9de5a); this closeout's three tracked files await human commit. No next link spawned (final stage).",
-      "docs_backfill": "docs/relay/stage-4-c9-closeout.md",
-      "finished_at": "2026-11-30T10:37:18+08:00",
-      "status": "done"
-    }
-  ],
-  "ledger_docs": [
-    "docs\\relay\\stage-1-inventory.md",
-    "docs\\relay\\stage-1-c9-inventory.md",
-    "docs\\relay\\stage-1-c9-evidence.md",
-    "docs\\relay\\stage-1-c9-ecclaw-now.md",
-    "docs\\relay\\stage-2-c9-implementation.md",
-    "docs\\relay\\stage-3-c9-l1-diff.md"
-  ],
-  "current_stage": 4,
-  "status": "done",
-  "next_session_id": "",
-  "updated_at": "2026-11-30T10:37:46.0736393+08:00"
+  "blocked_on": []
 }
