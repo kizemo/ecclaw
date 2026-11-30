@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "C12 stage 4: 收尾与交接 [1130-1757]",
+    "acceptance": "docs/relay/stage-4-inventory.md holds: (a) C12 four-stage delivery summary (stage1 取证与范围裁定 / stage2 实施 / stage3 全量 L1 门禁 / stage4 收尾), (b) verification evidence (run190 = 107 suites / 3206 PASS / 0 FAIL / 5 SKIP, exit code 0, per-suite diff vs run188 = only 2 suites differ: phase95-e2e +32 PASS = the 32 new C12 assertions, phase96-e2e -1 PASS / +1 SKIP = conditional assertion skip, not a regression), (c) the residual risks and the two pre-existing tooling findings, (d) the README/task.md updates and the handoff path, (e) the open human checkpoints (git commit/push/tag, release artifacts, phase96 live re-verify on a live kernel, OS-level window state on real hardware, DetachedWindowControls consolidation), (f) next-chain candidates in priority order, (g) a plain-language summary. README.md gains a new stage section plus an updated current-state section; task.md gains the stage-4 entry; the final handoff is written at the repo root and NOT committed; the ledger goes to status=done through docs/relay/relay-ledger.ps1 with stage_done=4, bump_current_stage and an empty next_session_id. No product code change, no suite change, no git write operation.",
+    "deliverable": "docs/relay/stage-4-inventory.md",
+    "session_id": "5d2222ed-3cef-43ee-91ec-e8e415db41e8",
+    "status": "pending"
+  }
+}
