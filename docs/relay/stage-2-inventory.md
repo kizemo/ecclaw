@@ -1,177 +1,135 @@
-# Stage 2 · C12 实施：分离窗窗口控件补齐 [1130-1757]
+# Stage 2 · C13 实施（8 套件输出统一 + 跑批器兜底）[1130-2110]
 
-> 链：relay-chain-20261130-175753 · link relay-02of04 · session 0a443caf-6f74-4ae3-a6af-3de24a05eae8
-> 基线 run188 = 107 套 / 3175 PASS / 0 FAIL / 4 SKIP
-> 规格源：`docs/relay/stage-1-inventory.md`（本环裁定为约束性输入，§4/§5 写集与闸门口径照它执行）。
-> 时间：2026-11-30 19:11 (+08)。
+> 链：`relay-chain-20261130-211002` · link `relay-02of04` · 会话 `00054ee4-f9fe-4464-a0bf-5b37c8275057`
+> 目标句：C13 = 回归计数口径修复：让全部 107 套件的 PASS/FAIL/SKIP 都能被跑批器记账，消除「套件全炸但账面全绿」的静默失败面。
+> 写集：Stage 1 §5 写死的 9 个文件；产品码（`electron/` `src/` `resources/`）零改动；`tools/regress-diff.cjs` 未改。
+> 本环**未执行任何 git 写操作**（commit / push / tag / stash / checkout 均无）。
 
-## 0. 本环结论（先看这段）
+---
 
-C12 立项的 4 项全部落地并逐条有动态证据：分离窗补上了达笔同款的**红绿灯窗口按钮组**（关闭 / 最小化 / 缩放），
-缩放语义按达笔口径分「Alt+点击 = 最大化、普点 = 全屏」；置顶按钮补上 `aria-pressed` / `aria-label`；
-导航条新增「停止加载」按钮，加载中与「刷新」二选一。
+## 0. 本环执行背景（如实记录）
 
-产品码只动了 6 个文件、零新依赖、零 MCP 变更（工具数仍 27）、无任何 git 写操作。
-本环**未跑全量 L1**（按 stage 1 闸门裁定，新增 IPC ⇒ 全量 L1 归 stage 3）。
+- 上一环（stage 2 首试，会话 `f5b9c89e-52c6-4c09-808e-bdf857d4f1d3`）于 **21:57 被 429 打死**
+  （`relay-spawn-output/f5b9c89e-….txt`：`API Error: 429 已达到 Token Plan 用量上限`），
+  死亡前已完成 9 文件实现、`pnpm typecheck`、两轮 8 套件实测，**未写本产物、未回写台账**。
+- 本环由驱动在同一链内以新会话 id 续起（夜间回退模型 `deepseek-v4.1-flash-1017`），
+  **继承工作树中的实现**，逐文件复核后**用最终代码重跑全部 8 套件**，产出本环证据。
+- 未回退、未放宽上一环的任何改动；产品码仍未动（`git status` 中无 `electron/` `src/` `resources/` 变更）。
 
-## 1. 实施总表
+## 1. 实施清单（9 文件，逐文件）
 
-| # | stage 1 裁定项 | 落点文件 | 实施要点 |
+| # | 文件 | 实施内容 | 断言定义数（改前→改后） |
 |---|---|---|---|
-| A | 窗口按钮组（红绿灯） | `electron/main/index.ts`、`electron/preload/index.ts`、`src/browser-detached.html`、`src/browser-detached/browser-detached.css`、`src/browser-detached/main.ts` | 3 颗 12px 圆点；聚焦彩色 / 失焦降灰；符号 hover 才显；容器与按钮均 `no-drag`（不抢窗口拖拽区） |
-| B | 缩放语义 | 同上（同一个组件的两条命令） | `Alt+点击 → window:cmd:window-toggle-maximize`；普点 → `window:cmd:window-toggle-fullscreen` |
-| C | 置顶按钮无障碍属性 | `src/browser-detached.html`、`src/browser-detached/main.ts` | 静态 `aria-label="窗口置顶"` / `aria-pressed="false"`；运行时随 `snap.alwaysOnTop` 同步 `aria-pressed` |
-| D | 加载中切「停止」 | `src/browser-detached.html`、`src/browser-detached/main.ts` | `#btn-stop`（`data-testid="wb-stop"`、缺省 hidden）；`loading` 由 `HostTabInfo.loading` 驱动；点击走**既有** `host:stop`（零新 IPC 语义） |
+| 1 | `tools/suites/agent-guard-e2e.cjs` | 保留整块 JSON 诊断，追加 `record()` 7 条 `[*] PASS/FAIL`；退出码由恒 0 改为 `nFail?1:0` | 0 → 7 |
+| 2 | `tools/suites/agent-two-stage-e2e.cjs` | 同上 + 第 8 条 `mcpErrorCount===0`；退出码同上 | 0 → 8 |
+| 3 | `tools/suites/login-state-e2e.cjs` | 合成断言拆为 2 条 `[*]`（`hasCookie` / `hasPartition`），保留 `[1][2][3]` 诊断与「断言整体通过」行；`phase` 由跑批器传入 | 1 合成 → 2 |
+| 4 | `tools/suites/phase4v-e2e.cjs` | `record()` 原文 `PASS:/FAIL:` 保留，追加等价 `[*]` 行 + 收尾「断言合计」 | 17 → 17（口径可计） |
+| 5 | `tools/suites/poll-subscribe-e2e.cjs` | 7 条合成判定逐条 `record()`，保留 `[0]..[7]` 诊断 | 7 → 7（口径可计） |
+| 6 | `tools/suites/scope-e2e.cjs` | `record()` 已合规；新增 **phase 缺失/非法 ⇒ `[*] FAIL` + exit 1**，禁止再报「整体通过 = true（0/0）」；保留 15 条判据 | 15 → 15（首次真正执行） |
+| 7 | `tools/suites/two-stage-e2e.cjs` | 2 条断言逐条 `[*]`，保留 `[1]..[4]` 诊断 | 2 → 2（口径可计） |
+| 8 | `tools/suites/whitelist-e2e.cjs` | 5 条断言逐条 `[*]`，保留 `[0]..[7]` 诊断 | 5 → 5（口径可计） |
+| 9 | `tools/run-gui-suites.cjs` | ① 计数/`bad` 口径按 Stage 1 §4；② summary 逐套 + ZERO/缺段/豁免/SKIP_HEAVY 单列；③ `REAL_PHASE_PLANS`（scope p1→p2→p3、login-state set→check）+ 段间重启（仅自起实例）+ `waitBridgeRefreshed`；④ 退出码按 §4.5；⑤ 套件间白名单隔离（见 §4 偏离 A） | — |
 
-## 2. 逐项明细
+**未改**：`SELF` / `ISOLATED` / `REAL` 三张表归属、单套 10 分钟上限、跑批互斥锁语义、`tools/regress-diff.cjs`、产品码、其它 99 套。
 
-### 2.1 A/B：窗口按钮组
+## 2. 断言强度审计（零放宽）
 
-- **主进程**（`electron/main/index.ts`，紧邻既有 `browser:cmd:detach/merge/toggle-always-on-top`）：新增 4 个 handler
-  `browser:cmd:window-minimize` / `window-toggle-maximize` / `window-toggle-fullscreen` / `window-close`。
-  四者都用 `BrowserWindow.fromWebContents(e.sender)` 解析**发起窗口** ⇒ 分离窗点自己的按钮，只作用于自己，不误伤主窗。
-  `close` 走 `win.close()`；分离窗既有 `win.on('close') → preventDefault() + mergePanel()` 拦截 ⇒ **语义 = 合并回主窗口，不销毁标签页/会话**。
-- **preload**（`electron/preload/index.ts`）：新增 `window` 命名空间（`minimize/toggleMaximize/toggleFullscreen/close`），
-  全部 `ipcRenderer.invoke('browser:cmd:window-*', …)`。原有 `browser` / `host` 组未动。
-- **渲染**（`src/browser-detached.html`）：导航条最左新增
-  `<div id="wb-window-controls" class="wb-window-controls no-drag" role="group" aria-label="窗口控制">`，
-  内含 `#btn-window-close` / `#btn-window-minimize` / `#btn-window-zoom`，各带 `aria-label`（关闭 / 最小化 / 缩放）与
-  内层 `<span class="wb-traffic-symbol">`。
-- **样式**（`src/browser-detached/browser-detached.css`）：`:root` 增 5 个 `--traffic-*` token
-  （`--traffic-close:#ff5f57` / `--traffic-minimize:#febc2e` / `--traffic-zoom:#28c840` /
-  `--traffic-unfocused-bg:#4b4b4b` / `--traffic-unfocused-border:#6a6a6a`），
-  `[data-theme='light']` 增亮色失焦两档（`#c4c4c4` / `#b0b0b0`）。
-  `.wb-traffic-btn` 12×12、`box-sizing:border-box`、`-webkit-app-region:no-drag`；
-  `.wb-traffic-symbol{opacity:0}` + `:hover{opacity:1}`；
-  `[data-window-focus='0'] .wb-traffic-btn{background:var(--traffic-unfocused-bg);border-color:var(--traffic-unfocused-border)}`。
-  另补 `.wb-btn[hidden]{display:none}`（作者样式会盖掉 UA 的 `hidden`，缺这条「停止」按钮藏不住）。
-- **焦点联动**（`src/browser-detached/main.ts`）：`focus` / `blur` 监听 ⇒ 写 `document.documentElement.dataset.windowFocus`，
-  HTML 初始 `data-window-focus="1"`。
+- **定义数**：Stage 1 审计锚点 `63 = 7+8+2+17+7+15(6+4+5)+2+5`，未新增第 64 种断言。
+  `agent-guard` 的 7 条与 `agent-two-stage` 的 8 条是 Stage 1 §3.5 明确授权的唯一新增，
+  判据全部取自 `out.*` 已采集字段，不新增观测点/环境依赖。
+- **执行数 = 65**：`login-state` 由跑批器接线后 `set`/`check` 两段各执行 2 条（2×2=4），
+  其余定义与执行一一对应 ⇒ 65 = 63 − 2 + 4。**此为定义数/执行数的偏离登记**：
+  Stage 3 换算须按 **63 定义**对账、按 **65 执行**记账；不是充数，是 Stage 1 §3.4 接线后的必然结果。
+- 原有诊断文案：8 个套件全部保留（JSON blob、`[n]` 行、`PASS:/FAIL:` 原文、收尾汇总行）——只追加，不删改。
+- 退出码收紧点仅 2 处且均为 Stage 1 授权：两个零断言套件改为 `nFail?1:0`；
+  `scope` 的 phase 缺失改为显式失败。其余套件的 `ok/rc` 判据逐字未动。
 
-### 2.2 C：置顶按钮
+## 3. 跑批器兜底（按 Stage 1 §4 落地）
 
-`#btn-pin-on-top` 静态补 `aria-label="窗口置顶"` + `aria-pressed="false"`；
-`renderBar()` 里随 `snap.alwaysOnTop` 同步 `aria-pressed`（与既有 `data-always-on-top` 并存，不断行为）。
+- **RED** = `FAIL>0`，或 `rc≠0` 且未被豁免；`FAIL=0` 的 `rc≠0` 在 summary 行尾加 `RC_FAIL=1` 并计入 `bad`。
+- **EXEMPT**（单列、不计红、不隐身）：`ENOENT` 且路径在 `<repo>/tools/fixtures/` 之外 ⇒ `ENV_MISS`；
+  首条错误含 `CDP 主应用目标未就绪` ⇒ `MULTI_INSTANCE_FAKE_RED`。本环 8 套实测无豁免项。
+- **ZERO** = `PASS=0 && FAIL=0 && rc=0` ⇒ 单列，不绿不红；本环 `ZERO=0`。
+- **缺段**：复用用户 9223 时只跑首段，其余行尾 `phases_skipped=… reason=reused_user_instance` 并入缺段清单；
+  本环自起 9238 实例，`缺段=0`。
+- **SKIP** 独立计数、永不算红；`SKIP_HEAVY`（SKIP≥PASS 且 PASS≥1）单列提示；本环 `SKIP=0`。
+- **summary 逐套可见**：每套一行（多段合并相加，`phases=` 标行尾）；文件尾部四段统计行以两空格缩进，
+  不被差分器 `^(\S+): PASS=` 误当成套件。整体 `bad>0 ⇒ exit 1`，否则 0。
 
-### 2.3 D：加载中切「停止」
+## 4. 偏离与风险登记（Stage 3 必须带着走）
 
-- `renderBar()`：`const loading = active?.loading === true` ⇒ `reloadBtn.hidden = loading` / `stopBtn.hidden = !loading`。
-- `HostTabInfo.loading` 是**既有**契约（`electron/shared/types.ts:322`），主进程 `tabs()` 里 `loading: wc.isLoading()` 为实时值，
-  `did-start-loading` / `did-stop-loading` 都会触发 `emitTabs()` → 广播 `host:tab-updated` ⇒ 分离窗与主窗同步收。
-  **本环零契约改动**。
-- 点击 ⇒ `api.host.stop()`（宿主既有 IPC，`electron/preload/index.ts:206`）。
+- **A. 套件间白名单隔离（Stage 1 §5 未列、属写集内新增行为）**：
+  REAL 套件跑前快照 `%APPDATA%/ecclaw/ecclaw-settings.json` 的 `hostWriteGuardAllowlist`，跑完还原。
+  真因：`scope` p2/p3 会落盘 `127.0.0.1/localhost` persistent 条目 ⇒ 后续 `two-stage/whitelist`
+  根本不弹卡而假红（首轮 two-stage 0/2，隔离后本轮 2/0）。只动这一个键，套件内部阶段之间不还原。
+  **判定**：属「让逐套对拍可信」的跑批器级必要隔离，非产品码、非断言放宽；若 Stage 3 认为越界可整段回退，
+  但回退后 two-stage/whitelist 的红必须按「跨套件污染」归因而非产品缺陷。
+- **B. 63 定义 / 65 执行**（§2）：Stage 3 换算表必须显式说明 +2 来自 login-state 双段执行。
+- **C. `two-stage` deny 段仍未接线**（Stage 1 §7 风险 3）：本链不修，登记下一链候选。
+- **D. `regress-diff.cjs` 日志名不一致未修**：Stage 3 差分必须 `--logs` 指向实际日志目录；登记下一链候选 ②。
+- **E. agent 两套依赖真实 LLM + MCP 点击**：本轮全绿（7/0、8/0），Stage 3 全量仍可能因模型行为转红，须归因不回退。
 
-## 3. 偏差记录（有据可查，非静默）
+## 5. 验证证据（可复跑）
 
-**偏差 1 · 未改 `electron/shared/types.ts`（写集外）。**
-`EcclawApi`（types.ts:1178）里没有 `window` 组，只改 preload 会直接 typecheck 失败。
-stage 1 的写集明确不含 types.ts ⇒ 采取**两侧各自声明同名同形**的做法：
-`electron/preload/index.ts` 与 `src/browser-detached/main.ts` 各写一份 `interface DetachedWindowControls { minimize/toggleMaximize/toggleFullscreen/close }`，
-渲染侧用 `(api as EcclawApi & { window: DetachedWindowControls }).window` 取用。
-**代价**：改一处必须同步另一处。**建议 stage 4 收口**（把该接口上提到 types.ts 的 `EcclawApi.window`），
-需人工批准写集（types.ts 不在本链写集内）。
-
-**偏差 2 · 套件断言由「恰好 3 条 browser:cmd:*」改为「恰好 7 条」。**
-产品因 C12 合法新增 4 条命令通道 ⇒ 按家规「改断言、不回退产品」更新计数断言（3→7），非测试放宽。
-
-## 4. 套件断言（不新建套件，并入 `tools/suites/phase95-e2e.cjs`）
-
-新增 32 条 C12 断言（静态 21 + 动态 11），全部 PASS：
-
-- **静态接线（21）**：4 条命令通道齐备 / preload 4 条都走 invoke / 主进程按 `event.sender` 解析发起窗口 /
-  分离窗含窗口按钮组容器与 3 颗按钮 / 三颗带 aria-label / 置顶按钮带 aria-pressed+aria-label /
-  含停止按钮且缺省 hidden / 三色 token 齐备 / 失焦降灰规则 / hover 才显符号 + no-drag / hidden 优先级 /
-  缩放 Alt 语义 / 三颗按钮都接上桥 / 停止按钮接 `host.stop` / loading 驱动切换 / 置顶态同步 aria-pressed。
-- **动态（11，真开分离窗 + CDP 观测）**：
-  分离窗 CDP 目标就绪 / 容器类名含 `no-drag` / **三颗圆点实测 12×12** 且各带 aria-label /
-  `aria-pressed` 随置顶态同步 / 桥对象可用 / `data-window-focus` 已上报 /
-  「刷新 / 停止」二选一 / **加载中切「停止」** / **点「停止」后加载被掐断** /
-  **服务端侧铁证：请求到达过但响应从未送达**（`slowHits=1, slowDelivered=0`）/ 点「关闭」⇒ 模式回 `embedded` 且分离窗已销毁。
-
-**「停止」为什么要有服务端侧证据**：只翻 UI 状态不等于真掐断加载。
-故在 mock 小站加 `/slow`（6s 延迟响应）与服务端计数器：
-`hits≥1` 证明请求确实到了服务器，`delivered=0` 证明响应从未送达 ⇒ 加载是被 abort 掉的。
-（`req.on('close')` 在客户端断开时清定时器，避免写已断开的 socket。）
-
-**一次假红及其归因（不迁就断言）**：首轮跑出过 2 条红（`reloadHidden:false, stopHidden:true`）。
-根因**在测试写法**：套件里 `await host.navigate(url)`，而宿主 `navigate()` 内部 `await this.safeLoad(tab, url)`
-⇒ 等到 6s 慢响应到达才返回，等我们再看按钮时加载早已结束。
-改成 fire-and-forget（不 await）后复测即绿。产品代码无缺陷，未回退任何产品行为。
-
-## 5. 门禁证据（实测，仓库根）
+- **typecheck**：`pnpm typecheck` 通过（上一环 21:34 执行，输出仅命令回显无错误行：`C:/Temp/ecclaw-verify/c13-typecheck.txt`）。
+- **build**：`pnpm build`（`electron-vite build`）**rc=0**（本环执行，`C:/Temp/ecclaw-verify/c13-stage2-build.log`）。
+- **8 套件全量重跑（最终代码）**：
+  `node tools/run-gui-suites.cjs agent-guard agent-two-stage login-state phase4v poll-subscribe scope two-stage whitelist`
+  输出 `C:/Temp/ecclaw-verify/c13-stage2-8suites-final.txt`，逐套 summary：
 
 ```
-pnpm typecheck                      # RC=0（tsc node + web，零错误）
-pnpm build                          # RC=0
-                                    #   out/main/index.js 658.74 kB
-                                    #   out/preload/index.js 12.93 kB
-                                    #   out/renderer/browser-detached.html 6.17 kB
-                                    #   out/renderer/assets/browser-detached-*.css 10.20 kB
-                                    #   out/renderer/assets/browser-detached-*.js 16.51 kB
-node --check tools/suites/phase95-e2e.cjs   # RC=0
-node tools/run-gui-suites.cjs phase95       # 611 PASS / 0 FAIL / 2 SKIP
-                                    #   phase95-e2e.cjs        PASS=561 FAIL=0 SKIP=2
-                                    #   phase95-workbench-e2e  PASS=50  FAIL=0
+agent-guard-e2e.cjs: PASS=7 FAIL=0
+agent-two-stage-e2e.cjs: PASS=8 FAIL=0
+login-state-e2e.cjs [set]: PASS=2 FAIL=0
+login-state-e2e.cjs [check]: PASS=2 FAIL=0
+login-state-e2e.cjs: PASS=4 FAIL=0 phases=set,check
+phase4v-e2e.cjs: PASS=17 FAIL=0
+poll-subscribe-e2e.cjs: PASS=5 FAIL=2 rc=1 class=FAIL
+scope-e2e.cjs: PASS=15 FAIL=0 phases=p1,p2,p3
+two-stage-e2e.cjs: PASS=2 FAIL=0
+whitelist-e2e.cjs: PASS=1 FAIL=4 rc=1 class=FAIL
+=== ZERO: 0 个零断言套件 ===
+=== 缺段: 0 个套件阶段未跑全 ===
+=== 豁免: 0 个套件 rc≠0 但不计红 ===
+=== SKIP_HEAVY: 0 个套件 SKIP≥PASS ===
+=== ALL: 59 PASS / 6 FAIL / 0 SKIP（2 个套件有红）===
 ```
 
-- 2 条 SKIP 均为**既有环境类跳过**（与本环无关、非新增）：
-  ①沙箱模式拿不到 OS 级真按键的页内查找路径；②C10 R2「主窗关闭 ⇒ 进程退出」需 OS 级 PID 观察且会终止共享实例。
-- 日志：`C:/Temp/ecclaw-verify/gui-phase95-e2e.log`（仓库外）。
-- MCP 工具数未变（新增是内部 IPC，不注册 MCP）；**零新增依赖**；无 git 写操作（commit/push/tag/stash/checkout 全未执行）。
+- 结论：**有绿会计数**（7/8/4/17/15/2 入账）、**有红会变红**（poll-subscribe、whitelist 计入 `bad` 且 rc=1）、
+  **零断言不再藏绿**（ZERO=0，scope 的 15 条真正执行）。
+- `SKIP=0` 本轮无跳过；`two-stage` 由首轮 0/2 转为 2/0（隔离生效）。
 
-## 6. 已知限制
+## 6. 红套件现状（Stage 3 逐条归因，不在本环结案）
 
-1. **最小化 / 最大化 / 全屏未在真机上点过**（本环是无人值守 GUI 跑批环境，OS 级窗口状态变化无法断言）。
-   已验证的是：命令通道齐备、按 `event.sender` 解析到本窗、渲染层按 Alt 分流正确。真机手测仍需人补一次。
-2. **分离窗没有拖拽区**：`frame:false` 且本环只加了 `no-drag` 的按钮组，整窗目前仍无处拖动。
-   达笔是给标签条/空白处留了拖拽区 —— 属独立议题，未在 C12 裁定内，留后续。
-3. **失焦降灰**只做了 CSS 规则与 `data-window-focus` 上报，未在真机上做「切到别的窗口 ⇒ 三点变灰」的人工目视。
-4. **偏差 1 的类型重复**未消（见 §3）。
+- **poll-subscribe（5 PASS / 2 FAIL，rc=1）**：`next_event#1` 拿到 `kind=page`（非 `observe`）；
+  界面事件流未出现 `observe`。与 run190 同族（当时 3 红，本轮 2 红，`okStop` 已转绿）。
+  **首条事件是 page 不是 observe** 稳定复现，Stage 3 判定是产品语义（watch 未过滤 open 事件）还是断言脆弱。
+- **whitelist（1 PASS / 4 FAIL，rc=1）**：`[2] 票据终态 = undefined`、`hostWriteGuardAllowlist = []`、
+  二次点击仍 `pending`、计数 105→105。首条 `pending+approvalId` 转绿；后 4 条与 run190 同族，
+  **看门狗/票据终态**问题。
+- 归因纪律：真 bug / 断言脆弱 / 多实例假红 / 缺夹具；**不回退产品迁就旧断言**。
 
-## 7. Stage 3 输入与风险
+## 7. L1 基线口径预期（Stage 3 换算）
 
-- **必读**：本文件 + `docs/relay/stage-1-inventory.md` + `docs/plan-relay-next9.md` 的 §Stage 3。
-- **全量 L1 必跑**：本环新增了 4 条 IPC 通道 ⇒ 按 stage 1 闸门裁定，stage 3 必须跑全量 L1，
-  对照基线 **run188 = 107 套 / 3175 PASS / 0 FAIL / 4 SKIP**。
-  跑批前先起 8897/8898 夹具；**禁第二实例**（双实例抢 host-bridge 会造成假红）。
-- 预判风险（发现即归因，不回退产品迁就断言）：
-  1. 有别的套件断言 `browser:cmd:*` 的条数 ⇒ 会因本环 +4 条而红；**改断言**（家规），不回退产品。
-  2. 有套件数 IPC 通道总数（如「MCP/工具数」「通道清单快照」）⇒ 同样只改断言。
-  3. `docs/relay.json` 的 `stages[]` 里**没有 id=3 的条目**（上一环只 append 到 2）⇒
-     本环收官补丁里必须**先 append stage 3、再 stage_done=2**，否则 stage 3 无处挂账。
-  4. `electron/shared/types.ts` 的 `EcclawApi` 若被其他套件按形状断言（截图/结构断言）⇒ 本环未改它，应不受影响。
-  5. `src/lib/tab-groups.ts` 含字面 NUL（HEAD 即存在）⇒ ripgrep 视作 binary，**不要「修」**。
+- run190 = 107 套 / 3206 PASS / 0 FAIL / 5 SKIP。
+- 新口径 = 3206 + **63 定义**（执行 65）− 这 63/65 中的失败条数。
+- 本环 8 套实测：**59 PASS / 6 FAIL**（执行 65）。若 Stage 3 维持此态：
+  预期合计 ≈ **3265 PASS / 6 FAIL / 5 SKIP**；两套红若确认为真产品缺陷，不得为凑绿回退断言。
+- 8 套不再 `PASS=0 FAIL=0` ⇒ `regress-diff.cjs` 对它们的「计数漏计」告警消失 = **修复证据，不是回归**。
+- `phase64/65/66` 的 `rc=1` 将归 `ENV_MISS`（仓外夹具），单列不计红；Stage 3 逐套结案。
+- `phase96` 在线半条断言：Stage 3 只如实记录，不解决。
 
-## 8. 本环写集自证
+## 8. 下一环（stage 3）交接
 
-`git diff --stat`（6 文件，+462/−6）：
+- 先起夹具 8897/8898（本环实测已在听，PID 217420 / 206492）；全量 L1 期间**禁第二个 ecclaw 实例**，
+  跑批器自起 9238 沙箱实例，绝不碰用户 9223。
+- 全量 L1 20–30 分钟 ⇒ 跑批期间用**同一 session id** 定期 `relay-lock.ps1 -Action renew`（TTL 1800s）。
+- 差分命令必须带 `--logs C:/Temp/ecclaw-verify`（或本次实际日志目录）；差分器命名约定本链不修。
+- Stage 3 必交：99 套逐字一致表、8 套换算表（63 定义 / 65 执行）、原 rc=1 套件逐条结案、
+  新 L1 基线数字、`phase96` 现状、两套红归因。
 
-```
-electron/main/index.ts                    |  29 ++++
-electron/preload/index.ts                  |  23 +++-
-src/browser-detached.html                  |  61 ++++++++-
-src/browser-detached/browser-detached.css |  56 +++++++++++
-src/browser-detached/main.ts               |  84 ++++++++++++-
-tools/suites/phase95-e2e.cjs              | 215 +++++++++++++++++++++++++++++-
-```
+## 9. 工作树与未执行的 git 写操作
 
-- 写集外产品码零改动（`electron/shared/types.ts`、`src/lib/tab-groups.ts`、`src/views/Workbench.tsx`、
-  `src/App.tsx`、`tools/lib/suite-paths.cjs` 均未动）。
-- docs 只写本文件；`docs/relay.json` 只经闸门 `relay-ledger.ps1` 改。
-- 未做任何 git 写操作。
-
-## 9. 非技术说明
-
-这次给「弹出来的那个独立浏览器小窗」补上了三个本来没有的圆点按钮：
-**红点 = 关掉（关掉 = 收回主窗口，标签页和登录状态都留着，不会丢）**、
-**黄点 = 最小化**、**绿点 = 放大**（按住 Alt 点绿点是「铺满屏幕」，普通点是「全屏」）。
-这排按钮长得跟 Mac 上常见的红绿灯一样，鼠标移上去才显示里面的符号，窗口不在焦点上时三个点会一起变灰。
-
-另外，页面还在加载的时候，工具栏上的「刷新」会临时变成「叉号（停止）」，点它可以立刻掐断这次加载 ——
-测的时候用一个故意慢 6 秒才回应的假网页验证过：服务器确实收到了请求，但回应始终没送出去，说明加载是真被掐断的。
-
-还有一个小改进：右上角的「置顶」按钮现在会被读屏软件念出「已按下 / 未按下」，不只靠颜色和文字区分状态。
-
-## 10. 编码自检
-
-- 本文件：UTF-8 无 BOM + LF。
+- 本链修改（未 commit）：`tools/run-gui-suites.cjs` + 8 个套件（见 §1）、本文件、`task.md`（stage 2 小节）、
+  `docs/relay/stage-1-inventory.md`（stage 1 交付）、`docs/relay/patch-*.json`、`docs/relay/next-relay-prompt.txt`。
+- **本环无 commit / push / tag / stash / checkout**；人工验收点留给用户。

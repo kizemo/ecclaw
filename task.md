@@ -4529,3 +4529,24 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **事故登记**：2026-11-10 会话开局收到指向 `F:\soft\00selfmade\practilog` handoff 的接力指令，未按项目归属拦截即照做，实际在 practilog 完成了一个台账轮（其改动已按其自身流程收口，与本仓库无关）。
 - 此后规则：任何开局指令若指向**其它项目**的仓库路径 / handoff / prompt（**包括用户自己发来的**），一律先停下核对归属、**拒绝执行**，向用户指出「这是别的项目的任务」；只有用户确认「确实要在该项目执行」后方可动手。
 - 跨项目**只读**查证允许；跨项目写操作（改文件 / 删除 / git / 注册表 / 系统设置）一律禁止。
+
+## C13 接力链 stage 2（回归计数口径修复）· 2026-11-30
+
+- **写集（9 文件，产品码零改动）**：`tools/suites/{agent-guard,agent-two-stage,login-state,phase4v,poll-subscribe,scope,two-stage,whitelist}-e2e.cjs` + `tools/run-gui-suites.cjs`。`tools/regress-diff.cjs` **未改**（登记为下一链候选 ②：日志名 `gui-<suite>.log` 与差分器期待的 `<prefix>-<suite>.log` 不匹配）。
+- **改了什么**：①8 个套件逐条断言输出 `[*] PASS/FAIL` 行并追加收尾行 `断言合计：N PASS / M FAIL`（原诊断文案一律保留）；②`agent-guard` 补 7 条、`agent-two-stage` 补 8 条断言（判据全部取自已采集的 `out.*`，**不新增观测点、不新增环境依赖**）；③`scope` 的 phase 缺失/非法时显式 `[*] FAIL` 退出 1，不再报「整体通过 = true（0/0）」；④跑批器加 rc≠0 兜底（RC_FAIL 单列）、ZERO 零断言单列、ENV_MISS/整族假红豁免单列、缺段清单、REAL 族多阶段计划表（`scope` = p1→重启→p2→重启→p3；`login-state` = set→重启→check；复用用户 9223 时只跑首段，其余进缺段清单）。**SELF/ISOLATED/REAL 三张表归属、单套 10 分钟上限、跑批互斥锁语义一律未改。**
+- **计数口径**：红 = FAIL>0 或 rc≠0（RC_FAIL 单独计数）；豁免 = ENV_MISS / MULTI_INSTANCE_FAKE_RED（单列，不计红）；零断言 = PASS=0 && FAIL=0 && rc=0（单列，不绿不红）；SKIP 独立计数，永不算红。
+- **审计锚点**：新增可计数断言 = **63 条**（agent-guard 7 + agent-two-stage 8 + login-state 2 + phase4v 17 + poll-subscribe 7 + scope 15(6+4+5) + two-stage 2 + whitelist 5）。**执行次数 = 65**（`login-state` 的 set/check 两段各跑一遍 2 条 ⇒ 4 次执行；其余定义与执行一一对应）——此为定义数与执行数的**偏离登记**，Stage 3 换算须按 63 定义对账、按 65 执行记账。
+
+## 第一百五十八阶段（2026-12-01 · 接力 C13 链 Stage 4/4）：回归计数口径修复收官 ✅
+
+- **性质**：C13 链收尾交接轮（文档 + 台账；本环零产品码 / 套件 / 跑批器改动、零套件运行、无起环）。链：`relay-chain-20261130-211002`。
+- **本链四环**：stage1 取证与计数口径裁定（静默失败面双真因 + 两条路都做）→ stage2 实施（9 文件，8 套件可计数 + 跑批器兜底，63 条断言）→ stage3 全量 L1 门禁与口径换算 → stage4 收尾交接（本阶段）。
+- **问题**：8 个套件（agent-guard / agent-two-stage / login-state / phase4v / poll-subscribe / scope / two-stage / whitelist）输出格式不被跑批器计数 ⇒ `PASS=0 FAIL=0`；且 `bad` 只按 FAIL 计 ⇒ `rc=1` 不进红 ⇒ **套件全炸、账面全绿**。
+- **修复（产品码零改动）**：8 套件逐条 `[*] PASS/FAIL` 输出（诊断保留）+ 合计行；`agent-guard` +7 / `agent-two-stage` +8 条断言（取自既有 `out.*`）；`scope` 缺段显式红；跑批器加 rc≠0 兜底（RC_FAIL 单列）、ZERO 零断言单列、ENV_MISS / 整族假红豁免单列、缺段清单、REAL 族多阶段计划（`scope` p1→p2→p3、`login-state` set→check，实例按计划重启）。**SELF/ISOLATED/REAL 表归属、单套 10 分钟上限、跑批互斥锁语义未改。**
+- **计数口径**：红 = FAIL>0 或 rc≠0（RC_FAIL 单独计数）；豁免 = ENV_MISS / MULTI_INSTANCE_FAKE_RED（单列，不计红）；零断言 = PASS=0 && FAIL=0 && rc=0（单列，不绿不红）；SKIP 独立计数、永不算红。
+- **门禁**：全量 L1 一轮 **3263 PASS / 8 FAIL / 5 SKIP（107 套）**，ZERO=0、缺段=0、ENV_MISS 豁免 3；对拍 run190（3206/0/5）：98 套逐字一致，8 套口径换算 +58 PASS / +7 FAIL（63 定义 / 65 执行），phase3r 1 套新增红已归因。**无「rc=1 但账面全绿」**：login-state rc 1→0，poll-subscribe / whitelist rc=1 真红，phase64/65/66 ENV_MISS 豁免。**断言强度零放宽、不回退产品迁就旧断言。**
+- **新 L1 基线 = 3263 PASS / 8 FAIL / 5 SKIP**（旧账 `0 FAIL` 是计数口径造成的不可见，不是零缺陷）。
+- **红与豁免**：`phase3r` 30/1（C2 全量 summary 2029 比 2000 上限回放，断言脆弱）· `poll-subscribe` 4/3（watch 未过滤 page、`watch_stop` 残留）· `whitelist` 1/4（看门狗未点到「允许并信任本页面」）· phase64/65/66 ENV_MISS（仓外夹具）。
+- **下一链候选**：① `tools/regress-diff.cjs` 日志名约定（最低成本）· ② phase3r C2 的 2000 上限口径 · ③ whitelist 看门狗 / 票据终态 · ④ poll-subscribe watch 过滤与排空 · ⑤ C12 留项（`DetachedWindowControls` 收口需人工批准写集、分离窗拖拽区 + 竖排标签栏族）；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、`stage-4-inventory.md`、`handoff-ecclaw-c13-closeout-2026-12-01.md`、README §5.163 + §8。
+- **状态**：本链全部改动仍在工作树**未 commit**（git 属人工验收点）；台账经闸门 stages 1–4 全 done、`current_stage=5`、`status=done`、`next_session_id` 清空，链终止、未起新会话。

@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（156 个阶段） | §5.x 各小节，§5.161 为最新 |
+| 逐阶段交付流水（158 个阶段） | §5.x 各小节，§5.163 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -4473,6 +4473,39 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
   `DetachedWindowControls` 两处声明未收口 · 分离窗仍无拖拽区。
 - **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间不得有第二个 ecclaw 实例。
 
+## 5.163 回归计数口径修复（8 个套件可计数 + 跑批器兜底，消除「套件全炸但账面全绿」的静默失败面）（第一百五十八阶段 · 接力 C13 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next10.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`；
+> 终版交接 `handoff-ecclaw-c13-closeout-2026-12-01.md`。
+> **新 L1 基线 = 3263 PASS / 8 FAIL / 5 SKIP（107 套）**，对照 run190（3206 / 0 / 5）。
+
+- **真因（stage 1 取证）**：①跑批器只认 `[*] PASS` / `[*] FAIL` / `[*] SKIP` 三种正则标记
+  （`tools/run-gui-suites.cjs`），8 个套件用自定格式输出 ⇒ summary `PASS=0 FAIL=0`；
+  ②「有红套件数」只按 FAIL 计 ⇒ `rc=1` 既不进 FAIL 也不进 bad ⇒ **套件全炸、账面全绿**；
+  ③`scope` 因跑批器不传 phase 而永远 0/0、`login-state` set 段与 `two-stage` deny 段从未被调用、
+  `agent-guard` / `agent-two-stage` 零断言恒退出 0。
+- **做成（stage 2，9 文件，产品码零改动）**：8 套件逐条断言输出 `[*] PASS/FAIL`（原诊断文案保留）+
+  收尾合计行；`agent-guard` 补 7 条、`agent-two-stage` 补 8 条（判据全部取自已采集的 `out.*`，
+  不新增观测点）；`scope` 缺段显式红；跑批器加 **rc≠0 兜底（RC_FAIL 单列）/ ZERO 零断言单列 /
+  ENV_MISS 与整族假红豁免单列 / 缺段清单 / REAL 族多阶段计划**（`scope` p1→p2→p3、
+  `login-state` set→check，实例按计划重启）。新增 **63 条**可计数断言（执行 65 次，`login-state` 双段）。
+- **门禁（stage 3）**：全量 L1 一轮 **3263 PASS / 8 FAIL / 5 SKIP（107 套）**，退出码 1（红可见），
+  **ZERO=0、缺段=0、ENV_MISS 豁免 3**；对拍 run190：98 套逐字一致，8 套口径换算（58/7），
+  phase3r 1 套新增红已归因。无「rc=1 但账面全绿」：`login-state` rc 1→0，`poll-subscribe` / `whitelist`
+  rc=1 真红，`phase64/65/66` ENV_MISS 豁免。**断言强度零放宽、不回退产品迁就旧断言。**
+- **红线不变**：MCP 工具恒 27、零新增依赖、不新建套件、自定输出格式套件的既有断言一条未删；
+  产品码零改动；`tools/regress-diff.cjs` **未改**（本链已确证未修，登记下一链候选 ①）。
+- **下一链候选（按优先级）**：① `tools/regress-diff.cjs` 日志名约定（`<prefix>-<suite>.log` vs
+  `gui-<suite>.log`，条件 SKIP 被误报「必须单跑复核」，成本最低）· ② `phase3r` C2 的 2000 上限口径 ·
+  ③ `whitelist` 看门狗 / 票据终态诊断 · ④ `poll-subscribe` watch 过滤与 `watch_stop` 排空 ·
+  ⑤ C12 留项（`DetachedWindowControls` 收口进 `electron/shared/types.ts` 需人工批准写集、
+  分离窗拖拽区 + 竖排标签栏族）；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
+- **交人工**：本链全部改动（8 套件 + 跑批器 + 4 份 inventory + README/task.md）仍在工作树未 commit；
+  git commit / push / tag 是人工验收点。phase96 在线半条仍 SKIP（需活内核复验）；whitelist 看门狗未目视。
+- **环境纪律**：跑 L1 前先起 8897/8898 夹具；跑批期间不得有第二个 ecclaw 实例；
+  长跑批期间持锁者同 session id 定期 `relay-lock.ps1 -Action renew` 续心跳（TTL 1800s）。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。
@@ -5981,14 +6014,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-11-30）**：接力链 C12「分离窗窗口控件补齐」四环收官（§5.162 / 第一百五十七阶段），
-**L1 基线 = run190 = 3206 PASS / 0 FAIL / 5 SKIP（107 套）**；MCP 工具数恒 27、零新增依赖不变。
-下一链候选：① 8 个「数不到」的套件输出格式 / 跑批器计数口径（**静默失败是真风险面**）·
-② `tools/regress-diff.cjs` 日志名约定（误判「必须单跑复核」）· ③ `DetachedWindowControls` 收口进
-`electron/shared/types.ts`（需人工批准写集）· ④ 分离窗拖拽区 + 竖排标签栏族；
+**当前状态（2026-12-01）**：接力链 C13「回归计数口径修复」四环收官（§5.163 / 第一百五十八阶段），
+**新 L1 基线 = 3263 PASS / 8 FAIL / 5 SKIP（107 套 · 3 套有红 · ZERO=0 · 缺段=0）**；
+旧基线 run190（3206 / 0 / 5）的 `0 FAIL` 是计数口径造成的不可见，8 个套件计入后 +58 PASS / +7 FAIL。
+MCP 工具数恒 27、零新增依赖不变；产品码零改动（只动 8 套件 + 跑批器）。
+**红套件（均有归因，不回退产品）**：`phase3r` 30/1（C2 拿全量 summary 比 2000 上限回放，断言脆弱）·
+`poll-subscribe` 4/3（watch 未过滤 page / `watch_stop` 残留）· `whitelist` 1/4（看门狗未点到「允许并信任本页面」）。
+**ENV_MISS 豁免**：phase64/65/66 rc=1（夹具在仓外），单列不计红。
+下一链候选：① `tools/regress-diff.cjs` 日志名约定（最低成本）· ② phase3r C2 的 2000 上限口径 ·
+③ whitelist 看门狗 / 票据终态 · ④ poll-subscribe watch 过滤与排空 · ⑤ C12 留项
+（`DetachedWindowControls` 收口需人工批准写集、分离窗拖拽区 + 竖排标签栏族）；
 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
-**交人工复验**：phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）·
-分离窗 OS 级窗口态（最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视。
+**交人工复验**：phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）· whitelist 看门狗未在活界面目视 ·
+C12 留项：分离窗 OS 级窗口态（最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视。
 
 **已验证**：两段 typecheck 通过、三段 build 通过、`openclaw config validate` 对生成的配置返回 `valid:true`、
 Provider 增删改写入 openclaw.json 并通过上游 schema 校验。

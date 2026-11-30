@@ -1,0 +1,131 @@
+{
+  "goal": "C13 = 回归计数口径修复：让全部 107 套件的 PASS/FAIL/SKIP 都能被跑批器记账，消除「套件全炸但账面全绿」的静默失败面；逐套对拍后收尾。",
+  "plan_doc": "F:/soft/00selfmade/ecclaw/docs/plan-relay-next10.md",
+  "stage_titles": "1. stage 1 C13 取证与计数口径裁定（产品码零改动）; 2. stage 2 C13 实施（8 套件输出统一 + 跑批器兜底）; 3. stage 3 C13 全量 L1 门禁与口径换算; 4. stage 4 C13 收尾与交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261130-211002",
+  "chain_tag": "1130-2110",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-11-30T21:10:02.8445113+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C13 = 回归计数口径修复：让全部 107 套件的 PASS/FAIL/SKIP 都能被跑批器记账，消除「套件全炸但账面全绿」的静默失败面；逐套对拍后收尾。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C13 forensics and counting-adjudication (no product code change)",
+      "session_id": "281ff0db-1acd-4586-92de-71b3ddf4052a",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": "docs/ only; product code zero change",
+      "acceptance": "Per-suite forensics for the 8 silent-failure suites with file:line; what-counts-as-red ruling; Stage 2 write set (9 files); L1 baseline expectation (63 new countable assertions)",
+      "verdict": "Ruling: adopt BOTH path 1 (8 suites emit [*] PASS/FAIL/SKIP) AND path 2 (runner fallback on rc!=0 plus a ZERO zero-assertion class), PLUS phase wiring for scope/login-state (and zero-assertion agent-guard/agent-two-stage must gain assertions)",
+      "red_rule": "RED = FAIL>0 OR rc!=0 (RC_FAIL counted separately, ENV_MISS and MULTI_INSTANCE_FAKE_RED exempted but still listed); ZERO = PASS=0 AND FAIL=0 AND rc=0 (listed, not green, not red); SKIP counted separately, never red",
+      "stage2_write_set": "9 files: tools/suites/{agent-guard,agent-two-stage,login-state,phase4v,poll-subscribe,scope,two-stage,whitelist}-e2e.cjs + tools/run-gui-suites.cjs; NOT regress-diff.cjs (registered as next-chain candidate 2)",
+      "countable_assertions_after_stage2": 63,
+      "baseline_expectation": "run190 107 suites / 3206 PASS / 0 FAIL / 5 SKIP; new baseline = 3206 + 63 - failures, stage 3 must produce the real number",
+      "product_code_change": "none",
+      "status": "done",
+      "finished_at": "2026-11-30T21:16:20.8383501+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 C13 implementation (8 suites countable + runner fallback)",
+      "session_id": "00054ee4-f9fe-4464-a0bf-5b37c8275057",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": "9 files: tools/run-gui-suites.cjs + tools/suites/{agent-guard,agent-two-stage,login-state,phase4v,poll-subscribe,scope,two-stage,whitelist}-e2e.cjs; product code zero change",
+      "acceptance": "All 8 suites emit per-assertion [*] PASS/FAIL with diagnostics preserved; runner implements RED/ZERO/ENV_MISS/missing-phase accounting and REAL phase plans; typecheck and build pass; 8-suite rerun proves greens counted and reds turn red (59 PASS / 6 FAIL, ZERO=0)",
+      "implementation": "8 suites emit per-assertion [*] PASS/FAIL plus totals, diagnostics preserved; agent-guard 7 and agent-two-stage 8 assertions added from already-collected out.* fields; scope fails explicitly on missing phase; runner adds RED/ZERO/ENV_MISS/MULTI_INSTANCE_FAKE_RED accounting, missing-phase list, REAL phase plans with instance restart, per-suite summary lines",
+      "assertion_definitions": 63,
+      "assertion_executions": 65,
+      "verification": "typecheck pass; pnpm build rc=0; final-code 8-suite rerun = 59 PASS / 6 FAIL / 0 SKIP (65 executions); ZERO=0; missing phases=0; exemptions=0; red suites = poll-subscribe (5/2) and whitelist (1/4)",
+      "deviations": "A: runner snapshots/restores settings hostWriteGuardAllowlist around each REAL suite to stop cross-suite false reds (two-stage 0/2 -> 2/0); B: 63 definitions vs 65 executions because login-state runs set and check phases (2 each); C: two-stage deny segment still unwired; D: regress-diff log naming not fixed (next-chain candidate 2)",
+      "product_code_change": "none",
+      "status": "done",
+      "finished_at": "2026-11-30T23:05:28.3792286+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 C13 full L1 gate and counting conversion",
+      "session_id": "d756e1c0-54f2-4673-b27d-a7d15491dd3e",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": "docs artifact + ledger only; product code, suites, runner, diff zero change",
+      "acceptance": "Full L1 on 107 suites; 98 verbatim identical; 8 converted to 58 PASS/7 FAIL (63 definitions/65 executions); six rc=1 suites closed; new baseline 3263/8/5; phase96 recorded; every red attributed",
+      "verdict": "New baseline 3263 PASS / 8 FAIL / 5 SKIP; red suites phase3r (assertion fragility), poll-subscribe (product semantics/race), whitelist (watchdog); phase64/65/66 ENV_MISS exempt; ZERO=0; missing phases=0",
+      "product_code_change": "none",
+      "status": "done",
+      "finished_at": "2026-12-01T00:06:23.7624735+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C13 closeout, documentation and handoff",
+      "session_id": "e3d41758-b60a-4509-81ea-a248a468ffff",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": "docs artifact + README.md + task.md + ledger only; product code, suites, runner, diff zero change; final handoff at repo root is not committed",
+      "acceptance": "README new section and section 8 carry the new L1 baseline 3263/8/5; task.md new stage; ledger status=done with stages 1-4 done; final handoff written; next-chain candidates registered",
+      "verification": "README section 5.163 added and section 8 updated with the new L1 baseline 3263 PASS / 8 FAIL / 5 SKIP (107 suites, 3 red, ZERO=0, missing phases=0); task.md phase-158 closeout entry added; stage-4-inventory.md rewritten for C13 with per-red attribution; final handoff-ecclaw-c13-closeout-2026-12-01.md written at repo root and not committed; no git write performed in this chain",
+      "next_chain_candidates": "1 regress-diff.cjs log naming convention; 2 phase3r C2 2000-cap assertion; 3 whitelist approval-watcher diagnostics; 4 poll-subscribe watch filtering and watch_stop drain; 5 C12 leftovers (DetachedWindowControls consolidation needs an approved write set, detached-window drag region and vertical tab bar family)",
+      "status": "done",
+      "finished_at": "2026-12-01T00:10:06.9655648+08:00"
+    }
+  ],
+  "notes": [
+    "stage 1 C13 forensics: root cause of the silent-failure surface is two-fold - runner counts only [*] PASS/FAIL/SKIP (tools/run-gui-suites.cjs:301-303) and bad counts only FAIL (:307), so rc!=0 suites never turn red (:404). 8 suites use foreign output formats; scope already emits [*] but never calls record() because the runner passes no phase arg (scope: phase undefined -> 0/0 yet reports overall pass); login-state set-branch and two-stage deny-branch are likewise never invoked; agent-guard and agent-two-stage have zero assertions and always exit 0.",
+    "stage 1 extra finding beyond the 8: run190 also has phase64/phase65/phase66 with PASS=1 FAIL=0 rc=1 (fixture missing outside the repo) - the rc!=0 red rule needs an ENV_MISS exemption or the L1 gate can never be green.",
+    "stage 1 ruling: path 1 + path 2 both, plus phase wiring and zero-assertion cleanup; only new assertions are agent-guard 7 and agent-two-stage 8, all judged from already-collected out.* fields; total countable assertions after stage 2 = 63.",
+    "stage 2 C13 implemented per stage-1 write set (9 files); product code zero change; regress-diff.cjs untouched. The previous stage-2 link (f5b9c89e) was killed by a 429 quota error at 21:57 after writing the implementation; this link inherited it, re-verified it, and reran all 8 suites with the final code.",
+    "stage 2 evidence: final-code rerun 59 PASS / 6 FAIL / 0 SKIP (65 assertion executions), ZERO=0, missing phases=0, exemptions=0. Red suites are poll-subscribe (next_event#1 kind=page, UI stream lacks observe) and whitelist (ticket final undefined, allowlist [], second click pending); both require stage 3 attribution, no assertion rollback.",
+    "stage 2 deviation: runner snapshots/restores hostWriteGuardAllowlist around each REAL suite (runner-level isolation only) to stop cross-suite false reds. Also 63 assertion definitions vs 65 executions because login-state runs both set and check phases.",
+    "stage 3 C13 full L1: 107 suites, 3263 PASS / 8 FAIL / 5 SKIP; ZERO=0, missing phases=0, exemptions=3 (phase64/65/66 ENV_MISS). New baseline replaces run190 3206/0/5 because the 8 formerly silent suites now count (+58 PASS/+7 FAIL, 63 definitions/65 executions) and phase3r lost 1 PASS (C2 compares uncapped summary total 2029 with replay capped at 2000).",
+    "stage 3 reds: phase3r C2 assertion fragility (not product, not in write set); poll-subscribe 3 pre-existing reds (first event page not observe, UI lacks observe, watch_stop leaves 5 residual); whitelist 4 pre-existing reds (ticket terminal null, no allowlist, second click pending, approval-watcher output empty). No product rollback.",
+    "stage 3 process: fixtures 8897/8898 up, 9223 idle, runner self-started sandbox 9238; 33-minute run; lock renewed 5 times; diff used temp mirrored log names because the regress-diff naming bug stays candidate 2.",
+    "stage 4 C13 closeout: README section 5.163 + section 8 updated to the new L1 baseline 3263 PASS / 8 FAIL / 5 SKIP; task.md phase 158 entry added; stage-4-inventory.md rewritten for C13; handoff-ecclaw-c13-closeout-2026-12-01.md written at the repo root and NOT committed. Chain set to status=done with stages 1-4 done, current_stage=5, next_session_id cleared; no git write performed."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "sessions": [
+    "281ff0db-1acd-4586-92de-71b3ddf4052a",
+    "00054ee4-f9fe-4464-a0bf-5b37c8275057",
+    "d756e1c0-54f2-4673-b27d-a7d15491dd3e",
+    "e3d41758-b60a-4509-81ea-a248a468ffff"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-01T00:10:07.0174876+08:00"
+}
