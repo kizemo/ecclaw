@@ -5164,7 +5164,7 @@ openclaw agent（内核自带 exec 工具）
 
 **达笔原文事实**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase95-wip-2026-11-20.md`）：
 
-| 达笔结构 | 逆向结论 |
+| 达笔结构 | 对照结论 |
 |---|---|
 | 左栏 | `{browser:桌面, chat:AI, files:文件, skills:能力(技能与连接器), tasks:任务}` —— **第一项就是浏览器工作台** |
 | 页面骨架 | 标签条 → 工具条（后退/前进/停止/刷新/打开主页/在桌面中打开/自定义及控制/隐藏的书签）→ 地址栏（`input#url-input` placeholder「输入网址」）→ 书签条（`#bookmarks-bar` / `.bm-bar-item`）→ 页面区 → 首页磁贴 |
@@ -5205,11 +5205,11 @@ openclaw agent（内核自带 exec 工具）
 
 ### 5.100 浏览器多账号同时保活 + Agents 对话右侧栏浏览器（第九十六阶段 · 达笔「商家账号 / 侧栏浏览器」同款）
 
-**用户口径**：**选题为用户显式指定**（用户 2026-11-20 说「达笔浏览器，可以实现千牛多账号及淘宝买家账号同时保活登录……同时，在 Agents 对话窗口右侧栏，可以打开浏览器，并直接调取浏览器内容给 Agents 对话。请调用 rea 逆向这些功能」→ **无需标注「用户未显式勾选」**）。
+**用户口径**：**选题为用户显式指定**（用户 2026-11-20 说「达笔浏览器，可以实现千牛多账号及淘宝买家账号同时保活登录……同时，在 Agents 对话窗口右侧栏，可以打开浏览器，并直接调取浏览器内容给 Agents 对话。请调用 rea 对照这些功能」→ **无需标注「用户未显式勾选」**）。
 
 **达笔原文事实**（rea 静态分析达笔 asar，见 `handoff-ecclaw-phase96-wip-2026-11-20.md`）：
 
-| 达笔结构 | 逆向结论 |
+| 达笔结构 | 对照结论 |
 |---|---|
 | 账号面板 | `browser-popover-*.js`：文案「商家账号 / 共 N 个名额 / 登录新账号 / 保存当前页账号 / 移除账号 / 打开后台 / 当前账号 / 超出名额」；动作走 `window.popover.action('merchant-start-login' \| 'merchant-migrate-current' \| 'merchant-release', { profileId })` |
 | 分区模型 | `main.js`：`BROWSER_PARTITION_PREFIX = "persist:browser-"`，每账号独立 partition `persist:browser-merchant-login-<n>` → **各账号各开自己的后台页，同时在线** |
@@ -5257,7 +5257,7 @@ openclaw agent（内核自带 exec 工具）
 
 **达笔原文事实**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
 
-| 达笔结构 | 逆向结论 |
+| 达笔结构 | 对照结论 |
 |---|---|
 | 转换引擎 | `electron/browser/automation/markdown-runtime.js`（326 KB）= **node-html-markdown 整包 bundle**，唯一导出 `htmlToMarkdown(html)` |
 | 真实用途 | 达笔**只在 saveMarkdown 路径用它**（`article.contentHtml → htmlToMarkdown → .md`）；**纠正了上一轮的推断** —— 它不是浏览器→Agents 的主链路 |
@@ -5297,7 +5297,7 @@ openclaw agent（内核自带 exec 工具）
 
 **达笔原文事实**（rea 静态分析达笔 asar，`C:/Temp/ecclaw-verify/asar`，未启动 dabi.exe）：
 
-| 达笔结构 | 逆向结论 |
+| 达笔结构 | 对照结论 |
 |---|---|
 | 动作类型 | `browser/private-browser-bridge.js` 的 `ACTION_TYPES` 里含 `saveMarkdown`（与 click/type/scroll/extract 同级）|
 | 文件名语义 | `markdownFileName(v)`：去 `[\/:*?"<>|]` → 空白折叠 → 去 `.md` 后缀 → 空则 `document`，最后补 `.md` |
