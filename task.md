@@ -4550,3 +4550,15 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **下一链候选**：① `tools/regress-diff.cjs` 日志名约定（最低成本）· ② phase3r C2 的 2000 上限口径 · ③ whitelist 看门狗 / 票据终态 · ④ poll-subscribe watch 过滤与排空 · ⑤ C12 留项（`DetachedWindowControls` 收口需人工批准写集、分离窗拖拽区 + 竖排标签栏族）；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 - **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、`stage-4-inventory.md`、`handoff-ecclaw-c13-closeout-2026-12-01.md`、README §5.163 + §8。
 - **状态**：本链全部改动仍在工作树**未 commit**（git 属人工验收点）；台账经闸门 stages 1–4 全 done、`current_stage=5`、`status=done`、`next_session_id` 清空，链终止、未起新会话。
+
+## 第一百五十九阶段（2026-12-01 · 接力 C14 链 Stage 4/4）：回归差分器日志名约定修复收官 ✅
+
+- **性质**：C14 链收尾交接轮（文档 + 台账；本环零产品码 / 零套件 / 零跑批器 / 零差分器改动、零套件运行、无起环）。链：`relay-chain-20261201-081602`。
+- **本链四环**：stage1 取证与口径裁定（4 个缺陷全部复现确认 + 裁定 A–F，产品码零改动）→ stage2 实施（2 文件：差分器改 +307/−44、自测新增）→ stage3 实测对拍（12 组 A/B，真实 C13 数据）→ stage4 收尾交接（本阶段）。
+- **问题**：跑批器写 `gui-<suite>.log`，差分器找 `<prefix>-<summary键>.log` ⇒ **一个日志都读不到**；`prefix` 推导取不到 `run\d+` 回落 `run`；摘要 `SKIP=z` 字段被丢弃；prev 侧 `0/0` 行静默消失 ⇒ **条件 SKIP 被误报「断言缺失/必须单跑复核」**，漏计项**无法自动校正**。
+- **修复（产品码零改动）**：日志候选序 `<p>-<base>.log` → `<p>-<key>.log` → `<p>-<base>.cjs.log` → 唯一 `*<base>.log` 兜底（歧义**报不猜**）；**SKIP 三态**（摘要 SKIP 字段 > 日志 SKIP 计数 > 未知，只有「已知为 0」才允许判「必须单跑复核」）；漏计两桶（cur 侧三态：按日志校正 / 日志可读但数不出 / 日志缺失；prev 侧单列「上轮口径漏计（基线不可信）」）；逐套打印日志来源，`--json` 新增 `logSources[]`；CLI 向后兼容，新增**可选** `--prev-logs=<dir>`。**跑批器 `tools/run-gui-suites.cjs` 未并**（登记下一链候选）。
+- **门禁**：自测 **37/37 PASS**（T1–T11，纯 node、零依赖、不起 Electron、不连夹具）；`pnpm typecheck` / `pnpm build` 通过；12 组 A/B 实测 —— 条件 SKIP 误报 1 → 0（phase96 PASS+SKIP 恒定 61）、日志来源 107/107 命中（三种命名形态）、红点归属 3 红点同档同清单（改前改后逐条一致，只移出一条误报）、上轮基线 3206 → 3223。**不跑全量 L1**（工具侧不触产品码，空 diff 复核）⇒ **L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（107 套）**。
+- **本链新发现 3 条（已转下一链候选，未动手）**：F1 根目录 `gui-*.log` 跨轮混合、差分器不校验同轮（8 个校正值里 4 个与真轮不符）· F2 自动校正只覆盖带可数标记的日志（同轮 8 个漏计仅 1 个数得出）· F3 **漏计根因在跑批器计数口径，不在命名**（差分器只能治标）。
+- **下一链候选**：① 跑批器日志命名统一 + 计数口径统一（`tools/run-gui-suites.cjs`）· ② 差分器加同轮校验 / 提示 · ③ phase3r C2 的 2000 上限口径 · ④ whitelist 看门狗 / 票据终态 · ⑤ poll-subscribe watch 过滤与排空 · ⑥ C12 留项（`DetachedWindowControls` 收口需人工批准写集、分离窗拖拽区 + 竖排标签栏族）；明文密码页 = 安全红线不做；已保存密码 = 无后端不做。（C14 候选 ① 差分器日志名约定已在本链完成。）
+- **交付**：`docs/relay/stage-1-inventory.md`、`stage-2-inventory.md`、`stage-3-inventory.md`、`stage-4-inventory.md`、`stage-{1,2,3,4}-c13-inventory.md`（C13 归档副本）、`handoff-ecclaw-c14-closeout-2026-12-01.md`、`prompt-ecclaw-c14-next.md`（均不入库）、README §5.164 + §8。
+- **状态**：本链全部改动仍在工作树**未 commit**（git 属人工验收点，禁 `git add -A` —— 另有 5 个历史遗留未跟踪文件）；台账经闸门一笔 `stage_done=4` + `bump_current_stage` + `set_status=done` + `next_session_id=""`，stages 1–4 全 done、`current_stage=5`、`status=done`，链终止、未起新会话。
