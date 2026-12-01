@@ -295,6 +295,132 @@ function suiteKey(file) {
   return file.replace(/-e2e\.cjs$/, '')
 }
 
+/* ---------------- 纯函数（C15：提升到模块顶层，供 tools/run-gui-suites-selftest.cjs require） ---------------- */
+
+/**
+ * 计数口径 K1（C13 裁定，C15 不扩大）：只认 `[*] PASS` / `[*] FAIL` / `[*] SKIP`
+ * 三种标记。另类形态（如行首 `PASS:`）不计入 —— 那类套件会以 class=ZERO 显式
+ * 可见，差分器 scanLog 的行首兼容是第二重保险，跑批器不放宽正则（防误数普通文本行）。
+ */
+function countMarks(out) {
+  const pass = (out.match(/\[\*\]\s*PASS/g) || []).length
+  const fail = (out.match(/\[\*\]\s*FAIL/g) || []).length
+  const skip = (out.match(/\[\*\]\s*SKIP/g) || []).length
+  return { pass, fail, skip }
+}
+
+/**
+ * 跑一个子脚本并**双流捕获**（K2，C15）。
+ *
+ * 旧实现用 execFileSync：rc=0 路径的返回值只含 stdout，子进程 stderr 直通父控制台
+ * ⇒ 套件若把 `[*]` 标记写到 stderr，既不被计数、也不落日志（stage 1 探针 A1 实证）。
+ * 改 spawnSync 合并双流，语义逐条保持：
+ *   - out = stdout 在前 + stderr 在后（与旧失败路径 `e.stdout + e.stderr` 拼接顺序一致，
+ *     classifyRcFailure 按行找首条 Error/FATAL，不受拼接影响）；
+ *   - rc = status ?? 1；
+ *   - timedOut = signal 非空 或 error.code === 'ETIMEDOUT'；
+ *   - timeout 默认单套 10 分钟（第一百三十阶段实测旧套件可能永久挂死，上限太大会把
+ *     整批拖死；太短会误杀慢套件）、maxBuffer 64MB、windowsHide、env 透传全不变。
+ */
+function runChildScript(scriptPath, args, env, opts) {
+  const o = opts || {}
+  const r = spawnSync(process.execPath, [scriptPath, ...(args || [])], {
+    encoding: 'utf8',
+    timeout: o.timeout === undefined ? 10 * 60000 : o.timeout,
+    maxBuffer: o.maxBuffer === undefined ? 64 * 1024 * 1024 : o.maxBuffer,
+    env,
+    windowsHide: true
+  })
+  const out = String(r.stdout || '') + String(r.stderr || '')
+  const rc = r.status ?? 1
+  const timedOut = Boolean(r.signal) || Boolean(r.error && r.error.code === 'ETIMEDOUT')
+  return { ...countMarks(out), rc, out, timedOut }
+}
+
+/** 跑一个仓内套件（只跑不记账）：计数 + 原始输出（双流合并）+ 退出码 + 超时标记 */
+function execSuite(file, env, extraArgs) {
+  return runChildScript(path.join(SUITES_DIR, file), extraArgs || [], env)
+}
+
+/**
+ * rc≠0 时读日志首条错误并归类（C13 §豁免口）。
+ *
+ * ENOENT + 仓外绝对路径 ⇒ ENV_MISS（环境缺夹具，不算红，但必须单列）
+ * CDP 主应用目标未就绪      ⇒ MULTI_INSTANCE_FAKE_RED（整族假红，不算红，但必须单列）
+ * 超时 / 其它               ⇒ 真红
+ */
+function classifyRcFailure(out, timedOut) {
+  if (timedOut) return { cls: 'TIMEOUT', reason: '套件超时（单套 10 分钟上限）' }
+  const line = out.split(/\r?\n/).find((l) => /Error:|FATAL|ENOENT/.test(l)) || ''
+  if (!line) return { cls: 'TRUE_RED', reason: 'rc≠0 且日志里没有 Error/FATAL 行' }
+  if (/CDP 主应用目标未就绪/.test(line)) {
+    return { cls: 'MULTI_INSTANCE_FAKE_RED', reason: 'CDP 主应用目标未就绪（整族假红）' }
+  }
+  const m = /ENOENT[^\n]*?['"]([^'"]+)['"]/.exec(line)
+  if (m && path.isAbsolute(m[1])) {
+    const p = path.resolve(m[1])
+    const fx = path.resolve(FIXTURES_DIR)
+    if (!p.toLowerCase().startsWith(fx.toLowerCase() + path.sep)) {
+      return { cls: 'ENV_MISS', reason: `夹具缺失（仓外路径）：${m[1]}` }
+    }
+  }
+  return { cls: 'TRUE_RED', reason: line.trim().slice(0, 160) }
+}
+
+/**
+ * 一个套件跑完后的记账（C13 §什么算红）：
+ *   RED    = FAIL>0 或 rc≠0（未被豁免）—— 计入 bad
+ *   EXEMPT = rc≠0 但属 ENV_MISS / 整族假红 —— 不计入 bad，但必须出现在 summary 里
+ *   ZERO   = PASS=0 且 FAIL=0 且 rc=0 —— 零断言套件，单列，不绿也不红
+ *            （K6，C15：全 SKIP 套件也落这里，reason 追加 SKIP=n 防人工误读）
+ *   GREEN  = 其余
+ */
+function account(res) {
+  if (res.fail > 0) {
+    return { state: 'RED', cls: 'FAIL', reason: `${res.fail} 条断言失败` }
+  }
+  if (res.rc !== 0) {
+    const c = classifyRcFailure(res.out, res.timedOut)
+    if (c.cls === 'ENV_MISS' || c.cls === 'MULTI_INSTANCE_FAKE_RED') {
+      return { state: 'EXEMPT', cls: c.cls, reason: c.reason }
+    }
+    return { state: 'RED', cls: c.cls, reason: c.reason }
+  }
+  if (res.pass === 0) {
+    const skipNote = res.skip > 0 ? ` SKIP=${res.skip}` : ''
+    return { state: 'ZERO', cls: 'ZERO', reason: `零断言套件（PASS=0 FAIL=0${skipNote} rc=0）` }
+  }
+  return { state: 'GREEN', cls: '', reason: '' }
+}
+
+/**
+ * summary 行拼接（K3，C15）：每套恰一行，字段顺序不变 ——
+ * `<file>: PASS= FAIL= SKIP= [rc=] [RC_FAIL=1] [class=] [phases=] [phases_skipped=]`。
+ * `PASS=`/`FAIL=`/`SKIP=` 恒写（**SKIP=0 也写**，消除「字段缺席≠0」三态歧义，
+ * 差分器 regress-diff.cjs:160 的可选组正则对新旧两形态都兼容，stage 1 D2/D3 实证）；
+ * `rc=` 仅 rc≠0；`RC_FAIL=1` 仅 RED 且 FAIL=0；`class=` 非 GREEN 全写
+ * ⇒ 裸的无标注 `PASS=0 FAIL=0` 行不可能出现。
+ */
+function buildSummaryLine(file, agg, rc, acc, opts) {
+  const phases = opts && opts.phases ? opts.phases.join(',') : ''
+  const skipped = opts && opts.skipped && opts.skipped.length ? opts.skipped.join(',') : ''
+  let line = `${file}: PASS=${agg.pass} FAIL=${agg.fail} SKIP=${agg.skip}`
+  if (rc) line += ` rc=${rc}`
+  if (acc.state === 'RED' && agg.fail === 0) line += ' RC_FAIL=1'
+  if (acc.cls && acc.state !== 'GREEN') line += ` class=${acc.cls}`
+  if (phases) line += ` phases=${phases}`
+  if (skipped) line += ` phases_skipped=${skipped} reason=reused_user_instance`
+  return line
+}
+
+/**
+ * 日志收尾行（K4，C15）：`断言合计：P PASS / F FAIL / S SKIP`，S 恒写（含 0）
+ * ⇒ 差分器 scanLog「收尾行优先」读到的口径与 summary 恒一致。
+ */
+function buildTailLine(agg) {
+  return `断言合计：${agg.pass} PASS / ${agg.fail} FAIL / ${agg.skip} SKIP`
+}
+
 /* ---------------- 主体 ---------------- */
 
 async function main() {
@@ -360,85 +486,8 @@ async function main() {
       path.join(process.env.APPDATA || '', 'ecclaw', 'platform-packages')
   }
 
-  /**
-   * 跑一个套件（只跑不记账）：返回计数 + 原始输出 + 退出码 + 超时标记。
-   *
-   * 计数器只认 `[*] PASS` / `[*] FAIL` / `[*] SKIP` 三种行首标记（C13 口径）。
-   */
-  function execSuite(file, env, extraArgs) {
-    const p = path.join(SUITES_DIR, file)
-    let out = ''
-    let rc = 0
-    let timedOut = false
-    try {
-      out = execFileSync(process.execPath, [p, ...(extraArgs || [])], {
-        encoding: 'utf8',
-        // 单套上限 10 分钟：第一百三十阶段实测旧套件可能永久挂死（WebSocket 不关 → 事件循环不退出），
-        // 上限太大会把整批拖死；太短会误杀慢套件。
-        timeout: 10 * 60000,
-        maxBuffer: 64 * 1024 * 1024,
-        env,
-        windowsHide: true
-      })
-    } catch (e) {
-      out = String(e.stdout || '') + String(e.stderr || '')
-      rc = e.status ?? 1
-      timedOut = Boolean(e.signal) || e.code === 'ETIMEDOUT'
-    }
-    const pass = (out.match(/\[\*\]\s*PASS/g) || []).length
-    const fail = (out.match(/\[\*\]\s*FAIL/g) || []).length
-    const skip = (out.match(/\[\*\]\s*SKIP/g) || []).length
-    return { pass, fail, skip, rc, out, timedOut }
-  }
-
-  /**
-   * rc≠0 时读日志首条错误并归类（C13 §豁免口）。
-   *
-   * ENOENT + 仓外绝对路径 ⇒ ENV_MISS（环境缺夹具，不算红，但必须单列）
-   * CDP 主应用目标未就绪      ⇒ MULTI_INSTANCE_FAKE_RED（整族假红，不算红，但必须单列）
-   * 超时 / 其它               ⇒ 真红
-   */
-  function classifyRcFailure(out, timedOut) {
-    if (timedOut) return { cls: 'TIMEOUT', reason: '套件超时（单套 10 分钟上限）' }
-    const line = out.split(/\r?\n/).find((l) => /Error:|FATAL|ENOENT/.test(l)) || ''
-    if (!line) return { cls: 'TRUE_RED', reason: 'rc≠0 且日志里没有 Error/FATAL 行' }
-    if (/CDP 主应用目标未就绪/.test(line)) {
-      return { cls: 'MULTI_INSTANCE_FAKE_RED', reason: 'CDP 主应用目标未就绪（整族假红）' }
-    }
-    const m = /ENOENT[^\n]*?['"]([^'"]+)['"]/.exec(line)
-    if (m && path.isAbsolute(m[1])) {
-      const p = path.resolve(m[1])
-      const fx = path.resolve(FIXTURES_DIR)
-      if (!p.toLowerCase().startsWith(fx.toLowerCase() + path.sep)) {
-        return { cls: 'ENV_MISS', reason: `夹具缺失（仓外路径）：${m[1]}` }
-      }
-    }
-    return { cls: 'TRUE_RED', reason: line.trim().slice(0, 160) }
-  }
-
-  /**
-   * 一个套件跑完后的记账（C13 §什么算红）：
-   *   RED    = FAIL>0 或 rc≠0（未被豁免）—— 计入 bad
-   *   EXEMPT = rc≠0 但属 ENV_MISS / 整族假红 —— 不计入 bad，但必须出现在 summary 里
-   *   ZERO   = PASS=0 且 FAIL=0 且 rc=0 —— 零断言套件，单列，不绿也不红
-   *   GREEN  = 其余
-   */
-  function account(res) {
-    if (res.fail > 0) {
-      return { state: 'RED', cls: 'FAIL', reason: `${res.fail} 条断言失败` }
-    }
-    if (res.rc !== 0) {
-      const c = classifyRcFailure(res.out, res.timedOut)
-      if (c.cls === 'ENV_MISS' || c.cls === 'MULTI_INSTANCE_FAKE_RED') {
-        return { state: 'EXEMPT', cls: c.cls, reason: c.reason }
-      }
-      return { state: 'RED', cls: c.cls, reason: c.reason }
-    }
-    if (res.pass === 0) {
-      return { state: 'ZERO', cls: 'ZERO', reason: '零断言套件（PASS=0 FAIL=0 rc=0）' }
-    }
-    return { state: 'GREEN', cls: '', reason: '' }
-  }
+  // execSuite / classifyRcFailure / account 已提升到模块顶层（C15 可测性改造，
+  // 供 tools/run-gui-suites-selftest.cjs require；行为与原嵌套版逐字等价 + K2/K6 裁定）。
 
   /**
    * 汇总一个套件（可能多段）的计数 → 一条 summary 行 + 日志落盘。
@@ -469,24 +518,17 @@ async function main() {
       skipHeavyList.push(`${file}: SKIP=${agg.skip} PASS=${agg.pass}（条件跳过占多数，进 Stage 3 复核清单）`)
     }
 
-    const phases = opts && opts.phases ? opts.phases.join(',') : ''
     const skipped = opts && opts.skipped && opts.skipped.length ? opts.skipped.join(',') : ''
-    let line = `${file}: PASS=${agg.pass} FAIL=${agg.fail}`
-    if (agg.skip) line += ` SKIP=${agg.skip}`
-    if (rc) line += ` rc=${rc}`
-    if (acc.state === 'RED' && agg.fail === 0) line += ' RC_FAIL=1'
-    if (acc.cls && acc.state !== 'GREEN') line += ` class=${acc.cls}`
-    if (phases) line += ` phases=${phases}`
-    if (skipped) line += ` phases_skipped=${skipped} reason=reused_user_instance`
+    const line = buildSummaryLine(file, agg, rc, acc, opts)
     summary.push(line)
     if (skipped) {
       skippedPhaseList.push(`${file}: phases_skipped=${skipped} · 复用用户实例，不重启（只连不杀是硬约束）`)
     }
 
     // 日志落盘：多段拼一份，末尾追加汇总行 —— 差分器的 scanLog 优先读收尾行，
-    // 追加它可保证「日志口径 == summary 口径」，不会各算各的。
+    // 追加它可保证「日志口径 == summary 口径」，不会各算各的（K4：SKIP 恒写含 0）。
     const logFile = path.join(LOG_DIR, `gui-${file.replace(/\.cjs$/, '')}.log`)
-    const tail = `断言合计：${agg.pass} PASS / ${agg.fail} FAIL${agg.skip ? ` / ${agg.skip} SKIP` : ''}`
+    const tail = buildTailLine(agg)
     try {
       fs.writeFileSync(logFile, merged.out + '\n' + tail + '\n', 'utf8')
     } catch {
@@ -659,7 +701,25 @@ async function main() {
   process.exit(bad ? 1 : 0)
 }
 
-main().catch((e) => {
-  console.error('跑批器崩溃：' + (e && e.stack ? e.stack : e))
-  process.exit(2)
-})
+/* ---------------- 导出与入口守卫（C15 可测性改造） ----------------
+ * 自测（tools/run-gui-suites-selftest.cjs）require 本文件取纯函数做断言；
+ * `require.main === module` 守卫保证 require 时不执行 main()（不抢跑批器锁、
+ * 不起任何实例）。CLI 行为零变化：老用法 `node tools/run-gui-suites.cjs
+ * [套件名…] / --list / --only=` 仍走 main()。
+ */
+module.exports = {
+  countMarks,
+  runChildScript,
+  execSuite,
+  classifyRcFailure,
+  account,
+  buildSummaryLine,
+  buildTailLine
+}
+
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('跑批器崩溃：' + (e && e.stack ? e.stack : e))
+    process.exit(2)
+  })
+}
