@@ -1,0 +1,133 @@
+{
+  "goal": "C14 = 回归差分器日志名约定修复：让 tools/regress-diff.cjs 直接消费跑批器产出的 gui-summary.txt 与 gui-<suite>.log，消除「条件 SKIP 被误报成断言缺失/必须单跑复核」与「计数口径漏计无法自动校正」；带自测与一轮实测对拍后收尾。",
+  "plan_doc": "docs\\plan-relay-next11.md",
+  "stage_titles": "1. stage 1 C14 取证与口径裁定（产品码零改动）; 2. stage 2 C14 实施（差分器命名解析与自测）; 3. stage 3 C14 实测对拍（真实 gui-summary + 日志目录）; 4. stage 4 C14 收尾与交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261201-081602",
+  "chain_tag": "1201-0816",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-01T08:16:02.7771448+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C14 = 回归差分器日志名约定修复：让 tools/regress-diff.cjs 直接消费跑批器产出的 gui-summary.txt 与 gui-<suite>.log，消除「条件 SKIP 被误报成断言缺失/必须单跑复核」与「计数口径漏计无法自动校正」；带自测与一轮实测对拍后收尾。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C14 forensics and counting-adjudication (no product code change)",
+      "session_id": "bff6a619-118a-43b7-8ebb-c271db5ec743",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": "docs/ only (stage-1-inventory.md + ledger); product code, suites, runner and diff tool zero change",
+      "acceptance": "Per-item forensics with file:line for both naming conventions plus the real consequences reproduced on real data; written rulings for log candidate order, suite-name normalization, what counts as undercount, what counts as conditional SKIP; stage 2 write set file by file",
+      "verdict": "4 defects confirmed by reproduction, not hearsay: X1 the runner writes gui-<base>.log while the diff tool looks for <prefix>-<key>.log (key keeps .cjs) so the log is never found; X2 the prefix is derived from the cur summary file name and falls back to 'run' for gui-summary.txt; X3 the summary line carries SKIP=z but the diff tool drops it; X4 prev-side 0/0 rows vanish silently from every bucket",
+      "reproduction": "A: diff run190 vs run191 with --logs=c13-stage3-logs leaves all 8 undercount rows as 'read the raw log to confirm' (log dir has 108 gui-*.log, zero found); B: diff run188 vs run189 prints 'phase96-e2e.cjs: 60/0 -> 59/0 ... no SKIP record -> missing assertion, must recheck alone' while the summary line says SKIP=2 and the log holds 2 [*] SKIP lines plus 'RESULT: 59 PASS / 0 FAIL / 2 SKIP'; C: the 6 suites that were 0/0 in the previous round and have counts now appear in no bucket at all",
+      "rulings": "A candidate order per prefix gui/run/<derived>: <p>-<base>.log then <p>-<key>.log then <p>-<base>.cjs.log, then a unique *<base>.log fallback, ambiguity is reported and never guessed; normalization touches filename matching only, summary keys stay byte-identical; B every suite prints its log source (path or not found plus the candidate list) and --json gains logSources; C SKIP is three-state (summary SKIP field > log skip count > unknown) and only a KNOWN zero may be called a missing assertion, an unknown SKIP with no log goes to needs-human instead of must-recheck; D undercount gets two buckets (cur side corrected from the log, log-missing listed on its own, prev side is a new baseline-untrusted bucket); E the red-attribution tiers are unchanged; F the CLI stays backward compatible",
+      "stage2_write_set": "2 files: tools/regress-diff.cjs (modify) + tools/regress-diff-selftest.cjs (new, pure node, zero dependencies, no Electron, no fixtures, 11 assertion groups T1-T11); tools/run-gui-suites.cjs is NOT touched and is registered as a next-chain candidate",
+      "stage3_data_paths": "prev C:/Temp/ecclaw-verify/gui-summary-run190.txt; cur C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt (107 suites, 3263 PASS / 8 FAIL / 5 SKIP); log dirs c13-stage3-logs (gui-<base>.log, 108 files), run190-logs (run190-<key>.cjs.log, 107 files), c13-stage3-difflogs (gui-<key>.cjs.log, 107 files). WARNING: C:/Temp/ecclaw-verify/gui-summary.txt holds only 8 lines (overwritten by the C13 targeted rerun) and must not be used as the full summary",
+      "product_code_change": "none",
+      "l1_baseline_impact": "none - tool-only change, no full L1 run required",
+      "note": "the C13 stage-1 artifact was archived to docs/relay/stage-1-c13-inventory.md before this file was rewritten (same convention C13 used for C12), and the old content is also in git 4eaf630",
+      "status": "done",
+      "finished_at": "2026-12-01T08:24:38.4391891+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 C14 implementation: regress-diff log-name resolution + selftest",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": "tools/regress-diff.cjs (modify) + tools/regress-diff-selftest.cjs (new); no product code, no suites, no runner change",
+      "acceptance": "selftest T1-T11 all pass (37/37); pnpm typecheck PASS; pnpm build PASS; real-data diff run188 vs run189 yields empty must-recheck list and SKIP-aware verdict; real-data diff run190 vs C13 run191 reproduces the C13 conclusion (107 suites, PASS=3263, FAIL=8, 3 new red points)",
+      "session_id": "7ec72c02-919e-4525-874e-57144f7e6ecf",
+      "verdict": "pass",
+      "selftest": "37/37 PASS (11 groups T1-T11)",
+      "gates": "pnpm typecheck PASS; pnpm build PASS; node tools/regress-diff-selftest.cjs PASS",
+      "real_data": "run188 vs run189: phase96 verdict is SKIP-aware (PASS+SKIP constant 61), must-recheck list empty, 8 undercount suites auto-corrected from logs; run190 vs C13 run191: 107 suites, PASS=3263, FAIL=8, 3 new red points (phase3r / poll-subscribe / whitelist), 8-item prev-side undercount bucket",
+      "note": "git write left to the human: tools/regress-diff.cjs modified and tools/regress-diff-selftest.cjs added are uncommitted",
+      "status": "done",
+      "finished_at": "2026-12-01T08:33:10.3109908+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 C14 real-data A/B diff verification (old vs new tool on the same inputs)",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": "docs/ only (stage-3-inventory.md + stage-3-c13-inventory.md archive copy + ledger); no product code, no tool code change, evidence files under C:/Temp/ecclaw-verify/c14-stage3/",
+      "acceptance": "three plan items met on real C13 data: (1) conditional SKIP no longer misreported as must-recheck; (2) undercount rows either auto-corrected from raw logs or explicitly reported as log-missing; (3) per-suite log source visible; red attribution tiers 1/2/2'/3 re-checked against AGENTS.md regression grading; no full L1 (tool-only change)",
+      "session_id": "13b46265-46a3-4b86-bc7d-9c733d86128f",
+      "verdict": "pass",
+      "gates": "selftest re-run 37/37 PASS (11 groups T1-T11); product-code diff empty (electron/src/resources/tools-suites/tools-run-gui-suites/package.json); zero new dependency; no full L1 run (tool-only change)",
+      "real_data": "12 A/B runs on real C13 data, old tool = git show HEAD:tools/regress-diff.cjs (read-only): phase96-e2e conditional-SKIP false alarm removed (must-recheck 1 -> 0, PASS+SKIP constant 61); undercount rows three-state (log-corrected / log-readable-no-counts / log-missing) plus a prev-side undercount bucket (prev baseline 3206 -> 3223); log sources 107/107 hit across three naming forms, 107/107 explicit not-found when the dir is absent; red attribution unchanged (3 red points, same tiers, same must-recheck list)",
+      "findings": "F1 the root log dir C:/Temp/ecclaw-verify is a MIX of rounds (4 of 8 corrected counts differ from the C13 round) and the diff tool does not verify that logs and summary are from the same round; F2 auto-correction is only possible when the raw log itself carries countable markers (same-round run190: only phase4v countable, 17/0); F3 the root cause of the 8 zero rows is the runner counting, not the naming, so runner log naming + counting unification is a next-chain candidate",
+      "note": "git write left to the human: tools/regress-diff.cjs (modified) and tools/regress-diff-selftest.cjs (new) are still uncommitted; stage 3 itself changed no code at all",
+      "status": "done",
+      "finished_at": "2026-12-01T08:45:07.8841184+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C14 closeout, handoff and ledger writeback",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": "docs/ + README.md + task.md + repo-root handoff/prompt (not committed); no product code, no tool code change",
+      "acceptance": "README new stage section plus status section, task.md new stage entry, ledger status=done through relay-ledger.ps1 after all four stages are closed, final handoff and next-chain candidate list written, all git writes left to the human checkpoint",
+      "session_id": "65dccce7-2e2f-41b9-8b10-ee8e3c85cec6",
+      "verdict": "pass",
+      "closeout_note": "C14 closeout: README 5.164 + section 8 updated, task.md stage 159 appended, final handoff written (not committed); zero git writes; no full L1 run (tool-only change, product-code diff empty); next-chain candidate list registered in docs/relay/stage-4-inventory.md section 5",
+      "product_code_change": "none",
+      "l1_baseline_impact": "none - L1 baseline stays 3263 PASS / 8 FAIL / 5 SKIP (107 suites)",
+      "git_writes": "none - left to the human checkpoint (2 tool files + relay artifacts + README/task uncommitted)",
+      "next_chain_candidates": "1 runner log-naming + counting unification (tools/run-gui-suites.cjs, root cause F3); 2 diff-tool same-round validation (F1); 3 phase3r 2000 cap wording; 4 whitelist watchdog / ticket terminal state; 5 poll-subscribe watch filter and drain; 6 C12 leftovers (DetachedWindowControls consolidation, detached-window drag area)",
+      "status": "done",
+      "finished_at": "2026-12-01T08:52:42.8897339+08:00"
+    }
+  ],
+  "sessions": [
+    "bff6a619-118a-43b7-8ebb-c271db5ec743",
+    "7ec72c02-919e-4525-874e-57144f7e6ecf",
+    "13b46265-46a3-4b86-bc7d-9c733d86128f",
+    "65dccce7-2e2f-41b9-8b10-ee8e3c85cec6"
+  ],
+  "notes": [
+    "C14 stage 1 done - read docs/relay/stage-1-inventory.md for rulings A-F and the stage 2 write set; product code untouched; stage 2 implements tools/regress-diff.cjs plus a new tools/regress-diff-selftest.cjs; run190-logs / c13-stage3-logs / c13-stage3-difflogs are the three real log naming conventions",
+    "Stage 2 (C14) implemented rulings A-F from the stage-1 inventory. Tools only: no product code touched, no dependency added, no suite or runner change, so the MCP tool count stays 27. One new optional flag --prev-logs=<dir> (backward compatible). Three defects found by self-review and fixed: (1) over-broad assertion in the selftest; (2) a negation wording that itself contained the forbidden substring; (3) the prev-side undercount bucket wrongly reused the current round logs as prev evidence - now only --prev-logs counts, otherwise the item is reported as needs-human-confirm. All changed files are left uncommitted: git write is a human checkpoint.",
+    "C14 stage 3 done - real-data A/B verification on C13 artifacts; all three plan items met; red attribution unchanged; 3 new findings recorded (mixed-round log dir / countable-marker precondition / runner counting root cause) and registered as next-chain candidates; evidence under C:/Temp/ecclaw-verify/c14-stage3/",
+    "C14 stage 4 done - closeout and handoff; chain status=done, stages 1-4 all done, no next link started; tool-only chain (product code untouched, no full L1 run)"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-01T08:52:42.9428808+08:00"
+}
