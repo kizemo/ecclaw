@@ -1,0 +1,11 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "stage 4 C15 closeout and handover (README + task.md + ledger status=done + final handoff, no next chain link)",
+    "session_id": "68bcffff-2047-44bc-8af1-5c556b02287d",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": "docs/relay/stage-4-inventory.md + archive copy of the C14 stage-4 artifact (cp to stage-4-c14-inventory.md BEFORE overwrite) + README.md (new stage section + section 8 current status) + task.md (C15 closeout stage entry) + handoff-*.md / prompt-*.md at repo root (NOT committed) + ledger patches; ZERO edit to product code, suites, runner and diff tool; git writes forbidden (human checkpoint)",
+    "acceptance": "per docs/plan-relay-next12.md Stage 4: README new stage section + section 8 current status; task.md new stage entry; ledger set_status=done through the gate in the SAME patch as stage_done=4, current_stage stays 4 and max_stages stays 4 (no phantom stage 5, no bump_current_stage), next_session_id cleared to empty; final handoff at repo root plus next-chain candidates registered (C14 leftovers 2/3/4/5/6 plus this chain's F1-F5 from docs/relay/stage-3-inventory.md section 9); chain lock released with relay-lock.ps1 -Action release; honest report, no commit/push; C14 stage-4 artifact archived before overwrite"
+  },
+  "notes_append": "C15 stage 4 link prepared by the stage-3 link - next link session id 68bcffff-2047-44bc-8af1-5c556b02287d, artifact docs/relay/stage-4-inventory.md, write set and acceptance as declared in stages[3]; stage 4 is the terminal link: it must set status=done with stage_done=4 in one patch, keep current_stage=4, clear next_session_id, and must not spawn a stage-5 link (docs/relay/next-relay-prompt.txt carries an explicit STAGE 4 TERMINAL NOTE for this)"
+}

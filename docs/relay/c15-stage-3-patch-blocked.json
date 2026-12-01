@@ -1,0 +1,10 @@
+{
+  "blocked_on_append": [
+    "quota exhausted: MiniMax Token Plan current block 100% used (quota-guard hard stop at link boot 2026-12-01 ~14:26 +08:00); stage 3 measured cross-check deferred until the 15:00 block refresh or a model switch; a human must set docs/relay.json status=running to resume the chain"
+  ],
+  "notes_append": [
+    "C15 stage 3 NOT STARTED - relay link 3 (session 53bc1134) aborted at boot by the quota-guard hard gate (100% of the current 5h MiniMax block used, refresh 15:00 Asia/Shanghai). Stage 3 is the heaviest link (8 real GUI suites + fixtures 8897/8898 + large log reads); running it at zero quota risks a 429 kill mid-stage and would strand the chain in_progress (known trap). Zero files touched by this link; runner and selftests unchanged since stage 2 (42/42 and 37/37 still green as of 14:25). Resume recipe for the next attempt: archive docs/relay/stage-3-inventory.md to stage-3-c14-inventory.md BEFORE overwrite, targeted rerun of the 8 suites per stage-3 acceptance, prev summary C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt (run191 3263/8/5), pre-change runner via git show HEAD:tools/run-gui-suites.cjs (read-only)."
+  ],
+  "set_status": "blocked",
+  "next_session_id": ""
+}

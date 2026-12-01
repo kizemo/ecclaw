@@ -1,0 +1,17 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "verdict": "C15 收尾达成：README §5.165（第一百六十阶段）+ task.md 第一百六十阶段已写；台账经闸门一笔置 status=done（stage_done=4 与 set_status=done 同笔），current_stage 保持 4、max_stages 保持 4（无幻影 stage 5、未发 bump_current_stage），next_session_id 清空为空串；链锁已用 relay-lock.ps1 -Action release 释放；终版 handoff/prompt 写仓根不提交；全程零 git 写、零产品码/套件/差分器改动、未起下一环",
+    "reproduction": "文档：README.md 新增 §5.165 + §8 当前状态改写；task.md 新增 第一百六十阶段（2026-12-01 · 接力 C15 链 Stage 4/4）；归档 cp docs/relay/stage-4-inventory.md -> docs/relay/stage-4-c14-inventory.md（覆盖前）；自测复跑 node tools/run-gui-suites-selftest.cjs => PASS 42/FAIL 0、node tools/regress-diff-selftest.cjs => PASS 37/FAIL 0；台账：pwsh -File docs/relay/relay-ledger.ps1 -Action status 读 sha -> -DryRun 校验 -> -Action commit；证据 docs/relay/stage-1-inventory.md / stage-2-inventory.md / stage-3-inventory.md / stage-4-inventory.md",
+    "product_code_change": "none",
+    "l1_baseline_impact": "none - 全链零产品码/零套件/零差分器改动（工具侧），未跑全量 L1；L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（107 套）",
+    "note": "C14 stage-4 artifact archived to docs/relay/stage-4-c14-inventory.md before overwrite; 本环零 git 写（人工验收点），未提交清单见 docs/relay/stage-4-inventory.md §6 与 handoff-ecclaw-c15-closeout-2026-12-01.md；台账 blocked_on[0]（quota exhausted）已于 2026-12-01 15:0x 由人工授权恢复后失效，闸门对 blocked_on 只允许追加不允许删除，须由人工手删（agent 不得手改台账）；台账归档 docs/relay/ledger-archive-2026-12-01-phase160c15chain.json 亦由人工执行；下一链候选见 stage-4-inventory.md §5（C14 遗留 2/3/4/5/6 + 本链 F1-F5）"
+  },
+  "ledger_docs_append": [
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c14-inventory.md"
+  ],
+  "notes_append": "C15 stage 4 done - 收尾闭环：README §5.165（第一百六十阶段）+ §8、task.md 第一百六十阶段、docs/relay/stage-4-inventory.md（C14 同名产物已归档为 stage-4-c14-inventory.md）；台账一笔 stage_done=4 + set_status=done + next_session_id=\"\"（不 bump current_stage，current_stage 保持 4、max_stages 保持 4，无幻影 stage 5）；链锁已释放，未起下一环；零 git 写（commit/push/tag 属人工验收点），全部改动仍在工作树；自测复跑 42/42 + 37/37 绿；L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（107 套）不变；终版 handoff-ecclaw-c15-closeout-2026-12-01.md 与 prompt-ecclaw-c15-next.md 写仓根不提交；下一链候选：① 跑批器 ECCLAW_LOG_DIR 不自建（F1）② 差分器同轮校验（C14-F1）③ 差分器定向重跑模式（F4）④ phase3r 2000 上限口径 ⑤ whitelist 看门狗/票据终态 ⑥ poll-subscribe watch 过滤与排空 ⑦ agent-two-stage 超时归因（F2）⑧ C12 留项",
+  "set_status": "done",
+  "next_session_id": ""
+}

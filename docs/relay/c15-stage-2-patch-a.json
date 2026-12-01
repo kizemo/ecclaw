@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 C15 implementation (runner counting rulings and selftest)",
+    "session_id": "8237d794-1126-46dc-8cf9-d496530bbed9",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": "2 files only per stage-1 ruling section 6: tools/run-gui-suites.cjs (modify) + tools/run-gui-suites-selftest.cjs (new); docs/relay/stage-2-inventory.md + stage-2-c14-inventory.md archive copy + ledger patches; FORBIDDEN and untouched: tools/regress-diff.cjs, tools/regress-diff-selftest.cjs, tools/suites/**, all product code",
+    "acceptance": "K1-K7 counting rulings implemented in tools/run-gui-suites.cjs (dual-stream capture, always SKIP= in summary line and tail line including 0, ZERO reason appends SKIP=n, pure fns hoisted with module.exports and require.main guard, CLI behavior unchanged); new selftest green; regress-diff-selftest stays 37/37; pnpm typecheck and pnpm build green; zero product code change"
+  }
+}

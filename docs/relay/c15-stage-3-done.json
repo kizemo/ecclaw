@@ -1,0 +1,18 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "session_id": "d476b28a-531a-4de0-b3c4-92099e57e5e7",
+    "verdict": "C15 计数口径改动在真实链路上只增字段不改判定：8 套定向重跑（夹具 8897/8898 在位 PID 474712/475652、ECCLAW_SANDBOX=1、跑批器自起沙箱 REAL 实例 @9238、无用户实例 @9223）逐套 PASS/FAIL 与改前 HEAD 跑批器逐字相同；改后每行 summary 恒带 SKIP=（8/8 行）、21 条日志收尾行恒带 / N SKIP（改前 21 条全缺）、ZERO=0、裸 PASS=0 FAIL=0 行 0 条；差分器两轮（改前 vs 改后、run191 vs 改后）「计数口径漏计」「上轮口径漏计」「需人工确认」三桶皆空，日志来源 8/8 命中 gui-<base>.log（命名「不改名」裁定在真实数据上闭环）；唯一新增红点 agent-two-stage（8/0 -> 3/5，日志 agentTimeout=true exitCode=TIMEOUT）单跑复核 8/0 绿 => 判抖动族非回归，不回退 C15；双自测 42/42 与 37/37 绿；产品码/套件/跑批器/差分器零编辑，git 写零执行",
+    "reproduction": "改后：ECCLAW_LOG_DIR=C:/Temp/ecclaw-c15-s3-new node tools/run-gui-suites.cjs agent-guard agent-two-stage login-state phase4v poll-subscribe scope two-stage whitelist => 54 PASS/11 FAIL/0 SKIP（3 红）；改前：ECCLAW_LOG_DIR=C:/Temp/ecclaw-c15-s3-old node C:/Temp/c15-s3-runner/old-runner.cjs 同 8 套 => 59 PASS/6 FAIL（2 红；取用器 = git show HEAD:tools/run-gui-suites.cjs + 虚拟文件名编译，仓内零写入零 checkout）；单跑复核：ECCLAW_LOG_DIR=C:/Temp/ecclaw-c15-s3-rerun node tools/run-gui-suites.cjs agent-two-stage => 8 PASS/0 FAIL；差分器：node tools/regress-diff.cjs C:/Temp/ecclaw-c15-s3-old/gui-summary.txt C:/Temp/ecclaw-c15-s3-new/gui-summary.txt --logs=C:/Temp/ecclaw-c15-s3-new --prev-logs=C:/Temp/ecclaw-c15-s3-old（三桶皆空）；跨轮 prev=C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt（run191）；自测：node tools/run-gui-suites-selftest.cjs 42/42、node tools/regress-diff-selftest.cjs 37/37",
+    "product_code_change": "none",
+    "l1_baseline_impact": "none - 只跑了定向 8 套；未触产品码，未跑全量 L1（依 stage-1 §6.4 与计划文档 Stage 3 口径）",
+    "note": "C14 stage-3 artifact archived to docs/relay/stage-3-c14-inventory.md before overwrite; 本环零 git 写（人工检查点）；未提交清单见 docs/relay/stage-3-inventory.md §10；新发现 F1 LOG_DIR 不创建致 acquireRunnerLock ENOENT / F2 agent-two-stage agent 子进程超时属抖动族 / F3 whitelist+poll-subscribe 既有稳定红点 / F4 定向重跑下差分器「本轮缺失套件 99 项」是噪声 / F5 多段套件段间控制台行仍条件写 SKIP=，登记给 stage 4 与下一链"
+  },
+  "notes_append": "C15 stage 3 done - 实测对拍达成：8 套定向重跑（8897/8898 在位、ECCLAW_SANDBOX=1、沙箱 REAL 实例 @9238），改后摘要 C:/Temp/ecclaw-c15-s3-new/gui-summary.txt（8 行全带 SKIP=、ZERO=0、裸 0/0 行 0 条）；改前对照用 git show HEAD:tools/run-gui-suites.cjs 虚拟文件名编译（仓内零写入）跑出 C:/Temp/ecclaw-c15-s3-old/gui-summary.txt，逐套计数与改后一致；日志收尾行改前缺 / N SKIP、改后 21 条恒带；差分器两轮三桶（计数口径漏计/上轮口径漏计/需人工确认）皆空，日志来源 8/8 命中 gui-<base>.log；唯一新增红点 agent-two-stage 8/0->3/5 单跑复核 8/0 绿 = 抖动族非回归；自测 42/42 + 37/37 绿；产品码/套件/跑批器/差分器零编辑，git 写零执行；详见 docs/relay/stage-3-inventory.md；另：blocked_on[0]（quota exhausted）已于 2026-12-01 15:0x 由人工授权恢复后失效，台账闸门对 blocked_on 只允许追加不允许删除，故该条目仍留在数组中，stage 4 收尾若 doctor 提示需清理，由人工手删（agent 不得手改台账）",
+  "ledger_docs_append": [
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-3-c14-inventory.md"
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "68bcffff-2047-44bc-8af1-5c556b02287d"
+}

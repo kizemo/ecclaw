@@ -1,12 +1,12 @@
-# Stage 4 · C14 收尾与交接 [1201-0816]
+# Stage 4 · C15 收尾与交接 [1201-1334]
 
-> 链 `relay-chain-20261201-081602` · link `relay-04of04` · 会话 `65dccce7-2e2f-41b9-8b10-ee8e3c85cec6`
-> 计划 `docs/plan-relay-next11.md`（Stage 4 · 收尾与交接）。
-> 写集：`docs/relay/stage-4-inventory.md`（本文件）· `README.md` · `task.md` · 台账（经闸门）；
-> 终版 handoff 写仓根**不提交**。
-> 本环零产品码 / 零套件 / 零跑批器 / 零差分器改动，无任何 git 写操作，**不起下一环**（末阶段）。
-> ⚠ 本文件覆盖了 C13 的同名产物；C13 版已按仓内既有惯例归档为 `docs/relay/stage-4-c13-inventory.md`
-> （与 stage 1 / 2 / 3 处理 C13 同名产物同惯例），旧内容另在 git `4eaf630`。
+> 链 `relay-chain-20261201-133408` · link `relay-04of04` · 会话 `68bcffff-2047-44bc-8af1-5c556b02287d`
+> 计划 `docs/plan-relay-next12.md`（Stage 4 · 收尾与交接）。
+> 写集：`docs/relay/stage-4-inventory.md`（本文件）· `README.md`（§5.165 + §8）· `task.md`（第一百六十阶段）·
+> 台账（经 `docs/relay/relay-ledger.ps1` 闸门）；终版 handoff / prompt 写仓根**不提交**。
+> 本环零产品码 / 零套件 / 零跑批器 / 零差分器改动、零套件运行、无 git 写操作、**不起下一环**（末阶段）。
+> ⚠ 本文件覆盖了 C14 的同名产物；C14 版已按仓内既有惯例归档为 `docs/relay/stage-4-c14-inventory.md`
+> （与 stage 1 / 2 / 3 处理 C14 同名产物同惯例），旧内容另在 git `c222aea`。
 
 ---
 
@@ -14,103 +14,113 @@
 
 | 环 | 产物 | 结论 |
 |---|---|---|
-| stage 1 | `stage-1-inventory.md` | 取证裁定：**4 个缺陷全部由复现确认**（X1 日志名永不命中 · X2 prefix 回落成 `run` · X3 摘要 SKIP 字段被丢弃 · X4 prev 侧 0/0 行静默消失）。裁定 A–F 写死日志候选序 / 归一口径 / 漏计三态 / 条件 SKIP 判定 / 判据不动 / CLI 兼容。**产品码零改动**。 |
-| stage 2 | `stage-2-inventory.md` | 实施（**2 文件**：`tools/regress-diff.cjs` 改 +307/−44、`tools/regress-diff-selftest.cjs` 新增）。裁定 A–F 全部落地；自测 **37/37 PASS**（T1–T11）；typecheck / build 通过；跑批器 `tools/run-gui-suites.cjs` **未并**（登记下一链候选）。 |
-| stage 3 | `stage-3-inventory.md` | 实测对拍：**12 组 A/B**（改前 = `git show HEAD:tools/regress-diff.cjs`，只读）。三条验收逐条达成；红点归属 ①②′③ 逐条与改前一致；新发现 F1 / F2 / F3。**零代码改动**。 |
-| stage 4 | 本文件 | 文档与台账收尾；链 `status=done`，stages 1–4 全 done。 |
+| stage 1 | `stage-1-inventory.md` | 取证与口径裁定（产品码零改动）：C13 `4a648fe` **未完全修复**候选① —— 静默 0/0 主面已消，但**残留 3 条缺口逐条复现**（R1 `SKIP=` 只在 skip>0 时写 · R2 rc=0 套件的 stderr 从不捕获 · R3 全 SKIP 套件落 ZERO 而 reason 不带 `SKIP=n`）。裁定 **K1–K7** 写死计数口径；**命名裁定 = 不改名**（`gui-<base>.log` 被差分器首选候选逐字命中，改名波及 107 份归档日志与既有消费者）；写死 stage 2 写集（2 文件）。 |
+| stage 2 | `stage-2-inventory.md` | 实施（**2 文件**：`tools/run-gui-suites.cjs` 改 +153/−93、`tools/run-gui-suites-selftest.cjs` 新增 226 行）。K1–K7 全部落地（双流捕获 / summary 与日志收尾行恒写 `SKIP=` 含 0 / ZERO reason 追加 `SKIP=n` / 纯函数提到模块作用域 + `module.exports` + `require.main` 守卫）；CLI 行为不变；自测 **42/42**；差分器自测仍 **37/37**；typecheck / build 绿；产品码零改动。 |
+| stage 3 | `stage-3-inventory.md` | 实测对拍（8 套定向重跑，夹具 8897/8898 在位、`ECCLAW_SANDBOX=1`、沙箱 REAL 实例 @9238）：**计数只增字段不改判定** —— 逐套 PASS/FAIL 与改前 HEAD 跑批器**逐字相同**；summary 8/8 行恒带 `SKIP=`；日志 21 条收尾行恒带 `/ N SKIP`（改前 21 条全缺）；ZERO=0、裸 `PASS=0 FAIL=0` 行 0 条；差分器两轮三桶皆空；唯一新增红点 `agent-two-stage` 单跑复核 8/0 绿 ⇒ 判**抖动族、非回归**。**零代码改动**。 |
+| stage 4 | 本文件 | 文档与台账收尾；链 `status=done`，stages 1–4 全 done，`current_stage` 保持 4（无幻影 stage 5），`next_session_id` 清空；**未起新会话**。 |
 
-**本链产品码 / 套件 / 跑批器零改动**（实测 `git diff --stat -- electron src resources tools/suites tools/run-gui-suites.cjs package.json` 输出为空）。
+**本链产品码 / 套件 / 差分器零改动**（stage 3 §8 实测 `git diff --stat HEAD -- tools/ docs/` 只显示跑批器（stage 2 产物）+ 三份 inventory）。
 
 ---
 
-## 2. 目标达成情况（对照 `docs/plan-relay-next11.md` Stage 4 验收）
+## 2. 目标达成情况（对照 `docs/plan-relay-next12.md` Stage 4 验收）
 
 | 计划验收项 | 状态 | 证据 |
 |---|---|---|
-| `README.md` 新阶段小节 + §8 当前状态 | ✅ | §5.164（第一百五十九阶段 · 接力 C14 链 Stage 1–4）+ §8 首段改写 |
-| `task.md` 新阶段条目 | ✅ | 第一百五十九阶段（2026-12-01 · 接力 C14 链 Stage 4/4） |
-| 台账经 `relay-ledger.ps1` 置 `status=done` | ✅ | 一笔 patch：`stage_done=4` + `bump_current_stage` + `set_status=done` + `next_session_id=""`（`stage_done=4` 与 `set_status=done` 必须同笔，否则闸门按 `status_done_but_stages_open` 拒） |
-| 终版 handoff + 下一链候选 | ✅ | `handoff-ecclaw-c14-closeout-2026-12-01.md` + `prompt-ecclaw-c14-next.md`（仓根，**不入库**） |
+| `README.md` 新阶段小节 + §8 当前状态 | ✅ | §5.165（第一百六十阶段 · 接力 C15 链 Stage 1–4）+ §8 首段改写 |
+| `task.md` 新阶段条目 | ✅ | 第一百六十阶段（2026-12-01 · 接力 C15 链 Stage 4/4） |
+| 台账经闸门置 `status=done`（与 `stage_done` 同一笔） | ✅ | 一笔 patch：`stage_done=4` + `stage_fields` + `ledger_docs_append` + `notes_append` + `set_status=done` + `next_session_id=""`（**无 `bump_current_stage`** ⇒ `current_stage` 保持 4 / `max_stages` 保持 4；`stage_done=4` 与 `set_status=done` 必须同笔，否则闸门按 `status_done_but_stages_open` 拒） |
+| 终版 handoff + 下一链候选 | ✅ | `handoff-ecclaw-c15-closeout-2026-12-01.md` + `prompt-ecclaw-c15-next.md`（仓根，**不入库**） |
 | 未执行的 git 写留给人工验收点 | ✅ | 本链全部改动仍在工作树未 commit（见 §6） |
-| 全量 L1 | **不跑**（有据） | 工具侧改动不触产品码 ⇒ stage 1 §9 `l1_baseline_impact: none`，stage 2 / 3 以空 diff 复核；**L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（107 套）不变** |
+| 下一链候选登记（C14 遗留 ②③④⑤⑥ + 本链 F1–F5） | ✅ | §5（11 条） |
+| 链锁释放 | ✅ | `relay-lock.ps1 -Action release -SessionId 68bcffff-…` |
+| 全量 L1 | **不跑**（有据） | 工具侧改动不触产品码 ⇒ stage 1 §6.4 / stage 2 / 3 均记 `l1_baseline_impact: none`；**L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（107 套）不变** |
 
 ---
 
 ## 3. 本链修了什么（一句话版）
 
-**差分器读不到跑批器的日志 ⇒ 「条件 SKIP 被误报成断言缺失/必须单跑复核」「漏计无法自动校正」两个读账失效面。**
-C14 让 `tools/regress-diff.cjs` 直接消费跑批器产出的 `gui-summary.txt` 与 `gui-<suite>.log`：
+**跑批器对「数不出断言」的套件不再产出无标注的 `PASS=0 FAIL=0` 行，且 `SKIP=` 恒写（含 0）⇒ 「字段缺席 ≠ 0」的三态歧义消除。**
 
-- 日志候选序：`<p>-<base>.log` → `<p>-<key>.log` → `<p>-<base>.cjs.log` → 唯一 `*<base>.log` 兜底；歧义**报不猜**。
-- SKIP 三态：**摘要 SKIP 字段 > 日志 SKIP 计数 > 未知**；只有「SKIP 已知为 0」才允许判「必须单跑复核」。
-- 漏计两桶：cur 侧「按日志校正 / 日志可读但数不出 / 日志缺失」三态分明；prev 侧单列「上轮口径漏计（基线不可信）」，**不再静默消失**。
-- 每个套件的**日志来源可见**（命中路径 / 命中方式 / 未找到候选清单），`--json` 新增 `logSources[]`。
-- CLI 向后兼容（`--logs` / `--prefix` / `--related` / `--json` 语义不变），新增**可选** `--prev-logs=<dir>`。
+C15 让 `tools/run-gui-suites.cjs` 的计数口径自证可信（K1–K7）：
 
-实测（stage 3 · 12 组 A/B · 真实 C13 数据）：
+- **K2 双流捕获**：改 `execFileSync` 为 `spawnSync` 合并 stdout+stderr（stdout 在前、stderr 追加），`rc = status ?? 1`、`timedOut = signal 或 ETIMEDOUT`、超时 10 分钟、`maxBuffer` 64 MB、`windowsHide` 保留 ⇒ **rc=0 套件在 stderr 上的 `[*]` 标记不再漏计**（R2）。
+- **K3 summary 行**：`PASS= FAIL= SKIP=` **恒写**（`SKIP=0` 也写，字段序不变、SKIP 紧跟 FAIL）；`rc=` 仅 rc≠0；`RC_FAIL=1` 仅 RED 且 FAIL=0；`class=` 非 GREEN 全写；**裸 `PASS=0 FAIL=0` 且无 `class=` 的行禁止出现**（R1）。
+- **K4 日志收尾行恒写 `/ N SKIP`**（含 0）⇒ 「日志口径 == summary 口径」恒成立，差分器「收尾行优先」不再需要 summary 兜底。
+- **K6 ZERO reason 追加 `SKIP=n`**（skip>0 时）⇒ 全 SKIP 套件不再被误读成「零断言」（R3）。
+- **命名裁定：不改** —— `gui-<base>.log` 保持不变（stage 3 实测差分器日志来源 **8/8 命中** `gui-<base>.log`）。
 
-- 条件 SKIP 误报：`phase96-e2e.cjs`（60/0 → 59/0，SKIP 1→2，PASS+SKIP 恒定 61）由「必须单跑复核」改为「条件断言跳过，非回归」⇒ 待单跑复核清单 1 → 0。
-- 日志来源：三种命名形态下 **107/107 命中**；日志目录不存在时 **107/107 显式记未找到**（不再有「静默没读到日志」的面）。
-- 红点归属：3 个红点（phase3r / poll-subscribe / whitelist）**同一档、同一复核清单**，改前改后逐条一致 ⇒ 只「读得更准」，**没把红读没了，也没新增红**；第一百零三阶段的老 bug 未复发。
+实测（stage 3 · 8 套真实重跑 · 改前 vs 改后 vs run191 三方对拍）：
+
+- **计数只变准不变少**：8 套逐套 PASS/FAIL 与改前 **逐字相同**（唯一例外是 `agent-two-stage` 的抖动，见下）。
+- **可见差异**：summary 8/8 行恒带 `SKIP=`（改前 0/8）；日志 21 条收尾行恒带 `/ N SKIP`（改前 0/21）。
+- **静默面归零**：ZERO=0、裸 0/0 行 0 条；差分器「计数口径漏计」「上轮口径漏计」「需人工确认」**三桶皆空**。
+- **唯一新增红点 `agent-two-stage`（8/0 → 3/5）**：日志 `agentTimeout=true` / `exitCode=TIMEOUT`，**单跑复核 8/0 绿** ⇒ 判**抖动族（非回归）**，不回退 C15 改动。
+- 自测 **42/42**（跑批器新件）+ **37/37**（差分器禁改件）；typecheck / build 绿；产品码 / 套件 / 差分器零改动。
 
 ---
 
-## 4. 本链新发现（3 条，均已转下一链候选，本链未动手）
+## 4. 本链新发现（5 条，均已转下一链候选，本链未动手）
 
 | 编号 | 发现 | 性质 | 下一链候选 |
 |---|---|---|---|
-| **F1** | `C:/Temp/ecclaw-verify/` 根目录的 `gui-*.log` 是**跨轮混合**（实测 mtime 分属 run190 轮与 C13 定向重跑轮）⇒ 用错目录会把别的轮的计数写成这轮的数（8 个自动校正值里 4 个与 C13 轮真值不符）。差分器**不校验**日志与 summary 是否同轮。 | 数据现实 + 工具缺口 | 差分器加同轮校验 / 提示（比对 mtime，或发现多轮文件时显式警告） |
-| **F2** | 「漏计能不能自动校正」取决于原始日志里**有没有可数标记**：同轮对齐的 8 个漏计套件里**只有 1 个**（phase4v）数得出，其余 7 个落「日志可读但未找到计数行」⇒ 明确归「需人工确认」，**不糊、不进必须单跑复核清单**。 | 数据现实 | 与 F3 合并处理 |
-| **F3** | 漏计的**根因在跑批器的计数口径，不在命名**：C14 修的是「差分器读不到日志」，那 8 行 `PASS=0 FAIL=0` 是**跑批器自己没从日志数出断言**造成的 ⇒ 差分器只能在日志数得出时补偿，**治标不治本**。 | 根因 | **跑批器日志命名统一 + 计数口径统一**（`tools/run-gui-suites.cjs`）—— 本链按 stage 1 裁定**未并**（改跑批器命名会波及既有日志消费者） |
+| **F1** | 跑批器**不创建** `ECCLAW_LOG_DIR`：目录不存在时 `acquireRunnerLock` 抛 `ENOENT`（`tools/run-gui-suites.cjs:148`），整轮以「跑批器崩溃」exit 2 收场 | 工具缺口（一行可修） | 下一链：取锁前 `mkdir LOG_DIR` |
+| **F2** | `agent-two-stage` 套件在 agent 子进程超时时红（`"agentTimeout": true`），连带 4 条下游断言红 ⇒ 差分器判「必须单跑复核」 | 套件抖动族 | 下一链：把超时归因（提供商时延 / 配额）写进套件注释，或超时记 SKIP 而非 FAIL |
+| **F3** | `whitelist`（1 PASS / 4 FAIL）与 `poll-subscribe`（5 PASS / 2 FAIL）三轮稳定复现的既有红点 | 既有噪声红点 | 与 C14 候选 ④⑤ 合并处理 |
+| **F4** | 定向重跑场景下差分器「本轮缺失套件 99 项」是**噪声**（定向 8 套 vs 上轮 107 套） | 工具缺口 | 下一链：差分器加「定向重跑模式」（按参数集比对，不报缺失） |
+| **F5** | 多段套件（`scope` / `login-state`）**段间控制台行**仍条件写 `SKIP=`（`run-gui-suites.cjs:656`），只有最终 summary 行与日志收尾行恒写 | 口径不对称（人读行） | 可不改；若改须同步 K3 措辞 |
 
 ---
 
 ## 5. 下一链候选（按优先级，登记在仓 + handoff）
 
-1. **跑批器日志命名统一 + 计数口径统一**（`tools/run-gui-suites.cjs`）—— 从根上治那 8 个 `0/0` 套件「真失败会静默」；C14 已确证命名不是唯一原因（F3）。
-2. **差分器加同轮校验 / 提示** —— 治「用错日志目录把别的轮的数写进这轮」（F1）。
-3. `phase3r` C2 的 2000 上限口径（断言与 `host-events.ts` 回放 cap 对齐；run190 数据量 1926 未触顶）。
-4. `whitelist` 看门狗 / 票据终态诊断（`approval-watcher.cjs` 未点到「允许并信任本页面」）。
-5. `poll-subscribe` watch 过滤与 `watch_stop` 排空语义。
-6. C12 留项：`DetachedWindowControls` 收口进 `electron/shared/types.ts`（**需人工批准写集**）、分离窗拖拽区 + 竖排标签栏族。
+1. **跑批器 `ECCLAW_LOG_DIR` 不自建**（C15-F1）—— 一行可修，但**先与候选 ② 同轮做**（都在 `tools/run-gui-suites.cjs`）。
+2. **差分器加同轮校验 / 提示**（C14 遗留 ② · C14-F1：根目录 `gui-*.log` 跨轮混合，用错目录会把别的轮的数写进这轮）。
+3. **差分器「定向重跑模式」**（C15-F4：缺失 99 项是噪声）。
+4. `phase3r` C2 的 2000 上限口径（断言与 `host-events.ts` 回放 cap 对齐；run190 数据量 1926 未触顶）。
+5. `whitelist` 看门狗 / 票据终态诊断（`approval-watcher.cjs` 未点到「允许并信任本页面」）+ `poll-subscribe` watch 过滤与 `watch_stop` 排空（C15-F3）。
+6. `agent-two-stage` 超时归因 / 超时记 SKIP（C15-F2）。
+7. C12 留项：`DetachedWindowControls` 收口进 `electron/shared/types.ts`（**需人工批准写集**）、分离窗拖拽区 + 竖排标签栏族。
 
 > 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
-> C14 候选 ①（差分器日志名约定）**已在本链完成**，不再留作候选。
+> C14 候选 ①（跑批器日志命名统一 + 计数口径统一）**已在本链完成**（命名裁定为「不改」，计数口径已统一），不再留作候选。
 
 ---
 
 ## 6. 交人工（git 写操作 = 人工验收点）
 
 - **本链全部改动仍在工作树未 commit**：
-  - `tools/regress-diff.cjs`（改）+307/−44
-  - `tools/regress-diff-selftest.cjs`（新增）
-  - `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`（改/新）
-  - `docs/relay/stage-{1,2,3,4}-c13-inventory.md`（C13 归档副本，新增）
-  - `docs/plan-relay-next11.md`（计划文档，新增）、`docs/relay.json`（台账，新增）
-  - `README.md`（§5.164 + §8）、`task.md`（第一百五十九阶段）
+  - `tools/run-gui-suites.cjs`（改）+153/−93
+  - `tools/run-gui-suites-selftest.cjs`（新增，226 行）
+  - `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`（改）
+  - `docs/relay/stage-{1,2,3,4}-c14-inventory.md`（C14 归档副本，新增）
+  - `docs/plan-relay-next12.md`（计划文档，新增）、`docs/relay.json`（台账，新增）
+  - `docs/relay/c15-stage-*.json`（台账 patch，新增）
+  - `README.md`（§5.165 + §8）、`task.md`（第一百六十阶段）
   - **禁 `git add -A`**：工作树另有 5 个「不提交也不删」的历史遗留未跟踪文件
     （`electron/shared/types.js`、`electron/shared/clear-data.js`、`src/logo_ec.psd`、
     `launch-ecclaw.vbs`、`resources/mcp/canvas-server.mjs`），按文件名单逐个 `git add`。
-- 终版 handoff：`handoff-ecclaw-c14-closeout-2026-12-01.md`；接力 prompt：`prompt-ecclaw-c14-next.md`（**两者均不入库**）。
+  - 台账归档（按前几链惯例）：`docs/relay.json` 归档为
+    `docs/relay/ledger-archive-2026-12-01-phase160c15chain.json` 后再入库（**agent 不代做**）。
+- 终版 handoff：`handoff-ecclaw-c15-closeout-2026-12-01.md`；接力 prompt：`prompt-ecclaw-c15-next.md`（**两者均不入库**）。
+- 台账遗留：`blocked_on[0]`（quota exhausted）已于 2026-12-01 15:0x 由人工授权恢复后失效；闸门对 `blocked_on` **只允许追加不允许删除** ⇒ 该条目仍在数组中，**由人工手删**（agent 不得手改台账）。
 - 跑 GUI 回归前先起 8897/8898 夹具；跑批期间禁第二个 ecclaw 实例；跑批期间持锁者同 session id 定期 `relay-lock.ps1 -Action renew` 续心跳（TTL 1800s）。
 
 ---
 
 ## 7. 残余风险
 
-1. **同轮性无人校验**（F1）：差分器给的是「按候选序找到的日志」，**不保证**与 summary 同轮 ⇒ 用混合目录仍会读出跨轮计数（命中路径会打印，人可判，但机器不会拦）。
-2. **自动校正只覆盖带可数标记的日志**（F2）：同轮 8 个漏计套件里只有 1 个能被自动校正，其余 7 个落「需人工确认」。
-3. **prev 侧基线校正依赖 `--prev-logs`**：不给就只有「基线不可信」的诚实标注（数据现实）。
-4. **兜底扫描 `*<base>.log`** 在套件名很短时可能匹到别的套件的日志；命中多个 ⇒ 判「歧义」不猜。stage 3 的 12 组实测**未触发歧义**（107/107 全走候选序命中）。
-5. **本链未跑全量 L1**（工具侧改动不触产品码，以空 diff 复核）⇒ L1 基线沿用 3263 PASS / 8 FAIL / 5 SKIP（107 套），**未变**。
+1. **F1 未修**：`ECCLAW_LOG_DIR` 指向不存在目录时跑批器仍会崩溃（exit 2），本轮实测撞过一次。
+2. **K2 的双流合并改变了「stderr 计数」的语义**：rc=0 的套件若在 stderr 打 `[*]` 标记，现在会计入 PASS/FAIL（改前不计入）。本轮 8 套实测**逐套计数与改前逐字相同**（stderr 无标记），但这是**行为面**变化，下一链若有套件靠 stderr 打标记需复核。
+3. **`agent-two-stage` 抖动未定性**：单跑绿、批内红 ⇒ 判为抖动族，但**根因（提供商时延 / 配额）未取证**，不排除是真实不稳定。
+4. **未跑全量 L1**（工具侧改动不触产品码，以空 diff 复核）⇒ L1 基线沿用 3263 PASS / 8 FAIL / 5 SKIP（107 套），**未变**。
+5. **定向重跑只覆盖 8 套**：其余 99 套的 summary 行「恒带 SKIP=」是**代码路径级保证**（同一 `buildSummaryLine`），未逐套实测。
 
 ---
 
 ## 8. 本阶段结论
 
-1. C14 目标达成：差分器能直接消费跑批器的 `gui-summary.txt` 与 `gui-<suite>.log`；
-   「条件 SKIP 被误报成必须单跑复核」消除（实测 1 → 0 项）；「漏计不可自动校正」改为三态可见 + prev 侧单列；
-   「静默没读到日志」的面消失（逐套打印来源，107/107 命中 / 107/107 显式未找到）。
-2. **红点归属一字未变**（3 红点、同档、同复核清单），只移出一条误报 ⇒ 「读得更准」，没有把红读没了。
-3. 自测 37/37 PASS、typecheck / build 通过、产品码零改动、零新增依赖、MCP 工具恒 27、不跑全量 L1。
-4. 全程**零 git 写**；台账经闸门一笔置 `status=done`；链终止，**未起新会话**。
+1. C15 目标达成：跑批器计数口径统一（K1–K7），「摘要 0/0 ⇒ 真失败静默」的面消除（ZERO=0、裸 0/0 行 0 条、三桶皆空）；`SKIP=` 恒写（含 0）消除「字段缺席 ≠ 0」歧义；**日志命名按裁定不改**，在真实数据上闭环（差分器日志来源 8/8 命中 `gui-<base>.log`）。
+2. **红点归属**：唯一新增红点 `agent-two-stage` 单跑复核 8/0 绿 ⇒ 抖动族、非回归，不回退 C15；既有红点 `poll-subscribe` / `whitelist` 三轮同数。
+3. 自测 42/42 + 37/37 PASS、typecheck / build 通过、产品码 / 套件 / 差分器零改动、零新增依赖、MCP 工具恒 27、不跑全量 L1。
+4. 全程**零 git 写**；台账经闸门**一笔**置 `status=done`（`stage_done=4` + `set_status=done` + `next_session_id=""`，**不 bump current_stage**）；链锁已释放；链终止，**未起新会话**。

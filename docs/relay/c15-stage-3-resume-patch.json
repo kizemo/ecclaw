@@ -1,0 +1,6 @@
+{
+  "notes_append": [
+    "C15 stage 3 resume AUTHORISED by the user in the activation session on 2026-12-01 15:0x (AskUserQuestion answered in person, NOT an auto-timeout pick); user ruling verbatim: '授权，立即恢复'. Resume recipe executed by the activation session: fresh link session id d476b28a-531a-4de0-b3c4-92099e57e5e7 written to next_session_id and to docs/relay/next-relay-prompt.txt RELAY_SESSION_ID; chain lock was LOCK_FREE before acquire; fixtures 8897+8898 up and LISTENING (PID 474712 / 475652); MiniMax Token Plan block refreshed at 15:00 Asia/Shanghai so the 14:35 quota hard stop is cleared. Model pinned for the resumed link = MiniMax-M3.1-Flash, chosen by the user after the originally requested 'MiniMax-M4.1-flash' was proven NOT to exist (MiniMax API: 400 invalid params unknown model (2013) for M4.1-flash / M4.1-Flash / M4-1-flash / M4.1 / M4; cc-haha sidecar boot with that --model died at num_turns=1 is_error=true); MiniMax-M3.1-Flash verified 200 OK on the MiniMax anthropic endpoint, so the plan-doc clause 'do not pin -Model' is overridden for this resume by the explicit user instruction. Stage 3 write set, acceptance and forbidden files stay exactly as declared in stages[2]."
+  ],
+  "next_session_id": "d476b28a-531a-4de0-b3c4-92099e57e5e7"
+}

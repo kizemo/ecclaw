@@ -1,0 +1,27 @@
+{
+  "stage_done": 2,
+  "stage_fields": {
+    "verdict": "K1-K7 implemented exactly per stage-1 rulings: K2 dual-stream capture via spawnSync (stdout first + stderr merged, rc=status??1, timedOut=signal or ETIMEDOUT, timeout 10min, maxBuffer 64MB, windowsHide preserved); K3 summary line SKIP= always written including 0 with field order unchanged; K4 log tail always writes / S SKIP including 0; K6 ZERO reason appends SKIP=n when skip>0; naming ruling respected (no rename); pure fns (countMarks/runChildScript/execSuite/classifyRcFailure/account/buildSummaryLine/buildTailLine) hoisted to module scope with module.exports and require.main guard; CLI behavior unchanged (--list/--only=/lock/three tables/REAL_PHASE_PLANS all intact)",
+    "reproduction": "node tools/run-gui-suites-selftest.cjs -> PASS 42 / FAIL 0 (T1-T11 incl. real spawned child proving stderr markers now counted, timeout path, ENV_MISS boundary, diff-tool :160/:189 regex compatibility); node tools/regress-diff-selftest.cjs -> PASS 37 / FAIL 0 (forbidden file untouched); pnpm typecheck zero errors; pnpm build green; node --check + require proves main() not triggered on require",
+    "product_code_change": "none",
+    "l1_baseline_impact": "none - tooling-only change, full L1 not triggered per stage-1 section 6.4",
+    "note": "C14 stage-2 artifact archived to docs/relay/stage-2-c14-inventory.md before overwrite; changes NOT committed to git (human checkpoint) - stage 4 must list them for the human; stage 3/4 must archive their C14 counterparts the same way"
+  },
+  "append_stage": {
+    "id": 3,
+    "title": "stage 3 C15 measured cross-check (targeted real-suite rerun)",
+    "session_id": "53bc1134-44f3-422e-abe9-d1ef9d1c5adc",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": "docs/relay/stage-3-inventory.md + archive copy of the C14 stage-3 artifact (cp to stage-3-c14-inventory.md BEFORE overwrite) + ledger patches + fresh run logs under C:/Temp; ZERO edit to product code, suites, runner and diff tool (runner is executed, not edited); git writes forbidden",
+    "acceptance": "targeted rerun of the 8 suites (agent-guard / agent-two-stage / login-state / phase4v / poll-subscribe / scope / two-stage / whitelist) with fixtures 8897+8898 up, ECCLAW_SANDBOX=1, sandbox launcher, no second instance; prev summary = C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt (run191 baseline 3263/8/5); pre-change runner for comparison via git show HEAD:tools/run-gui-suites.cjs (read-only, no checkout); verdicts: counts may only get more accurate never fewer, every summary line carries SKIP= including 0, zero bare PASS=0 FAIL=0 lines without class=, every log tail carries / S SKIP, diff-tool undercount bucket empty or three-state visible; node tools/regress-diff-selftest.cjs still 37/37 AND node tools/run-gui-suites-selftest.cjs still 42/42"
+  },
+  "notes_append": [
+    "C15 stage 2 done - runner counting implemented per K1-K7 (dual-stream capture, always SKIP= in summary+tail incl 0, ZERO reason SKIP=n, pure fns exported with require.main guard); new tools/run-gui-suites-selftest.cjs 42/42; regress-diff-selftest stays 37/37; typecheck+build green; details docs/relay/stage-2-inventory.md; changes uncommitted (human checkpoint)"
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-2-c14-inventory.md"
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "53bc1134-44f3-422e-abe9-d1ef9d1c5adc"
+}
