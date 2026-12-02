@@ -6080,6 +6080,45 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **交人工**：本链全部改动（2 工具 + 2 自测 + 4 份 inventory + 4 份 C15 归档副本 + 计划文档 + 台账 + README/task.md）
   仍在工作树未 commit；git commit / push / tag 是人工验收点；**禁 `git add -A`**（另有 5 个历史遗留未跟踪文件）。
 
+## 5.167 跑批收尾核验调试端口释放（停机单遍扫描 + 等端口释放 + 兜底二次停机 + 未释放显著告警）（第一百六十二阶段 · 接力 C17 链 Stage 1–4）
+
+> **接力链 stage 1–4**（`docs/relay.json`：max_stages=4）；计划 `docs/plan-relay-next14.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`；
+> 终版交接 `handoff-relay-c17-closeout-2026-12-02.md`。
+> **L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套）**（本链零产品码 / 零套件改动 ⇒ 不跑全量 L1）。
+
+- **问题（stage 1 取证，C16-F6 确定性复现）**：跑批结束后 **9238 调试端口仍 LISTENING**，尽管跑批器 `finally` 调过
+  `stopPort(REAL_CDP_PORT)`。根因 = `tools/stop-sandbox-electron.ps1` 做 **1+N 次全量 `Get-CimInstance Win32_Process`**
+  （Electron 把 `remote-debugging-port` 传播给渲染子进程 ⇒ N ≈ 实例数 ×2）；一次全量扫描实测 **16465 ms** ⇒
+  3 实例 **63–112 s**，**必然**被跑批器 `spawnSync timeout=60000`（`tools/run-gui-suites.cjs:226`）SIGTERM
+  （发生在 kill 循环**之前** ⇒ stdout 空、无 `killed:` 行），而 `stopPort`（`:222-228`）**丢弃返回值** ⇒
+  **失败静默、端口继续 LISTENING**。对照测量：同 3 实例手工停 = **59603 ms** 并打印 `killed: …` ⇒ 脚本本身能停，
+  **杀手是调用方超时**。第二漏点：跑批器进程被强杀时 `finally` 不跑 ⇒ 实例泄漏 ⇒ 还须 **PRE-FLIGHT** 占用检查。
+- **做成（stage 2，3 文件，产品码零改动）**：`tools/stop-sandbox-electron.ps1` —— 改**单次**全量扫描
+  （匹配集 + 直接 electron 子进程在内存里算；kill 集 / 先子后父顺序 / `killed: <ids>` 输出行 / CLI `[port]` 默认 9223
+  **逐字不变**；实测 **14.28 s**）· `tools/run-gui-suites.cjs` —— `stopPort` **返回**结构化结果
+  `{ok,timedOut,status,error,stdout,elapsedMs}`；占用探针改 **TCP connect**（`node:net`，**禁** `cdpAlive`：
+  陈旧实例也会应答 `/json/version`）；收尾 = 停 → `waitPortReleased`（**15000 ms 预算 / 500 ms 轮询**）→
+  **恰好一次**兜底二次停机 → 仍 LISTENING 则**显著告警**（stdout `!!` 行带「端口 / 是否仍 LISTENING / 残留 pid /
+  已尝试处置轮次」+ `gui-summary.txt` 独立缩进小节 `=== 端口残留: N 个调试端口未释放 ===`，**不可能**命中差分器正则
+  `^(\S+): PASS=`）；**退出码仍 `bad ? 1 : 0`**（端口残留是环境态、不是套件红；残留对象不含任何退出码 / 计数字段）；
+  `precleanPort` 在 REAL（9238）/ ISOLATED（9231）自起实例**前**探占用并先清理；段内重启改「停 → 等释放 → 起」。
+  **9223（用户自己的实例）全程零触碰**。
+- **门禁（stage 3，REAL 族 8 套定向重跑 + 负例 + N1 探针）**：**核心判据达成** —— 重跑后
+  `Get-NetTCPConnection -LocalPort 9238 -State Listen` **为空**、残留 electron 归 0（C16 同轮 = LISTENING pid 559556）；
+  `scope` p1/p2/p3 全绿 **PASS=15**（含 2 次段内重启）；**负例端到端** —— 收尾瞬间端口被 watcher 抢走 ⇒ 兜底路径触发 ⇒
+  stdout `!! 端口残留：调试端口 9251 仍 LISTENING · 残留进程=218140 · 已尝试处置轮次=2` + summary 独立小节，
+  而**套件 10 PASS / 0 FAIL、退出码仍 0** ⇒ 端口残留**不改退出码**；**N1** 真实 profile 停机 **3300 ms**
+  （旧实现 63–112 s 必超时）、释放 **4 ms**、处置 1 轮、`released=true`、差分器正则命中 0、**9223 pid 不变**；
+  自测 **87/0**（跑批器，基线 63/63）+ **72/0**（差分器，逐字不变）；`pnpm typecheck` / `pnpm build` 通过；零新增依赖。
+- **红线不变**：MCP 工具恒 27、零新增依赖、不新建套件、**不放宽任何既有断言**、产品码 / 套件零改动、退出码语义不变。
+- **本链新发现 3 条（已转下一链候选，本链未动手）**：**7.1** 陈旧夹具造成假红（8897/8898 夹具 `EADDRINUSE`
+  静默死掉，跑批连到上一轮的夹具 ⇒ `agent-guard` 假记 2/5；重起后 7/0）· **7.2** 两个既有红点
+  `poll-subscribe`(2) / `whitelist`(4) 非本链引入（根因未取证）· **7.3** GBK 控制台捕获把中文告警显示成乱码
+  （捕获壳代码页问题，非产品缺陷）。
+- **交人工**：本链全部改动（3 工具 + 4 份 inventory + 4 份 C16 归档副本 + 计划文档 + 台账 + README/task.md）
+  仍在工作树未 commit；git commit / push / tag 是人工验收点；**禁 `git add -A`**（另有 5 个历史遗留未跟踪文件）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6114,9 +6153,26 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-12-02）**：接力链 C16「跑批装置 + 差分器稳健性三合一」四环收官（§5.166 / 第一百六十一阶段），
+**当前状态（2026-12-02）**：接力链 C17「跑批收尾核验调试端口释放」四环收官（§5.167 / 第一百六十二阶段），
 **L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套 · 3 套有红 · ZERO=0 · 缺段=0）**
 （本链零产品码 / 零套件改动 ⇒ 不跑全量 L1）。
+**跑批收尾不再静默**：C16-F6（跑批结束后 9238 仍 LISTENING ⇒ 下一轮 REAL 族「CDP 目标来自陈旧实例」假红）已修——
+① 停机脚本 `tools/stop-sandbox-electron.ps1` 从 **1+N 次全量 WMI 扫描**改为**单次**扫描（kill 集 / 顺序 /
+`killed: <ids>` 行 / CLI 逐字不变；实测 **14.28 s**，取代旧实现 63–112 s 的必然超时）；
+② 跑批器 `stopPort` **返回**结构化结果，**占用探针改 TCP connect**（禁 `cdpAlive`：陈旧实例也会应答 `/json/version`）；
+③ 收尾 = 停 → 等端口释放（15000 ms / 500 ms 轮询）→ **恰好一次**兜底二次停机 → 仍占则**显著告警**
+（stdout `!!` 行 + `gui-summary.txt` 独立缩进小节，**差分器正则命中 0**）；
+④ **退出码仍 `bad ? 1 : 0`**（端口残留是环境态，不是套件红）；⑤ REAL/ISOLATED 自起实例前 **PRE-FLIGHT 预清理**，
+段内重启改「停 → 等释放 → 起」；**9223（用户自己的实例）全程零触碰**。
+实测（REAL 族 8 套定向重跑 + 负例 + N1 探针）：**9238 重跑后 EMPTY**（C16 同轮 = LISTENING pid 559556）·
+残留 electron 归 0 · `scope` p1/p2/p3 全绿 PASS=15 · **负例端到端**（watcher 抢端口 ⇒ 兜底触发 ⇒
+`!! 端口残留：调试端口 9251 仍 LISTENING · 残留进程=218140 · 已尝试处置轮次=2`，套件仍 10/0、**退出码仍 0**）·
+真实 profile 停机 **3300 ms** / 释放 **4 ms** / 处置 1 轮 · 自测 **87/0**（跑批器，基线 63/63）+ **72/0**（差分器，逐字不变）·
+`pnpm typecheck` / `pnpm build` 通过 · MCP 恒 27 · 零新增依赖。
+**本链新发现 3 条**：① **陈旧夹具造成假红**（8897/8898 夹具 `EADDRINUSE` 静默死掉，跑批连到上一轮的夹具 ⇒
+`agent-guard` 假记 2/5，重起后 7/0 ⇒ 跑批前必须核对夹具 `CreationDate` 属本轮）·
+② 两个既有红点 `poll-subscribe`(2) / `whitelist`(4) **非本链引入**（根因未取证）·
+③ **GBK 控制台捕获把中文告警显示成乱码**（捕获壳代码页问题，非产品缺陷）。
 **跑批装置与差分器已脱钩两条隐含前提**（「默认目录已存在」+「默认上轮是全量」）——
 ① 跑批器取互斥锁**前**自建 `ECCLAW_LOG_DIR`（`ensureLogDir`；失败点名路径 + 原因 + 非 0 退出，绝不静默）；
 ② 差分器三道**确定性**同轮校验（同目录复用 / 跨轮残留 / 摘要×日志收尾行口径不一致）——**只提示、不改判定**；
@@ -6138,13 +6194,15 @@ MCP 工具数恒 27、零新增依赖不变。
 **红套件（均有归因，不回退产品）**：`phase3r` 30/1（C2 拿全量 summary 比 2000 上限回放，断言脆弱）·
 `poll-subscribe` 4/3（watch 未过滤 page / `watch_stop` 残留）· `whitelist` 1/4（看门狗未点到「允许并信任本页面」）。
 **ENV_MISS 豁免**：phase64/65/66 rc=1（夹具在仓外），单列不计红。
-下一链候选：① **跑批收尾核验调试端口释放**（C16-F6：跑批后 9238 仍 LISTENING ⇒ 陈旧实例假红风险）·
-② phase3r C2 的 2000 上限口径 · ③ whitelist 看门狗 / 票据终态 · ④ poll-subscribe watch 过滤与排空 ·
-⑤ agent-two-stage 超时归因（抖动族）· ⑥ C12 留项（`DetachedWindowControls` 收口需人工批准写集、
-分离窗拖拽区 + 竖排标签栏族）· ⑦ 跑批器**按轮分子目录**（默认 `C:/Temp/ecclaw-verify` 仍是多轮混住重灾区）；
+下一链候选：① phase3r C2 的 2000 上限口径 · ② whitelist 看门狗 / 票据终态 · ③ poll-subscribe watch 过滤与排空 ·
+④ agent-two-stage 超时归因（抖动族）· ⑤ C12 留项（`DetachedWindowControls` 收口需人工批准写集、
+分离窗拖拽区 + 竖排标签栏族）· ⑥ 跑批器**按轮分子目录**（默认 `C:/Temp/ecclaw-verify` 仍是多轮混住重灾区）·
+⑦ 差分器 `--scope=` 显式路径**负例**未实测 · ⑧ 两个既有红点（`poll-subscribe` / `whitelist`）**根因取证**
+（取证前不动产品码）· ⑨ **夹具世代校验**（跑批前核对 8897/8898 夹具 `CreationDate` 属本轮，杜绝陈旧夹具假红）·
+⑩ 中文告警的**日志捕获代码页**（GBK ⇒ UTF-8，不改产品行为）；
 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 （**C15 收官总账候选 ①②③ 已在 C16 链完成**：跑批器 `ECCLAW_LOG_DIR` 自建 · 差分器同轮校验 / 提示 ·
-差分器「定向重跑模式」——不再留作候选。）
+差分器「定向重跑模式」——不再留作候选。**C16 收官总账候选 ①（跑批收尾核验调试端口释放）已在 C17 链完成**——不再留作候选。）
 **交人工复验**：本链全部改动仍在工作树未 commit（git 属人工验收点，禁 `git add -A`）·
 phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）· whitelist 看门狗未在活界面目视 ·
 C12 留项：分离窗 OS 级窗口态（最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视。

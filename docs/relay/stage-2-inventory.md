@@ -1,174 +1,216 @@
-# C16 Stage 2 · 实施（跑批装置 + 差分器稳健性三合一）
+# Stage 2 · C17 实施（端口释放核验 + 兜底停机 + 告警 + 自测）
 
-- 链：`relay-chain-20261202-085032`（chain_tag 1202-0850）｜本环：relay-02of04｜RELAY_STAGE=2
-- session：`ebf19a2d-432f-4b84-b43e-b349c42bbdb1`
-- 依据：`docs/relay/stage-1-inventory.md`（C16 三条裁定，权威口径）｜计划：`docs/plan-relay-next13.md`
-- 上一环旧件已归档：`docs/relay/stage-2-c15-inventory.md`（cp，未删）
+> 链 `relay-chain-20261202-153044` · link `relay-02of04` · session `557e55d3-95a4-4bfa-9ea8-9c75173a7f94` · 2026-12-02
+> 目标：跑批收尾核验调试端口释放（C16-F6 · 消除陈旧实例假红）
+> 写集：**仅** `tools/run-gui-suites.cjs` / `tools/run-gui-suites-selftest.cjs` / `tools/stop-sandbox-electron.ps1`（Stage 1 §5 逐文件裁定）
+> 禁改：`tools/suites/**`、`electron/**`、`src/**`、`resources/**`、`docs/relay/*.ps1`、`package.json` 依赖 —— **零越界**
+> C16 同名产物已按惯例先归档为 `docs/relay/stage-2-c16-inventory.md`（**重命名归档，非删除**）再覆盖本文件。
 
 ---
 
-## 0. 结论速览
+## 1. 结论摘要（一句话）
 
-stage 1 裁定的三条候选**全部落地**，写集严格 4 文件，**产品码与 `tools/suites/**` 零改动**。
+**F6 的两条根因都被堵上了：① 停机脚本改单遍扫描（实测 14.3 s，稳稳落在跑批器 60 s 上限内，不再被 SIGTERM 掐死）；
+② 跑批器收尾改成「停机 → 等端口释放（15 s/500 ms）→ 恰好 1 轮二次停机兜底 → 仍未释放则显著告警（stdout `!!` 行 +
+summary 独立小节双写）」，并在开跑前加端口占用预检（清理 + 告警「上一轮残留，已预清理」）；
+端口残留是环境态 ⇒ **不并入 `bad`、不改变退出码**，差分器 summary 解析逐字不受影响。**
 
-| 候选 | 落地位置 | 状态 |
+---
+
+## 2. 实施内容（逐文件 · 逐条对应 Stage 1 裁定）
+
+### 2.1 `tools/stop-sandbox-electron.ps1`（单遍扫描；CLI/杀集/输出行不变）
+
+| 项 | 旧 | 新 |
 |---|---|---|
-| C15-F1 跑批器取锁前自建 LOG_DIR | `tools/run-gui-suites.cjs:435` `ensureLogDir` / `:506` 调用点 | DONE |
-| C14-F1 差分器同轮校验（3 道确定性检查） | `tools/regress-diff.cjs:316` / `:329` / `:346` | DONE |
-| C15-F4 定向重跑模式（scope 落地 + 差分器消费） | `tools/run-gui-suites.cjs:455`+`:469`+`:765`；`tools/regress-diff.cjs:74`+`:368`+`:375` | DONE |
+| `Get-CimInstance Win32_Process` 全量枚举次数 | **1 + N**（N = 匹配进程数，Electron 把端口标志传给 renderer ⇒ N≈2×实例数） | **1** |
+| 匹配集与直接子进程的计算位置 | 每个匹配进程里各扫一次 | 一次扫描后在**内存里**算 |
+| 杀进程集合 | 子进程 + 匹配集 | **完全相同**（子进程 = 匹配进程的直接 electron 子进程） |
+| 杀序 | 先子后本体 | **不变**（先子后本体） |
+| CLI | `[port]`，缺省 9223 | **不变** |
+| 输出行 | `killed: <ids>`（ids = 匹配集 pid，逗号分隔） | **逐字不变** |
 
-| 项 | 状态 |
-|---|---|
-| 自测 · 差分器 | **PASS 72 / FAIL 0**（基线 37/0，既有断言一条未放宽） |
-| 自测 · 跑批器 | **PASS 63 / FAIL 0**（基线 42/0，既有断言一条未放宽） |
-| `pnpm typecheck` / `pnpm build` | 双双 exit 0 |
-| 产品码 / `tools/suites/**` / `docs/relay/*.ps1` / 门禁阈值 | **零改动** |
-| CLI 兼容 | 只增不改：新选项 `--scope` 可选；旧用法输出与退出码逐字不变 |
+**实测（本机，2026-12-02）**：单遍 + `Start-Sleep 2` 全程 **14.28 s**
+（`time powershell -File tools/stop-sandbox-electron.ps1 9999` → `killed:`，real 0m14.280s）。
+对照 Stage 1 取证：旧实现 3 个实例 ≈ 7 次扫描 ≈ 63–112 s ⇒ **必然越过 60 s 上限被掐死**；
+现在 14.3 s ≈ 60 s 上限的 **1/4**，留足余量。
+
+### 2.2 `tools/run-gui-suites.cjs`
+
+#### (a) `stopPort` 返回结构化结果（Stage 1 §4.1 第 1 步）
+
+旧：返回值**整份丢弃** ⇒ 停机超时/失败对跑批器不可见（C16-F6「失败静默」的另一半根因）。
+新：返回 `{ port, ok, timedOut, status, error, stdout, elapsedMs }`。
+- `spawnSync` 的 `timeout` **仍 60000 ms**（裁定 §4.4：改小会误杀慢机器）；
+- `timedOut` 判定：`Boolean(r.signal) || r.error.code === 'ETIMEDOUT'`；
+- CLI 与副作用不变（仍调同一个 `stop-sandbox-electron.ps1 <port>`）。
+
+实测（真路径，端口 9999）：
+`ok=true timedOut=false status=0 error=null elapsedMs=12410 stdout="killed: \r\n"`。
+
+#### (b) 探针：**TCP connect**，绝不用 `cdpAlive`（裁定 §4.1 / §4.4）
+
+- `defaultPortProbe(port)`：Node `net.connect` → **连得上 = 有人在 LISTENING**；1.5 s 连接超时；
+  连不上（ECONNREFUSED）= 未占用。
+- `isPortListening(port, probe)`：**可注入**（自测因此不必起 Electron）。
+- 为什么不能用 `cdpAlive`：它探 `/json/version`，**陈旧实例也会答** ⇒ 测不出「端口被占」。
+- `findPortOwnerPids(port)`：取 LISTEN 态 `OwningProcess`（`Get-NetTCPConnection`，秒级，非 WMI 全量扫描）。
+
+#### (c) 等待 / 兜底 / 告警（裁定 §4.1 四步 + §4.4 参数）
+
+```
+releasePortWithFallback(port):
+  round 1: stopPort(port) → waitPortReleased(port, 15000 ms / 500 ms) ⇒ 释放 ⇒ 返回（无告警）
+  round 2（**恰好 1 轮兜底**）: 同上 ⇒ 释放 ⇒ 返回（无告警）
+  仍未释放 ⇒ 显著告警（stdout `!!` 行 + summary 独立小节）
+```
+- 等待预算 **15000 ms/轮**、轮询 **500 ms**、兜底**恰好 1 轮**（总等待上限 30 s）—— 与裁定逐字一致。
+- 告警文案必含四项（裁定 §4.4）：**端口号 / 是否仍 LISTENING / 残留 pid / 已尝试处置轮次**。
+- 全部依赖（`stop` / `wait` / `probe` / `findPids`）**可注入** ⇒ 自测四形态全部**不起 Electron**。
+
+#### (d) 落点：stdout + `gui-summary.txt` 独立小节（裁定 §4.3）
+
+- stdout：`!! 端口残留：调试端口 9238 仍 LISTENING · 残留进程=1145244,1153148 · 已尝试处置轮次=2`
+- summary 新小节（追加在 `SKIP_HEAVY` 之后，**不改既有任何小节**）：
+  ```
+  === 端口残留: 1 个调试端口未释放 ===
+    - 端口 9238：仍 LISTENING · 残留进程=1145244,1153148 · 已尝试处置轮次=2 · 场景=REAL 族收尾
+  ```
+- **不得污染计数口径**：小节标题以 `===` 开头、条目**缩进两格**
+  ⇒ 差分器 `tools/regress-diff.cjs:196` 的 `^(\S+):\s*PASS=` **永不命中**（T16 ④ 实测命中行数 = 0）；
+  C15 的 `PASS=/FAIL=/SKIP=` 恒写语义、`RC_FAIL=1`/`class=`/`phases=`/`phases_skipped=` 条件、
+  收尾行 `断言合计：P PASS / F FAIL / S SKIP`、C16 的 `gui-run-scope.json` 落盘字段 **全部逐字未动**。
+
+#### (e) 退出码：**不变**（裁定 §4.3）
+
+- `process.exit(bad ? 1 : 0)` **逐字保留**（`tools/run-gui-suites.cjs:1028`）；
+- 端口残留**不**并入 `bad` / `totalRcFail` / `ZERO` / `豁免` 任一计数（理由：端口残留是环境态
+  —— 他人占用 / 跑批器被强杀 —— 不是套件断言红；计成套件红会污染 L1 基线计数口径）；
+- 残留结果对象**不含**任何退出码/计数字段（T16 ⑤ 实测）。
+- 告警仍然**显著**：stdout `!!` 行 + summary 小节双写。
+
+#### (f) 开跑前端口占用预检（裁定 §4.5，堵「跑批器被强杀 ⇒ 实例泄漏」通道）
+
+`precleanPort(port, where)`：端口已被占 ⇒ 打印
+`!! 端口 9238 已被占用（REAL 自起实例前）⇒ 上一轮残留，先预清理再起实例`
+⇒ 先清理（releasePortWithFallback）⇒ 释放则打印「已预清理」；**仍未释放则告警入小节**，再起新实例。
+
+**绝不碰 9223**（用户实例，只连不杀是硬约束）：预检与收尾核验只对 `ISOLATED_CDP_PORT`(9231)
+与 `REAL_CDP_PORT`(9238) 调用，9223 分支（`realReused`）**一行未动**。
+
+#### (g) 段间重启改「停 → 等释放 → 再起」（裁定 §4.5）
+
+- `restartReal()`：原 `stopPort(REAL_CDP_PORT)` 紧接起新实例 ⇒ 现改为
+  `releasePortWithFallback(REAL_CDP_PORT)`（内部已含等释放）→ 起新实例；
+- ISOLATED 掉线重启同样改为「停 → 等释放 → 再起」。
+
+#### (h) 收尾核验（裁定 §4.1）
+
+- REAL 族收尾 `finally`：原 `if (realPid) stopPort(REAL_CDP_PORT)` ⇒ 现
+  `if (realPid) { releasePortWithFallback(REAL_CDP_PORT) + recordPortResidue(...) }`；
+- ISOLATED 族收尾 `finally`：同款（Stage 1 §4.1 已裁定「ISOLATED :651 同款」）。
+
+> **一处主动扩展（在此显式申报）**：Stage 1 §4.5 的预检点逐字只点名 REAL 的两处
+> （自起前 / 段间重启后）。本阶段把**开跑前预检**同样施加于 ISOLATED 自起点，
+> 理由：计划文档 Stage 2 验收已明写「若 Stage 1 取证发现 ISOLATED/其它调试端口同缺陷，一并入裁定」，
+> 且 Stage 1 §3.4 指认的第二条泄漏通道（跑批器被强杀 ⇒ 实例泄漏）对 ISOLATED 端口**完全同构**。
+> **写集未扩**（仍是 Stage 1 §5 的三个文件）；收尾核验侧 ISOLATED 本就是 Stage 1 已裁定的。
+> 裁定归属：视作 §4.5 的同构适用，非新规则；若 Stage 3/4 认为应回退，只需摘掉 ISOLATED 那一处预检调用。
 
 ---
 
-## 1. 改动清单（严格 4 文件，无一越界）
+## 3. 自测证据
 
-### 1.1 `tools/run-gui-suites.cjs`
+### 3.1 基线套件（Stage 1 §7 硬指标）
 
-**F1 —— 自建日志目录（C15-F1）**
+| 命令 | Stage 1 基线 | 本阶段实测 | 判定 |
+|---|---|---|---|
+| `node tools/run-gui-suites-selftest.cjs` | 63/63 PASS | **87/87 PASS**（+24，只增不减不放松） | ✅ |
+| `node tools/regress-diff-selftest.cjs` | 72/72 PASS | **72/72 PASS**（逐字不变） | ✅ |
 
-- `:435 function ensureLogDir(dir)`（新增，可导出纯函数）
-  - `fs.existsSync(dir)` 命中 ⇒ 返回 `{ok:true, created:false, dir}`，**不做任何写操作**（既有目录行为逐字不变）。
-  - 不存在 ⇒ `fs.mkdirSync(dir, {recursive:true})` ⇒ 返回 `{ok:true, created:true, dir}`。
-  - 失败 ⇒ 返回 `{ok:false, dir, reason:'<CODE>: <msg>'}`，**不静默**。
-  - 惯例来源：`tools/lib/launch-sandbox-instance.cjs:136`、`tools/build-win-package.cjs:94/124`（同仓 `mkdirSync(recursive)` 写法）。
-- `:506` 调用点：在 **`acquireRunnerLock()` 之前**（`main()` 内，解析完 args 之后）。
-  失败时打印三行（`!! 无法创建日志目录：<path>` / `   原因：<reason>` / `   该目录用于放 gui-runner.lock / gui-summary.txt / gui-<suite>.log；请先修好这个路径再跑批。`）并 `process.exit(2)`。
-  - 把原来的 `ENOENT` 崩溃路径（`:148` `fs.writeFileSync(LOCK_FILE)` 无 try/catch → 顶层 catch → exit 2）**前移成可读错误**；语义仍是 exit 2，但不再冒 ENOENT 堆栈。
-- `:807` `module.exports` 追加 `ensureLogDir`（供自测直接打纯函数）。
+### 3.2 T16 形态矩阵（**不起 Electron**，只起 Node 本地 TCP 监听器；探针走真实 TCP connect）
 
-**F4 —— 本轮意图落盘（C15-F4 的数据源侧）**
+| 形态 | 构造 | 期望 | 实测 |
+|---|---|---|---|
+| ① 端口空闲 | 端口无监听 | 无告警；核验通过 | `released=true` / `warning=null` / 只处置 1 轮 ✅ |
+| ② 端口被占 + **停后延迟释放**（600 ms） | 本地 TCP server | 等待窗口内释放 ⇒ **不告警** | `released=true` / `warning=null` / 只处置 1 轮（不触发兜底）✅ |
+| ③ **兜底后仍占用** | server 永不释放 | 兜底 1 轮后仍占 ⇒ **告警** | `released=false` / **处置轮次=2**（1+恰好 1 轮兜底）/ `!!` 前缀 / 含端口号 / 含 LISTENING / 含残留 pid / 含轮次 ✅ |
+| ④ 告警落点 | `buildPortResidueSection` | 标题 + 条目缩进两格；**不命中** `^(\S+): PASS=` | 2 行 / 条目 `  - ` 开头 / 命中差分器正则行数 = **0** ✅ |
+| ⑤ 退出码口径 | 读跑批器源码 | 退出码仍只由 `bad` 决定 | `process.exit(bad ? 1 : 0)` 存在 / 无残留写入退出码的写法 / `bad +=` 全文仅 1 处且不含残留变量 ✅ |
+| ⑥ 导出与探针 | 真实 TCP | 新导出齐全；探针占用=true、释放=false；`findPortOwnerPids` 取到占用 pid | 9 个新导出全为 function / true+false / 含本进程 pid ✅ |
+| ⑦ 停机超时形状 | 注入 `timedOut=true` 的 stop 结果 | 超时被记进处置轮次（可核验），不静默 | `rounds[0].stop.timedOut === true` / 仍占 ⇒ 告警 ✅ |
 
-- `:455 function buildRunScope(fields)`（新增，纯函数）：产出七字段
-  `{round_id, started_at, finished_at, picked[], only, selected[], ran[]}`。
-- `:469 function writeRunScope(logDir, scope)`（新增）：写 `LOG_DIR/gui-run-scope.json`，返回 `{ok, path, reason}`；写失败只提示，**不影响跑批判定**。
-- `:488-489` 本轮标识：`roundStartedAt = new Date().toISOString()`；`roundId = <时间戳>-<pid>`。
-- `:539-540` 套件集合：`selectedSuites = [...selfSuites, ...isoSuites, ...realSuites]`、`ranSuites = []`。
-- `:596` `finishSuite` 内 `summary.push(line)` 之后 `ranSuites.push(file)`（**只记真跑过的**，未匹配到的假套件不进）。
-- `:765-774` 写完 `gui-summary.txt` 之后落 scope（`selected` = 计划要跑的全部，`ran` = 实际跑过的）。
-  落盘失败只提示「差分器将按全量口径判读」，不中断。
+### 3.3 真实路径冒烟（`C:/Temp/ecclaw-verify/c17-stage2/stage2-smoke.cjs`，**真 stopPort / 真探针 / 真等待**）
 
-### 1.2 `tools/regress-diff.cjs`
-
-**C14-F1 —— 同轮校验三道（全部确定性，禁 mtime 启发式）**
-
-- `:316 sameLogsDir`：`--logs` 与 `--prev-logs` 解析为**同一绝对目录**（`path.resolve` + 小写比较，Windows 大小写不敏感）⇒ `true`。
-  - `:409` 该分支**优先于**上轮基线校正：`prevUndercount` 里该项标 `corrected:false`，文案「已拒绝用该目录校正上轮基线，需人工确认」；
-    **`prevPass` 不再被本轮日志的数改写**（旧行为会把同目录日志的 9 写成上轮的 0）。
-- `:329 leftoverLogs`：扫 `--logs` 目录内 `/^gui-(.+)\.log$/i`，去尾 `.cjs`，与本轮 summary 的套件 base 集合（lowerCase）求差 ⇒ 跨轮残留清单。
-- `:346 logSummaryMismatch`：逐套用 `resolveCurLog` 取日志，交给 `:264 scanLogTailLine(file)` 读**最后一行非空行**的 `N PASS / M FAIL`，与摘要 PASS/FAIL 对比，不一致即记一条。
-  - 用「收尾行」而不是既有的 5 行窗口，是为了避开套件自己打印的历史合计行造成假不一致。
-
-**F4 —— 定向重跑模式**
-
-- `:74-88` scope 读取：新增 `--scope=<file>` 选项；未显式给但给了 `--logs` ⇒ **自动探测** `<logsDir>/gui-run-scope.json`（`scopeProbed=true`）；读失败记 `scopeReadError`（不抛）。
-- `:368 scopeMatchesCur`：`scope.ran` 集合与本轮 summary 套件集合**逐字相等且非空**才为真。
-- `:372 scopeUsable` = 有 scope ∧ 无读出错 ∧ `scopeMatchesCur`。
-- `:375 isTargetedRound` = `scopeUsable` ∧（`picked` 非空 ∨ `only` 非空）——**定向轮**；否则按**全量轮**旧口径。
-- `:517-519` 缺失分桶：`missingPlanned`（`scope.selected` 里有、本轮没有 ⇒ **真漏跑**，逐项报）、`missingOutside`（其余 ⇒ **定向范围外**，只报数 + 样例）。
-- 输出：`:536` 起「=== 同轮校验 N 项提示」区块（`[同目录]` / `[跨轮残留]` / `[口径不一致]` / `[scope 读不出]` / `[scope 过期]`）；
-  `:555` 起「=== 本轮范围（scope）· 定向重跑|全量」区块；
-  `:587` 定向轮缺失口径 → 「=== 本轮未跑（定向重跑范围外）N 项」+ 前 10 项样例 + 「其余 N 项见 --json」；
-  `:597` 「=== 计划内漏跑 N 项」逐项报；
-  **全量轮缺失分支逐字保留旧文案与逐项列法**（见 §3）。
-- JSON（`:671` 起）：新增 `missingPlanned` / `missingOutside` / `scope{path,probed,usable,matchedCur,targeted,picked,only,selected,ran}` / `sameLogsDir` / `leftoverLogs` / `logSummaryMismatch`；**老字段一个没删**。
-
-### 1.3 `tools/run-gui-suites-selftest.cjs`
-
-- 新增 helper `runRunner(args, env)`：捕获 stdout/stderr/rc/合并输出。
-- **T12** `ensureLogDir` 三形态：目录不存在 ⇒ `ok=true created=true` 且目录真实存在、是目录不是文件；目录已存在 ⇒ `created=false` 且**既有文件没被动**；路径是文件 ⇒ `ok=false` 且 reason 非空、点到路径。
-- **T13** `buildRunScope` 七字段齐全（`picked/selected/ran` 都是数组）+ `writeRunScope` 落盘 `gui-run-scope.json`、内容与载荷一致、重复落盘幂等。
-- **T14 F1 端到端**：`ECCLAW_LOG_DIR` 指向**不存在**目录 + 跑 `zzz-nonexistent-suite` ⇒ 目录被自建、输出含「没有匹配的套件」、**不含**「跑批器崩溃」、rc=2。
-- **T15** `ECCLAW_LOG_DIR` 指向一个**已存在的文件** ⇒ rc≠0、报错点名该路径、含「无法创建日志目录」、**不含** ENOENT、没落到「没有匹配的套件」。
-
-### 1.4 `tools/regress-diff-selftest.cjs`
-
-- `runDiff` 扩参：`scope`（对象）、`scopeInLogs`（bool）——后者把 scope 写进 logs 目录以触发**自动探测**路径，前者写独立文件并显式传 `--scope=`。
-- **T12 同目录**：`[同目录]` 提示出现、`json.sameLogsDir===true`、**`prevPass` 保持 0（不得变成 9）**、`corrected===false`、文案含「拒绝用该目录校正上轮基线」、退出码 0。
-- **T13 跨轮残留**：`[跨轮残留]` 出现、`leftoverLogs===['gamma-e2e']`、退出码 0（只提示不改判定）。
-- **T14 摘要×日志不一致**：`[口径不一致]` 出现、`logSummaryMismatch` 记录 6 vs 3、退出码 0。
-- **T15 定向轮**：scope 被自动探测并采用（`probed/usable/targeted`）、输出「本轮未跑（定向重跑范围外）4 项」、**不出现**「=== 本轮缺失套件」、`json.missing.length===4`、`missingOutside.length===4`、退出码 0。
-- **T16 全量轮**：scope 被采用但判为非定向、缺失口径**逐字不变**、逐项列 4 项、不出现定向口径标题。
-- **T17 计划内漏跑**：「=== 计划内漏跑 1 项」+ 逐项 `  - z-e2e.cjs` + `missingPlanned` 记录；范围外仍只报数 + 样例。
-- **T18 scope 过期**：`[scope 过期]` 出现、`usable=false`/`targeted=false`、回落全量口径（缺失照报）。
-- **T19 scope 读不出**：`[scope 读不出]` 出现、回落全量口径、退出码 0。
-- **T20 老用法回归**：无 `--logs`/`--scope` 时缺失照旧逐字报、退出码 0、json 老字段齐全。
-- 公共夹具：`PREV5`（a~e-e2e.cjs 各 PASS=5 FAIL=0）、`CUR1`（`a-e2e.cjs: PASS=6 FAIL=0`）。
+```
+[stopPort] ok=true timedOut=false status=0 error=null elapsedMs=12410 stdout="killed: \r\n"
+[probe] occupied port 54062 listening=true
+[probe] after close  port 54062 listening=false
+[release] delayed-release port=54065 released=true rounds=1 warning=null
+[release] still-occupied port=54073 released=false rounds=2 stillListening=true
+[release] warning stdout = !! 端口残留：调试端口 54073 仍 LISTENING · 残留进程=1284628 · 已尝试处置轮次=2
+[summary] section lines = ["=== 端口残留: 1 个调试端口未释放 ===","  - 端口 54073：仍 LISTENING · 残留进程=1284628 · 已尝试处置轮次=2 · 场景=冒烟"]
+[summary] 命中差分器正则(^\S+: PASS=)的行数 = 0
+```
 
 ---
 
-## 2. 验证证据
+## 4. 向后兼容红线逐条自证（Stage 1 §6 的 9 条）
 
-### 2.1 自测
-
-```
-node tools/regress-diff-selftest.cjs      → PASS 72 / FAIL 0   （基线 37/0）
-node tools/run-gui-suites-selftest.cjs    → PASS 63 / FAIL 0   （基线 42/0）
-```
-
-- 差分器 +35 条（T12–T20），跑批器 +21 条（T12–T15）；**既有断言一条未放宽**（T1–T11 全 PASS）。
-- `node --check tools/regress-diff.cjs` / `node --check tools/run-gui-suites.cjs` 均通过（改完核心逻辑、扩自测之前先跑过一遍，两套旧自测当时已 37/0 与 42/0，证明核心改动未破坏老行为）。
-
-### 2.2 类型 / 构建
-
-```
-pnpm typecheck  → exit 0（tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit）
-pnpm build      → exit 0（preload 2 chunk / renderer 10 chunk，built in 863ms）
-```
-
-### 2.3 零改动核对
-
-`git status --porcelain --untracked-files=all` 与本环开工时的快照**逐字一致**（除本环 4 个写集文件）：
-
-```
- M docs/relay/stage-1-inventory.md        （stage 1 产物，非本环写集）
- M tools/regress-diff-selftest.cjs         ← 本环写集
- M tools/regress-diff.cjs                  ← 本环写集
- M tools/run-gui-suites-selftest.cjs       ← 本环写集
- M tools/run-gui-suites.cjs                ← 本环写集
-?? docs/plan-relay-next13.md / docs/relay.json / docs/relay/stage-1-c15-inventory.md
-?? electron/shared/clear-data.js / electron/shared/types.js / launch-ecclaw.vbs
-?? resources/mcp/canvas-server.mjs / src/logo_ec.psd     ← 均为本环开工前既存的未跟踪文件
-```
-
-- `src/`、`electron/`、`resources/` 产品码：**零改动** ⇒ MCP 工具集恒 27，未触发。
-- `tools/suites/**`：**零改动**（自测里出现的套件名只是夹具字符串与只读枚举）。
-- 门禁阈值、`docs/relay/*.ps1`：零改动。
+| # | 红线 | 自证方式 | 判定 |
+|---|---|---|---|
+| 1 | CLI（`[套件名…]` / `--list` / `--only=`）语义与退出码不变 | T11 三条断言全过（`--list` rc=0 / 三张表 / 不抢锁） | ✅ |
+| 2 | `ECCLAW_LOG_DIR` 与 `ensureLogDir` 语义不变；`gui-runner.lock` 互斥语义不变 | T12/T14/T15 全过；本阶段**未触碰** `acquireRunnerLock`/`ensureLogDir` | ✅ |
+| 3 | `gui-run-scope.json` 落盘逐字不变 | `buildRunScope`/`writeRunScope` **未改**；T13 全过 | ✅ |
+| 4 | summary 每套恰一行、字段顺序不变；`PASS=/FAIL=/SKIP=` 恒写；收尾行不变 | `buildSummaryLine`/`buildTailLine`/`finishSuite` **未改**；T8/T9/T10 全过 | ✅ |
+| 5 | 三表分流与 `REAL_PHASE_PLANS` 多段语义不变；复用用户实例时只跑第一段、绝不重启、绝不杀 9223 | `SELF`/`ISOLATED`/`REAL_PHASE_PLANS`/`realReused` 分支**未改**；9223 分支一行未动（预检/核验只对 9231/9238） | ✅ |
+| 6 | `ECCLAW_REAL_CDP_PORT` / `ECCLAW_ISOLATED_CDP_PORT` 覆盖语义不变 | 常量取值链**未改** | ✅ |
+| 7 | 退出码仍只由 `bad` 决定；端口残留告警不改变退出码 | 源码逐字 `process.exit(bad ? 1 : 0)`；T16 ⑤ | ✅ |
+| 8 | `require.main === module` 守卫不变；既有导出一个不删 | 守卫**未改**；`module.exports` 只**追加** 9 项（T16 ⑥ 断言齐全） | ✅ |
+| 9 | 零新依赖；`pnpm typecheck` / `pnpm build` 通过；MCP 工具数恒 27；产品码与 `tools/suites/**` 零改动 | 只用了 `node:net`（Node 内置）；`pnpm typecheck` rc=0；`pnpm build` rc=0（§6）；`git diff --stat tools/` 只列 3 个文件 | ✅ |
 
 ---
 
-## 3. CLI 向后兼容说明（stage 3 复验项）
+## 5. 越界核对
 
-| 调用形态 | 预期 | 自测 |
-|---|---|---|
-| 旧用法（不给 `--logs`/`--prev-logs`/`--scope`） | 输出口径与退出码**逐字不变**；json 老字段齐全 | T20 ✓ |
-| 只给 `--logs` | 自动探测 `<logsDir>/gui-run-scope.json`；探测不到 ⇒ `[scope 读不出]` + **回落全量口径**，不报错退出 | T15/T16 ✓ |
-| `--logs` 与 `--prev-logs` 同目录 | 硬提示 + **拒绝**校正上轮基线（`prevPass` 不被本轮数改写）+ 退出码 0 | T12 ✓ |
-| `--scope=<file>` 显式指定 | 与自动探测同一条消费路径 | T15（自动探测）/T18（过期）✓ |
+`git status --porcelain --untracked-files=all` 中**本阶段新增/修改的仓内文件只有 3 个工具文件 + 2 个产物**：
 
-CLI 全部**只增不改**：新选项 `--scope` 可选，旧选项语义未变；新增提示/区块均为**追加**输出，不覆盖既有行。
-全量轮缺失分支的**标题与逐项列法逐字保留**（定向轮才切换口径）。
+```
+ M tools/run-gui-suites-selftest.cjs   | 171 +++++++++++++++++--
+ M tools/run-gui-suites.cjs            | 266 +++++++++++++++++++++++--
+ M tools/stop-sandbox-electron.ps1      |  42 ++++--
+ 3 files changed, 454 insertions(+), 25 deletions(-)
+```
+
+- **零**触碰：`tools/suites/**`、`electron/**`、`src/**`、`resources/**`、`docs/relay/*.ps1`、`package.json`；
+- 临时脚本只写 `C:/Temp/ecclaw-verify/c17-stage2/`（不在仓内）；
+- 产物：`docs/relay/stage-2-inventory.md`（本文件）+ `docs/relay/stage-2-c16-inventory.md`（C16 同名产物归档副本，重命名归档）；
+- **未做任何 git 写操作**（commit/push 属人工验收点）。
 
 ---
 
-## 4. 本环未做 / 留给 stage 3
+## 6. 本阶段未验证项（**全部留给 Stage 3 实测对拍**）
 
-1. **真实套件定向重跑对拍**：本环只做了单测级验证（夹具目录 + 假套件名），**未跑真实 8 套**。
-2. **真实 LOG_DIR 下的端到端**：`ECCLAW_LOG_DIR` 指向真实跑批目录的跑批、scope 文件与 `gui-summary.txt` 同轮落地、差分器三场景对拍，均待 stage 3。
-3. **跨轮残留实证**：`C:/Temp/ecclaw-verify` 里那批历史 `gui-*.log`（stage 1 已点出 110 个 vs 8 套 ⇒ 102 个跨轮残留）未被本环改动，仍在原地供 stage 3 取证。
-4. **既有历史目录不回溯**：本环不给历史轮补写 scope 文件（写集只含 tools/ 4 文件），历史轮天然走全量口径。
+1. **单遍扫描改造后停机脚本在真实 profile 实例上的耗时**（Stage 2 只在无匹配进程的真实机器上实测 14.3 s；
+   带 3 个真实实例时的实际耗时未测）—— Stage 3 实测。
+2. **端口释放等待 15 s 在真实 profile 实例上的实际释放时延**（Stage 2 只用 Node 本地 TCP server 验过同秒级）。
+3. **开跑前预检在用户 9223 活着时的行为**（必须完全不动 9223）—— Stage 3 实测。
+4. **负例**：人为留一个占 9238 的陈旧实例再跑收尾 ⇒ 兜底二次停机是否生效 / 告警是否显著 —— Stage 3 实测。
+5. **REAL 族定向重跑后 `Get-NetTCPConnection -LocalPort 9238 -State Listen` 必须为空** —— Stage 3 实测。
+6. MCP 工具数恒 27：本次改动**不触产品码**（`electron/**`、`src/**`、`resources/**` 零改动）⇒ 恒 27 成立；
+   可由 Stage 3 的启动日志复核。
 
-## 5. 踩坑备忘（stage 3 直接用）
+---
 
-- **scope 只认 `ran` 集合**：跑批器必须记**实际跑过**的套件（`ranSuites`），不能记「计划要跑的」——否则「计划内漏跑」这一桶永远为空。
-- **`scopeMatchesCur` 是严格相等**：多一个少一个都判 scope 过期 ⇒ 回落全量。定向轮跑批**中途挂掉**时 `ran` 少于 `cur`（摘要只写已跑的）——此时 scope 判过期是**安全侧**（宁可多报不可漏报），stage 3 对拍时要认这一口径。
-- **日志收尾行 vs 5 行窗口**：判摘要×日志一致性必须读**最后一行非空行**；用窗口会吃到套件自己打印的旧合计行。
-- **`--logs` 与 `--prev-logs` 同目录**是本轮最危险的输入：旧版会拿本轮日志把上轮基线从 0 改成 9 且**零提示**；新版只提示 + 拒绝校正，退出码仍是 0（不改判定口径）。
-- **Windows 路径比较**：`path.resolve` 后要 `toLowerCase()` 再比，否则 `C:\Temp\X` 与 `c:\temp\x` 判不同目录。
-- **锁必须在建目录之后**：跑批互斥锁文件本身就在 LOG_DIR 里（`gui-runner.lock`），所以建目录必须早于取锁；顺序反了等于把 F1 打回原形。
+## 7. 下一环（Stage 3）必读
+
+1. `docs/relay/stage-1-inventory.md`（Stage 1 裁定，原文 file:line 证据）
+2. **本文件**（实施口径 + 自测证据）
+3. `docs/plan-relay-next14.md` §Stage 3
+4. `docs/relay.json`（状态机真源）
+
+Stage 3 的核心判据（照抄计划文档，**不得放宽**）：
+- 跑批结束后 `Get-NetTCPConnection -LocalPort 9238 -State Listen` **必须为空**（否则告警必须如实出现在产物中）；
+- 残留 electron 进程归 0；前后各取一次端口/进程快照；
+- 负例（兜底路径）必须验到；
+- 自测双套件复跑全绿；**不跑全量 L1**（本阶段零产品码改动）。

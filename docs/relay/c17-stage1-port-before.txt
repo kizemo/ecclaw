@@ -1,0 +1,17 @@
+=== SNAPSHOT 2026-12-02T16:59:51.5762560+08:00 ===
+--- listeners 9238 ---
+
+Port     Pid
+----     ---
+9238 1145244
+
+--- electron procs on 9238 ---
+
+    Pid  Parent Type
+    ---  ------ ----
+1145244 1138272 browser
+1153148 1152648 browser
+1151832 1162912 browser
+
+--- full cmdlines ---
+pid=1145244 parent=1138272 type=browser cmd="F:\soft\00selfmade\ecclaw\node_modules\electron\dist\electron.exe" . --remote-debugging-port=9238 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling pid=1153148 parent=1152648 type=browser cmd="F:\soft\00selfmade\ecclaw\node_modules\electron\dist\electron.exe" . --remote-debugging-port=9238 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling pid=1151832 parent=1162912 type=browser cmd="F:\soft\00selfmade\ecclaw\node_modules\electron\dist\electron.exe" . --remote-debugging-port=9238 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling

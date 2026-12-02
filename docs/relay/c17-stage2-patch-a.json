@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 C17 implementation (port release verification + fallback stop + prominent warning + selftest)",
+    "session_id": "557e55d3-95a4-4bfa-9ea8-9c75173a7f94",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": "3 files only per stage-1 ruling section 5: tools/run-gui-suites.cjs (modify), tools/run-gui-suites-selftest.cjs (modify), tools/stop-sandbox-electron.ps1 (modify); plus docs/relay/stage-2-inventory.md (artifact), docs/relay/stage-2-c16-inventory.md (C16 same-name artifact archived by RENAME, not deleted) and the ledger patch files under docs/relay/; FORBIDDEN and untouched: tools/suites/**, tools/regress-diff.cjs, tools/regress-diff-selftest.cjs, electron/**, src/**, resources/**, docs/relay/*.ps1, package.json, zero new dependencies",
+    "acceptance": "stop-sandbox-electron.ps1 becomes a single full process scan (same CLI, same kill set, same 'killed: <ids>' output line) so it finishes far inside the runner 60 s spawnSync timeout; runner stopPort returns a structured result (ok/timedOut/status/error/stdout/elapsedMs) instead of discarding it; runner teardown path is stop -> wait for TCP port release (15000 ms budget, 500 ms poll) -> exactly one fallback second stop -> prominent warning (stdout '!!' line plus an indented gui-summary.txt section that never matches the differ regex ^(\\S+): PASS=); exit code stays bad ? 1 : 0 because port residue is environment state, not a suite red; a pre-flight occupancy probe cleans stale instances before starting (9231/9238 only, never the user's 9223); selftest green with new cases added on top of the 63/63 baseline and regress-diff-selftest unchanged at 72/72; pnpm typecheck and pnpm build green; zero product-code change"
+  }
+}

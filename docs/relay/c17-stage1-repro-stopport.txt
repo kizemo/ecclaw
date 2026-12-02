@@ -1,0 +1,23 @@
+=== C17 stage 1 · F6 复现（隔离端口 9247 · 隔离 profile）===
+started_at=2026-12-02T09:05:09.381Z
+
+--- 起 3 个实例（模拟多轮重启后残留累积）---
+  instance#1 pid=1265444 start_ms=10367 port_listening=true
+  instance#2 pid=1266608 start_ms=9786 port_listening=true
+  instance#3 pid=1266848 start_ms=10282 port_listening=true
+  收尾前：electron_on_9247=[1265444,1164852,1266608,1266592,1266848,1267344] port_listening=true
+
+--- 跑批器 finally 的收尾路径：stopPort(9247)（逐字拷贝，spawnSync timeout=60000）---
+  stopPort 返回：elapsed_ms=60034 status=null signal=SIGTERM error=ETIMEDOUT
+  stopPort stdout: 
+  ⚠ 跑批器当前**丢弃**这个返回值（run-gui-suites.cjs:222-228 不检查 status/error）⇒ 失败与超时不可见
+
+--- 收尾后核验 ---
+  端口 9247 是否仍 LISTENING：true
+  残留 electron 进程：1265444,1266608,1266592,1266848,1267344
+  ⇒ F6 判定：**复现**（收尾后端口仍 LISTENING）
+
+--- 清理：再跑一次 stopPort 并等待释放 ---
+  二次 stopPort：elapsed_ms=60240 status=null error=ETIMEDOUT stdout=
+  清理后 port_listening=true 残留 electron=[1265444,1266608,1266592,1266848,1267344]
+finished_at=2026-12-02T09:08:54.510Z

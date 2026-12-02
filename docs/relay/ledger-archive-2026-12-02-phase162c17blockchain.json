@@ -1,0 +1,72 @@
+{
+  "goal": "C17 = 跑批收尾核验调试端口释放（C16-F6）：跑批器 tools/run-gui-suites.cjs 收尾路径对 REAL_CDP_PORT(9238) 加端口释放核验 + 必要时二次停机兜底 + 仍未释放则显著告警；消除陈旧实例假红；产品码与套件零改动，带自测与 REAL 族定向实测后收尾。",
+  "plan_doc": "docs\\plan-relay-next14.md",
+  "stage_titles": "1. stage 1 C17 取证与口径裁定（stopPort/收尾路径，工具链零改动）; 2. stage 2 C17 实施（端口释放核验+兜底停机+告警+自测）; 3. stage 3 C17 实测对拍（REAL 族定向重跑+端口前后快照+负例）; 4. stage 4 C17 收尾与交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261202-143629",
+  "chain_tag": "1202-1436",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "current_stage": 1,
+  "max_stages": 4,
+  "started_at": "2026-12-02T14:36:29.8709499+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C17 = 跑批收尾核验调试端口释放（C16-F6）：跑批器 tools/run-gui-suites.cjs 收尾路径对 REAL_CDP_PORT(9238) 加端口释放核验 + 必要时二次停机兜底 + 仍未释放则显著告警；消除陈旧实例假红；产品码与套件零改动，带自测与 REAL 族定向实测后收尾。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [],
+  "sessions": [
+    "c509e030-3b69-479f-a705-9b0a96584dda"
+  ],
+  "notes": [
+    {
+      "stage": 1,
+      "at": "2026-12-02T14:40+08:00",
+      "text": "stage 1（relay-01of04, session c509e030）额度撞闸停链：台账校验通过（running/1/4, sha 9B235F60...），随后 quota-guard 报本块 100%，按 C15 stage 3 同类先例干净停链（blocked_on_append + set_status=blocked + 清空 next_session_id + 释放链锁）。docs/relay/next-relay-prompt.txt 未动，仍是 stage 1 提示词（RELAY_STAGE=1）。"
+    },
+    {
+      "stage": 1,
+      "at": "2026-12-02T14:40+08:00",
+      "text": "恢复配方（15:00 后，二选一，人工执行）：A) 同链续跑：人工把 docs/relay.json 的 status 改回 running（只有人能设），并把 next_session_id 写入一个新鲜 UUID，然后跑 pwsh -NoProfile -ExecutionPolicy Bypass -File F:/soft/00selfmade/ecclaw/docs/relay/relay-spawn.ps1 -Runtime cc-haha -PromptFile F:/soft/00selfmade/ecclaw/docs/relay/next-relay-prompt.txt -WorkspaceDir F:/soft/00selfmade/ecclaw -Execute -AdoptLock。B) 弃旧开新链：把 docs/relay.json 归档移走（如 docs/relay/history/relay-chain-20261202-143629-blocked-quota.json），再以 docs/plan-relay-next14.md 为 PlanDoc 用 start-relay.ps1 对 C17 目标重新起链。交接文档：仓库根 handoff-ecclaw-c17-stage1-quota-blocked-2026-12-02.md。"
+    }
+  ],
+  "blocked_on": [
+    "quota: 2026-12-02 14:36 quota-guard 报 MiniMax Token Plan 本块(10:00-15:00)已用 100%（家规 >=95% 立即停），命中人工检查点 paid/quota。C17 stage 1 未展开取证，零文件改动。15:00 额度重置后按 notes 恢复配方续链。"
+  ],
+  "status": "blocked",
+  "next_session_id": "",
+  "updated_at": "2026-12-02T14:40:01.8280333+08:00"
+}

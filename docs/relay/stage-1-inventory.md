@@ -1,195 +1,247 @@
-# C16 Stage 1 · 取证与口径裁定（工具链零改动）
+# Stage 1 · C17 取证与口径裁定（工具链零改动）
 
-> 链 `relay-chain-20261202-085032` · 环 relay-01of04 · session `fbf86151-5e99-4d6f-bfa1-232bc6decff5` · 2026-12-02
-> 目标（B33 已确认，见 `docs/plan-relay-next13.md`）：① 跑批器自建 `ECCLAW_LOG_DIR`；② 差分器同轮校验/提示；③ 差分器定向重跑模式。
-> 本环**工具链零改动**（只读取证 + 裁定）；探针只落 `C:/Temp/ecclaw-c16-probe/`。
-> ⚠ 覆盖前已按惯例归档 C15 同名产物 → `docs/relay/stage-1-c15-inventory.md`（cp 留档，原件另在 git `98a70f4` 链历史中）。
-> 基线：`HEAD=98a70f4` · `regress-diff-selftest` 37/37 PASS · `run-gui-suites-selftest` 42/42 PASS（§6）。
+> 链 `relay-chain-20261202-153044` · link `relay-01of04` · session `be506ff2-c33c-4e40-b6f4-246923c5379a` · 2026-12-02
+> 目标：跑批收尾核验调试端口释放（C16-F6 · 消除陈旧实例假红）
+> 本阶段**工具链零改动**（只读取证 + 最小实验）；仓内改动 = 本产物 + C16 产物归档副本 + 两份证据副本。
 
-## 0. 结论速览（三候选逐条判定：全部**残留**，无一被 C15 顺带修掉）
+---
 
-| # | 候选 | 判定 | 关键证据 |
+## 1. 结论摘要（一句话）
+
+**F6 已在本机确定性复现。根因不是「停机脚本停不掉实例」，而是「停机脚本要按匹配进程数做 N+1 次全量 WMI 扫描，
+在多实例残留时耗时超过跑批器 `stopPort` 的 60 秒 `spawnSync` 超时，脚本在杀掉任何进程之前就被 SIGTERM 掐死，
+而跑批器丢弃了这个返回值 ⇒ 端口仍 LISTENING 且失败完全静默。**
+
+派生缺陷（同一收尾路径，一并裁定）：收尾**无端口释放核验、无等待、无兜底、无告警**；重启与起实例前
+**无端口占用预检** ⇒ 新实例可能静默绑不上 9238，CDP 目标来自陈旧实例（假红）。
+
+---
+
+## 2. 取证（HEAD `37fc25b`，逐行 file:line）
+
+### 2.1 端口取值链
+
+| 端口 | 常量 | 来源 | 归属 |
 |---|---|---|---|
-| 1 | **C15-F1** 跑批器 `ECCLAW_LOG_DIR` 不自建 | **残留** | 探针 A：`ECCLAW_LOG_DIR` 指向不存在目录 ⇒ `run-gui-suites.cjs:148` 抛 ENOENT ⇒ 「跑批器崩溃」exit 2（§1） |
-| 2 | **C14-F1** 差分器无同轮校验 | **残留** | 探针 B1：`--logs` 与 `--prev-logs` 同目录 ⇒ 差分器把**本轮**日志当上轮日志，上轮基线被静默改写成 9 PASS（摘要写的其实是 0）；探针 B2：日志目录含跨轮残留 ⇒ 差分器**零提示**（§2） |
-| 3 | **C15-F4** 定向重跑「缺失 99 项」刷屏 | **残留** | 探针 C：真实数据（上轮 107 套 vs 本轮定向 8 套）⇒ `=== 本轮缺失套件 99 项`，无任何定向重跑模式（§3） |
+| 9223 | `USER_CDP_PORT` | `tools/run-gui-suites.cjs:116` | 用户自己开着的实例 —— **只连、绝不杀** |
+| 9231 | `ISOLATED_CDP_PORT` | `:117`（`ECCLAW_ISOLATED_CDP_PORT` 可覆盖） | 隔离 profile 共享实例族，跑批器自起自停 |
+| 9238 | `REAL_CDP_PORT` | `:118`（`ECCLAW_REAL_CDP_PORT` 可覆盖） | 真实 profile 族 —— **F6 目标端口** |
 
-⇒ 三候选均属**残留缺口**且各自有可复现证据 ⇒ 不触发「候选全部已修 ⇒ 停链换题」条款，进入 Stage 2 实施。
-产品码与套件零改动 ⇒ 不触发全量 L1（计划 §背景）。
+### 2.2 `stopPort` 实现与全部调用点
 
----
-
-## 1. C15-F1 · 跑批器 `ECCLAW_LOG_DIR` 不自建（残留）
-
-### 1.1 取值链与取锁时机（file:line）
-
-- `tools/run-gui-suites.cjs:34` — `const LOG_DIR = process.env.ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'`
-- `tools/run-gui-suites.cjs:35` — `const LOCK_FILE = path.join(LOG_DIR, 'gui-runner.lock')`
-- `tools/run-gui-suites.cjs:135` — `function acquireRunnerLock() {`
-  - `:136-147` — `try { fs.readFileSync(LOCK_FILE, …) } catch { /* 没有锁文件 → 直接抢 */ }`（**读**失败被吞）
-  - `:148` — `fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf8')` ← **无 try/catch** ⇒ 目录不存在时 ENOENT 直接抛出
-- `tools/run-gui-suites.cjs:447` — `acquireRunnerLock()`（main() 内，**早于**任何套件执行与 `--only` 解析）
-- `tools/run-gui-suites.cjs:721-724` — 顶层 `main().catch(e => { console.error('跑批器崩溃：' + …); process.exit(2) })` ⇒ ENOENT 变成「跑批器崩溃」exit 2
-- 同族落盘点（**均已有 try/catch，不崩**）：`:530-536` 日志 `gui-<base>.log`、`:670-688` `gui-summary.txt`
-
-### 1.2 可复现证据（探针 A，实测输出）
-
-```
-$ ECCLAW_LOG_DIR=C:/Temp/ecclaw-c16-probe-enoent node tools/run-gui-suites.cjs zzz-nonexistent-suite
-跑批器崩溃：Error: ENOENT: no such file or directory, open 'C:\Temp\ecclaw-c16-probe-enoent\gui-runner.lock'
-    at Object.writeFileSync (node:fs:3028:20)
-    at acquireRunnerLock (F:\soft\00selfmade\ecclaw\tools\run-gui-suites.cjs:148:6)
-    at main (F:\soft\00selfmade\ecclaw\tools\run-gui-suites.cjs:447:3)
-```
-（exit code 2。探针用**不存在的目录** + **匹配不到任何套件的名字** ⇒ 崩在取锁、早于任何实例/套件启动，零副作用；探针后该目录仍不存在。）
-
-### 1.3 仓内既有 `mkdir` 惯例（照抄，不自创）
-
-- `tools/lib/launch-sandbox-instance.cjs:136` — `fs.mkdirSync(dir, { recursive: true })`
-- `tools/build-win-package.cjs:94` / `:124` — 同款 `fs.mkdirSync(…, { recursive: true })`
-- `tools/run-gui-suites-selftest.cjs:36-39`、`tools/regress-diff-selftest.cjs:33-41` — 自测目录用 `fs.mkdirSync(prefer, { recursive: true })` + 失败回落 `os.tmpdir()`
-
-⇒ 裁定用 `fs.mkdirSync(LOG_DIR, { recursive: true })`，与仓内惯例一致。
-
-### 1.4 实现裁定（写死）
-
-- 改动文件：**`tools/run-gui-suites.cjs`**
-- 形态：新增模块级纯函数 `ensureLogDir(dir)`：`mkdirSync(dir, {recursive:true})` 包 try/catch；成功返回 `{ok:true, created:boolean}`；失败返回 `{ok:false, reason}`（**不吞**，由调用方打印清晰错误并以非 0 退出）。
-- 调用点：**`:447` 取锁之前**（`acquireRunnerLock()` 上一行）。已存在目录 ⇒ `mkdirSync` 递归语义为 no-op ⇒ 行为逐字不变。
-- 失败面：`ECCLAW_LOG_DIR` 指向**一个已存在的文件** ⇒ `mkdirSync` 抛 `EEXIST` ⇒ 报错文案必须点明「路径被文件占用」+ 打印该路径，禁止静默吞掉、禁止继续跑批（无目录 ⇒ 无锁文件 ⇒ 互斥失效）。
-- 导出 `ensureLogDir` 供自测 require（`module.exports` 现有 7 个纯函数追加第 8 个，见 `:710-718`）。
-
----
-
-## 2. C14-F1 · 差分器无「同轮」校验（残留）
-
-### 2.1 解析链现状（file:line，`tools/regress-diff.cjs`）
-
-| 位置 | 内容 | 有无「同轮」判据 |
-|---|---|---|
-| `:52-53` | `logsDir = opt('logs')` / `prevLogsDir = opt('prev-logs')` | 无 |
-| `:60-67` | `derivePrefix`（`/run\d+/` 取不到回落 `gui`）/ `buildPrefixes` / `prefixes` / `prevPrefixes` | 无 |
-| `:73-82` | `candidateNames`（前缀 × 三形态候选序） | 无 |
-| `:96-134` | `resolveLogIn`（候选序命中 → 唯一后缀兜底 → 多命中判歧义） | 无 |
-| `:136-137` | `resolveCurLog`（本轮日志 = `--logs` 目录） | 无 |
-| `:144-154` | `resolvePrevLog`（**仅**显式 `--prev-logs` 才取上轮日志；否则标注「未提供 --prev-logs」） | 无 |
-| `:287-307` | prev 侧 0/0 校正：**用 `resolvePrevLog` 读到的日志数字改写上轮基线**（`pPrev`/`fPrev` 就地改写） | 无 |
-| `:310-327` | cur 侧 0/0 校正：**用 `resolveCurLog` 读到的日志数字改写本轮计数** | 无 |
-| `:382-384` | `missing` = prev 有、cur 没有的套件名 | 无 |
-
-**结论：全文件无任何「两个日志目录是否同轮」的判据，也无「日志目录内容是否属于本轮」的判据。** 唯一相关的是 `:144-154` 的注释（承认「拿它当上轮基线会把本轮的数写成上轮的数」）—— 但那只在**没给** `--prev-logs` 时生效；**给了同一个目录**时照旧照单全收。
-
-### 2.2 危害面（实测，非推断）
-
-**危害 ①（探针 B1）：`--logs` 与 `--prev-logs` 指向同一目录 ⇒ 上轮基线被本轮日志静默改写。**
-
-```
-$ node tools/regress-diff.cjs prev-b.txt cur-b.txt --logs=<dir> --prev-logs=<dir>
-=== 原始 PASS=4 FAIL=0（上轮 PASS=9 FAIL=0）
-=== 上轮口径漏计（基线不可信）1 项（上轮摘要记 0/0，本轮有计数）
-  - alpha-e2e.cjs: 上轮摘要记 PASS=0 FAIL=0，上轮日志实为 9/0（收尾行 · …\gui-alpha-e2e.log）→ 上轮口径漏计（基线不可信，已按上轮日志校正上轮基线）
-JSON prevPass = 9（上轮摘要写的其实是 0 PASS）
-```
-上轮摘要写的是 `PASS=0`，差分器却报「上轮日志实为 9/0」并把 `prevPass` 改成 9 —— 这正是 C14-F1 描述的「把别的轮的数写进这轮」。
-
-**危害 ②（探针 B2 + 真实目录）：日志目录跨轮混合 ⇒ 零提示。**
-
-探针 B2：日志目录里放一个本轮摘要没有的套件日志（`gui-gamma-e2e.log`），差分器输出中「残留/多余/多轮/错目录」提示行数 = **0**，exit 0，无任何警告。
-
-真实目录实测（探针 P0，`C:/Temp/ecclaw-verify`）：
-```
-gui-*.log 文件数 = 110
-同目录 gui-summary.txt 里的套件数 = 8
-「日志里有、摘要里没有」（跨轮残留）套件数 = 102
-残留样例 = event-replay-e2e.cjs, event-summary-e2e.cjs, export-guard-e2e.cjs, phase100-e2e.cjs, …
-```
-⇒ 该目录混着至少 10 个轮次（mtime 分布在 11-30 20:08 ~ 22:52）；摘要只有最近一轮的 8 套，而 102 个日志属于别的轮。**拿这个目录做 `--logs`，差分器会静默混用多轮日志。**
-
-### 2.3 实现裁定（写死，三道**确定性**校验，只改差分器）
-
-改动文件：**`tools/regress-diff.cjs`**（**不改跑批器**；三道校验都不依赖 mtime/启发式）：
-
-- **校验 ①（同一目录）**：`--logs` 与 `--prev-logs` 解析为同一绝对目录 ⇒ 打印硬提示「`--logs` 与 `--prev-logs` 指向同一目录 ⇒ 上轮日志必被本轮覆盖，上轮基线不可信」；并且**拒绝用该目录校正上轮基线**（`:287-307` 分支不采纳其数字，改标「上轮日志目录与本轮相同 ⇒ 不校正，需人工确认」）。不误伤同目录正常用法：只在**两个参数都给了且指向同一目录**时触发。
-- **校验 ②（跨轮残留）**：统计 `--logs` 目录内 `gui-<base>.log` 的套件集合，与本轮摘要套件集合求差 ⇒ 差集非空 ⇒ 提示「日志目录含 N 个本轮未跑的日志（跨轮残留 / 错目录嫌疑）」+ 列出前若干样例；不退出、不改判定（只提示）。
-- **校验 ③（摘要 × 日志口径交叉）**：逐套比对摘要的 PASS/FAIL 与该套日志收尾行（`scanLog` 已能读出）的 PASS/FAIL ⇒ 不一致 ⇒ 提示「该套件日志与摘要口径不一致（疑似拿了别的轮的日志）」。这条覆盖「两轮跑了同一批套件 ⇒ 文件名集合相同、无法靠集合差发现」的场景。
-
-三道校验全部走确定性数据（目录身份 + 文件名集合 + 日志内容），**禁止**用 mtime/大小猜测轮次。
-
----
-
-## 3. C15-F4 · 差分器缺「定向重跑模式」（残留）
-
-### 3.1 `missing` 集合的来源
-
-- `tools/regress-diff.cjs:266` — `const missing = []`
-- `:382-384` — `for (const name of prev.keys()) if (!cur.has(name)) missing.push(name)`
-- `:423-426` — 输出 `=== 本轮缺失套件 N 项（上一轮有、本轮 summary 没有 → 核是否漏跑）` + 逐项列出
-
-⇒ `missing` = **纯集合差**，与「本轮为何只跑这些」毫无关系；**差分器完全不知道本轮是全量还是定向**。
-
-### 3.2 「本轮选中清单」是否有可靠来源？——**没有**（逐条查证）
-
-- 跑批器侧：`tools/run-gui-suites.cjs` 里 `picked` 只出现在 `:443`（解析位置参数）、`:444`（`match()` 过滤器）、`:466`（「没有匹配的套件」报错）；**从未落盘**。CLI 入口只有三个：位置参数套件名（`:443`）、`--list`（`:433-441`）、`--only=self|isolated|real`（`:450-451`）。
-- 产物侧：跑批器只写两个文件 —— `gui-summary.txt`（`:670-688`，内容 = **实际跑过**的套件，即结果集，不是意图集）与 `gui-<base>.log`（`:530-536`）。**没有任何「本轮计划/选中」记录**。
-- 真实目录实测（探针 P0）：`C:/Temp/ecclaw-verify` 内 `gui*.txt` 只有历轮摘要副本（`gui-summary-run169.txt` … `gui-summary-run190.txt` + `gui-summary.txt`），**没有选中清单/范围文件**。
-
-⇒ **裁定：差分器无法从既有产物自动判定「本轮是定向重跑」**；任何「按套件数比例猜」「按 mtime 猜」的启发式都被计划明令禁止。
-⇒ **解法：由跑批器把「本轮选中清单」落盘**（跑批器是唯一知道意图的一方，判定完全确定，不是启发式）。
-
-### 3.3 实测（探针 C，真实数据）
-
-```
-上轮全量摘要 = docs\relay\stage-3-l1-summary.txt（套件数 107）
-$ node tools/regress-diff.cjs docs/relay/stage-3-l1-summary.txt C:/Temp/ecclaw-verify/gui-summary.txt
-=== 本轮缺失套件 99 项（上一轮有、本轮 summary 没有 → 核是否漏跑）
-JSON missing.length = 99；JSON suites（本轮）= 8；prevSuites = 107
-```
-⇒ 8 套定向 vs 107 套全量 ⇒ **99 项必然噪声**，且当前工具把它与「真漏跑」混为一谈。
-
-### 3.4 实现裁定（写死）
-
-改动文件：**`tools/run-gui-suites.cjs`**（落盘选中清单）+ **`tools/regress-diff.cjs`**（消费它）。
-
-- 跑批器新增产物 `gui-run-scope.json`（落在 `LOG_DIR`，与 `gui-summary.txt` 同目录）：
-  ```json
-  { "round_id": "<本轮唯一 id>", "started_at": "<ISO>", "finished_at": "<ISO>",
-    "picked": ["<位置参数模式…>"], "only": "",
-    "selected": ["<计划跑的套件文件名…>"], "ran": ["<实际跑完的套件文件名…>"] }
+- 实现 `tools/run-gui-suites.cjs:222-228`：
+  ```js
+  spawnSync('powershell.exe',
+    ['-ExecutionPolicy','Bypass','-File', path.join(__dirname,'stop-sandbox-electron.ps1'), String(port)],
+    { timeout: 60000, windowsHide: true })     // ← 60 秒硬上限
   ```
-  - `picked`（`:443` 的位置参数）与 `only`（`:450-451`）为空 ⇒ **全量轮**；非空 ⇒ **定向轮**。
-  - 落盘时机：main() 末尾、写 `gui-summary.txt` 之后（此时全部套件已跑完）；写盘失败不影响判定（沿用 `:684-687` 的 try/catch 惯例）。
-- 差分器新增选项 `--scope=<file>`（可选）；未显式给且 `--logs` 已给 ⇒ 自动探测 `<logsDir>/gui-run-scope.json`。
-- **适用性判定（防止读到上一轮的 scope 文件）**：scope 的 `ran` 集合必须与**本轮摘要套件集合逐字相等**（且非空）⇒ scope 才适用；不等 ⇒ 判「scope 与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用」，回落到现行行为并提示。
-- 定向轮（`picked` 非空或 `only` 非空）时：
-  - `missing` 改为「**本轮未跑（定向重跑范围外）**」口径，**不逐项刷屏**：只报总数 + 前若干项样例 + 「其余见 `--json`」。
-  - **真漏跑仍要报**：`scope.selected`（计划跑）里有、但本轮摘要里没有的套件 ⇒ 单列「计划内漏跑」（正常应为 0）。
-- 全量轮（`picked` 空且 `only` 空）时：**缺失口径逐字不变**（仍是「本轮缺失套件 N 项（上一轮有、本轮 summary 没有 → 核是否漏跑）」+ 逐项列出）⇒ 不把真漏跑藏掉。
-- **CLI 向后兼容**：不给 `--scope`、目录里没有 scope 文件 ⇒ 行为与今天**逐字一致**（老用法不报错、不改语义）。
+  **返回值整份丢弃**：无 `status`/`error`/`signal` 检查 ⇒ 超时或失败对跑批器不可见。
+- 调用点 4 处，**均无后续核验**：
+
+  | 位置 | 场景 |
+  |---|---|
+  | `:642` | ISOLATED 实例掉线 → 重启前 |
+  | `:651` | ISOLATED 族收尾 `finally` |
+  | `:680` | REAL **段间重启** `restartReal()`（且**紧接着就起新实例**） |
+  | `:739` | REAL 族收尾 `finally`（`if (realPid)` 守卫） |
+
+### 2.3 REAL 实例的 spawn / 重启路径与「谁记账」
+
+- 自起：`:668` `realPid = startRealProfileInstance(REAL_CDP_PORT)`；`:194-205` 调仓内
+  `tools/start-sandbox-electron.ps1`，用 `/pid=(\d+)/` 从 stdout 取 pid。**取不到 pid 时返回 0**，
+  而 `:739` 守卫是 `if (realPid)` ⇒ **pid 取不到 ⇒ 收尾根本不调 `stopPort`**（实例泄漏且零提示）。
+- 段内重启 `:678-686`：`stopPort(9238)` → `startRealProfileInstance(9238)` → `sleep(6000)` → 等桥接文件刷新。
+  **停机后没有等端口释放** ⇒ 新实例可能在旧 socket 仍被占用时启动。
+- `scope-e2e.cjs` 自身**不**起实例（仓内 `tools/suites/**` 中只有 `phase3o`/`phase3p`/`phase124` 调
+  `start-sandbox-electron.ps1`）⇒ **p3 段的「段内重启实例」由跑批器 `restartReal()` 负责**
+  （与 C16 stage-3 取证 `docs/relay/stage-3-inventory.md:265` 一致）。
+- `cdpAlive(port)`（`:180-191`）探 `http://127.0.0.1:<port>/json/version` ⇒ **陈旧实例也会答**
+  ⇒ 「端口是否被陈旧实例占着」用现有探针**测不出来**。这是危害面成立的机制核心。
+
+### 2.4 收尾顺序
+
+`:738-740` REAL `finally`：`if (realPid) stopPort(REAL_CDP_PORT)` —— **单次、无等待、无核验、无兜底、无告警**；
+之后才写 summary（`:743-761`）、落 scope（`:765-777`）、`process.exit(bad ? 1 : 0)`（`:790`）。
+⇒ **端口残留在退出前从未被检查过一次**，summary 里也不会有任何痕迹。
+
+### 2.5 `tools/stop-sandbox-electron.ps1` 的匹配 / 击杀语义
+
+- `:6` 匹配：`Get-CimInstance Win32_Process -Filter "Name='electron.exe'"` 中
+  `CommandLine -like "*remote-debugging-port=$port*"` 的进程。
+- `:9-13` 先杀每个匹配进程的**直接子进程**；`:14` 再杀匹配进程本体；`:15` `Start-Sleep 2`；`:16` 输出 `killed: <ids>`。
+- **缺陷（本次取证核心）**：`:10` 的子进程枚举在**每个匹配进程里各做一次全量扫描** ⇒ 共 **1 + N 次**
+  `Get-CimInstance Win32_Process` 全量枚举。实测**单次全量枚举 = 16,465 ms**（本机，2026-12-02）。
+- 且 **Electron 会把 `--remote-debugging-port` 传给 renderer 子进程**（实测 renderer 命令行带同一标志）
+  ⇒ **N ≈ 2 × 实例数** ⇒ 3 个实例即 N=6、7 次扫描 ≈ 63–112 s，**必然越过 60 s 上限**。
 
 ---
 
-## 4. 实施裁定汇总（Stage 2 逐文件写集）
+## 3. F6 复现（真实证据）
 
-| 文件 | 改动 | 属于 |
+### 3.1 现场遗留（本机既有状态，非我制造）
+
+证据：`docs/relay/c17-stage1-port-before.txt`（快照 2026-12-02T16:59:51）。
+
+- 9238 **LISTENING**，持有者 pid **1145244**（浏览器本体，启动于 **15:38:12**）。
+- 另有 2 个同端口浏览器进程 **1153148**（15:39:40）、**1151832**（15:50:57）—— **起晚却没拿到端口**的幽灵实例。
+- 三者启动时刻均在本链起链（15:30:44）之后 ⇒ 来自 C16 stage 3 定向跑批与上一环（死链）的 scope-e2e 复现。
+- 危害面已现形：**端口被最早的实例占着，晚起的实例绑不上**（`start-sandbox-electron.ps1` 不做端口占用检查）。
+
+### 3.2 受控复现实验（跑批器**逐字**的 `stopPort`）
+
+产物：`docs/relay/c17-stage1-repro-stopport.txt`；脚本 `C:/Temp/ecclaw-verify/c17-stage1/repro-stopport.cjs`
+（隔离端口 9247 + 隔离 `--user-data-dir`，**不占 9238、不碰真实 profile**）。
+
+```
+起 3 个实例 → 收尾前 electron_on_9247=[1265444,1164852,1266608,1266592,1266848,1267344] port_listening=true
+跑批器 finally 的收尾路径：stopPort(9247)（逐字拷贝，spawnSync timeout=60000）
+  stopPort 返回：elapsed_ms=60034 status=null signal=SIGTERM error=ETIMEDOUT
+  stopPort stdout: (空)
+  ⚠ 跑批器当前**丢弃**这个返回值 ⇒ 失败与超时不可见
+收尾后核验：端口 9247 是否仍 LISTENING：true
+          残留 electron 进程：1265444,1266608,1266592,1266848,1267344
+          ⇒ F6 判定：**复现**（收尾后端口仍 LISTENING）
+二次 stopPort：elapsed_ms=60240 status=null error=ETIMEDOUT stdout=(空)
+          清理后 port_listening=true 残留 electron=[同上 5 个]
+```
+
+**F6 复现成功，且两次都失败。** 关键判据：`stdout` 为空 ⇒ 脚本**连 `killed:` 都没打出来**
+⇒ 它在**杀掉任何进程之前**就被 60 秒超时掐死（kills 排在全部扫描之后）。
+
+### 3.3 根因链（每环都有实测数字）
+
+```
+残留实例累积（重启 / 跑批器被杀 / 收尾失败）
+  ⇒ 匹配进程 N ≈ 2×实例数（Electron 把端口标志传给 renderer）
+  ⇒ stop-sandbox-electron.ps1 做 1+N 次全量 WMI 扫描（单次 16.5 s）
+  ⇒ 3 实例 = 7 次扫描 ≈ 63–112 s
+  ⇒ 越过 run-gui-suites.cjs:226 的 spawnSync timeout=60000 ⇒ SIGTERM，脚本在 kills 之前被掐死
+  ⇒ stopPort 丢弃返回值 ⇒ 失败静默
+  ⇒ 端口仍 LISTENING ⇒ 下一轮 REAL 族新实例绑不上 ⇒ CDP 目标来自陈旧实例 ⇒ 假红
+```
+
+对照测量（同一脚本、3 个 9238 实例、**手工**调用、不受 60 s 上限约束）：
+`elapsed_ms=59603`，输出 `killed: 1145244,1153148,1151832`，端口随即释放
+⇒ **脚本本身能停住实例，杀手是调用方的超时上限**；与 C16 stage-3 结论（「脚本能停，跑批器收尾没停住」）一致，
+本次把「为什么没停住」定位到了具体机制。
+
+### 3.4 第二条泄漏通道（本次新发现）
+
+跑批器进程被强杀时 `:738-740` 的 `finally` **根本不会执行** ⇒ 实例必然泄漏。
+上一环（死链）正是这个形态：`ERR_PROXY_TUNNEL` 打死无头进程，跑批器随之死，实例留下
+（§3.1 里 15:38/15:39/15:50 那批即是）。
+⇒ **只在收尾加核验救不了这条通道**，必须补一条**开跑前的端口占用预检**（§4.5）。
+
+---
+
+## 4. 裁定（写死，Stage 2 照此实施）
+
+### 4.1 收尾核验流程（REAL `:738-740`，ISOLATED `:651` 同款）
+
+```
+1) stopPort(port)         → 改为返回结构化结果 {ok,timedOut,status,error,stdout,elapsedMs}（副作用不变）
+2) waitPortReleased(port) → 轮询 TCP connect 探针，默认 15 s / 间隔 500 ms
+3) 仍未释放 ⇒ **二次停机兜底**：再调同一条路径 stopPort(port)，再 waitPortReleased(port)
+4) 仍未释放 ⇒ **显著告警**（§4.3）
+```
+
+- 「端口是否仍被占用」**必须用 TCP connect 探针**（连得上 = 有人在 LISTEN），**不得用 `cdpAlive`**
+  （`:180-191` 探 `/json/version`，陈旧实例也答 ⇒ 测不出占用）。
+- 该探针必须是**可注入的纯函数**（供自测不起 Electron）；「停止动作」与「等待逻辑」解耦，四步各自可测。
+
+### 4.2 兜底停机走哪条路径（明确）
+
+**明确调用 `tools/stop-sandbox-electron.ps1 <port>`**（仓内唯一具备「按调试端口杀 electron 进程树」语义的脚本），
+**不新造第二条杀法、不新写杀进程代码**。为此该脚本**必须先被修快**（§5 写集 3），否则兜底自身会超时。
+
+### 4.3 告警形态、落点与退出码（裁定）
+
+- **落点**：① stdout 显著行（`!!` 前缀 + 端口 + 残留 pid + 已尝试的处置次数）；
+  ② `gui-summary.txt` **新增独立小节**（如 `=== 端口残留: N 个调试端口未释放 ===`，条目**缩进两格**）。
+- **不得污染计数口径**：新小节**不得**出现 `^(\S+): PASS=` 形态的行 ⇒ 差分器 `tools/regress-diff.cjs`
+  的 summary 解析不受影响；C15 的 K1–K4 恒写语义、C16 的 scope 落盘字段**逐字不变**。
+- **退出码裁定：不改变本轮退出码**（仍 `bad ? 1 : 0`）。
+  理由：端口残留是**环境态**（他人占用 / 跑批器被强杀），不是套件断言红；
+  计成套件红会让「工具链环境问题」污染 L1 基线计数口径。告警必须显著（stdout + summary 双写），
+  但**不并入** `bad` / `totalRcFail` / `ZERO` / `豁免` 任一计数。
+
+### 4.4 超时值与依据
+
+| 参数 | 取值 | 依据 |
 |---|---|---|
-| `tools/run-gui-suites.cjs` | ① `ensureLogDir()`（取锁前自建 `LOG_DIR`，失败清晰报错）；② 落盘 `gui-run-scope.json`（本轮选中清单）；③ `module.exports` 追加 `ensureLogDir` | F1 + F4 数据源 |
-| `tools/regress-diff.cjs` | ① 同轮校验 ①②③；② `--scope=` + 自动探测 + 定向重跑模式（缺失不刷屏 / 真漏跑仍报） | C14-F1 + F4 |
-| `tools/run-gui-suites-selftest.cjs` | 扩 T12+：目录不存在→自建成功 / 目录已存在→行为不变 / 路径是文件→报错清晰不静默 / scope 文件字段与内容 | F1 + F4 数据源 |
-| `tools/regress-diff-selftest.cjs` | 扩 T12+：同目录→拒绝校正上轮基线并提示 / 跨轮残留→提示 / 摘要×日志口径不一致→提示 / 定向轮→缺失不刷屏 / 全量轮→缺失照报 / 老用法回归 | C14-F1 + F4 |
+| `stopPort` 的 `spawnSync` timeout | **保持 60000 ms**，但**必须检查返回**（超时即视为停机失败并进兜底） | 停机脚本改单遍扫描后约 15–20 s（实测单次扫描 16.5 s），60 s 有 ~3× 余量；改小会误杀慢机器 |
+| 端口释放等待（每轮） | **15000 ms**，轮询间隔 **500 ms** | 进程被杀到 socket 释放实测**同秒级**（§3.1 手工收尾：kill 后 ≤3 s 端口即释放）；15 s ≈ 5× 余量 |
+| 兜底轮次 | **恰好 1 次**（总等待上限 30 s） | 计划文档写死「必要时二次停机兜底」；第二次仍失败即属人工介入范畴 |
+| 告警文案必含 | 端口号、是否仍 LISTENING、残留 pid 列表、已尝试的处置次数 | 「显著告警」的可核验性要求 |
 
-**禁改**：`tools/suites/**`、一切产品码（`src/`、`electron/`、`resources/`）、其它工具、`docs/relay/*.ps1`（装置）、门禁阈值。
-若实施中确认必须改套件或产品码 ⇒ 立即 `blocked` 回人工（计划 §Stage 2）。
+### 4.5 开跑前的端口占用预检（堵 §3.4 第二条通道）
 
-## 5. Stage 3 预置（Stage 2 完成后可直接执行）
+- REAL 自起实例前（`:668` 之前）与 REAL 段间重启后（`:680` 之后）：先查端口是否已被占用；
+  被占用 ⇒ **先清理 + 显著告警（记明「上一轮残留，已预清理」）**，再起新实例 ⇒ 新实例一定能绑上端口。
+- **绝不碰 9223**（用户实例，只连不杀是硬约束，`:664`）。
+- 段间重启必须改成「**停 → 等端口释放 → 再起**」，否则新实例仍可能静默绑不上。
 
-- 定向重跑集（≥8 套）：`agent-guard` / `agent-two-stage` / `login-state` / `phase4v` / `poll-subscribe` / `scope` / `two-stage` / `whitelist`（C13 曾 0/0 的那 8 套）。
-- 三场景对拍：① 全量 vs 全量（缺失照报）；② 定向 8 套 vs 上轮 107 套（缺失不刷屏）；③ `--logs` 指向另一轮目录（同轮错配被检出并提示）。
-- F1 实证：`ECCLAW_LOG_DIR=<不存在目录>` 跑批器自建后正常跑完（改前 ENOENT exit 2，见 §1.2）。
+---
 
-## 6. 自测基线（Stage 2 不得低于此）
+## 5. Stage 2 写集（逐文件，写死）
 
-```
-node tools/regress-diff-selftest.cjs      → PASS 37 / FAIL 0
-node tools/run-gui-suites-selftest.cjs    → PASS 42 / FAIL 0
-```
-（Stage 2 扩用例后应 **≥ 37 / ≥ 42**，且原有断言一条不得改口径。）
+| # | 文件 | 允许的改动 | 禁止 |
+|---|---|---|---|
+| 1 | `tools/run-gui-suites.cjs` | 端口释放核验 / 兜底 / 告警 / 开跑前预检 / `stopPort` 返回结构化结果 / 抽出可注入纯函数并 `module.exports` 导出 | 改 CLI 语义、改 summary 计数口径、改 scope 落盘字段、改三表分流 |
+| 2 | `tools/run-gui-suites-selftest.cjs` | 新增形态矩阵断言（§7） | 放宽 / 删除任何既有断言 |
+| 3 | `tools/stop-sandbox-electron.ps1` | **单遍扫描**（1 次 `Get-CimInstance` ⇒ 内存里算匹配集与直接子进程 ⇒ 杀子进程再杀匹配集）；**CLI 不变、杀进程集合不变、`killed: <ids>` 输出行不变** | 改杀进程集合、改输出格式、改 CLI 参数语义、加新参数 |
+
+**禁改（越界即 `blocked` 回人工）**：`tools/suites/**`、`electron/**`、`src/**`、`resources/**`、一切产品码、
+`docs/relay/*.ps1`（装置）、`package.json` 依赖（**零新依赖**）。
+
+---
+
+## 6. 向后兼容红线（Stage 2 必须逐条保持并自证）
+
+1. `node tools/run-gui-suites.cjs [套件名…]` / `--list` / `--only=self|isolated|real` 语义与退出码不变；
+   `--list` 仍不起实例、不取锁。
+2. `ECCLAW_LOG_DIR` 与 C16 的 `ensureLogDir` 语义不变；`gui-runner.lock` 互斥语义与「已有跑批器 → exit 3」不变。
+3. `gui-run-scope.json` 落盘**逐字不变**（字段与取值来源不变）。
+4. summary 每套恰一行、字段顺序不变；`PASS=/FAIL=/SKIP=` 恒写、`rc=` / `RC_FAIL=1` / `class=` / `phases=` /
+   `phases_skipped=` 条件不变；收尾行 `断言合计：P PASS / F FAIL / S SKIP` 不变。
+5. 三表分流与 `REAL_PHASE_PLANS` 多段语义不变；复用用户实例时**只跑第一段、绝不重启、绝不杀 9223**。
+6. `ECCLAW_REAL_CDP_PORT` / `ECCLAW_ISOLATED_CDP_PORT` 覆盖语义不变。
+7. 退出码仍只由 `bad` 决定；端口残留告警**不改变**退出码（§4.3）。
+8. `require.main === module` 守卫不变（自测 require 本文件不得起实例 / 不抢跑批锁）；既有导出项一个不删。
+9. 零新依赖；`pnpm typecheck` / `pnpm build` 通过；**MCP 工具数恒 27**；产品码与 `tools/suites/**` 零改动。
+
+---
+
+## 7. Stage 2 自测形态矩阵（要求：不起 Electron）
+
+| 形态 | 构造方式（纯函数 / 本地 TCP 监听器即可） | 期望 |
+|---|---|---|
+| 端口空闲 | 无监听 | 无告警；核验通过 |
+| 端口被占 | Node 起本地 TCP server 占端口 | 停机后仍被占 ⇒ 触发兜底 ⇒ 仍占 ⇒ **显著告警** |
+| 停后延迟释放 | 占端口者延迟 N ms 后释放 | 等待窗口内释放 ⇒ **不告警**（核验通过） |
+| 兜底后仍占用 | 占端口者不释放 | 兜底生效后仍占 ⇒ 告警 ⇒ **退出码不变** |
+
+自测基线：`node tools/run-gui-suites-selftest.cjs` 仍 **63/63 PASS**（只能增、不能减、不能放宽）；
+`node tools/regress-diff-selftest.cjs` 仍 **72/72 PASS**（未动差分器时须实测确认未回退）。
+
+---
+
+## 8. 本阶段零改动核对 + 清理核对
+
+- 工具链零改动：本阶段**未改任何 `tools/**` 文件**（只读 + 临时脚本写在 `C:/Temp/ecclaw-verify/c17-stage1/`）。
+- 仓内新增/改动（全部在 `docs/relay/`）：`stage-1-inventory.md`（本产物）、
+  `stage-1-c16-inventory.md`（C16 同名产物归档副本，**复制非删除**）、
+  `c17-stage1-repro-stopport.txt`、`c17-stage1-port-before.txt`。
+- 实验实例已当场收干净（实测）：9247 `listening=0`、残留 electron `=[]`；9238 `listening=0`
+  （§3.1 的三个幽灵已按精确 pid 收掉）⇒ **不留实验垃圾，不占 9238 给下一环**。
+- 未做 git 写操作（commit/push 属人工验收点）。
+
+---
+
+## 9. 本阶段未验证项（留给 Stage 3 实测对拍）
+
+1. 单遍扫描改造后 `tools/stop-sandbox-electron.ps1` 的**实际耗时**（预计 ~15–20 s）—— stage 3 实测。
+2. 「端口释放等待 15 s」在**真实 profile 实例**上的实际释放时延（隔离 profile 实测同秒级，真实 profile 未测）。
+3. 开跑前预检在**用户 9223 活着**时的行为（必须完全不动 9223）。
+4. 负例：人为留一个占 9238 的陈旧实例再跑收尾 ⇒ 兜底二次停机是否生效 / 告警是否显著。
+5. REAL 族定向重跑后 `Get-NetTCPConnection -LocalPort 9238 -State Listen` 必须为空。
