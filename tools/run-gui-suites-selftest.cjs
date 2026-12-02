@@ -62,6 +62,26 @@ const child = (name, code) => {
   return p
 }
 
+/** 跑一次跑批器 CLI（起子进程），返回 { stdout, stderr, rc, all } */
+const runRunner = (args, env) => {
+  let stdout = ''
+  let stderr = ''
+  let rc = 0
+  try {
+    stdout = execFileSync(process.execPath, [RUNNER, ...args], {
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
+      env: { ...process.env, ...(env || {}) }
+    })
+  } catch (e) {
+    rc = typeof e.status === 'number' ? e.status : -1
+    stdout = String(e.stdout || '')
+    stderr = String(e.stderr || '')
+  }
+  return { stdout, stderr, rc, all: stdout + stderr }
+}
+
 console.log('run-gui-suites 自测（C15）· 临时目录 ' + ROOT)
 console.log('')
 
@@ -214,6 +234,79 @@ console.log('')
   check(g, '--list 输出三张表', out.includes('SELF(') && out.includes('ISOLATED(') && out.includes('REAL('), out.slice(0, 200))
   const lockAfter = fs.existsSync(path.join(logDir, 'gui-runner.lock'))
   check(g, 'require + --list 全程不抢跑批器锁', lockBefore === lockAfter, `before=${lockBefore} after=${lockAfter}`)
+}
+
+// ---- T12 ensureLogDir：目录不存在 / 已存在 / 路径是文件（C16 · C15-F1）------------
+{
+  const g = 'T12'
+  const stamp = Date.now()
+  const missingDir = path.join(ROOT, `T12-new-${stamp}`)
+  const existingDir = path.join(ROOT, `T12-exist-${stamp}`)
+  const filePath = path.join(ROOT, `T12-file-${stamp}`)
+
+  const r1 = R.ensureLogDir(missingDir)
+  check(g, '目录不存在 ⇒ 自建成功', r1.ok === true && r1.created === true, JSON.stringify(r1))
+  check(g, '自建后目录真实存在', fs.existsSync(missingDir) === true, missingDir)
+  check(g, '自建的是目录不是文件', fs.statSync(missingDir).isDirectory() === true)
+
+  fs.mkdirSync(existingDir, { recursive: true })
+  fs.writeFileSync(path.join(existingDir, 'keep.txt'), 'x', 'utf8')
+  const r2 = R.ensureLogDir(existingDir)
+  check(g, '目录已存在 ⇒ ok 且 created=false（行为逐字不变）', r2.ok === true && r2.created === false, JSON.stringify(r2))
+  check(g, '已存在目录里的文件没被动', fs.existsSync(path.join(existingDir, 'keep.txt')) === true)
+
+  fs.writeFileSync(filePath, 'not a dir', 'utf8')
+  const r3 = R.ensureLogDir(filePath)
+  check(g, '路径是文件 ⇒ ok=false（不静默吞掉）', r3.ok === false, JSON.stringify(r3))
+  check(g, '失败原因非空且点到路径', !!r3.reason && r3.reason.length > 0 && r3.dir === filePath, JSON.stringify(r3))
+}
+
+// ---- T13 本轮意图载荷 + 落盘（C16 · C15-F4 数据源）-------------------------------
+{
+  const g = 'T13'
+  const scope = R.buildRunScope({
+    round_id: 'r-1',
+    started_at: '2026-12-02T00:00:00.000Z',
+    finished_at: '2026-12-02T00:10:00.000Z',
+    picked: ['agent-guard'],
+    only: '',
+    selected: ['agent-guard-e2e.cjs'],
+    ran: ['agent-guard-e2e.cjs']
+  })
+  check(g, '七个字段齐全', ['round_id', 'started_at', 'finished_at', 'picked', 'only', 'selected', 'ran'].every((k) => k in scope), JSON.stringify(Object.keys(scope)))
+  check(g, 'picked/selected/ran 都是数组', Array.isArray(scope.picked) && Array.isArray(scope.selected) && Array.isArray(scope.ran))
+  const dir = path.join(ROOT, `T13-scope-${Date.now()}`)
+  fs.mkdirSync(dir, { recursive: true })
+  const w = R.writeRunScope(dir, scope)
+  check(g, 'scope 落盘 ok', w.ok === true && path.basename(w.path) === 'gui-run-scope.json', JSON.stringify(w))
+  const back = JSON.parse(fs.readFileSync(w.path, 'utf8'))
+  check(g, '落盘内容与载荷一致（可被差分器消费）', JSON.stringify(back) === JSON.stringify(scope), JSON.stringify(back))
+  const w2 = R.writeRunScope(dir, scope)
+  check(g, '重复落盘幂等', w2.ok === true)
+}
+
+// ---- T14 F1 端到端：ECCLAW_LOG_DIR 指向不存在目录 ⇒ 自建后正常走（不再崩溃）------
+{
+  const g = 'T14'
+  const dir = path.join(ROOT, `T14-logdir-${Date.now()}`)
+  const r = runRunner(['zzz-nonexistent-suite'], { ECCLAW_LOG_DIR: dir })
+  check(g, '目录不存在时跑批器把它自建了', fs.existsSync(dir) === true, dir)
+  check(g, '不再是「跑批器崩溃」', !r.all.includes('跑批器崩溃'), r.all.slice(0, 200))
+  check(g, '走到套件匹配这一步并给出明确报错', r.all.includes('没有匹配的套件'), r.all.slice(0, 200))
+  check(g, '退出码非 0（2）', r.rc === 2, 'rc=' + r.rc)
+}
+
+// ---- T15 F1 失败面：ECCLAW_LOG_DIR 指向一个已存在的文件 ⇒ 清晰报错、不静默 ------
+{
+  const g = 'T15'
+  const filePath = path.join(ROOT, `T15-file-${Date.now()}`)
+  fs.writeFileSync(filePath, 'not a dir', 'utf8')
+  const r = runRunner(['zzz-nonexistent-suite'], { ECCLAW_LOG_DIR: filePath })
+  check(g, '退出码非 0', r.rc !== 0, 'rc=' + r.rc)
+  check(g, '报错文案点名该路径', r.all.includes(filePath), r.all.slice(0, 300))
+  check(g, '报错文案说清是日志目录建不出来', r.all.includes('无法创建日志目录'), r.all.slice(0, 300))
+  check(g, '不静默继续跑批（没落到「没有匹配的套件」之前就退出）', !r.all.includes('没有匹配的套件'), r.all.slice(0, 300))
+  check(g, '不是 ENOENT 崩溃（自建失败 ≠ 目录不存在）', !r.all.includes('ENOENT'), r.all.slice(0, 300))
 }
 
 console.log('')

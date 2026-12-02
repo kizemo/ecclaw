@@ -421,6 +421,61 @@ function buildTailLine(agg) {
   return `断言合计：${agg.pass} PASS / ${agg.fail} FAIL / ${agg.skip} SKIP`
 }
 
+/**
+ * 自建日志目录（C16 · C15-F1）。
+ *
+ * **为什么必须有**：`LOCK_FILE` 就写在 `LOG_DIR` 里。目录不存在时
+ * `acquireRunnerLock` 的 `fs.writeFileSync(LOCK_FILE)` 抛 ENOENT ⇒ 顶层 catch
+ * 变成「跑批器崩溃：Error: ENOENT …」exit 2 —— 整轮一枪未发（stage 1 探针 A 实测）。
+ * 目录自建后：**已存在 ⇒ mkdirSync 递归语义为 no-op ⇒ 行为逐字不变**。
+ *
+ * 失败（路径被一个文件占用等）**不静默吞掉**：返回 `{ok:false, reason}`，
+ * 由调用方打印点名路径的清晰错误并以非 0 退出（无目录 ⇒ 无锁文件 ⇒ 互斥失效）。
+ */
+function ensureLogDir(dir) {
+  try {
+    const existed = fs.existsSync(dir)
+    fs.mkdirSync(dir, { recursive: true })
+    return { ok: true, created: !existed, dir }
+  } catch (e) {
+    const code = e && e.code ? String(e.code) : 'ERR'
+    const msg = e && e.message ? String(e.message) : String(e)
+    return { ok: false, created: false, dir, reason: `${code}: ${msg}` }
+  }
+}
+
+/**
+ * 本轮意图载荷（C16 · C15-F4 的数据源）。
+ *
+ * **为什么必须由跑批器落盘**：差分器只拿到两份 summary，它无从判断「本轮是全量
+ * 还是定向重跑」—— 定向重跑时「本轮缺失 99 项」是必然噪声，但差分器分不出噪声与
+ * 真漏跑。跑批器是唯一知道意图的一方，落盘后判定是**确定的**，不是靠 mtime/套件数
+ * 之类的启发式猜。
+ */
+function buildRunScope(fields) {
+  const f = fields || {}
+  return {
+    round_id: f.round_id || '',
+    started_at: f.started_at || '',
+    finished_at: f.finished_at || '',
+    picked: Array.isArray(f.picked) ? f.picked.slice() : [],
+    only: f.only || '',
+    selected: Array.isArray(f.selected) ? f.selected.slice() : [],
+    ran: Array.isArray(f.ran) ? f.ran.slice() : []
+  }
+}
+
+/** 把本轮意图落盘（`LOG_DIR/gui-run-scope.json`）；写不下去只回 ok=false，不影响判定 */
+function writeRunScope(logDir, scope) {
+  const p = path.join(logDir, 'gui-run-scope.json')
+  try {
+    fs.writeFileSync(p, JSON.stringify(scope, null, 2) + '\n', 'utf8')
+    return { ok: true, path: p }
+  } catch (e) {
+    return { ok: false, path: p, reason: e && e.message ? String(e.message) : String(e) }
+  }
+}
+
 /* ---------------- 主体 ---------------- */
 
 async function main() {
@@ -430,6 +485,8 @@ async function main() {
     .sort()
 
   const args = process.argv.slice(2)
+  const roundStartedAt = new Date().toISOString()
+  const roundId = `${roundStartedAt.replace(/[:.]/g, '-')}-${process.pid}`
   if (args.includes('--list')) {
     const self = all.filter((f) => SELF.includes(suiteKey(f)))
     const iso = all.filter((f) => ISOLATED.includes(suiteKey(f)))
@@ -442,6 +499,17 @@ async function main() {
 
   const picked = args.filter((a) => !a.startsWith('--'))
   const match = (f) => !picked.length || picked.some((p) => f.includes(p))
+
+  // 日志目录自建（C16 · C15-F1）：**必须在取锁之前** —— 锁文件就写在 LOG_DIR 里，
+  // 目录不存在时 acquireRunnerLock 的 writeFileSync 抛 ENOENT ⇒ 整轮「跑批器崩溃」exit 2。
+  // 已存在 ⇒ mkdirSync 递归 no-op ⇒ 行为逐字不变。
+  const logDirState = ensureLogDir(LOG_DIR)
+  if (!logDirState.ok) {
+    console.error(`!! 无法创建日志目录：${LOG_DIR}`)
+    console.error(`   原因：${logDirState.reason}`)
+    console.error('   该目录用于放 gui-runner.lock / gui-summary.txt / gui-<suite>.log；请先修好这个路径再跑批。')
+    process.exit(2)
+  }
 
   // 互斥锁：同一台机器只允许一个跑批器（并发会互相杀 REAL 实例 → 整族假红）
   acquireRunnerLock()
@@ -466,6 +534,10 @@ async function main() {
     console.error('没有匹配的套件：' + picked.join(', '))
     process.exit(2)
   }
+
+  // 本轮「计划跑」与「实际跑」（C16 · C15-F4 数据源）
+  const selectedSuites = [...selfSuites, ...isoSuites, ...realSuites]
+  const ranSuites = []
 
   const summary = []
   const zeroList = []        // 零断言套件（PASS=0 FAIL=0 rc=0）
@@ -521,6 +593,7 @@ async function main() {
     const skipped = opts && opts.skipped && opts.skipped.length ? opts.skipped.join(',') : ''
     const line = buildSummaryLine(file, agg, rc, acc, opts)
     summary.push(line)
+    ranSuites.push(file)
     if (skipped) {
       skippedPhaseList.push(`${file}: phases_skipped=${skipped} · 复用用户实例，不重启（只连不杀是硬约束）`)
     }
@@ -686,6 +759,22 @@ async function main() {
   } catch {
     /* 忽略 */
   }
+
+  // 本轮意图落盘（C16 · C15-F4）：差分器据此判「定向重跑 vs 全量」。
+  // picked/only 为空 ⇒ 全量轮；非空 ⇒ 定向轮。写不下去不影响判定（差分器回落全量口径）。
+  const scopePayload = buildRunScope({
+    round_id: roundId,
+    started_at: roundStartedAt,
+    finished_at: new Date().toISOString(),
+    picked,
+    only,
+    selected: selectedSuites,
+    ran: ranSuites
+  })
+  const scopeWrite = writeRunScope(LOG_DIR, scopePayload)
+  if (!scopeWrite.ok) {
+    console.log(`    提示：本轮意图落盘失败（${scopeWrite.path}：${scopeWrite.reason}）⇒ 差分器将按全量口径判读`)
+  }
   console.log(`\n=== ZERO: ${zeroList.length} 个零断言套件 ===`)
   zeroList.forEach((z) => console.log(`  - ${z}`))
   console.log(`=== 缺段: ${skippedPhaseList.length} 个套件阶段未跑全 ===`)
@@ -714,7 +803,10 @@ module.exports = {
   classifyRcFailure,
   account,
   buildSummaryLine,
-  buildTailLine
+  buildTailLine,
+  ensureLogDir,
+  buildRunScope,
+  writeRunScope
 }
 
 if (require.main === module) {

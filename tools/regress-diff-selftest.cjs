@@ -65,7 +65,7 @@ const writeFixture = (group, name, content) => {
  * 跑一次差分器，返回 { stdout, json }。
  * logs 省略 = 不传 --logs；prevName/curName 决定摘要文件名（文件名参与前缀推导）。
  */
-const runDiff = (group, { prev, cur, logs, prevLogs, prevName = 'prev-summary.txt', curName = 'gui-summary.txt', extraArgs = [] }) => {
+const runDiff = (group, { prev, cur, logs, prevLogs, prevName = 'prev-summary.txt', curName = 'gui-summary.txt', extraArgs = [], scope = null, scopeInLogs = false }) => {
   const dir = path.join(ROOT, group)
   fs.mkdirSync(dir, { recursive: true })
   const prevPath = writeFixture(group, prevName, prev)
@@ -75,6 +75,16 @@ const runDiff = (group, { prev, cur, logs, prevLogs, prevName = 'prev-summary.tx
   if (logs) args.push(`--logs=${logs}`)
   if (prevLogs) args.push(`--prev-logs=${prevLogs}`)
   for (const a of extraArgs) args.push(a)
+  if (scope) {
+    if (scopeInLogs) {
+      fs.mkdirSync(logs, { recursive: true })
+      fs.writeFileSync(path.join(logs, 'gui-run-scope.json'), JSON.stringify(scope, null, 2), 'utf8')
+    } else {
+      const sp = path.join(dir, 'scope-input.json')
+      fs.writeFileSync(sp, JSON.stringify(scope, null, 2), 'utf8')
+      args.push(`--scope=${sp}`)
+    }
+  }
   args.push(`--json=${jsonPath}`)
   let stdout = ''
   let exitCode = 0
@@ -278,6 +288,171 @@ console.log('')
   check(g, '红点归属判据未放宽（仍是「① 相关族 → 必须单跑复核」）', !!r.json && !!r.json.added[0] && r.json.added[0].kind.includes('① 本轮相关族'), JSON.stringify(r.json && r.json.added[0]))
   check(g, '--prefix=run190 仍能读到旧目录日志', !!findSource(r.json, 'demo-suite.cjs') && findSource(r.json, 'demo-suite.cjs').found === true)
   check(g, '--json 结构兼容（老字段齐全）', !!r.json && ['suites', 'pass', 'fail', 'added', 'mustRecheck', 'lost', 'sameNoise', 'misc', 'newSuites', 'missing'].every((k) => k in r.json), JSON.stringify(r.json && Object.keys(r.json)))
+}
+
+// ---- C16 新增用例（T12-T20）：同轮校验三道 + 定向重跑模式 ----------------------
+const PREV5 = ['a-e2e.cjs', 'b-e2e.cjs', 'c-e2e.cjs', 'd-e2e.cjs', 'e-e2e.cjs']
+  .map((n) => `${n}: PASS=5 FAIL=0`).join('\n') + '\n'
+const CUR1 = 'a-e2e.cjs: PASS=6 FAIL=0\n'
+
+// ---- T12 校验①：--logs 与 --prev-logs 同目录 ⇒ 拒绝用该目录校正上轮基线 ---------
+{
+  const g = 'T12'
+  const dir = path.join(ROOT, g)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'gui-demo-suite.log'), '[*] PASS 一条\n断言合计：9 PASS / 0 FAIL / 0 SKIP\n', 'utf8')
+  const r = runDiff(g, {
+    prev: 'demo-suite.cjs: PASS=0 FAIL=0\n',
+    cur: 'demo-suite.cjs: PASS=4 FAIL=0\n',
+    logs: dir,
+    prevLogs: dir
+  })
+  const bucket = r.json && r.json.prevUndercount ? r.json.prevUndercount.find((x) => x.name === 'demo-suite.cjs') : null
+  check(g, '同目录 ⇒ 硬提示出现', hasText(r.stdout, '[同目录]'))
+  check(g, '同目录 ⇒ json.sameLogsDir=true', !!r.json && r.json.sameLogsDir === true)
+  check(g, '同目录 ⇒ 拒绝用该目录校正上轮基线（prevPass 保持 0，不得变成 9）', !!r.json && r.json.prevPass === 0, JSON.stringify(r.json && r.json.prevPass))
+  check(g, '同目录 ⇒ 上轮漏计项标 corrected=false', !!bucket && bucket.corrected === false, JSON.stringify(bucket))
+  check(g, '同目录 ⇒ 判读写明「拒绝用该目录校正上轮基线」', !!bucket && bucket.text.includes('拒绝用该目录校正上轮基线'), bucket && bucket.text)
+  check(g, '同目录 ⇒ 只提示不改判定（退出码 0）', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T13 校验②：日志目录里的跨轮残留 ⇒ 提示（不改判定）--------------------------
+{
+  const g = 'T13'
+  const dir = path.join(ROOT, g)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'gui-gamma-e2e.log'), '[*] PASS 一条\n断言合计：1 PASS / 0 FAIL / 0 SKIP\n', 'utf8')
+  const r = runDiff(g, {
+    prev: 'demo-suite.cjs: PASS=5 FAIL=0\n',
+    cur: 'demo-suite.cjs: PASS=6 FAIL=0\n',
+    logs: dir
+  })
+  check(g, '跨轮残留 ⇒ 提示出现', hasText(r.stdout, '[跨轮残留]'))
+  check(g, '跨轮残留 ⇒ 数量与样例可读', !!r.json && r.json.leftoverLogs && r.json.leftoverLogs.length === 1 && r.json.leftoverLogs[0] === 'gamma-e2e', JSON.stringify(r.json && r.json.leftoverLogs))
+  check(g, '跨轮残留 ⇒ 只提示不改判定（退出码 0）', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T14 校验③：摘要口径 × 日志收尾行不一致 ⇒ 提示「疑似拿了别的轮的日志」--------
+{
+  const g = 'T14'
+  const dir = path.join(ROOT, g)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'gui-demo-suite.log'), '[*] PASS 一条\n断言合计：3 PASS / 0 FAIL / 0 SKIP\n', 'utf8')
+  const r = runDiff(g, {
+    prev: 'demo-suite.cjs: PASS=5 FAIL=0\n',
+    cur: 'demo-suite.cjs: PASS=6 FAIL=0\n',
+    logs: dir
+  })
+  check(g, '摘要×日志不一致 ⇒ 提示出现', hasText(r.stdout, '[口径不一致]'))
+  check(g, '不一致项被记录（名字 + 两边数）',
+    !!r.json && r.json.logSummaryMismatch && r.json.logSummaryMismatch.length === 1 &&
+    r.json.logSummaryMismatch[0].name === 'demo-suite.cjs' &&
+    r.json.logSummaryMismatch[0].summary.pass === 6 && r.json.logSummaryMismatch[0].log.pass === 3,
+    JSON.stringify(r.json && r.json.logSummaryMismatch))
+  check(g, '只提示不改判定（退出码 0）', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T15 定向重跑轮：缺失不刷屏（自动探测 scope）--------------------------------
+{
+  const g = 'T15'
+  const dir = path.join(ROOT, g)
+  const scope = {
+    round_id: 'r-1',
+    started_at: '2026-12-02T00:00:00.000Z',
+    finished_at: '2026-12-02T00:10:00.000Z',
+    picked: ['a'],
+    only: '',
+    selected: ['a-e2e.cjs'],
+    ran: ['a-e2e.cjs']
+  }
+  const r = runDiff(g, { prev: PREV5, cur: CUR1, logs: dir, scope, scopeInLogs: true })
+  check(g, '定向轮 ⇒ scope 被自动探测并采用', !!r.json && r.json.scope && r.json.scope.usable === true && r.json.scope.targeted === true && r.json.scope.probed === true, JSON.stringify(r.json && r.json.scope))
+  check(g, '定向轮 ⇒ 缺失改口径（不再刷屏）', hasText(r.stdout, '本轮未跑（定向重跑范围外）4 项'), r.stdout.slice(0, 500))
+  check(g, '定向轮 ⇒ 老口径标题不再出现', !hasText(r.stdout, '=== 本轮缺失套件'))
+  check(g, '定向轮 ⇒ json.missing 仍保留全量清单（4 项）', !!r.json && r.json.missing && r.json.missing.length === 4, JSON.stringify(r.json && r.json.missing))
+  check(g, '定向轮 ⇒ missingOutside 4 项', !!r.json && r.json.missingOutside && r.json.missingOutside.length === 4, JSON.stringify(r.json && r.json.missingOutside))
+  check(g, '定向轮 ⇒ 退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T16 全量轮（scope 说 picked 为空）：缺失口径逐字不变 ------------------------
+{
+  const g = 'T16'
+  const dir = path.join(ROOT, g)
+  const scope = {
+    round_id: 'r-2',
+    started_at: '',
+    finished_at: '',
+    picked: [],
+    only: '',
+    selected: ['a-e2e.cjs', 'b-e2e.cjs', 'c-e2e.cjs', 'd-e2e.cjs', 'e-e2e.cjs'],
+    ran: ['a-e2e.cjs']
+  }
+  const r = runDiff(g, { prev: PREV5, cur: CUR1, logs: dir, scope, scopeInLogs: true })
+  check(g, '全量轮 ⇒ scope 被采用但判为非定向', !!r.json && r.json.scope.usable === true && r.json.scope.targeted === false, JSON.stringify(r.json && r.json.scope))
+  check(g, '全量轮 ⇒ 缺失口径逐字不变', hasText(r.stdout, '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'), r.stdout.slice(0, 800))
+  check(g, '全量轮 ⇒ 逐项列出 4 项', ['b-e2e.cjs', 'c-e2e.cjs', 'd-e2e.cjs', 'e-e2e.cjs'].every((n) => hasText(r.stdout, '  - ' + n)))
+  check(g, '全量轮 ⇒ 不出现定向口径标题', !hasText(r.stdout, '本轮未跑（定向重跑范围外）'))
+}
+
+// ---- T17 定向轮：计划内漏跑仍逐项报（不藏真漏跑）--------------------------------
+{
+  const g = 'T17'
+  const dir = path.join(ROOT, g)
+  const scope = {
+    round_id: 'r-3',
+    started_at: '',
+    finished_at: '',
+    picked: ['a', 'z'],
+    only: '',
+    selected: ['a-e2e.cjs', 'z-e2e.cjs'],
+    ran: ['a-e2e.cjs']
+  }
+  const r = runDiff(g, { prev: PREV5, cur: CUR1, logs: dir, scope, scopeInLogs: true })
+  check(g, '计划内漏跑 ⇒ 单列出来', hasText(r.stdout, '=== 计划内漏跑 1 项（本轮计划要跑、summary 里没有 → 真漏跑）'), r.stdout.slice(0, 900))
+  check(g, '计划内漏跑 ⇒ 逐项报出 z-e2e.cjs', hasText(r.stdout, '  - z-e2e.cjs'))
+  check(g, '计划内漏跑 ⇒ json.missingPlanned 记录', !!r.json && r.json.missingPlanned && r.json.missingPlanned.length === 1 && r.json.missingPlanned[0] === 'z-e2e.cjs', JSON.stringify(r.json && r.json.missingPlanned))
+  check(g, '范围外仍只报数 + 样例', hasText(r.stdout, '本轮未跑（定向重跑范围外）4 项'))
+}
+
+// ---- T18 scope 过期（ran 与本轮摘要对不上）⇒ 提示 + 回落全量 --------------------
+{
+  const g = 'T18'
+  const dir = path.join(ROOT, g)
+  const scope = {
+    round_id: 'r-4',
+    started_at: '',
+    finished_at: '',
+    picked: ['a'],
+    only: '',
+    selected: ['a-e2e.cjs'],
+    ran: ['zzz-e2e.cjs']
+  }
+  const r = runDiff(g, { prev: PREV5, cur: CUR1, logs: dir, scope, scopeInLogs: true })
+  check(g, 'scope 过期 ⇒ 提示出现', hasText(r.stdout, '[scope 过期]'))
+  check(g, 'scope 过期 ⇒ 不采用（usable=false, targeted=false）', !!r.json && r.json.scope.usable === false && r.json.scope.targeted === false, JSON.stringify(r.json && r.json.scope))
+  check(g, 'scope 过期 ⇒ 回落全量口径（缺失照报）', hasText(r.stdout, '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'))
+}
+
+// ---- T19 scope 读不出 ⇒ 提示 + 回落全量 ----------------------------------------
+{
+  const g = 'T19'
+  const dir = path.join(ROOT, g)
+  fs.mkdirSync(dir, { recursive: true })
+  const badScope = path.join(dir, 'bad-scope.json')
+  fs.writeFileSync(badScope, '{ not json', 'utf8')
+  const r = runDiff(g, { prev: PREV5, cur: CUR1, logs: dir, extraArgs: [`--scope=${badScope}`] })
+  check(g, 'scope 读不出 ⇒ 提示出现', hasText(r.stdout, '[scope 读不出]'))
+  check(g, 'scope 读不出 ⇒ 回落全量口径', hasText(r.stdout, '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'))
+  check(g, 'scope 读不出 ⇒ 退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T20 老用法回归（无 --logs / 无 --scope）：语义逐字不变 ----------------------
+{
+  const g = 'T20'
+  const r = runDiff(g, { prev: PREV5, cur: CUR1 })
+  check(g, '老用法 ⇒ 缺失照旧逐字报', hasText(r.stdout, '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'))
+  check(g, '老用法 ⇒ 退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
+  check(g, '老用法 ⇒ json 老字段齐全', !!r.json && ['suites', 'pass', 'fail', 'added', 'mustRecheck', 'lost', 'sameNoise', 'misc', 'newSuites', 'missing'].every((k) => k in r.json))
 }
 
 console.log('')

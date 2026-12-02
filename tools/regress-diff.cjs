@@ -15,6 +15,19 @@
  *   --prev-logs=<dir>           上轮原始日志目录（可选；用来校正「上轮口径漏计」那一桶的基线）
  *   --prefix=run143             本轮原始日志文件名前缀（默认从 cur-summary 文件名里取 runNN，取不到回落 gui）
  *   --json=<file>               结果额外落盘 JSON
+ *   --scope=<file>              本轮范围文件（跑批器落的 gui-run-scope.json）；
+ *                                不给且给了 --logs 时自动探测 <logsDir>/gui-run-scope.json
+ *
+ * C16 落地的口径裁定（依据 docs/relay/stage-1-inventory.md §2/§3）：
+ *   G 同轮校验三道（确定性数据：目录身份 / 文件名集合 / 日志收尾行，**不用 mtime 启发式**）：
+ *     ① --logs 与 --prev-logs 解析到同一绝对目录 ⇒ 硬提示，并**拒绝**用该目录校正上轮基线；
+ *     ② --logs 目录内存在本轮 summary 没有的 gui-*.log ⇒ 报「跨轮残留」数量 + 样例（只提示）；
+ *     ③ 逐套比对摘要 PASS/FAIL 与该套日志**最后一行**收尾行 ⇒ 不一致 ⇒ 提示「疑似拿了别的轮的日志」。
+ *   H 定向重跑模式：跑批器把本轮意图落成 gui-run-scope.json（round_id/started_at/finished_at/
+ *     picked/only/selected/ran）；本工具在「scope.ran 集合 == 本轮摘要套件集合且非空」时采用它，
+ *     否则判 scope 过期 → 提示 + 回落全量口径。定向轮里「上一轮有、本轮没有」分成两桶：
+ *     计划外的 ⇒ 「本轮未跑（定向重跑范围外）」只报数 + 样例；计划内（scope.selected）的 ⇒ 「计划内漏跑」逐项报。
+ *     全量轮里「缺失」的口径与逐项列法**逐字不变**。
  *
  * C14 落地的口径裁定（依据 docs/relay/stage-1-inventory.md §4）：
  *   A 套件名归一只作用「文件名匹配」：摘要键逐字不动，另派生 base（去结尾 .cjs）；
@@ -44,7 +57,7 @@ const opt = (name) => {
 const positional = argv.filter((a) => !a.startsWith('--'))
 
 if (positional.length < 2) {
-  console.error('用法：node tools/regress-diff.cjs <prev-summary.txt> <cur-summary.txt> [--related=a,b] [--logs=dir] [--prev-logs=dir] [--prefix=runNN] [--json=out.json]')
+  console.error('用法：node tools/regress-diff.cjs <prev-summary.txt> <cur-summary.txt> [--related=a,b] [--logs=dir] [--prev-logs=dir] [--prefix=runNN] [--json=out.json] [--scope=gui-run-scope.json]')
   process.exit(2)
 }
 const [prevPath, curPath] = positional
@@ -52,6 +65,29 @@ const related = new Set(opt('related').split(',').map((s) => s.trim()).filter(Bo
 const logsDir = opt('logs')
 const prevLogsDir = opt('prev-logs')
 const jsonOut = opt('json')
+
+// ---- 裁定 F4：定向重跑模式（scope 文件）----------------------------------------
+// scope = 跑批器落的「本轮意图」（gui-run-scope.json）：只有跑批器知道本轮是全量还是
+// 定向重跑。未显式给 --scope 时，若给了 --logs 就自动探测 <logsDir>/gui-run-scope.json。
+const scopeOpt = opt('scope')
+let scopePath = scopeOpt
+let scopeProbed = false
+if (!scopePath && logsDir) {
+  const cand = path.join(logsDir, 'gui-run-scope.json')
+  if (fs.existsSync(cand)) {
+    scopePath = cand
+    scopeProbed = true
+  }
+}
+let scope = null
+let scopeReadError = ''
+if (scopePath) {
+  try {
+    scope = JSON.parse(fs.readFileSync(scopePath, 'utf8'))
+  } catch (e) {
+    scopeReadError = e && e.message ? String(e.message) : String(e)
+  }
+}
 
 // ---- 裁定 A：前缀集合（确定顺序）与候选文件名序 --------------------------------
 // ① --prefix 显式值优先；② 未给出时从 cur 摘要文件名推导 /run\d+/，取不到回落 gui（不再回落 run）；
@@ -218,6 +254,25 @@ const scanLog = (file) => {
   return { pass, fail, skip, skipKnown: true, hasCounts: true, from: '行首计数' }
 }
 
+/**
+ * 只读日志**最后一行非空行**的收尾行计数（C16 · C14-F1 校验③）。
+ *
+ * 为什么不用 scanLog：scanLog 在最后 5 行窗口里取**第一个**匹配的 `N PASS / M FAIL`，
+ * 套件自己打印的旧合计行可能排在跑批器追加的收尾行前面 ⇒ 读到别的数 ⇒ 假不一致。
+ * 这里只看最后一行，跑批器追加的收尾行恒在最后 ⇒ 口径确定。
+ */
+const scanLogTailLine = (file) => {
+  if (!file || !fs.existsSync(file)) return null
+  let text
+  try { text = fs.readFileSync(file, 'utf8') } catch { return null }
+  const lines = text.split(/\r?\n/).filter((l) => l.trim())
+  if (!lines.length) return null
+  const last = lines[lines.length - 1]
+  const m = last.match(/(\d+)\s*PASS\s*\/\s*(\d+)\s*FAIL(?:\s*\/\s*(\d+)\s*SKIP)?/i)
+  if (!m) return null
+  return { pass: +m[1], fail: +m[2], line: last.trim() }
+}
+
 // ---- 裁定 C：SKIP 三态（摘要字段 > 日志计数 > 未知）------------------------------
 const resolveSkip = (summaryRec, logRec) => {
   if (summaryRec.skipKnown) {
@@ -255,6 +310,70 @@ const resolveSkip = (summaryRec, logRec) => {
 const prev = parseSummary(prevPath)
 const cur = parseSummary(curPath)
 
+// ---- 裁定 C14-F1 校验①：--logs 与 --prev-logs 是否同一目录 -------------------------
+// 同目录 ⇒ 上轮日志必被本轮覆盖（上轮"日志"就是本轮日志）⇒ 上轮基线不可信。
+// 只在**两个参数都给了**且解析到同一绝对目录时触发 ⇒ 不误伤「只给 --logs」的正常用法。
+const sameLogsDir = (() => {
+  if (!logsDir || !prevLogsDir) return false
+  try {
+    return path.resolve(logsDir).toLowerCase() === path.resolve(prevLogsDir).toLowerCase()
+  } catch {
+    return false
+  }
+})()
+
+// ---- 裁定 C14-F1 校验②：日志目录里的跨轮残留 --------------------------------------
+// 跑批器每轮覆盖同名 gui-<base>.log，但多轮产物常同处一个目录 ⇒ 目录里可能留着
+// 本轮 summary 根本没有的套件日志（别的轮的）。只提示，不改判定。
+const curBases = new Set([...cur.keys()].map((k) => baseOf(k).toLowerCase()))
+const leftoverLogs = (() => {
+  if (!logsDir) return []
+  const out = []
+  for (const e of readDir(logsDir)) {
+    const m = /^gui-(.+)\.log$/i.exec(e)
+    if (!m) continue
+    let b = m[1]
+    if (b.toLowerCase().endsWith('.cjs')) b = b.slice(0, -4)
+    if (curBases.has(b.toLowerCase())) continue
+    out.push(b)
+  }
+  return out.sort()
+})()
+
+// ---- 裁定 C14-F1 校验③：摘要口径 × 日志收尾行 ------------------------------------
+// 逐套比对摘要的 PASS/FAIL 与该套日志**最后一行**的收尾行计数；不一致 ⇒ 该日志
+// 很可能属于别的轮（两轮跑同一批套件时文件名集合相同，靠集合差发现不了）。
+const logSummaryMismatch = []
+for (const [name, c] of cur) {
+  const lg = resolveCurLog(name)
+  if (!lg.found) continue
+  const rec = scanLogTailLine(lg.path)
+  if (!rec) continue
+  if (rec.pass !== c.pass || rec.fail !== c.fail) {
+    logSummaryMismatch.push({
+      name,
+      summary: { pass: c.pass, fail: c.fail },
+      log: { pass: rec.pass, fail: rec.fail },
+      path: lg.path
+    })
+  }
+}
+
+// ---- 裁定 F4（续）：scope 适用性判定 ----------------------------------------------
+// 只在「scope.ran 集合与本轮摘要套件集合逐字相等且非空」时才采用 —— 否则 scope 可能
+// 是上一轮留下的旧文件，采用了就把别的轮的意图套到这轮。
+const curSuiteSet = new Set(cur.keys())
+const scopeRan = scope && Array.isArray(scope.ran) ? scope.ran : []
+const scopeRanSet = new Set(scopeRan)
+const scopeMatchesCur =
+  scopeRan.length > 0 &&
+  scopeRan.length === curSuiteSet.size &&
+  [...scopeRanSet].every((n) => curSuiteSet.has(n))
+const scopeUsable = !!scope && !scopeReadError && scopeMatchesCur
+const scopePicked = scope && Array.isArray(scope.picked) ? scope.picked : []
+const scopeOnly = scope && typeof scope.only === 'string' ? scope.only : ''
+const isTargetedRound = scopeUsable && (scopePicked.length > 0 || scopeOnly !== '')
+
 const added = []          // 新增红点（FAIL 增加 → 数不同 → 必须单跑复核）
 const lost = []           // PASS 减少但 FAIL 未增（条件 SKIP / 断言缺失 / 无法判定）
 const healed = []         // 红点自愈（FAIL 减少）
@@ -287,7 +406,16 @@ for (const [name, c] of cur) {
   if (pv.pass === 0 && pv.fail === 0 && (c.pass > 0 || c.fail > 0)) {
     const prevLog = resolvePrevLog(name)
     const prevRec = prevLog.found ? scanLog(prevLog.path) : null
-    if (prevRec && prevRec.hasCounts) {
+    if (sameLogsDir) {
+      // C14-F1 校验①：同目录 ⇒ 那份「上轮日志」就是本轮日志，用它校正上轮基线
+      // 等于把本轮的数写成上轮的数（stage 1 探针 B1 实测：prevPass 0 → 9）。
+      // ⇒ 拒绝校正，标为需人工确认。
+      prevUndercount.push({
+        name,
+        corrected: false,
+        text: `${name}: 上轮摘要记 PASS=0 FAIL=0，本轮 ${c.pass}/${c.fail} → 上轮口径漏计（基线不可信）；--logs 与 --prev-logs 指向同一目录（${logsDir}）⇒ 上轮日志必被本轮覆盖，已拒绝用该目录校正上轮基线，需人工确认`
+      })
+    } else if (prevRec && prevRec.hasCounts) {
       pPrev -= pv.pass
       pPrev += prevRec.pass
       fPrev -= pv.fail
@@ -383,6 +511,13 @@ for (const name of prev.keys()) {
   if (!cur.has(name)) missing.push(name)
 }
 
+// ---- 裁定 F4（续）：定向重跑口径拆分 ----------------------------------------------
+//   missingPlanned = scope.selected 里有、但本轮 summary 没有 ⇒ **真漏跑**，逐项报
+//   missingOutside = prev 有、cur 没有、且不在本轮计划内 ⇒ 定向重跑范围外 ⇒ 只报数 + 样例
+const scopeSelected = scopeUsable && scope && Array.isArray(scope.selected) ? scope.selected : []
+const missingPlanned = isTargetedRound ? scopeSelected.filter((n) => !curSuiteSet.has(n)) : []
+const missingOutside = isTargetedRound ? missing.filter((n) => !missingPlanned.includes(n)) : []
+
 const mustRecheck = [
   ...added.filter((a) => a.mustRecheck).map((a) => a.name),
   ...lost.filter((l) => l.mustRecheck).map((l) => l.name)
@@ -394,6 +529,34 @@ const out = (s) => { lines.push(s); console.log(s) }
 
 out(`=== 套件数 ${cur.size}（上轮 ${prev.size}）`)
 out(`=== 原始 PASS=${p} FAIL=${f}（上轮 PASS=${pPrev} FAIL=${fPrev}）`)
+
+// ---- 裁定 C14-F1 三道同轮校验 + 裁定 F4 scope 时效（只提示，不改判定）-------------
+{
+  const warn = []
+  if (sameLogsDir) {
+    warn.push(`[同目录] --logs 与 --prev-logs 指向同一目录（${logsDir}）⇒ 上轮日志必被本轮覆盖，上轮基线不可信；已拒绝用该目录校正上轮基线`)
+  }
+  if (leftoverLogs.length) {
+    const samples = leftoverLogs.slice(0, 8).join(', ')
+    warn.push(`[跨轮残留] --logs 目录内有 ${leftoverLogs.length} 个本轮 summary 没有的 gui-*.log（跨轮残留 / 用错目录嫌疑）：${samples}${leftoverLogs.length > 8 ? ' …' : ''}`)
+  }
+  for (const m of logSummaryMismatch) {
+    warn.push(`[口径不一致] ${m.name}：摘要 ${m.summary.pass}/${m.summary.fail} 与日志收尾行 ${m.log.pass}/${m.log.fail} 不一致（疑似拿了别的轮的日志 · ${m.path}）`)
+  }
+  if (scopeReadError) {
+    warn.push(`[scope 读不出] ${scopePath}：${scopeReadError} ⇒ 不采用，回落到全量口径`)
+  } else if (scope && !scopeMatchesCur) {
+    warn.push(`[scope 过期] ${scopePath} 的 ran 集合与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用，回落到全量口径`)
+  }
+  if (warn.length) {
+    out(`=== 同轮校验 ${warn.length} 项提示（目录身份 / 跨轮残留 / 摘要×日志口径 / scope 时效 · 只提示，不改判定）`)
+    for (const w of warn) out(`  - ${w}`)
+  }
+  if (scopeUsable) {
+    out(`=== 本轮范围（scope）· ${isTargetedRound ? '定向重跑' : '全量'} · ${scopePath}${scopeProbed ? '（自动探测）' : ''}`)
+    out(`  - picked=${JSON.stringify(scopePicked)} only=${JSON.stringify(scopeOnly)} selected=${scopeSelected.length} ran=${scopeRan.length}`)
+  }
+}
 out(`=== 新增红点 ${added.length} 项（其中必须单跑复核 ${mustRecheck.length} 项）`)
 for (const a of added) {
   out(`  - ${a.line}`)
@@ -421,8 +584,19 @@ if (newSuites.length) {
   for (const x of newSuites) out(`  - ${x}`)
 }
 if (missing.length) {
-  out(`=== 本轮缺失套件 ${missing.length} 项（上一轮有、本轮 summary 没有 → 核是否漏跑）`)
-  for (const x of missing) out(`  - ${x}`)
+  if (isTargetedRound) {
+    // 定向重跑轮：范围外的缺失是**必然噪声**（上轮 107 套 vs 本轮 8 套）⇒ 只报数 + 样例
+    out(`=== 本轮未跑（定向重跑范围外）${missingOutside.length} 项（上一轮有、本轮 summary 没有；本轮是定向重跑，范围外不等于漏跑）`)
+    for (const x of missingOutside.slice(0, 10)) out(`  - ${x}`)
+    if (missingOutside.length > 10) out(`  ... 其余 ${missingOutside.length - 10} 项见 --json（missing 字段）`)
+  } else {
+    out(`=== 本轮缺失套件 ${missing.length} 项（上一轮有、本轮 summary 没有 → 核是否漏跑）`)
+    for (const x of missing) out(`  - ${x}`)
+  }
+}
+if (isTargetedRound && missingPlanned.length) {
+  out(`=== 计划内漏跑 ${missingPlanned.length} 项（本轮计划要跑、summary 里没有 → 真漏跑）`)
+  for (const x of missingPlanned) out(`  - ${x}`)
 }
 if (misc.length) {
   out(`=== 计数口径漏计 ${misc.length} 项（摘要 PASS=0 且 FAIL=0 → 有日志按日志校正，无日志单列日志缺失）`)
@@ -494,6 +668,22 @@ if (jsonOut) {
         needsHuman,
         newSuites,
         missing,
+        missingPlanned,
+        missingOutside,
+        scope: {
+          path: scopePath || '',
+          probed: scopeProbed,
+          usable: scopeUsable,
+          matchedCur: scopeMatchesCur,
+          targeted: isTargetedRound,
+          picked: scopePicked,
+          only: scopeOnly,
+          selected: scopeSelected,
+          ran: scopeRan
+        },
+        sameLogsDir,
+        leftoverLogs,
+        logSummaryMismatch,
         logSources
       },
       null,
