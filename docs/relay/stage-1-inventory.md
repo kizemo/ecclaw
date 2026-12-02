@@ -1,130 +1,195 @@
-# C15 Stage 1 · 取证与口径裁定（产品码零改动）
+# C16 Stage 1 · 取证与口径裁定（工具链零改动）
 
-> 链 `relay-chain-20261201-133408` · 环 relay-01of04 · session `9f1223f0-374f-4dfb-a966-4f89cae77f11` · 2026-12-01
-> 目标（B33 已确认，见 `docs/plan-relay-next12.md`）：跑批器日志命名统一 + 计数口径统一，消除「摘要 0/0 ⇒ 真失败静默」面。
-> 本环产品码 / 套件 / 跑批器 / 差分器**零改动**；探针只落 `C:/Temp/c15-stage1-probe/`。
-> ⚠ 覆盖前已按惯例归档 C14 同名产物 → `docs/relay/stage-1-c14-inventory.md`（cp 留档，原件另在 git `08748c1` 链历史中）。
+> 链 `relay-chain-20261202-085032` · 环 relay-01of04 · session `fbf86151-5e99-4d6f-bfa1-232bc6decff5` · 2026-12-02
+> 目标（B33 已确认，见 `docs/plan-relay-next13.md`）：① 跑批器自建 `ECCLAW_LOG_DIR`；② 差分器同轮校验/提示；③ 差分器定向重跑模式。
+> 本环**工具链零改动**（只读取证 + 裁定）；探针只落 `C:/Temp/ecclaw-c16-probe/`。
+> ⚠ 覆盖前已按惯例归档 C15 同名产物 → `docs/relay/stage-1-c15-inventory.md`（cp 留档，原件另在 git `98a70f4` 链历史中）。
+> 基线：`HEAD=98a70f4` · `regress-diff-selftest` 37/37 PASS · `run-gui-suites-selftest` 42/42 PASS（§6）。
 
-## 0. 结论速览（已修 vs 残留）
+## 0. 结论速览（三候选逐条判定：全部**残留**，无一被 C15 顺带修掉）
 
-| # | 面 | 判定 | 证据 |
+| # | 候选 | 判定 | 关键证据 |
 |---|---|---|---|
-| 1 | 8 套件「摘要 0/0 静默」（C13 前最大风险面） | **已修**（C13 `4a648fe`） | run191 摘要 8 套全有计数 + ZERO=0（§2） |
-| 2 | `PASS=0 FAIL=0` 裸行（无标注） | **已修**：account 全路径带 class=（ZERO/ENV_MISS/MULTI_INSTANCE_FAKE_RED/TRUE_RED/TIMEOUT） | 代码 :426-441 + 探针 B1/B2/C2 |
-| 3 | rc≠0 兜底（ZERO/ENV_MISS/假红分类） | **已修** | :401-441 + 探针 B3/B5/B6 |
-| 4 | **R1**：`SKIP=` 只在 skip>0 时写（summary 行 + 日志收尾行）⇒ 字段缺席≠0，差分器被迫三态 | **残留** | :475、:489 + 探针 C1/D1/D4 |
-| 5 | **R2**：rc=0 套件的 stderr 不被捕获 ⇒ stderr 上的 `[*]` 标记漏计且不落日志 | **残留** | execFileSync 默认 stderr 直通父控制台；探针 A1 实证 |
-| 6 | **R3**：全 SKIP 套件（pass=0,skip>0,rc=0）归 ZERO 但 reason 不提 SKIP | **残留**（轻微） | 探针 B2 |
-| 7 | 日志命名 `gui-<base>.log` 与差分器不一致 | **已修**（C14 `08748c1`：差分器三形态候选序） | §5 |
+| 1 | **C15-F1** 跑批器 `ECCLAW_LOG_DIR` 不自建 | **残留** | 探针 A：`ECCLAW_LOG_DIR` 指向不存在目录 ⇒ `run-gui-suites.cjs:148` 抛 ENOENT ⇒ 「跑批器崩溃」exit 2（§1） |
+| 2 | **C14-F1** 差分器无同轮校验 | **残留** | 探针 B1：`--logs` 与 `--prev-logs` 同目录 ⇒ 差分器把**本轮**日志当上轮日志，上轮基线被静默改写成 9 PASS（摘要写的其实是 0）；探针 B2：日志目录含跨轮残留 ⇒ 差分器**零提示**（§2） |
+| 3 | **C15-F4** 定向重跑「缺失 99 项」刷屏 | **残留** | 探针 C：真实数据（上轮 107 套 vs 本轮定向 8 套）⇒ `=== 本轮缺失套件 99 项`，无任何定向重跑模式（§3） |
 
-候选①未被 C13/C14 完全修复：R1–R3 为残留缺口，均有可复现证据 ⇒ **不触发停链换题条款**，进入 Stage 2 实施。
+⇒ 三候选均属**残留缺口**且各自有可复现证据 ⇒ 不触发「候选全部已修 ⇒ 停链换题」条款，进入 Stage 2 实施。
+产品码与套件零改动 ⇒ 不触发全量 L1（计划 §背景）。
 
-## 1. 代码现状取证（tools/run-gui-suites.cjs，file:line）
+---
 
-| 项 | 位置 | 内容 |
+## 1. C15-F1 · 跑批器 `ECCLAW_LOG_DIR` 不自建（残留）
+
+### 1.1 取值链与取锁时机（file:line）
+
+- `tools/run-gui-suites.cjs:34` — `const LOG_DIR = process.env.ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'`
+- `tools/run-gui-suites.cjs:35` — `const LOCK_FILE = path.join(LOG_DIR, 'gui-runner.lock')`
+- `tools/run-gui-suites.cjs:135` — `function acquireRunnerLock() {`
+  - `:136-147` — `try { fs.readFileSync(LOCK_FILE, …) } catch { /* 没有锁文件 → 直接抢 */ }`（**读**失败被吞）
+  - `:148` — `fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf8')` ← **无 try/catch** ⇒ 目录不存在时 ENOENT 直接抛出
+- `tools/run-gui-suites.cjs:447` — `acquireRunnerLock()`（main() 内，**早于**任何套件执行与 `--only` 解析）
+- `tools/run-gui-suites.cjs:721-724` — 顶层 `main().catch(e => { console.error('跑批器崩溃：' + …); process.exit(2) })` ⇒ ENOENT 变成「跑批器崩溃」exit 2
+- 同族落盘点（**均已有 try/catch，不崩**）：`:530-536` 日志 `gui-<base>.log`、`:670-688` `gui-summary.txt`
+
+### 1.2 可复现证据（探针 A，实测输出）
+
+```
+$ ECCLAW_LOG_DIR=C:/Temp/ecclaw-c16-probe-enoent node tools/run-gui-suites.cjs zzz-nonexistent-suite
+跑批器崩溃：Error: ENOENT: no such file or directory, open 'C:\Temp\ecclaw-c16-probe-enoent\gui-runner.lock'
+    at Object.writeFileSync (node:fs:3028:20)
+    at acquireRunnerLock (F:\soft\00selfmade\ecclaw\tools\run-gui-suites.cjs:148:6)
+    at main (F:\soft\00selfmade\ecclaw\tools\run-gui-suites.cjs:447:3)
+```
+（exit code 2。探针用**不存在的目录** + **匹配不到任何套件的名字** ⇒ 崩在取锁、早于任何实例/套件启动，零副作用；探针后该目录仍不存在。）
+
+### 1.3 仓内既有 `mkdir` 惯例（照抄，不自创）
+
+- `tools/lib/launch-sandbox-instance.cjs:136` — `fs.mkdirSync(dir, { recursive: true })`
+- `tools/build-win-package.cjs:94` / `:124` — 同款 `fs.mkdirSync(…, { recursive: true })`
+- `tools/run-gui-suites-selftest.cjs:36-39`、`tools/regress-diff-selftest.cjs:33-41` — 自测目录用 `fs.mkdirSync(prefer, { recursive: true })` + 失败回落 `os.tmpdir()`
+
+⇒ 裁定用 `fs.mkdirSync(LOG_DIR, { recursive: true })`，与仓内惯例一致。
+
+### 1.4 实现裁定（写死）
+
+- 改动文件：**`tools/run-gui-suites.cjs`**
+- 形态：新增模块级纯函数 `ensureLogDir(dir)`：`mkdirSync(dir, {recursive:true})` 包 try/catch；成功返回 `{ok:true, created:boolean}`；失败返回 `{ok:false, reason}`（**不吞**，由调用方打印清晰错误并以非 0 退出）。
+- 调用点：**`:447` 取锁之前**（`acquireRunnerLock()` 上一行）。已存在目录 ⇒ `mkdirSync` 递归语义为 no-op ⇒ 行为逐字不变。
+- 失败面：`ECCLAW_LOG_DIR` 指向**一个已存在的文件** ⇒ `mkdirSync` 抛 `EEXIST` ⇒ 报错文案必须点明「路径被文件占用」+ 打印该路径，禁止静默吞掉、禁止继续跑批（无目录 ⇒ 无锁文件 ⇒ 互斥失效）。
+- 导出 `ensureLogDir` 供自测 require（`module.exports` 现有 7 个纯函数追加第 8 个，见 `:710-718`）。
+
+---
+
+## 2. C14-F1 · 差分器无「同轮」校验（残留）
+
+### 2.1 解析链现状（file:line，`tools/regress-diff.cjs`）
+
+| 位置 | 内容 | 有无「同轮」判据 |
 |---|---|---|
-| 计数来源 | :388-390 | 只认 `[*] PASS` / `[*] FAIL` / `[*] SKIP` 正则（C13 口径），从 `out` 数 |
-| out 捕获 | :374-386 | **rc=0：execFileSync 返回值 = 仅 stdout**；rc≠0：`e.stdout + e.stderr`（:384）；`rc = e.status ?? 1`；timedOut = signal 或 ETIMEDOUT |
-| rc 分类 | :401-417 | TIMEOUT → 无 Error/FATAL 行 TRUE_RED → `CDP 主应用目标未就绪`=MULTI_INSTANCE_FAKE_RED → ENOENT+仓外绝对路径=ENV_MISS（仓内 fixtures 下不豁免，:73-74）→ 其余 TRUE_RED |
-| 记账 | :426-441 | fail>0⇒RED class=FAIL；rc≠0⇒EXEMPT（ENV_MISS/假红）或 RED；pass==0⇒ZERO；其余 GREEN |
-| summary 行字段 | :474-480 | `PASS=`/`FAIL=` 恒写（:474）；**`SKIP=` 仅 skip>0**（:475）；`rc=` 仅 rc≠0（:476）；`RC_FAIL=1` 仅 RED 且 fail=0（:477）；`class=` 非 GREEN 全写（:478）；phases/phases_skipped（:479-480） |
-| 日志命名/落盘 | :488-491 | `LOG_DIR/gui-<file去.cjs>.log`（如 `gui-agent-guard-e2e.log`）；末尾追加收尾行 `断言合计：P PASS / F FAIL[ / S SKIP]`（:489，**S 仅 skip>0**） |
-| summary 文件 | :628-646 | `LOG_DIR/gui-summary.txt` = 每套一行 + ZERO/缺段/豁免/SKIP_HEAVY 四单列段（缩进两格防差分器误认套件行） |
-| ALL 汇总行 | :655-658 | 控制台 `=== ALL: P PASS / F FAIL / S SKIP[/ R RC_FAIL]（N 个套件有红）===`（RC_FAIL 条件写，仅人读，无机器消费者） |
-| SKIP_HEAVY | :468-470 | skip>=pass && pass>=1 ⇒ 复核清单（不判红）；**pass=0 全 SKIP 套件不进此清单、进 ZERO** |
-| 可测性 | :368-508, :662 | execSuite/classifyRcFailure/account/finishSuite 全部嵌在 main() 内；`main()` 无条件执行 ⇒ 当前**无法 require 做纯函数自测** |
-| 互斥/环境 | :34, :135-167 | `ECCLAW_LOG_DIR` 可覆盖 LOG_DIR；跑批器锁 gui-runner.lock（并发 exit 3） |
+| `:52-53` | `logsDir = opt('logs')` / `prevLogsDir = opt('prev-logs')` | 无 |
+| `:60-67` | `derivePrefix`（`/run\d+/` 取不到回落 `gui`）/ `buildPrefixes` / `prefixes` / `prevPrefixes` | 无 |
+| `:73-82` | `candidateNames`（前缀 × 三形态候选序） | 无 |
+| `:96-134` | `resolveLogIn`（候选序命中 → 唯一后缀兜底 → 多命中判歧义） | 无 |
+| `:136-137` | `resolveCurLog`（本轮日志 = `--logs` 目录） | 无 |
+| `:144-154` | `resolvePrevLog`（**仅**显式 `--prev-logs` 才取上轮日志；否则标注「未提供 --prev-logs」） | 无 |
+| `:287-307` | prev 侧 0/0 校正：**用 `resolvePrevLog` 读到的日志数字改写上轮基线**（`pPrev`/`fPrev` 就地改写） | 无 |
+| `:310-327` | cur 侧 0/0 校正：**用 `resolveCurLog` 读到的日志数字改写本轮计数** | 无 |
+| `:382-384` | `missing` = prev 有、cur 没有的套件名 | 无 |
 
-差分器消费面（tools/regress-diff.cjs，C14 后）：parseSummary :157-171（`SKIP=` 可选组 ⇒ **三态** skip=null/数值，:160,:165-166）；scanLog :179-219（收尾行优先 :188-199，行首计数兼容 `[*] PASS` 与 `PASS:` 两形态 :200-207，SKIP 行单独数 :185-187，hasCounts=false 显式区分「数不出」:208-217）；resolveSkip :222-253（摘要字段 > 日志计数 > unknown）；0/0 漏计桶 :262,:296-322（有日志按日志校正、无日志单列需人工）；日志名解析 derivePrefix :60（`gui-summary.txt` 取不到 run\d+ ⇒ 回落 `gui`）+ candidateNames :73-82（首选 `<p>-<base>.log`）+ 唯一后缀兜底 :116-131。
+**结论：全文件无任何「两个日志目录是否同轮」的判据，也无「日志目录内容是否属于本轮」的判据。** 唯一相关的是 `:144-154` 的注释（承认「拿它当上轮基线会把本轮的数写成上轮的数」）—— 但那只在**没给** `--prev-logs` 时生效；**给了同一个目录**时照旧照单全收。
 
-## 2. C13 `4a648fe` 已修面实测复核（真实留存数据）
+### 2.2 危害面（实测，非推断）
 
-数据：`C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt`（run191 = C13 新基线，107 套 / 3263 PASS / 8 FAIL / 5 SKIP）：
+**危害 ①（探针 B1）：`--logs` 与 `--prev-logs` 指向同一目录 ⇒ 上轮基线被本轮日志静默改写。**
 
-- 曾 0/0 的 8 套件**全部有计数**：agent-guard 7/0（:20）、agent-two-stage 8/0（:21）、login-state 4/0 phases=set,check（:25）、phase4v 17/0（:61）、poll-subscribe 4/3 rc=1 class=FAIL（:103）、scope 15/0 phases=p1,p2,p3（:104）、two-stage 2/0（:106）、whitelist 1/4 rc=1 class=FAIL（:107）。
-- `=== ZERO: 0 ===`（:108）；豁免 3 个全部带标注 `PASS=1 FAIL=0 rc=1 class=ENV_MISS`（phase64/65/66，:77-79 + :110-113）；带 SKIP 的行 3 条（phase89 SKIP=1、phase95 SKIP=2、phase96 SKIP=2）。
-- 当前 `C:/Temp/ecclaw-verify/gui-summary.txt`（C14 stage3 定向重跑，8 行）同样全有计数、rc≠0 全带 class=；无裸 0/0。
-- 同目录 107 个 `gui-*.log`（如 `gui-agent-guard-e2e.log`）⇒ 命名与差分器首选候选逐字一致。
+```
+$ node tools/regress-diff.cjs prev-b.txt cur-b.txt --logs=<dir> --prev-logs=<dir>
+=== 原始 PASS=4 FAIL=0（上轮 PASS=9 FAIL=0）
+=== 上轮口径漏计（基线不可信）1 项（上轮摘要记 0/0，本轮有计数）
+  - alpha-e2e.cjs: 上轮摘要记 PASS=0 FAIL=0，上轮日志实为 9/0（收尾行 · …\gui-alpha-e2e.log）→ 上轮口径漏计（基线不可信，已按上轮日志校正上轮基线）
+JSON prevPass = 9（上轮摘要写的其实是 0 PASS）
+```
+上轮摘要写的是 `PASS=0`，差分器却报「上轮日志实为 9/0」并把 `prevPass` 改成 9 —— 这正是 C14-F1 描述的「把别的轮的数写进这轮」。
 
-⇒ 「摘要 0/0 ⇒ 真失败静默」的**主面已由 C13 修掉**（统一 `[*]` 输出 + ZERO/ENV_MISS/rc 兜底），本链只治残留 R1–R3。
+**危害 ②（探针 B2 + 真实目录）：日志目录跨轮混合 ⇒ 零提示。**
 
-## 3. 残留缺口 + 可复现证据
+探针 B2：日志目录里放一个本轮摘要没有的套件日志（`gui-gamma-e2e.log`），差分器输出中「残留/多余/多轮/错目录」提示行数 = **0**，exit 0，无任何警告。
 
-复现：`node C:/Temp/c15-stage1-probe/probe.cjs`（探针 = run-gui-suites.cjs :368-441/:474-480 与 regress-diff.cjs :160/:189 的**逐字复刻** + 3 个子脚本；2026-12-01 实跑输出如下，RESULT 行逐字）。
+真实目录实测（探针 P0，`C:/Temp/ecclaw-verify`）：
+```
+gui-*.log 文件数 = 110
+同目录 gui-summary.txt 里的套件数 = 8
+「日志里有、摘要里没有」（跨轮残留）套件数 = 102
+残留样例 = event-replay-e2e.cjs, event-summary-e2e.cjs, export-guard-e2e.cjs, phase100-e2e.cjs, …
+```
+⇒ 该目录混着至少 10 个轮次（mtime 分布在 11-30 20:08 ~ 22:52）；摘要只有最近一轮的 8 套，而 102 个日志属于别的轮。**拿这个目录做 `--logs`，差分器会静默混用多轮日志。**
 
-### R1 · SKIP= 条件写 ⇒ 三态歧义（裁定：always 写）
+### 2.3 实现裁定（写死，三道**确定性**校验，只改差分器）
 
-- 跑批器 :475 `if (agg.skip)`、:489 收尾行同款 ⇒ skip=0 时字段缺席。
-- `RESULT C1-line-skip0 "x-e2e.cjs: PASS=19 FAIL=0"`（skip=0 无 SKIP 字段）
-- 差分器被迫维持三态（regress-diff.cjs:156 注释、:165-166 `skip=null/skipKnown=false`）：
-  `RESULT D1-old-no-skip {"skip":null,"skipKnown":false}`
-- **兼容性实证（always 写 SKIP=0 可被差分器直接解析）**：
-  `RESULT D2-new-skip0 {"skip":0,"skipKnown":true}`（summary 正则 :160 可选组命中）
-  `RESULT D3-new-skip2 {"skip":2,"skipKnown":true}`（后随 rc=/class= 不干扰）
-  `RESULT D4-tail-old {"skip":null,"skipKnown":false}` / `RESULT D5-tail-new {"skip":0,"skipKnown":true}`（收尾行正则 :189 同款兼容）
-- 消费者盘点（repo grep `gui-summary`）：机器消费者**只有** tools/regress-diff.cjs；其余为 docs/handoff 文本引用（不受影响）。历史归档摘要（run169~190）保持旧格式仍可解析（D1）⇒ 向后兼容。
+改动文件：**`tools/regress-diff.cjs`**（**不改跑批器**；三道校验都不依赖 mtime/启发式）：
 
-### R2 · rc=0 套件 stderr 不捕获 ⇒ 漏计 + 日志不全（裁定：双流捕获）
+- **校验 ①（同一目录）**：`--logs` 与 `--prev-logs` 解析为同一绝对目录 ⇒ 打印硬提示「`--logs` 与 `--prev-logs` 指向同一目录 ⇒ 上轮日志必被本轮覆盖，上轮基线不可信」；并且**拒绝用该目录校正上轮基线**（`:287-307` 分支不采纳其数字，改标「上轮日志目录与本轮相同 ⇒ 不校正，需人工确认」）。不误伤同目录正常用法：只在**两个参数都给了且指向同一目录**时触发。
+- **校验 ②（跨轮残留）**：统计 `--logs` 目录内 `gui-<base>.log` 的套件集合，与本轮摘要套件集合求差 ⇒ 差集非空 ⇒ 提示「日志目录含 N 个本轮未跑的日志（跨轮残留 / 错目录嫌疑）」+ 列出前若干样例；不退出、不改判定（只提示）。
+- **校验 ③（摘要 × 日志口径交叉）**：逐套比对摘要的 PASS/FAIL 与该套日志收尾行（`scanLog` 已能读出）的 PASS/FAIL ⇒ 不一致 ⇒ 提示「该套件日志与摘要口径不一致（疑似拿了别的轮的日志）」。这条覆盖「两轮跑了同一批套件 ⇒ 文件名集合相同、无法靠集合差发现」的场景。
 
-- execFileSync 默认：子进程 stderr 直通父控制台，**不进返回值**（成功路径 :374-382 的 out 只有 stdout）；失败路径 :384 才合并 e.stderr。
-- 实证（子脚本 stdout 一条 `[*] PASS`、stderr 一条 `[*] FAIL`、exit 0）：
-  `RESULT A1-stderr-success {"pass":1,"fail":0,"skip":0,"rc":0,"stderrInLog":false,"timedOut":false}`
-  —— stderr 的 FAIL **没被计数**（fail=0）、**没进日志**（stderrInLog=false），只闪现在控制台。
-- 现状缓解：grep 全部 `tools/suites/` 无 `console.error(…[*]…)`（0 命中）⇒ 今天无实害；但这是「新套件把标记写 stderr ⇒ 又静默 ZERO」的活口，属计数可信面。
-- 附带效应评估：stderr 并入日志后，差分器 scanLog 的行首 `SKIP` 计数（:185-187）理论上可能多收 stderr 行；但 resolveSkip 以摘要字段优先（:223-228），R1 落地后摘要恒有 SKIP ⇒ 影响上限只是「口径不一致」提示，可接受。
+三道校验全部走确定性数据（目录身份 + 文件名集合 + 日志内容），**禁止**用 mtime/大小猜测轮次。
 
-### R3 · 全 SKIP 套件归 ZERO 但 reason 不提 SKIP（裁定：reason 补 SKIP=n）
+---
 
-- `RESULT B2-skiponly-account {"state":"ZERO","cls":"ZERO","reason":"零断言套件（PASS=0 FAIL=0 rc=0）"}`（skip=5 不可见于 reason；summary 行本身会带 SKIP=5，:475 条件写命中）
-- 定性：状态归 ZERO 正确（未验证任何东西），仅 reason 文案补全，防人工误读。
+## 3. C15-F4 · 差分器缺「定向重跑模式」（残留）
 
-### 评估后**不改**项（防扩权）
+### 3.1 `missing` 集合的来源
 
-| 项 | 证据 | 不改理由 |
+- `tools/regress-diff.cjs:266` — `const missing = []`
+- `:382-384` — `for (const name of prev.keys()) if (!cur.has(name)) missing.push(name)`
+- `:423-426` — 输出 `=== 本轮缺失套件 N 项（上一轮有、本轮 summary 没有 → 核是否漏跑）` + 逐项列出
+
+⇒ `missing` = **纯集合差**，与「本轮为何只跑这些」毫无关系；**差分器完全不知道本轮是全量还是定向**。
+
+### 3.2 「本轮选中清单」是否有可靠来源？——**没有**（逐条查证）
+
+- 跑批器侧：`tools/run-gui-suites.cjs` 里 `picked` 只出现在 `:443`（解析位置参数）、`:444`（`match()` 过滤器）、`:466`（「没有匹配的套件」报错）；**从未落盘**。CLI 入口只有三个：位置参数套件名（`:443`）、`--list`（`:433-441`）、`--only=self|isolated|real`（`:450-451`）。
+- 产物侧：跑批器只写两个文件 —— `gui-summary.txt`（`:670-688`，内容 = **实际跑过**的套件，即结果集，不是意图集）与 `gui-<base>.log`（`:530-536`）。**没有任何「本轮计划/选中」记录**。
+- 真实目录实测（探针 P0）：`C:/Temp/ecclaw-verify` 内 `gui*.txt` 只有历轮摘要副本（`gui-summary-run169.txt` … `gui-summary-run190.txt` + `gui-summary.txt`），**没有选中清单/范围文件**。
+
+⇒ **裁定：差分器无法从既有产物自动判定「本轮是定向重跑」**；任何「按套件数比例猜」「按 mtime 猜」的启发式都被计划明令禁止。
+⇒ **解法：由跑批器把「本轮选中清单」落盘**（跑批器是唯一知道意图的一方，判定完全确定，不是启发式）。
+
+### 3.3 实测（探针 C，真实数据）
+
+```
+上轮全量摘要 = docs\relay\stage-3-l1-summary.txt（套件数 107）
+$ node tools/regress-diff.cjs docs/relay/stage-3-l1-summary.txt C:/Temp/ecclaw-verify/gui-summary.txt
+=== 本轮缺失套件 99 项（上一轮有、本轮 summary 没有 → 核是否漏跑）
+JSON missing.length = 99；JSON suites（本轮）= 8；prevSuites = 107
+```
+⇒ 8 套定向 vs 107 套全量 ⇒ **99 项必然噪声**，且当前工具把它与「真漏跑」混为一谈。
+
+### 3.4 实现裁定（写死）
+
+改动文件：**`tools/run-gui-suites.cjs`**（落盘选中清单）+ **`tools/regress-diff.cjs`**（消费它）。
+
+- 跑批器新增产物 `gui-run-scope.json`（落在 `LOG_DIR`，与 `gui-summary.txt` 同目录）：
+  ```json
+  { "round_id": "<本轮唯一 id>", "started_at": "<ISO>", "finished_at": "<ISO>",
+    "picked": ["<位置参数模式…>"], "only": "",
+    "selected": ["<计划跑的套件文件名…>"], "ran": ["<实际跑完的套件文件名…>"] }
+  ```
+  - `picked`（`:443` 的位置参数）与 `only`（`:450-451`）为空 ⇒ **全量轮**；非空 ⇒ **定向轮**。
+  - 落盘时机：main() 末尾、写 `gui-summary.txt` 之后（此时全部套件已跑完）；写盘失败不影响判定（沿用 `:684-687` 的 try/catch 惯例）。
+- 差分器新增选项 `--scope=<file>`（可选）；未显式给且 `--logs` 已给 ⇒ 自动探测 `<logsDir>/gui-run-scope.json`。
+- **适用性判定（防止读到上一轮的 scope 文件）**：scope 的 `ran` 集合必须与**本轮摘要套件集合逐字相等**（且非空）⇒ scope 才适用；不等 ⇒ 判「scope 与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用」，回落到现行行为并提示。
+- 定向轮（`picked` 非空或 `only` 非空）时：
+  - `missing` 改为「**本轮未跑（定向重跑范围外）**」口径，**不逐项刷屏**：只报总数 + 前若干项样例 + 「其余见 `--json`」。
+  - **真漏跑仍要报**：`scope.selected`（计划跑）里有、但本轮摘要里没有的套件 ⇒ 单列「计划内漏跑」（正常应为 0）。
+- 全量轮（`picked` 空且 `only` 空）时：**缺失口径逐字不变**（仍是「本轮缺失套件 N 项（上一轮有、本轮 summary 没有 → 核是否漏跑）」+ 逐项列出）⇒ 不把真漏跑藏掉。
+- **CLI 向后兼容**：不给 `--scope`、目录里没有 scope 文件 ⇒ 行为与今天**逐字一致**（老用法不报错、不改语义）。
+
+---
+
+## 4. 实施裁定汇总（Stage 2 逐文件写集）
+
+| 文件 | 改动 | 属于 |
 |---|---|---|
-| 另类形态（`PASS:` 无 `[*]`）不被跑批器计数 | `RESULT A2-altfmt-zero` 0/0 + `RESULT B1-altfmt-account` ZERO | 显式 class=ZERO 可见；差分器 scanLog 兼容 `PASS:` 行首形态可校正（:203-206）⇒ 双保险已闭环；扩大跑批器正则会误数普通文本行，破坏 C13 单一契约 |
-| timedOut 且 fail>0 时 class=FAIL 无 TIMEOUT 字样 | `RESULT B4-timeout-with-fail` | rc= 已写、FAIL 优先语义清晰；加字段波及差分器 class 消费面，收益低 |
-| ENV_MISS 豁免边界（仓外豁免/仓内 fixtures 真红） | `RESULT B5/B6` | 现行为正确（仓内夹具缺失是仓库问题不是环境问题，:73-74 注释） |
-| ALL 行 RC_FAIL 条件写 | :657 | 仅人读控制台行，无机器消费者 |
+| `tools/run-gui-suites.cjs` | ① `ensureLogDir()`（取锁前自建 `LOG_DIR`，失败清晰报错）；② 落盘 `gui-run-scope.json`（本轮选中清单）；③ `module.exports` 追加 `ensureLogDir` | F1 + F4 数据源 |
+| `tools/regress-diff.cjs` | ① 同轮校验 ①②③；② `--scope=` + 自动探测 + 定向重跑模式（缺失不刷屏 / 真漏跑仍报） | C14-F1 + F4 |
+| `tools/run-gui-suites-selftest.cjs` | 扩 T12+：目录不存在→自建成功 / 目录已存在→行为不变 / 路径是文件→报错清晰不静默 / scope 文件字段与内容 | F1 + F4 数据源 |
+| `tools/regress-diff-selftest.cjs` | 扩 T12+：同目录→拒绝校正上轮基线并提示 / 跨轮残留→提示 / 摘要×日志口径不一致→提示 / 定向轮→缺失不刷屏 / 全量轮→缺失照报 / 老用法回归 | C14-F1 + F4 |
 
-## 4. 计数口径裁定（写死，Stage 2 依此实施）
+**禁改**：`tools/suites/**`、一切产品码（`src/`、`electron/`、`resources/`）、其它工具、`docs/relay/*.ps1`（装置）、门禁阈值。
+若实施中确认必须改套件或产品码 ⇒ 立即 `blocked` 回人工（计划 §Stage 2）。
 
-- **K1 断言契约**：只有 `[*] PASS` / `[*] FAIL` / `[*] SKIP` 计入（维持 C13 口径，不扩大）。
-- **K2 计数流**：stdout + stderr 合并后计数与落日志（rc≠0 路径现状已合并 :384；rc=0 路径补齐）。实现要求：双流捕获（如 spawnSync：rc=status??1、timedOut=signal 非空或 error.code==='ETIMEDOUT'、timeout=10min、maxBuffer=64MB、windowsHide 语义全保持）；out 拼接顺序 stdout 在前 stderr 在后（与 :384 失败路径一致，classifyRcFailure 按行找首条 Error/FATAL 不受拼接影响）。
-- **K3 summary 行**：每套恰一行；`PASS=`/`FAIL=` 恒写；**`SKIP=` 恒写（含 0）**；`rc=` 仅 rc≠0；`RC_FAIL=1` 仅 RED 且 FAIL=0；`class=` 非 GREEN 全写。**禁止出现无 class= 的裸 `PASS=0 FAIL=0`**——0/0 只允许四种标注形态：class=ZERO（rc=0）/ class=ENV_MISS / class=MULTI_INSTANCE_FAKE_RED / rc≠0+RC_FAIL=1+class=TRUE_RED|TIMEOUT。字段顺序保持 `<file>: PASS= FAIL= [SKIP=] [rc=] [RC_FAIL=1] [class=] [phases=] [phases_skipped=]`（SKIP 紧跟 FAIL，差分器 :160 正则依赖此序）。
-- **K4 日志收尾行**：`断言合计：P PASS / F FAIL / S SKIP`，**S 恒写（含 0）**⇒ 差分器 scanLog「收尾行优先」口径与 summary 恒一致（消除 :224-226 / :234-237 的假性口径不一致提示源）。
-- **K5 rc≠0 但数出断言**：FAIL>0 ⇒ RED class=FAIL + rc=（现状不变）；FAIL=0 ⇒ RC_FAIL=1 + class 按 classify（现状不变）。
-- **K6 ZERO**：PASS=0 && FAIL=0 && rc=0（含全 SKIP）⇒ class=ZERO；**reason 在 skip>0 时追加 `SKIP=n`**。
-- **K7 SKIP_HEAVY** 判据不变（:468-470）。
+## 5. Stage 3 预置（Stage 2 完成后可直接执行）
 
-## 5. 命名裁定（写死）
+- 定向重跑集（≥8 套）：`agent-guard` / `agent-two-stage` / `login-state` / `phase4v` / `poll-subscribe` / `scope` / `two-stage` / `whitelist`（C13 曾 0/0 的那 8 套）。
+- 三场景对拍：① 全量 vs 全量（缺失照报）；② 定向 8 套 vs 上轮 107 套（缺失不刷屏）；③ `--logs` 指向另一轮目录（同轮错配被检出并提示）。
+- F1 实证：`ECCLAW_LOG_DIR=<不存在目录>` 跑批器自建后正常跑完（改前 ENOENT exit 2，见 §1.2）。
 
-**不改名**。理由：① 跑批器落盘名 `gui-<file去.cjs>.log`（:488）与差分器首选候选 `<prefix>-<base>.log`（regress-diff.cjs:77，prefix 由 :60/:63 对 `gui-summary.txt` 回落 `gui`）**逐字命中**，C14 已实测闭环；② `c13-stage3-logs/` 107 个归档日志与多轮 handoff/台账引用均按此名，改名破坏既有消费者与历史对拍；③ 差分器另有三形态候选 + 唯一后缀兜底（:73-82, :116-131），命名统一的边际收益为零。`gui-summary.txt` 文件名同样不动。
+## 6. 自测基线（Stage 2 不得低于此）
 
-## 6. Stage 2 写集（写死，逐文件）
-
-1. **`tools/run-gui-suites.cjs`（修改，唯一既有文件——属工具链非产品码）**：
-   - execSuite 双流捕获（K2）；
-   - :475 → SKIP= 恒写；:489 → 收尾行恒写 `/ S SKIP`（K3/K4）；
-   - :438 ZERO reason 追加 SKIP=n（K6）；
-   - 可测性改造：把纯函数（计数、buildSummaryLine、account、classifyRcFailure、收尾行拼接）提升到模块顶层并 `module.exports` 导出；`main()` 启动加 `require.main === module` 守卫（:662）。**CLI 行为零变化**：老用法 `node tools/run-gui-suites.cjs [套件名…]`、`--list`、`--only=`、`ECCLAW_LOG_DIR`、gui-runner.lock、SELF/ISOLATED/REAL 三表分流、REAL_PHASE_PLANS 多段语义全部不变。
-2. **`tools/run-gui-suites-selftest.cjs`（新建）**：纯 node、零依赖、不起 Electron/实例；风格对齐 `tools/regress-diff-selftest.cjs`（逐条 PASS/FAIL 明细 + 收尾合计行）。最小覆盖矩阵：`[*]` 三标记计数 / `PASS:` 另类形态不计（K1）/ stderr 标记计入（K2）/ classify 四分支 + ENV_MISS 仓内外边界 / account 全状态（含全 SKIP→ZERO+reason）/ buildSummaryLine 全字段与顺序（SKIP=0 恒写、rc、RC_FAIL、class、phases）/ 收尾行恒写 SKIP / 新行被 regress-diff :160 正则可解析（兼容性回归）。
-3. **禁改**：`tools/regress-diff.cjs`、`tools/regress-diff-selftest.cjs`（Stage 2 收尾必须实跑保持 **37/37 PASS**）、`tools/suites/**`、一切产品码。若实施中发现必须改套件或产品码 ⇒ 立即 `blocked` 回人工，不擅自扩写集。
-4. 回归分级：不触发全量 L1（不触产品码）；`pnpm typecheck` / `pnpm build` 需实跑确认不受影响（.cjs 不在 tsc 范围，预期通过）；MCP 恒 27 不涉及。
-
-## 7. Stage 3 对拍数据指针（预置）
-
-- prev 摘要 = `C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt`（run191 基线）；定向重跑 8 套（agent-guard / agent-two-stage / login-state / phase4v / poll-subscribe / scope / two-stage / whitelist），跑批前起 8897/8898 夹具、`ECCLAW_SANDBOX=1`、沙箱启动器、禁第二实例；改前跑批器 = `git show HEAD:tools/run-gui-suites.cjs`（只读）。
-- 判据：计数只能变准不能变少；`SKIP=` 全行可见；无 class 裸 0/0 = 0 个；差分器对拍「计数口径漏计」桶为空或三态可见；`node tools/regress-diff-selftest.cjs` 仍 37/37。
-
-## 8. 证据索引
-
-- 探针：`C:/Temp/c15-stage1-probe/probe.cjs`（含 child-stderr/child-altfmt/child-rc1 三个子脚本，探针自动生成）；重放 `node C:/Temp/c15-stage1-probe/probe.cjs`，输出 RESULT A1~D5（本文档逐字引用）。
-- 真实数据：`C:/Temp/ecclaw-verify/c13-stage3-logs/`（gui-summary.txt + 107 gui-*.log）、`C:/Temp/ecclaw-verify/gui-summary.txt`（C14 s3 定向 8 行）。
-- 代码：`tools/run-gui-suites.cjs`（HEAD `c222aea`）、`tools/regress-diff.cjs`（C14 后）。
-
-## 9. 给后续环的提醒
-
-- C14 的 `stage-2/3/4-inventory.md` 尚未归档：本链 stage 2/3/4 覆盖前须先 `cp docs/relay/stage-N-inventory.md docs/relay/stage-N-c14-inventory.md`（stage-1 已由本环归档）。
-- 长跑批期间持锁者定期 `relay-lock.ps1 -Action renew`（TTL 1800s）。
-- MiniMax 配额 5 小时块（00/05/10/15/20 点）；429 秒死按恢复三步（acquire 新 uuid → relay-spawn → 核夹具）。
+```
+node tools/regress-diff-selftest.cjs      → PASS 37 / FAIL 0
+node tools/run-gui-suites-selftest.cjs    → PASS 42 / FAIL 0
+```
+（Stage 2 扩用例后应 **≥ 37 / ≥ 42**，且原有断言一条不得改口径。）
