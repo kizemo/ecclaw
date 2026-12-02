@@ -25,6 +25,7 @@
  */
 'use strict'
 const fs = require('node:fs')
+const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
@@ -53,6 +54,22 @@ const check = (group, name, cond, detail) => {
     failures.push(`${group} · ${name}`)
     console.log(`  FAIL ${group} · ${name}${detail ? ' :: ' + detail : ''}`)
   }
+}
+
+/**
+ * 收尾（打印结果并退出）。
+ * T16 是**异步**用例（要等端口释放窗口）⇒ 收尾改由 T16 链尾调用，
+ * 语义与原先的同步收尾逐字一致（同样的 PASS/FAIL 计数口径、同样的退出码）。
+ */
+const finish = () => {
+  console.log('')
+  console.log(`=== 自测结果：PASS ${passCount} / FAIL ${failures.length}`)
+  if (failures.length) {
+    for (const f of failures) console.log('  FAILED: ' + f)
+    process.exit(1)
+  }
+  console.log('=== 全部通过')
+  process.exit(0)
 }
 
 /** 造一个临时子脚本，返回绝对路径 */
@@ -309,11 +326,149 @@ console.log('')
   check(g, '不是 ENOENT 崩溃（自建失败 ≠ 目录不存在）', !r.all.includes('ENOENT'), r.all.slice(0, 300))
 }
 
-console.log('')
-console.log(`=== 自测结果：PASS ${passCount} / FAIL ${failures.length}`)
-if (failures.length) {
-  for (const f of failures) console.log('  FAILED: ' + f)
-  process.exit(1)
-}
-console.log('=== 全部通过')
-process.exit(0)
+// ---- T16 端口释放核验形态矩阵（C17 · C16-F6）---------------------------------------
+// 形态矩阵（Stage 1 §7）：端口空闲 / 端口被占（本地 TCP server）/ 停后延迟释放 /
+// 兜底后仍占用 ⇒ **不起 Electron**，只起 Node 本地 TCP 监听器；探针走真实 TCP connect。
+;(async () => {
+  const g = 'T16'
+
+  /** 起一个本地 TCP server 占端口（Node 自身进程 ⇒ 端口上确实有人在 LISTENING） */
+  const listen = (port) =>
+    new Promise((resolve, reject) => {
+      const s = net.createServer((c) => c.destroy())
+      s.on('error', reject)
+      s.listen(port, '127.0.0.1', () => resolve(s))
+    })
+  const close = (s) => new Promise((resolve) => s.close(() => resolve()))
+  /** 拿一个当前空闲的端口号（先占再放） */
+  const freePort = async () => {
+    const s = await listen(0)
+    const p = s.address().port
+    await close(s)
+    return p
+  }
+  /** 假停机（自测绝不真去杀进程，也不起 Electron） */
+  const fakeStop = (port) => ({
+    port, ok: true, timedOut: false, status: 0, error: null, stdout: `killed: fake-${port}`, elapsedMs: 1
+  })
+
+  // ① 端口空闲 ⇒ 核验通过、无告警
+  {
+    const port = await freePort()
+    const r = await R.releasePortWithFallback(port, { stop: fakeStop, probe: R.defaultPortProbe })
+    check(g, '① 端口空闲 ⇒ released=true', r.released === true, JSON.stringify(r))
+    check(g, '① 端口空闲 ⇒ 无告警', r.warning === null, JSON.stringify(r.warning))
+    check(g, '① 端口空闲 ⇒ 只处置 1 轮（不触发兜底）', r.rounds.length === 1, JSON.stringify(r.rounds.map((x) => x.round)))
+  }
+
+  // ② 端口被占 + 停后延迟释放 ⇒ 等待窗口内释放 ⇒ 不告警
+  {
+    const port = await freePort()
+    const srv = await listen(port)
+    let stops = 0
+    const stop = (p) => {
+      stops++
+      setTimeout(() => {
+        close(srv).catch(() => {})
+      }, 600)
+      return fakeStop(p)
+    }
+    const r = await R.releasePortWithFallback(port, {
+      stop, probe: R.defaultPortProbe, waitTimeoutMs: 15000, pollMs: 100
+    })
+    check(g, '② 停后延迟释放 ⇒ released=true（不告警）', r.released === true && r.warning === null,
+      JSON.stringify({ released: r.released, warning: r.warning }))
+    check(g, '② 延迟释放只处置 1 轮（不触发兜底）', r.rounds.length === 1 && stops === 1,
+      `rounds=${r.rounds.length} stops=${stops}`)
+    await close(srv).catch(() => {})
+  }
+
+  // ③ 兜底后仍占用 ⇒ 告警 fires；处置轮次 = 2（1 + 恰好 1 轮兜底）
+  {
+    const port = await freePort()
+    const srv = await listen(port)
+    let stops = 0
+    const stop = (p) => {
+      stops++
+      return fakeStop(p)
+    }
+    const r = await R.releasePortWithFallback(port, {
+      stop, probe: R.defaultPortProbe, waitTimeoutMs: 1200, pollMs: 100, findPids: () => [111, 222]
+    })
+    check(g, '③ 兜底后仍占用 ⇒ released=false', r.released === false, JSON.stringify({ released: r.released }))
+    check(g, '③ 兜底后仍占用 ⇒ 处置轮次=2（1 + 恰好 1 轮兜底）', r.rounds.length === 2 && stops === 2,
+      `rounds=${r.rounds.length} stops=${stops}`)
+    check(g, '③ 告警 stdout 行带 !! 前缀', !!r.warning && r.warning.stdout.startsWith('!!'),
+      r.warning && r.warning.stdout)
+    check(g, '③ 告警文案含端口号', !!r.warning && r.warning.stdout.includes(String(port)),
+      r.warning && r.warning.stdout)
+    check(g, '③ 告警文案含 LISTENING 与残留 pid 与轮次',
+      !!r.warning && /LISTENING/.test(r.warning.stdout) && /111,222/.test(r.warning.stdout) && /2/.test(r.warning.stdout),
+      r.warning && r.warning.stdout)
+    await close(srv).catch(() => {})
+  }
+
+  // ④ 告警落点：summary 独立小节（缩进两格），且**不得**命中差分器正则
+  {
+    const r3 = {
+      warning: R.buildPortResidueWarning(9238, true, [1145244, 1153148], 2)
+    }
+    const section = R.buildPortResidueSection([r3.warning.entry + ' · 场景=REAL 族收尾'])
+    check(g, '④ summary 小节 = 标题行 + 条目', section.length === 2 && section[0].startsWith('=== 端口残留'),
+      JSON.stringify(section))
+    check(g, '④ summary 条目缩进两格', section[1].startsWith('  - '), JSON.stringify(section))
+    check(g, '④ summary 小节不产生 ^(\\S+): PASS= 形态的行（差分器不受影响）',
+      section.every((l) => !/^(\S+):\s*PASS=/.test(l)), JSON.stringify(section))
+    check(g, '④ 无残留时小节为空（不产噪声行）', R.buildPortResidueSection([]).length === 0)
+  }
+
+  // ⑤ 退出码口径：端口残留是环境态 ⇒ **不改变**本轮退出码（不并入 bad）
+  {
+    const src = fs.readFileSync(RUNNER, 'utf8')
+    check(g, '⑤ 跑批器退出码仍是 bad ? 1 : 0', /process\.exit\(bad \? 1 : 0\)/.test(src))
+    check(g, '⑤ 没有把端口残留写进退出码判定的写法',
+      !/process\.exit\([^)]*(residue|portResidue|RESIDUE)/i.test(src))
+    const badIncs = src.split('\n').filter((l) => /bad\s*\+=/.test(l))
+    check(g, '⑤ bad 只自增一次且不含端口残留变量', badIncs.length === 1 && !/residue/i.test(badIncs[0]),
+      JSON.stringify(badIncs))
+  }
+
+  // ⑥ 结构化 stopPort 结果 + 新导出齐全 + 真实 TCP 探针口径
+  {
+    const names = ['stopPort', 'defaultPortProbe', 'isPortListening', 'waitPortReleased',
+      'findPortOwnerPids', 'buildPortResidueWarning', 'buildPortResidueSection',
+      'releasePortWithFallback', 'precleanPort']
+    check(g, '⑥ 新导出齐全（既有导出一个不删）', names.every((k) => typeof R[k] === 'function'),
+      JSON.stringify(names.filter((k) => typeof R[k] !== 'function')))
+    const port = await freePort()
+    check(g, '⑥ isPortListening 对空闲端口返回 false', (await R.isPortListening(port)) === false)
+    const srv = await listen(port)
+    check(g, '⑥ isPortListening 对被占端口返回 true（TCP connect 探针）',
+      (await R.isPortListening(port)) === true)
+    const pids = R.findPortOwnerPids(port)
+    check(g, '⑥ findPortOwnerPids 能取到占用 pid（含本进程 pid）', Array.isArray(pids) && pids.includes(process.pid),
+      JSON.stringify(pids))
+    await close(srv).catch(() => {})
+    const w = await R.waitPortReleased(port, { timeoutMs: 3000, pollMs: 100 })
+    check(g, '⑥ waitPortReleased 对已释放端口立即返回 released=true', w.released === true, JSON.stringify(w))
+  }
+
+  // ⑦ stopPort 结构化结果字段（不真去杀任何进程 ⇒ 用注入的 stop 验证形状）
+  {
+    const r = await R.releasePortWithFallback(9247, {
+      stop: (p) => ({ port: p, ok: false, timedOut: true, status: null, error: 'ETIMEDOUT', stdout: '', elapsedMs: 60034 }),
+      probe: () => true,
+      waitTimeoutMs: 100,
+      pollMs: 50,
+      findPids: () => []
+    })
+    check(g, '⑦ 停机超时（timedOut）仍被记进处置轮次（可核验）', r.rounds[0].stop.timedOut === true,
+      JSON.stringify(r.rounds[0].stop))
+    check(g, '⑦ 超时 + 仍占用 ⇒ 告警且端口判定为 LISTENING', r.released === false && r.stillListening === true,
+      JSON.stringify({ released: r.released, stillListening: r.stillListening }))
+  }
+})().then(finish, (e) => {
+  failures.push('T16 · 异步用例异常')
+  console.log(`  FAIL T16 · 异步用例异常 :: ${e && e.stack ? e.stack : e}`)
+  finish()
+})

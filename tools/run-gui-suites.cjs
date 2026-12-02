@@ -27,6 +27,7 @@
  */
 const { execFileSync, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
+const net = require('node:net')
 const path = require('node:path')
 
 const SUITES_DIR = path.join(__dirname, 'suites')
@@ -218,13 +219,211 @@ function startIsolatedInstance(port) {
   return inst.pid
 }
 
-/** 停掉某端口的沙箱实例（只杀带这个调试端口的进程树） */
+/**
+ * 停掉某端口的沙箱实例（只杀带这个调试端口的进程树）。
+ *
+ * **C17**：返回值改成结构化结果（此前整份丢弃 ⇒ 停机失败/超时对跑批器不可见，
+ * 这是 C16-F6「端口残留静默」的另一半根因）。CLI 与副作用逐字不变，
+ * `spawnSync` 的 timeout 仍 60000 ms（停机脚本改单遍扫描后约 19 s，~3× 余量）。
+ */
 function stopPort(port) {
-  spawnSync(
+  const started = Date.now()
+  const r = spawnSync(
     'powershell.exe',
     ['-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'stop-sandbox-electron.ps1'), String(port)],
-    { timeout: 60000, windowsHide: true }
+    { timeout: 60000, windowsHide: true, encoding: 'utf8' }
   )
+  const elapsedMs = Date.now() - started
+  const status = r.status === undefined || r.status === null ? null : r.status
+  const error = r.error ? String(r.error.code || r.error.message || r.error) : null
+  const timedOut = Boolean(r.signal) || Boolean(r.error && r.error.code === 'ETIMEDOUT')
+  return {
+    port,
+    ok: status === 0 && !timedOut && !error,
+    timedOut,
+    status,
+    error,
+    stdout: String(r.stdout || ''),
+    elapsedMs
+  }
+}
+
+/* ---------------- 端口释放核验（C17 · C16-F6） ---------------- */
+
+/** 端口释放等待参数（Stage 1 §4.4：每轮 15 s / 轮询 500 ms / 恰好 1 轮兜底） */
+const PORT_RELEASE_WAIT_MS = 15000
+const PORT_RELEASE_POLL_MS = 500
+const PORT_FALLBACK_ROUNDS = 1
+
+/**
+ * TCP connect 探针（默认实现）：**连得上 = 有人在 LISTENING**。
+ *
+ * 为什么不能用 cdpAlive：它探 /json/version，**陈旧实例也会答** ⇒ 测不出「端口被占」
+ * （见本文件 cdpAlive 的注释与 C17 取证结论）。探针做成可注入的纯函数，
+ * 自测因此不必起 Electron。
+ */
+function defaultPortProbe(port, opts) {
+  const o = opts || {}
+  const host = o.host || '127.0.0.1'
+  const timeoutMs = o.timeoutMs === undefined ? 1500 : o.timeoutMs
+  return new Promise((resolve) => {
+    let socket
+    try {
+      socket = net.connect({ port: Number(port), host })
+    } catch {
+      resolve(false)
+      return
+    }
+    let settled = false
+    const done = (v) => {
+      if (settled) return
+      settled = true
+      try {
+        socket.destroy()
+      } catch {
+        /* 忽略 */
+      }
+      resolve(v)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => done(true))
+    socket.once('timeout', () => done(false))
+    socket.once('error', () => done(false))
+  })
+}
+
+/** 端口是否仍被占用（可注入探针 ⇒ 自测不起 Electron）；探针出错按「未占用」处理 */
+function isPortListening(port, probe) {
+  const p = probe || defaultPortProbe
+  return Promise.resolve()
+    .then(() => p(port))
+    .then((v) => Boolean(v), () => false)
+}
+
+/**
+ * 等端口释放（轮询 TCP 探针）。
+ * 默认预算 15 s / 间隔 500 ms（Stage 1 §4.4：进程被杀到 socket 释放实测同秒级，
+ * 15 s ≈ 5× 余量）。**先探一次再决定等不等** ⇒ 端口本来就空闲时零等待返回。
+ */
+async function waitPortReleased(port, opts) {
+  const o = opts || {}
+  const timeoutMs = o.timeoutMs === undefined ? PORT_RELEASE_WAIT_MS : o.timeoutMs
+  const pollMs = o.pollMs === undefined ? PORT_RELEASE_POLL_MS : o.pollMs
+  const probe = o.probe || defaultPortProbe
+  const started = Date.now()
+  let attempts = 0
+  for (;;) {
+    attempts++
+    const busy = await isPortListening(port, probe)
+    if (!busy) return { released: true, waitedMs: Date.now() - started, attempts }
+    if (Date.now() - started >= timeoutMs) {
+      return { released: false, waitedMs: Date.now() - started, attempts }
+    }
+    await sleep(pollMs)
+  }
+}
+
+/** 取端口 LISTEN 态的占用进程 pid（取不到 ⇒ []；不抛） */
+function findPortOwnerPids(port) {
+  try {
+    const out = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command',
+        `$ErrorActionPreference='SilentlyContinue'; (Get-NetTCPConnection -LocalPort ${Number(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess) -join ','`],
+      { encoding: 'utf8', timeout: 20000, windowsHide: true }
+    )
+    return String(out || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((n) => Number(n))
+      .filter((n) => Number.isFinite(n) && n > 0)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 端口残留告警文案（stdout `!!` 行 + summary 条目）。
+ * 必含：端口号 / 是否仍 LISTENING / 残留 pid / 已尝试处置轮次（Stage 1 §4.4）。
+ */
+function buildPortResidueWarning(port, stillListening, pids, rounds) {
+  const pidText = Array.isArray(pids) && pids.length ? pids.join(',') : '(未取到)'
+  const listening = stillListening ? 'LISTENING' : '未释放'
+  return {
+    stdout: `!! 端口残留：调试端口 ${port} 仍 ${listening} · 残留进程=${pidText} · 已尝试处置轮次=${rounds}`,
+    entry: `端口 ${port}：仍 ${listening} · 残留进程=${pidText} · 已尝试处置轮次=${rounds}`
+  }
+}
+
+/**
+ * gui-summary.txt 的端口残留小节。
+ * **不得**产出 `^(\S+): PASS=` 形态的行 ⇒ 差分器 tools/regress-diff.cjs 的
+ * summary 解析逐字不变（Stage 1 §4.3）；标题行同 ZERO/缺段/豁免/SKIP_HEAVY 一样
+ * 以 `===` 开头、条目缩进两格。
+ */
+function buildPortResidueSection(entries) {
+  const list = Array.isArray(entries) ? entries.filter(Boolean) : []
+  if (!list.length) return []
+  return [
+    `=== 端口残留: ${list.length} 个调试端口未释放 ===`,
+    ...list.map((e) => `  - ${e}`)
+  ]
+}
+
+/**
+ * 收尾核验（Stage 1 §4.1）：
+ *   停机 → 等端口释放 → 未释放则**恰好 1 轮**二次停机兜底 → 仍未释放则告警。
+ *
+ * stop / wait / probe / findPids 全部可注入 ⇒ 自测不起 Electron、不起实例。
+ * 返回值**不含**任何退出码/计数字段 ⇒ 端口残留不污染 bad / 退出码（Stage 1 §4.3）。
+ */
+async function releasePortWithFallback(port, opts) {
+  const o = opts || {}
+  const stop = o.stop || stopPort
+  const wait = o.wait || waitPortReleased
+  const probe = o.probe || defaultPortProbe
+  const findPids = o.findPids || findPortOwnerPids
+  const waitTimeoutMs = o.waitTimeoutMs === undefined ? PORT_RELEASE_WAIT_MS : o.waitTimeoutMs
+  const pollMs = o.pollMs === undefined ? PORT_RELEASE_POLL_MS : o.pollMs
+  const rounds = []
+  for (let round = 1; round <= 1 + PORT_FALLBACK_ROUNDS; round++) {
+    const stopped = stop(port)
+    const w = await wait(port, { timeoutMs: waitTimeoutMs, pollMs, probe })
+    rounds.push({ round, stop: stopped, wait: w })
+    if (w && w.released) {
+      return { port, released: true, rounds, pids: [], stillListening: false, warning: null }
+    }
+  }
+  const stillListening = await isPortListening(port, probe)
+  let pids = []
+  try {
+    pids = (await findPids(port)) || []
+  } catch {
+    pids = []
+  }
+  const warning = buildPortResidueWarning(port, stillListening, pids, rounds.length)
+  return { port, released: false, rounds, pids, stillListening, warning }
+}
+
+/**
+ * 开跑前端口占用预检（Stage 1 §4.5，堵「跑批器被强杀 ⇒ 实例泄漏」这条通道）。
+ * 已被占 ⇒ 先清理 + 显著告警（记明「上一轮残留，先预清理」），再起新实例。
+ * **绝不碰 9223**（用户实例，只连不杀是硬约束）—— 调用方只对本族端口调用。
+ */
+async function precleanPort(port, where, opts) {
+  const o = opts || {}
+  const probe = o.probe || defaultPortProbe
+  const busy = await isPortListening(port, probe)
+  if (!busy) return { port, occupied: false, cleaned: false, residue: null }
+  console.log(`!! 端口 ${port} 已被占用（${where}）⇒ 上一轮残留，先预清理再起实例`)
+  const rel = await releasePortWithFallback(port, o)
+  if (rel.released) {
+    console.log(`    已预清理：端口 ${port} 已释放（处置轮次=${rel.rounds.length}）`)
+    return { port, occupied: true, cleaned: true, residue: null }
+  }
+  if (typeof o.record === 'function') o.record(rel, `${where}·预清理未释放`)
+  return { port, occupied: true, cleaned: false, residue: rel }
 }
 
 /** 等真实 profile 里的 MCP 桥接文件出现（宿主服务端由运行中的实例写） */
@@ -544,6 +743,7 @@ async function main() {
   const exemptList = []      // rc≠0 但属环境缺夹具 / 整族假红（不计红，但不许消失）
   const skippedPhaseList = [] // 阶段没跑全的套件（复用用户实例）
   const skipHeavyList = []   // SKIP ≥ PASS 且 PASS ≥ 1（不判红，但进 Stage 3 复核清单）
+  const portResidueList = [] // 调试端口残留（C17：环境态，不计红、不改退出码）
   let totalPass = 0
   let totalFail = 0
   let totalSkip = 0
@@ -560,6 +760,21 @@ async function main() {
 
   // execSuite / classifyRcFailure / account 已提升到模块顶层（C15 可测性改造，
   // 供 tools/run-gui-suites-selftest.cjs require；行为与原嵌套版逐字等价 + K2/K6 裁定）。
+
+  /**
+   * 端口残留告警台账（C17 · Stage 1 §4.3）。
+   *
+   * **不并入 bad / 不并入 totalRcFail / 不改变退出码** —— 端口残留是**环境态**
+   * （他人占用 / 跑批器被强杀），不是套件断言红；计成套件红会污染 L1 基线计数口径。
+   * 告警必须显著（stdout `!!` 行 + summary 独立小节双写），但只是「显著」，不是「判红」。
+   */
+  const recordPortResidue = (rel, where) => {
+    if (!rel || rel.released || !rel.warning) return rel
+    portResidueList.push(`${rel.warning.entry} · 场景=${where}`)
+    console.log(rel.warning.stdout)
+    console.log(`    场景：${where} · 端口残留属环境态 ⇒ 不计入套件红、不改变本轮退出码`)
+    return rel
+  }
 
   /**
    * 汇总一个套件（可能多段）的计数 → 一条 summary 行 + 日志落盘。
@@ -633,13 +848,17 @@ async function main() {
   if (isoSuites.length) {
     console.log(`\n===== 隔离 profile 实例 @${ISOLATED_CDP_PORT} =====`)
     try {
+      // 开跑前端口占用预检（C17 · Stage 1 §4.5）：上一轮残留的实例会静默抢走端口。
+      await precleanPort(ISOLATED_CDP_PORT, '隔离实例自起前', { record: recordPortResidue })
       isoPid = startIsolatedInstance(ISOLATED_CDP_PORT)
       await sleep(3000)
       for (const f of isoSuites) {
         // 实例掉线就重启（套件自己重启 Electron 会误杀共享实例 → 后面整族假红）
         if (!cdpAlive(ISOLATED_CDP_PORT)) {
           console.log(`!! 隔离实例 @${ISOLATED_CDP_PORT} 已掉线 → 重启`)
-          stopPort(ISOLATED_CDP_PORT)
+          // 停 → 等端口释放 → 再起（C17：旧实现不等就起，新实例可能绑不上旧 socket）
+          const rel = await releasePortWithFallback(ISOLATED_CDP_PORT)
+          recordPortResidue(rel, '隔离实例掉线重启前')
           isoPid = startIsolatedInstance(ISOLATED_CDP_PORT)
           await sleep(3000)
         }
@@ -648,7 +867,11 @@ async function main() {
         finishSuite(f, [execSuite(f, env, [])], null)
       }
     } finally {
-      if (isoPid) stopPort(ISOLATED_CDP_PORT)
+      if (isoPid) {
+        // 收尾核验：停 → 等释放 → 兜底二次停机 → 仍未释放则显著告警（C17）
+        const rel = await releasePortWithFallback(ISOLATED_CDP_PORT)
+        recordPortResidue(rel, '隔离族收尾')
+      }
     }
   }
 
@@ -665,6 +888,9 @@ async function main() {
       console.log(`\n===== 真实 profile：复用用户实例 @${USER_CDP_PORT} =====`)
     } else {
       console.log(`\n===== 真实 profile：自起沙箱实例 @${REAL_CDP_PORT}（真实 profile · 虚拟桌面） =====`)
+      // 开跑前端口占用预检（C17 · Stage 1 §4.5）：上一轮残留会静默抢走 9238
+      // ⇒ 新实例绑不上 ⇒ CDP 目标来自陈旧实例（假红）。**绝不碰 9223**（只连不杀）。
+      await precleanPort(REAL_CDP_PORT, 'REAL 自起实例前', { record: recordPortResidue })
       realPid = startRealProfileInstance(REAL_CDP_PORT)
       realPort = REAL_CDP_PORT
       await sleep(6000)
@@ -677,7 +903,9 @@ async function main() {
       /** 段间重启 REAL 实例（只对自起实例；复用用户实例时绝不动） */
       const restartReal = async () => {
         const prevMtime = fs.existsSync(bridgeFile) ? fs.statSync(bridgeFile).mtimeMs : 0
-        stopPort(REAL_CDP_PORT)
+        // 停 → 等端口释放 → 再起（C17 · Stage 1 §4.5：旧实现不等就起，新实例可能绑不上旧 socket）
+        const rel = await releasePortWithFallback(REAL_CDP_PORT)
+        recordPortResidue(rel, 'REAL 段间重启前')
         realPid = startRealProfileInstance(REAL_CDP_PORT)
         realPort = REAL_CDP_PORT
         await sleep(6000)
@@ -736,7 +964,11 @@ async function main() {
         }
       }
     } finally {
-      if (realPid) stopPort(REAL_CDP_PORT)
+      if (realPid) {
+        // 收尾核验：停 → 等释放 → 兜底二次停机 → 仍未释放则显著告警（C17）
+        const rel = await releasePortWithFallback(REAL_CDP_PORT)
+        recordPortResidue(rel, 'REAL 族收尾')
+      }
     }
   }
 
@@ -752,7 +984,9 @@ async function main() {
     `=== 豁免: ${exemptList.length} 个套件 rc≠0 但不计红 ===`,
     ...exemptList.map((z) => `  - ${z}`),
     `=== SKIP_HEAVY: ${skipHeavyList.length} 个套件 SKIP≥PASS ===`,
-    ...skipHeavyList.map((z) => `  - ${z}`)
+    ...skipHeavyList.map((z) => `  - ${z}`),
+    // C17：端口残留独立小节（**不并入任何计数**，且不产出 ^(\S+): PASS= 形态的行 ⇒ 差分器不受影响）
+    ...buildPortResidueSection(portResidueList)
   ]
   try {
     fs.writeFileSync(sumFile, sections.join('\n') + '\n', 'utf8')
@@ -783,6 +1017,10 @@ async function main() {
   exemptList.forEach((z) => console.log(`  - ${z}`))
   console.log(`=== SKIP_HEAVY: ${skipHeavyList.length} 个套件 SKIP≥PASS ===`)
   skipHeavyList.forEach((z) => console.log(`  - ${z}`))
+  if (portResidueList.length) {
+    console.log(`=== 端口残留: ${portResidueList.length} 个调试端口未释放 ===`)
+    portResidueList.forEach((z) => console.log(`  - ${z}`))
+  }
   console.log(
     `\n=== ALL: ${totalPass} PASS / ${totalFail} FAIL / ${totalSkip} SKIP` +
     `${totalRcFail ? ` / ${totalRcFail} RC_FAIL` : ''}（${bad} 个套件有红）===`
@@ -806,7 +1044,17 @@ module.exports = {
   buildTailLine,
   ensureLogDir,
   buildRunScope,
-  writeRunScope
+  writeRunScope,
+  // C17 · 端口释放核验（纯函数 / 可注入 ⇒ 自测不起 Electron）
+  stopPort,
+  defaultPortProbe,
+  isPortListening,
+  waitPortReleased,
+  findPortOwnerPids,
+  buildPortResidueWarning,
+  buildPortResidueSection,
+  releasePortWithFallback,
+  precleanPort
 }
 
 if (require.main === module) {
