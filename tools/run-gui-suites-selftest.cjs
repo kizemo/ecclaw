@@ -467,6 +467,125 @@ console.log('')
     check(g, '⑦ 超时 + 仍占用 ⇒ 告警且端口判定为 LISTENING', r.released === false && r.stillListening === true,
       JSON.stringify({ released: r.released, stillListening: r.stillListening }))
   }
+
+  // ---- T17 夹具世代 preflight 接入（C18 · Stage 1 §9 #5）---------------------------
+  // 既有 87 条断言逐字保留；本组**只增不改**。端到端部分只起一个 node 诱饵
+  // （**不起 Electron**、不跑任何套件）⇒ 跑批器在 preflight 处 fail-closed 即止。
+  {
+    const g = 'T17'
+    const fg = require(path.join(__dirname, 'fixture-guard.cjs'))
+    const { spawn } = require('node:child_process')
+
+    // ① 接入点纯函数：需要哪些夹具端口（按本轮选中的套件源码判定）
+    check(g, '① detectFixturePorts 是导出函数', typeof R.detectFixturePorts === 'function')
+    check(g, '① 空套件集合 ⇒ 无需夹具', JSON.stringify(R.detectFixturePorts([])) === '[]')
+    check(g, '① 8897 族套件 ⇒ [8897]',
+      JSON.stringify(R.detectFixturePorts(['agent-guard-e2e.cjs'])) === '[8897]',
+      JSON.stringify(R.detectFixturePorts(['agent-guard-e2e.cjs'])))
+    check(g, '① 8898 族套件 ⇒ [8898]',
+      JSON.stringify(R.detectFixturePorts(['phase3p-e2e.cjs'])) === '[8898]',
+      JSON.stringify(R.detectFixturePorts(['phase3p-e2e.cjs'])))
+    check(g, '① 两族兼有 ⇒ [8897,8898]',
+      JSON.stringify(R.detectFixturePorts(['export-guard-e2e.cjs'])) === '[8897,8898]',
+      JSON.stringify(R.detectFixturePorts(['export-guard-e2e.cjs'])))
+    check(g, '① 不需要夹具的套件 ⇒ []',
+      JSON.stringify(R.detectFixturePorts(['phase130-e2e.cjs'])) === '[]',
+      JSON.stringify(R.detectFixturePorts(['phase130-e2e.cjs'])))
+    check(g, '① localhost:8897 形态也认（scope 族用的是 localhost）',
+      JSON.stringify(R.detectFixturePorts(['scope-e2e.cjs'])) === '[8897]',
+      JSON.stringify(R.detectFixturePorts(['scope-e2e.cjs'])))
+
+    // ② 接入顺序（源码级）
+    const src = fs.readFileSync(RUNNER, 'utf8')
+    const iLock = src.indexOf('acquireRunnerLock()')
+    const iSel = src.indexOf('const selectedSuites')
+    const iPre = src.indexOf('fg.preflight(')
+    const iSum = src.indexOf("'gui-summary.txt'")
+    check(g, '② preflight 落在套件筛选之后', iSel > 0 && iPre > iSel, `sel=${iSel} pre=${iPre}`)
+    check(g, '② preflight 落在取锁之后', iLock > 0 && iPre > iLock, `lock=${iLock} pre=${iPre}`)
+    check(g, '② preflight 落在 summary 落盘之前（失败 ⇒ 走不到写 summary）',
+      iPre > 0 && iSum > iPre, `pre=${iPre} sum=${iSum}`)
+    check(g, '② 夹具端口绝不进 precleanPort（禁按端口裸杀）',
+      !/precleanPort\(\s*(8897|8898)/.test(src))
+    check(g, '② precleanPort 只用于调试端口',
+      /precleanPort\(ISOLATED_CDP_PORT/.test(src) && /precleanPort\(REAL_CDP_PORT/.test(src))
+    check(g, '② fail-closed 分支写中止标记并 exit 2',
+      /gui-run-abort\.json/.test(src) && /process\.exit\(2\)/.test(src))
+
+    // ③ 中止标记载荷形态
+    const abort = fg.buildAbortPayload('r-1', '2026-12-03T00:00:00.000Z', '理由', {
+      8898: { port: 8898, state: 'foreign', action: 'aborted', pid: 1, creationDate: 'x', reason: '异主' }
+    })
+    check(g, '③ 中止标记四个字段齐全',
+      ['round_id', 'started_at', 'reason', 'fixtures'].every((k) => k in abort),
+      JSON.stringify(Object.keys(abort)))
+    check(g, '③ 中止标记的 fixtures 是数组',
+      Array.isArray(abort.fixtures) && abort.fixtures.length === 1)
+
+    // ④ 端到端：非夹具进程占住 8898 ⇒ 跑批器必须 fail-closed
+    //    （exit 2 · 不写 gui-summary.txt · 写 gui-run-abort.json · **不杀**该进程）
+    const logDir = path.join(ROOT, `T17-logdir-${Date.now()}`)
+    fs.mkdirSync(logDir, { recursive: true })
+    const spec8898 = { port: 8898, basename: 'fixture-server.cjs' }
+    const owner = fg.findPortOwnerDetail(8898)
+    let skipped = null
+    if (owner && !fg.isFixtureOwner(owner, spec8898.basename)) {
+      skipped = '8898 被第三方进程占用（pid=' + owner.pid + '）⇒ 跳过端到端断言（绝不碰第三方进程）'
+    } else if (owner) {
+      const k = fg.killFixtureOwner(spec8898, owner)
+      if (!k.ok) {
+        skipped = '腾端口失败：' + k.reason
+      } else {
+        const w = await fg.waitPortReleased(8898, { timeoutMs: 15000, pollMs: 200 })
+        if (!w.released) skipped = '腾端口超时（' + w.waitedMs + 'ms）'
+      }
+    }
+    if (skipped) {
+      console.log('  SKIP T17 · ④ 端到端 fail-closed :: ' + skipped)
+    } else {
+      const decoyPath = child('decoy-not-a-fixture.cjs',
+        "const http=require('node:http');http.createServer((q,s)=>{s.writeHead(200);s.end('decoy')}).listen(8898,'127.0.0.1');\n")
+      const decoy = spawn(process.execPath, [decoyPath], {
+        detached: true,
+        windowsHide: true,
+        stdio: 'ignore'
+      })
+      decoy.unref()
+      const decoyPid = decoy.pid
+      let up = false
+      for (let i = 0; i < 60; i++) {
+        const o = fg.findPortOwnerDetail(8898)
+        if (o && o.pid === decoyPid) {
+          up = true
+          break
+        }
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      check(g, '④ 诱饵进程（非夹具）占住 8898', up, 'decoy pid=' + decoyPid)
+      const r = runRunner(['--only=real', 'phase3p'], { ECCLAW_LOG_DIR: logDir })
+      check(g, '④ preflight 拒跑 ⇒ 退出码 2', r.rc === 2, 'rc=' + r.rc + ' :: ' + r.all.slice(-300))
+      check(g, '④ 显著告警（!! 行）', r.all.includes('!!'), r.all.slice(-300))
+      check(g, '④ 不写 gui-summary.txt（不产出错误基线）',
+        fs.existsSync(path.join(logDir, 'gui-summary.txt')) === false)
+      const abortPath = path.join(logDir, 'gui-run-abort.json')
+      check(g, '④ 写中止标记 gui-run-abort.json', fs.existsSync(abortPath), abortPath)
+      if (fs.existsSync(abortPath)) {
+        const j = JSON.parse(fs.readFileSync(abortPath, 'utf8'))
+        check(g, '④ 中止标记里记着夹具状态（端口 8898）',
+          Array.isArray(j.fixtures) && j.fixtures.length === 1 && j.fixtures[0].port === 8898,
+          JSON.stringify(j.fixtures))
+        check(g, '④ 中止标记的形态是 foreign（异主 ⇒ 不杀）',
+          j.fixtures[0].state === 'foreign', JSON.stringify(j.fixtures[0]))
+      }
+      check(g, '④ **不杀**第三方进程（守卫负例）', fg.pidAlive(decoyPid) === true)
+      try {
+        execFileSync('taskkill', ['/PID', String(decoyPid), '/F'], { windowsHide: true })
+      } catch {
+        /* 收尾尽力而为 */
+      }
+      await fg.waitPortReleased(8898, { timeoutMs: 15000, pollMs: 200 })
+    }
+  }
 })().then(finish, (e) => {
   failures.push('T16 · 异步用例异常')
   console.log(`  FAIL T16 · 异步用例异常 :: ${e && e.stack ? e.stack : e}`)

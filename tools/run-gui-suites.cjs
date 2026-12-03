@@ -675,6 +675,39 @@ function writeRunScope(logDir, scope) {
   }
 }
 
+/* ---------------- 夹具世代 preflight（C18） ---------------- */
+
+/**
+ * 夹具端口口径（**写死**：Stage 1 §7.7）。
+ * 9223 / 9231 / 9238 / 9239 **零触碰** —— 这四个是调试端口，不是夹具端口。
+ */
+const FIXTURE_PORT_PATTERNS = [
+  { port: 8897, re: /(?:127\.0\.0\.1|localhost):8897\b/ },
+  { port: 8898, re: /(?:127\.0\.0\.1|localhost):8898\b/ }
+]
+
+/**
+ * 本轮选中的套件里，哪些夹具端口是**必须**的（扫源码里的 8897 / 8898 字面量）。
+ *
+ * 一个都不需要 ⇒ **整段 preflight 跳过**（零探测、零进程变更、零噪音）。
+ * 只按「本轮选中的套件」判定 ⇒ 定向重跑不会去动本轮根本不碰的夹具。
+ */
+function detectFixturePorts(suiteFiles) {
+  const ports = new Set()
+  for (const f of suiteFiles || []) {
+    let src = ''
+    try {
+      src = fs.readFileSync(path.join(SUITES_DIR, f), 'utf8')
+    } catch {
+      continue
+    }
+    for (const p of FIXTURE_PORT_PATTERNS) {
+      if (p.re.test(src)) ports.add(p.port)
+    }
+  }
+  return Array.from(ports).sort((a, b) => a - b)
+}
+
 /* ---------------- 主体 ---------------- */
 
 async function main() {
@@ -737,6 +770,54 @@ async function main() {
   // 本轮「计划跑」与「实际跑」（C16 · C15-F4 数据源）
   const selectedSuites = [...selfSuites, ...isoSuites, ...realSuites]
   const ranSuites = []
+
+  /* ★ 夹具世代 preflight（C18 · Stage 1 §8.1）
+   *
+   * 落点（顺序写死）：ensureLogDir 之后 → acquireRunnerLock 之后 → 套件筛选之后。
+   *   ① LOG_DIR 必须先自建（世代清单落在里面，锁文件也在里面）；
+   *   ② 必须在互斥锁**之内** —— 两个跑批器并发时若在取锁前各起夹具会互相踩；
+   *   ③ 必须知道本轮选了哪些套件 ⇒ 才知道哪些夹具端口是必须的。
+   *
+   * 失败 ⇒ 显著告警 + 写中止标记 + **拒绝开跑**（exit 2 · 不产出 gui-summary.txt
+   * ⇒ 不产出错误基线；旧 summary 保留但**不得**喂差分器）。
+   * ⚠️ 这是与 C17「端口残留只告警、不改退出码」**不同的面**：那是调试端口的环境态，
+   *    这是「跑批前提不具备」⇒ 必须 fail-closed。
+   */
+  const fixturePorts = detectFixturePorts(selectedSuites)
+  if (fixturePorts.length) {
+    const fg = require(path.join(__dirname, 'fixture-guard.cjs'))
+    const pre = await fg.preflight({
+      ports: fixturePorts,
+      roundStartedAt,
+      roundId,
+      logDir: LOG_DIR
+    })
+    for (const [port, f] of Object.entries(pre.fixtures)) {
+      console.log(
+        `    夹具 ${port}：state=${f.state} action=${f.action} pid=${f.pid || '-'} creationDate=${f.creationDate || '-'}`
+      )
+      if (f.drift) {
+        console.log(
+          `!! 夹具副本漂移：仓内 ${String(f.repoCopySha256).slice(0, 16)} vs Temp ${String(f.tempCopySha256).slice(0, 16)} · 以仓内为准（提示 ≠ 判红）`
+        )
+      }
+    }
+    console.log(`    世代清单：${pre.manifestWrite.ok ? pre.manifestWrite.path : '写失败 ' + pre.manifestWrite.reason}`)
+    if (!pre.ok) {
+      const reason = pre.reasons.join(' | ')
+      console.log(`!! 夹具世代 preflight 失败 ⇒ 拒绝开跑（fail-closed）：${reason}`)
+      const abortPayload = fg.buildAbortPayload(roundId, roundStartedAt, reason, pre.fixtures)
+      const abortPath = path.join(LOG_DIR, 'gui-run-abort.json')
+      try {
+        fs.writeFileSync(abortPath, JSON.stringify(abortPayload, null, 2) + '\n', 'utf8')
+        console.log(`    已写中止标记：${abortPath}`)
+      } catch (e) {
+        console.log(`    提示：中止标记写不下去（${e && e.message ? e.message : e}）`)
+      }
+      console.log('    本轮**不产出** gui-summary.txt（不写错误基线）；旧 summary 保留且**不得**喂差分器。')
+      process.exit(2)
+    }
+  }
 
   const summary = []
   const zeroList = []        // 零断言套件（PASS=0 FAIL=0 rc=0）
@@ -1045,6 +1126,8 @@ module.exports = {
   ensureLogDir,
   buildRunScope,
   writeRunScope,
+  // C18 · 夹具世代 preflight 接入点（纯函数 / 可注入 ⇒ 自测不起 Electron）
+  detectFixturePorts,
   // C17 · 端口释放核验（纯函数 / 可注入 ⇒ 自测不起 Electron）
   stopPort,
   defaultPortProbe,
