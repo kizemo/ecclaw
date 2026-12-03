@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 C19 implementation (PS output capture decode layer + conditional .ps1 output encoding + selftest) [1203-0954]",
+    "session_id": "6c600ff4-30dd-44c9-8d11-281a19811d4c",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": "tools/lib/ps-decode.cjs (new); tools/run-gui-suites.cjs (modify); tools/lib/launch-sandbox-instance.cjs (modify); tools/run-gui-suites-selftest.cjs (add-only); tools/start-sandbox-electron.ps1 (modify, one ASCII line). Plus docs/relay/stage-2-inventory.md (C19 artifact) and docs/relay/stage-2-c18-inventory.md (C18 same-name artifact archive copy) and docs/relay/c19-stage2-*.json (ledger patch files). Forbidden and untouched: electron/**, src/**, resources/**, tools/suites/**, tools/regress-diff*.cjs, tools/fixtures/**, tools/fixture-guard.cjs, docs/relay/*.ps1, package.json, tools/stop-sandbox-electron.ps1.",
+    "acceptance": "Stage 2 implementation only: (a) new tools/lib/ps-decode.cjs exporting decodePsOutput/decodePsStderr, utf8 first then gbk fallback on U+FFFD, degrade to utf8 on small ICU, never throw, zero new dependencies; (b) all PowerShell output capture sites in tools/lib/launch-sandbox-instance.cjs (A5 launch, A6 stopPort; A7 untouched) and tools/run-gui-suites.cjs (cdpAlive, startRealProfileInstance, stopPort, findPortOwnerPids) switched to Buffer capture plus decoding; (c) tools/start-sandbox-electron.ps1 gets one ASCII line [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) inserted byte-level after line 18, BOM kept, pure LF; (d) port residue !! warning keeps its four Chinese items and appends an ASCII mirror; (e) selftest extended with 32 new assertions, product code and suites zero change. Evidence: run-gui-suites-selftest 142 PASS / 0 FAIL, regress-diff-selftest 72 PASS / 0 FAIL, typecheck clean, build clean."
+  }
+}

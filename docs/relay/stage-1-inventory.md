@@ -1,430 +1,358 @@
-# Stage 1 · C18 取证与口径裁定（夹具生命周期 / 世代判据 · 工具链零改动）
+# Stage 1 · C19 取证与口径裁定（跑批日志捕获代码页统一 · 工具链零改动）
 
-> 链 `relay-chain-20261203-000613` · link `relay-01of04` · session `26fc7f9d-c98e-48a3-ab70-243a9a2b10fe` · 2026-12-03
-> 目标：跑批前夹具世代校验（消除 C17-7.1 陈旧夹具假红）
-> 本阶段**工具链零改动**（只读取证 + 最小实验）；仓内改动 = 本产物 + C17 同名产物归档副本。
-> 取证基线：HEAD `da3c66b`（与远端一致）· 工作树仅 5 个「不提交也不删」历史遗留文件 + 本链计划文档 + 台账。
+> 链 `relay-chain-20261203-095429` · link `relay-01of04` · session `cad828da-9b88-4fee-8a4c-0e30c1cd7a8b` · 2026-12-03
+> 目标：跑批日志捕获代码页统一（消除 C17-7.3 中文告警乱码）
+> 本阶段**工具链零改动**（只读取证 + 最小实验）；仓内改动 = 本产物 + C18 同名产物归档副本 + 台账 patch。
+> 取证基线：HEAD `f83fa0f`（与远端一致）· 工作树仅 `docs/plan-relay-next16.md`、`docs/relay.json` 与 5 个「不提交也不删」历史遗留文件。
+> 计划文档：`docs/plan-relay-next16.md`。
 
 ---
 
 ## 1. 结论摘要
 
-1. **问题仍然存在**（未被顺带修掉）⇒ 继续 C18，不换题。
-2. **7.1 的机械内核已在 HEAD `da3c66b` 上确定性复现**（真实命令 + 真实输出，§4）：新起夹具在端口被占时
-   **EADDRINUSE → 进程立刻死（exit code 1）**，而**端口仍由上一代夹具进程服务**，
-   「端口有应答」这判据**照样为真** ⇒ 跑批会**静默**连到上一代夹具。
-3. **C17 的因果归因只到相关性**：`agent-guard` 2/5 → 7/0 是在**杀掉旧夹具之后**复跑得到的，
-   从未在「旧夹具仍在位」前提下复跑过 2/5 ⇒ 「陈旧夹具 ⇒ 2/5」尚未被受控 A/B 证立（§4.4）。
-   本阶段把「确定性部分」与「待受控验证部分」切开（§7），Stage 3 必须做那次 A/B。
-4. **口径全部裁定完成**（§5–§8），Stage 2 可直接按 §9 的写集实施。
+1. **乱码机制已确定性复现**（§4，真实命令 + 真实字节）：C17-7.3 的 `宸查娆呴悊锛…` 不是「字体/终端问题」，
+   而是**编码在进程边界上被解码了一次**——**Node 输出的 UTF-8 字节被 PowerShell 按 gb2312 解码后再按 gb2312 编码**，
+   最终落盘的是「GBK 壳子里的 UTF-8 汉字」。这条边界（**方向 B**）在仓内**没有调用点**（§3.2），
+   ⇒ 乱码的**真实来源不在仓内**，而在**人工操作/外部脚本**里。
+2. **方向 A（PS 输出 ⇒ Node 捕获）仓内真实存在且会破坏字节**（§4.2 E1）：
+   `tools/lib/launch-sandbox-instance.cjs` 用 `execFileSync(..., {encoding:'utf8'})` 捕获
+   `start-sandbox-electron.ps1` 的输出，PS5.1 的中文错误在 stderr 里是 **GBK 字节**
+   ⇒ utf8 解码 ⇒ U+FFFD ⇒ **字节不可恢复**（`err.stderr` 已是替换后的 String）。
+   ⇒ 必须改为 **Buffer 捕获 + 回退解码**（R1/R4）。
+3. **口径全部裁定完成**（§5 R1–R8），Stage 2 可直接按 §7 的写集实施（不做二次设计）。
+4. **产品码与套件零改动**：本链只动 `tools/` 下的跑批器与沙箱启动脚本，不碰 `electron/**`、`src/**`、`resources/**`、`tools/suites/**`。
 
 ---
 
-## 2. HEAD `da3c66b` 上的实测复核
+## 2. 环境事实（本机取证基线）
 
-### 2.1 两个夹具脚本（当前内容与端口占用方式）
-
-| 项 | 8897 | 8898 |
+| 项 | 实测值 | 取法 |
 |---|---|---|
-| 仓外现存副本 | `C:/Temp/ecclaw-verify/fixture-writer.cjs`（3636 B，mtime 2026-11-02 08:55） | `C:/Temp/ecclaw-verify/fixture-server.cjs`（4116 B，mtime 2026-11-03 08:35） |
-| sha256 | `AB8C3D76145588B61FB683A03A3F62B785376953AEC11AB4A0AA09DA014BF55E` | `C4655761039069E44B4EAA19399585C8CF7CA113CF169E3A81E9FACC7650CE26` |
-| 端口绑定 | `server.listen(8897, '127.0.0.1')` | `server.listen(8898, '127.0.0.1')` |
-| 关键能力 | `/api/writer/stats`（服务端 `echoCount`/`echoes`，页面刷新**不清零**）· `/api/writer/echo` · `/set-probe` · `/api/writer/probe` · `/writer-target` | `/api/demo/echo` · `?setcookie=NAME=VALUE`（persistent/session cookie）· 页面内 `databank.tmall.com` fetch stub · 1200 ms 定时真实请求（observe 通道） |
-| 监听错误处理 | **无 `server.on('error')`** ⇒ 端口被占 ⇒ 未捕获异常 ⇒ 进程立刻死（§4 实测 exit code 1） | 同左 |
-| 仓内副本 | **不存在**（`tools/fixtures/` 下只有文档类夹具与 `fixture-bookmarks.html`） | **不存在** |
+| Node | v26.13.0 | `process.version` |
+| ICU | full（`TextDecoder('gbk')` 与 `gb18030` **均受支持**） | `new TextDecoder('gbk')` 实测不抛 |
+| 系统代码页 | 936（GBK） | `[Console]::OutputEncoding` / `GetConsoleOutputCP` |
+| PS5.1 `[Console]::OutputEncoding` | **gb2312** | 实测 |
+| PS5.1 `$OutputEncoding` | **us-ascii** | 实测 |
+| PS5.1 `Get-Content` 默认编码 | gb2312（ANSI） | 实测 |
+| 区域 | zh-CN | `[CultureInfo]::CurrentCulture` |
 
-⇒ 两脚本均为 `node:http` 单文件、零依赖、端口硬编码在源码里 ⇒ **逐字入仓**无改写风险。
-
-### 2.2 端口属主 / 创建时刻 / 命令行的取数方式（已实测）
-
-```powershell
-Get-NetTCPConnection -LocalPort <port> -State Listen   # → OwningProcess
-Get-CimInstance Win32_Process -Filter "ProcessId=<pid>" # → CreationDate / CommandLine / Name
-```
-
-实测输出（probe2 §2）：
-
-```
-ProcessId    : 465524
-Name         : node.exe
-CreationDate : 2026/12/3 0:15:18
-CommandLine  : "D:\Program Files\nodejs\node.exe" C:\Temp\ecclaw-verify\fixture-writer.cjs
-```
-
-**取数口径裁定**（Stage 2 照此实现，用 `powershell.exe` PS5.1 —— 跑批器现有 WMI 调用都是它）：
-
-```powershell
-Get-CimInstance Win32_Process -Filter "ProcessId=<pid>" |
-  ForEach-Object { "$($_.ProcessId)|$($_.CreationDate.ToString('o'))|$($_.Name)|$($_.CommandLine)" }
-```
-
-理由：默认渲染是 `2026/12/3 0:15:18`（**秒级、无时区标注**）⇒ 字符串比较会踩时区/精度坑；
-`.ToString('o')` 给 ISO-8601 带时区偏移。**秒级精度 ⇒ 新鲜判据必须带容差（§6.1）**。
-
-### 2.3 依赖 8897 / 8898 的套件完整清单（逐条 file:line，19 个套件）
-
-**8897 族（8 套）**
-
-| 套件 | 命中行 |
-|---|---|
-| `agent-guard-e2e.cjs` | 15, 83, 146 |
-| `agent-two-stage-e2e.cjs` | 15, 85, 149 |
-| `export-guard-e2e.cjs` | 178, 315, 340, 345, 372 |
-| `login-state-e2e.cjs` | 83, 88 |
-| `phase3m-e2e.cjs` | 176, 300, 305, 326, 392 |
-| `scope-e2e.cjs` | 17, 234, 261, 281, 288 |
-| `two-stage-e2e.cjs` | 21, 104 |
-| `whitelist-e2e.cjs` | 22, 106 |
-
-**8898 族（12 套，其中 `export-guard` 与 8897 族重叠 ⇒ 合计 19 个套件）**
-
-| 套件 | 命中行 |
-|---|---|
-| `phase95-e2e.cjs` | 999, 1007, 1248, 1249, 1250, 1537, 1612 |
-| `phase3o-e2e.cjs` | 14, 232 |
-| `phase3p-e2e.cjs` | 13 |
-| `phase3r-e2e.cjs` | 340, 424 |
-| `phase3t-e2e.cjs` | 206, 220 |
-| `poll-subscribe-e2e.cjs` | 111 |
-| `sse-e2e.cjs` | 131 |
-| `event-replay-e2e.cjs` | 108 |
-| `event-summary-e2e.cjs` | 123 |
-| `phase105-e2e.cjs` | 6, 35 |
-| `phase106-e2e.cjs` | 3, 28 |
-| `export-guard-e2e.cjs`（重叠） | 227 |
-
-另有非套件引用：`tools/fixtures/fixture-bookmarks.html:20`（8898 任意路径可满足）。
-
-⇒ 与计划文档名单**逐条吻合**（计划 8898 族写 11 个 + `export-guard` 重复计入 8897 族），
-**本轮无漂移**，Stage 3 的定向重跑清单以本表为准。
-
-### 2.4 跑批器现有 preflight 接入点（`tools/run-gui-suites.cjs`，1065 行）
-
-| 位置 | 语义 | 与本链的关系 |
-|---|---|---|
-| L35–36 | `LOG_DIR`（`ECCLAW_LOG_DIR` 或 `C:/Temp/ecclaw-verify`）/ `LOCK_FILE = LOG_DIR/gui-runner.lock` | 世代清单落盘处（同目录） |
-| L705 `ensureLogDir(LOG_DIR)` | 日志目录自建（C16 · C15-F1）；失败 ⇒ exit 2 | **必须先于取锁**（锁文件在 LOG_DIR 里） |
-| L714 `acquireRunnerLock()` | 跑批器互斥锁；占用 ⇒ `!!` + exit 3；`process.on('exit')` 自动释放 | 本链 preflight 的**落点（§8.1）** |
-| L717–735 | `--only=` 解析 + 三表筛出 `selfSuites/isoSuites/realSuites`；无匹配 ⇒ exit 2 | preflight 需要「本轮选了哪些套件」⇒ **必须在筛选之后** |
-| L414–427 `precleanPort(port, where, opts)` | 开跑前端口占用预检（探测 → 已被占 ⇒ `releasePortWithFallback`） | **语义不同，不可复用**：它按调试端口停实例（`stop-sandbox-electron.ps1`），**绝不能用于夹具端口**（会裸杀属主） |
-| L881 `recordPortResidue` | 端口残留告警：**不并入 bad / 不改退出码**（C17 契约） | 与本链的 fail-closed 是**两个面**（§8.3） |
-| L975–995 / L999–1011 / L1028 | `gui-summary.txt` 落盘 / `gui-run-scope.json` 落盘 / `process.exit(bad ? 1 : 0)` | preflight 失败 ⇒ **不得走到这里** |
-
-现成可复用件（Stage 2 直接用，零新写）：`defaultPortProbe`（TCP connect，**禁 `cdpAlive`**：陈旧实例同样应答
-`/json/version`）、`isPortListening`、`waitPortReleased`（15 s / 500 ms）、`findPortOwnerPids`、
-`ensureLogDir`、`buildPortResidueWarning`。
-
-**夹具端口与调试端口的差别（关键）**：`findPortOwnerPids` 只给 pid，**本链还需要属主的 `CommandLine`**
-⇒ Stage 2 在 `fixture-guard.cjs` 里**新增**「取 pid + CreationDate + Name + CommandLine」的取数函数
-（`findPortOwnerDetail`），**不改**跑批器既有的 `findPortOwnerPids`（禁改既有函数语义）。
+⇒ **前提成立**：Node 侧可用内置 `TextDecoder('gbk')` 做回退，**零新增依赖**（计划文档要求）。
 
 ---
 
-## 3. 问题陈述（实测口径）
+## 3. 编码边界普查（两条边界 + 一条邻接边界）
 
-> 跑批前 8897 / 8898 夹具**不由跑批器起**（人工起；见 `docs/relay/stage-3-c16-inventory.md:276`
-> 与 `docs/relay/ledger-archive-2026-11-27-phase142chain.json:142`）。**「起了」≠「起活了」**：
-> 端口被上一代占住时，新夹具 EADDRINUSE 立刻死（无人知晓）⇒ **跑批静默连到上一代夹具**。
-> 当前**没有任何自动世代校验**：全靠人记得起，且以「端口 LISTENING」当判据（C17 教训明写：别只看端口在不在位）。
+### 3.1 方向 A：PowerShell 子进程输出 ⇒ Node 侧捕获（**仓内存在，真实影响**）
 
----
-
-## 4. 7.1 的确定性复现（真实证据）
-
-### 4.1 复现脚本与产物（仓外，不入仓）
-
-- `C:/Temp/ecclaw-verify/c18-s1-fixture-probe.ps1`（+ 同名 `.log`）
-- `C:/Temp/ecclaw-verify/c18-s1-fixture-probe2.ps1`（+ 同名 `.log`）
-- 夹具启停日志：`c18-s1-{a1,b2,a2,s1,s2,p2-a,p2-a2,p2-decoy}.{out,err}.log`
-- 两个探针**当场收干净**（实测收尾：`port 8897 owner after = 0` · `port 8898 owner after = 0`）。
-
-### 4.2 机械内核（确定性，已证立）—— probe1 实测原文
-
-```
---- A. 起第一代夹具（8897） ---
-A started pid=292752 listening=True
-A port owner pid = 292752
-A proc info = pid=292752 name=node.exe creation=2026/12/3 0:13:48 cmd="D:\Program Files\nodejs\node.exe" C:\Temp\ecclaw-verify\fixture-writer.cjs
-
---- C. 起第二代夹具（端口已被第一代占住）= C17 7.1 的机械内核 ---
-B spawn returned immediately; HasExited after 1.5s = False
-B exit code = 1
-B stderr = node:events:505 | throw er; // Unhandled 'error' event | Error: listen EADDRINUSE: address already in use 127.0.0.1:8897 | ...
-B 死后再看 8897 owner pid = 292752  (仍是第一代? True)
-第一代 proc info = pid=292752 name=node.exe creation=2026/12/3 0:13:48 cmd="...\fixture-writer.cjs"
-!! 端口有应答（陈旧实例同样应答 = 假活判据）= {"echoCount":0,"echoes":[]}
-```
-
-8898 同口径（S1 pid 123312 / S2 exit code 1 / `EADDRINUSE ... 127.0.0.1:8898` / 死后 owner 仍是 S1）。
-
-**四条可复用的实证事实**：
-
-| # | 事实 | 证据 |
-|---|---|---|
-| F1 | 新夹具在端口被占时 **exit code 1 + stderr 有 EADDRINUSE**，但**起它的调用方若不查退出码就完全无感**（`Start-Process` 立刻返回） | probe1 §C：`HasExited=False`（1.5 s 时已死）、`exit code = 1` |
-| F2 | 端口**仍由上一代进程服务**（owner pid 不变） | probe1 §C：`B 死后再看 8897 owner pid = 292752 (仍是第一代? True)` |
-| F3 | **「端口有应答」为真** ⇒ 以应答为判据 = 假绿 | probe1 §C 的 `!!` 行；probe2 §3 的 decoy 也应答 |
-| F4 | 上一代夹具**带旧计数**（服务端状态跨轮累积），新世代归零 | probe2 §1：`{"echoCount":0,"echoes":[]}` → 3 次 echo → `{"echoCount":3,"echoes":[…]}` → 杀掉重起 → 回到 `{"echoCount":0,"echoes":[]}` |
-
-**F4 与 C17 的 `echoCount=17` 完全同源**（C17 §7.1 原文：「夹具计数带着旧数据（`echoCount=17`）」）
-—— 即 C17 观察到的「跑批连到旧夹具」，其**可观测证据就是旧计数**，本阶段已独立复现该现象。
-
-### 4.3 守卫负例（属主非夹具 ⇒ 不杀）—— probe2 §3 实测
-
-```
-decoy owner pid = 467224
-decoy proc info = pid=467224 name=node.exe creation=2026/12/3 0:15:22 cmd="D:\Program Files\nodejs\node.exe" C:\Temp\ecclaw-verify\c18-decoy-not-a-fixture.cjs
-decoy cmd 含 fixture-writer.cjs ? False
-=> 判据：命令行不匹配夹具脚本名 ⇒ 不杀、告警、拒绝开跑（fail-closed）
-decoy 应答 = （有应答）
-```
-
-⇒ **「命令行匹配夹具脚本名」是可用且可机器判定的边界**（`CommandLine` 大小写不敏感包含 basename）。
-
-### 4.4 【诚实记录】C17 的 2/5 ↔ 7/0 未做受控 A/B（归因缺口）
-
-- C17 §7.1 的处置顺序是：**先杀旧夹具 → 重起 → 复跑 ⇒ 7/0**。
-  **从未**在「旧夹具仍在位」的前提下复跑以复现 2/5 ⇒ 「陈旧夹具 ⇒ 2/5」目前只是**相关性**。
-- 且从机制看，`agent-guard-e2e.cjs:174-177` 的关键断言是
-  `out.after.echoCount === out.before.echoCount + 1` ⇒ **对旧计数是鲁棒的**（旧计数 17 不会让它红）。
-  真正红的 5 条（`确认卡片出现` / `卡片文案` / `「允许」被点到` / `agent 正常退出` / `页面真被点了`）
-  指向**「agent 没能完成点击」**这一类原因（LLM/工具侧瞬时失败、或页面未就绪），**不是**「旧计数」本身。
-- ⇒ 裁定：**C18 目标不受影响**（无论 2/5 真因是什么，「跑批前夹具世代不可验证」这个洞是真的），
-  但 **Stage 3 必须补这次受控 A/B**（旧世代在位 vs 新世代在位，跑同一套件对拍），
-  以便给 C17 的归因**定性**（成立 / 不成立），而不是继续把「陈旧夹具」当既定前提。
-  **A/B 若证伪 C17 归因，按「如实记录」写入 Stage 3 产物，不改 C18 的实施范围。**
-
----
-
-## 5. 夹具脚本入仓方式（裁定）
-
-1. **入仓位置**：`tools/fixtures/fixture-writer.cjs`、`tools/fixtures/fixture-server.cjs`（目录已存在）。
-2. **内容**：**逐字复制** Temp 现存副本（sha256 见 §2.1），**不改端口、不改行为、不加参数**。
-   入仓后脚本路径出现在 `CommandLine` 里 ⇒ 世代清单要记 `scriptPath` = 仓内路径。
-3. **漂移时以谁为准（裁定）**：**仓内副本为准**（`tools/fixtures/` 是可复现真源）；Temp 副本视为**派生物**。
-   `fixture-guard.cjs status` 必须**显式比对两者哈希**并在不一致时给提示行
-   （`!! 夹具副本漂移：仓内 <sha16> vs Temp <sha16> · 以仓内为准`）—— **提示 ≠ 判红**（不计 bad、不改退出码）。
-4. **启动方式**：一律用**仓内副本**启动（`node <repo>/tools/fixtures/fixture-writer.cjs`），禁止再从 Temp 启动
-   ⇒ 世代清单里的 `scriptSha256` 才有单一真源意义。
-5. **夹具存活期**：夹具**不属于跑批器的收尾停机对象**（与 C17 的调试端口释放是不同面）。
-   裁定：**跑批结束后夹具默认留在位**（下一轮 preflight 按世代判据决定是否重起），
-   但**必须写进世代清单**（pid/CreationDate/startedAt）⇒ 下一轮能判「上一轮留下」。
-
----
-
-## 6. 世代判据（写死）
-
-### 6.1 新鲜判据
-
-> **夹具新鲜 ⇔ 端口属主进程的 `CreationDate` ≥ 本轮起点 − 2 s。**
-
-- **本轮起点** = 跑批器进程启动时刻（`main()` 入口记录的 `roundStartedAt`；不是「夹具探测时刻」）。
-- **容差 2 s 的理由**：`CreationDate` 输出是**秒级**（§2.2 实测），`roundStartedAt` 是毫秒级
-  ⇒ 不带容差会把「同一秒内起的夹具」误判为陈旧。
-- **为什么不以「端口有应答」为判据**（写死理由）：
-  ① **陈旧实例同样应答**（F3 实测）⇒ 假绿；
-  ② 与 C17 的 `cdpAlive` 坑**同源**（探 `/json/version`，陈旧实例照样答）⇒ 本仓已证伪过一次，不再重复；
-  ③ 应答**不携带世代信息**（应答 ≠ 谁在答 ⇒ 必须去问属主的 `CreationDate`）。
-- **为什么不以「pid 是否在清单里」为判据**：pid 会跨轮复用；清单本身可能来自上一轮 ⇒ 不可作唯一判据。
-
-### 6.2 陈旧判据
-
-> **夹具陈旧 ⇔ 属主 `CommandLine` 匹配夹具脚本名，但 `CreationDate` < 本轮起点 − 2 s。**
-
-（属主匹配脚本名 = 我们的夹具，可安全精确重起；匹配不上 = 别人的进程，见 §7。）
-
-### 6.3 世代清单（落盘位置与格式，写死）
-
-- **位置**：`ECCLAW_LOG_DIR/fixture-generation.json`（跑批器 `LOG_DIR`；与 `gui-run-scope.json`、
-  `gui-summary.txt`、`gui-runner.lock` 同目录 ⇒ 一处找齐）。
-- **格式**（UTF-8，2 空格缩进）：
-
-```json
-{
-  "generationId": "2026-12-03T00:20:31.412Z-<pid>",
-  "roundId": "<跑批器 round_id>",
-  "roundStartedAt": "<ISO-8601，本轮起点>",
-  "checkedAt": "<ISO-8601>",
-  "logDir": "<LOG_DIR>",
-  "fixtures": {
-    "8897": {
-      "port": 8897,
-      "scriptPath": "<仓内 tools/fixtures/fixture-writer.cjs>",
-      "scriptSha256": "<64hex>",
-      "pid": 465524,
-      "name": "node.exe",
-      "creationDate": "2026-12-03T00:15:18.000+08:00",
-      "startedAt": "<ISO-8601>",
-      "state": "fresh|stale|foreign|missing|failed",
-      "action": "none|started|restarted|aborted",
-      "repoCopySha256": "<64hex>",
-      "tempCopySha256": "<64hex|null>",
-      "drift": false
-    },
-    "8898": { "…同上…" }
-  },
-  "verdict": "ok|aborted"
-}
-```
-
-- **写盘纪律**：**每次 preflight 都落盘**（含 `aborted` 形态）⇒ 出事时能回看「那一轮看到的是谁、什么时候起的」；
-  写不下去只提示不静默（沿用 `writeRunScope` 的 `{ok:false, reason}` 形态）。
-- **不污染既有 summary 口径**：世代清单是**独立文件**，不进 `gui-summary.txt`；
-  其内容里**不得**出现 `^(\S+): PASS=` 形态的行 ⇒ 差分器 `tools/regress-diff.cjs` 的 summary 解析逐字不变。
-
----
-
-## 7. 杀进程的安全边界（写死）
-
-> **只杀「`Get-CimInstance` 的 `CommandLine` 匹配夹具脚本 basename」的端口属主进程。**
-
-1. **匹配判据**（两个条件**同时**成立才算「我们的夹具」）：
-   ① `CommandLine` 大小写不敏感**包含**夹具脚本 basename（`fixture-writer.cjs` / `fixture-server.cjs`）；
-   ② 进程 `Name` ∈ {`node.exe`}。
-2. **不满足 ⇒ 不杀**：显著告警 + **拒绝开跑**（fail-closed）。
-   实测依据：probe2 §3 的 decoy（命令行是 `c18-decoy-not-a-fixture.cjs`）⇒ 判据可机器判定。
-3. **禁按端口裸杀**（禁用 `stop-sandbox-electron.ps1`；禁「枚举端口属主后一律 Stop-Process」）。
-   `precleanPort` **不可**用于夹具端口（它是「按调试端口停实例」语义，见 §2.4）。
-4. **杀之前二次确认**：kill 前**重新取一次属主**（pid + CommandLine）⇒ 与判定时不一致就放弃并 fail-closed
-   （防「判定后进程换了」的竞态）。
-5. **只杀属主本身**（不按命令行批量杀 node.exe —— 会误伤别的 node 进程）。
-6. **杀后必须等端口释放**再重起：复用跑批器既有 `waitPortReleased`（15 s / 500 ms 轮询）；超时 ⇒ fail-closed。
-7. **9223 / 9231 / 9238 / 9239 零触碰**：夹具端口集合写死 = {8897, 8898}，
-   **不得**把它们加进任何「端口属主清理」流程。
-
----
-
-## 8. 跑批器接入点（裁定）
-
-### 8.1 preflight 的位置（顺序写死）
-
-```
-main()
-  ├─ 读套件清单 / 解析 args / --list 提前返回（现状不动）
-  ├─ ensureLogDir(LOG_DIR)                       ← 现状不动（C16 已定此序）
-  ├─ acquireRunnerLock()                          ← 现状不动（exit 3 = 并发拒绝）
-  ├─ 筛出本轮套件（--only / 名字过滤）           ← 现状不动
-  ├─ ★ 夹具世代 preflight（本链新增）              ← 落点在此
-  │    ├─ 算「本轮需要的夹具端口集合」
-  │    ├─ 逐端口：查属主 → 判新鲜/陈旧/异主 → 精确重起（必要时）
-  │    ├─ 落盘世代清单 fixture-generation.json
-  │    └─ 失败 ⇒ 显著告警 + 写中止标记 + 拒绝开跑（不产出 summary）
-  ├─ （其后）跑 SELF / ISOLATED / REAL 三族         ← 现状不动
-  └─ 落盘 summary / scope / 退出码                ← 现状不动
-```
-
-**为什么落在 `acquireRunnerLock()` 之后**（裁定理由）：
-① `LOG_DIR` 必须先自建（锁文件在 LOG_DIR 里，C16 已定序）⇒ preflight 必需 `LOG_DIR` ⇒ 只能在 `ensureLogDir` 之后；
-② **两个跑批器并发**时，若 preflight 在取锁之前 ⇒ 两边会**同时**重起夹具、互相踩 ⇒ 必须落在互斥锁之内；
-③ preflight 失败 ⇒ `process.exit(2)` ⇒ `acquireRunnerLock` 注册的 `process.on('exit', release)` 会**释放锁**
-   ⇒ 不留死锁（既有机制，无需改动）。
-
-**preflight 需要的「本轮套件集合」**：放在套件筛选**之后**（现状 L732「无匹配 ⇒ exit 2」之后），
-用**被选中套件的源码**判定是否需要夹具（扫 `127.0.0.1:8897` / `8898` 字面量）。
-⇒ 选中的套件都不需要夹具 ⇒ **整段 preflight 跳过**（零进程变更、零噪音）。
-
-### 8.2 preflight 的动作矩阵（写死，Stage 2 逐形态实现 + 自测）
-
-| 本轮需要端口 P | 属主 | 判定 | 动作 |
+| 位置 | 捕获方式 | 中文来源 | 现状问题 |
 |---|---|---|---|
-| 否（无套件需要） | — | — | **跳过**（不探测、不起、不落清单以外的任何东西） |
-| 是 | 无属主 | missing | 用**仓内副本**起 → 等端口起来 → 复核属主 = 新 pid 且新鲜 ⇒ 落清单 |
-| 是 | 属主命令行匹配夹具名，`CreationDate` ≥ 起点−2 s | fresh | **不重启**（不产生多余进程变更） |
-| 是 | 属主命令行匹配夹具名，`CreationDate` < 起点−2 s | stale | 二次确认 → **只杀该属主** → 等端口释放 → 起仓内副本 → 复核新鲜 ⇒ 落清单 |
-| 是 | 属主**不**匹配夹具名 | foreign | **不杀** → 显著告警 → **fail-closed 拒绝开跑** |
-| 是 | 属主匹配但杀不掉 / 端口不释放 / 重起后不新鲜 | failed | 显著告警 → **fail-closed 拒绝开跑** |
-| 是 | 重起时又撞 EADDRINUSE（自己起的也死） | failed | **必须检出**（比对期望 pid 与实际属主）⇒ fail-closed |
+| `tools/lib/launch-sandbox-instance.cjs:66-70` | `execFileSync('powershell.exe', ['-File', start-sandbox-electron.ps1, port], {encoding:'utf8'})` | `start-sandbox-electron.ps1:32/64/77` 的中文 `throw` | **stderr 是 GBK 字节，utf8 解码 ⇒ U+FFFD，字节不可恢复**；且 `execFileSync` 会把 stderr **继承**到父进程 stderr ⇒ 原始乱码同时喷到控制台 |
+| `tools/lib/launch-sandbox-instance.cjs:73` | `'沙箱实例未回报 pid：'+out` | 同上 | 异常消息里带乱码（`沙箱实例未回报 pid：…` 这一段本身是 ASCII/中文常量，**但拼上的 `out` 是乱码**） |
+| `tools/lib/launch-sandbox-instance.cjs:124-128` | 同族 `execFileSync` | `stop-sandbox-electron.ps1` | 该脚本**运行时输出全 ASCII**（`killed: <ids>`）⇒ **本条无乱码风险** |
+| `tools/lib/launch-sandbox-instance.cjs:155-158` | 同族 | — | 同上，ASCII only |
 
-**「EADDRINUSE 静默死检出」的判据**（Stage 2 必须实现）：起夹具后**不能只看「端口有应答」**，
-必须取**实际属主 pid** 与**期望 pid** 比对，并比 `CreationDate`
-⇒ 「应答来自别的进程」与「我起的那个死了」都能被检出（这是 F1/F2/F3 的直接对策）。
+`start-sandbox-electron.ps1` 的中文 `throw` 三处（行号以 HEAD `f83fa0f` 为准）：
 
-### 8.3 退出码与「不改退出码」语义的差异（必须写进 Stage 2 产物）
+- L32：`找不到 electron.exe：…（先 npm install）`
+- L64 / L77：端口占用 / 启动失败类中文错误
 
-| 情形 | 退出码 | 写 `gui-summary.txt` | 计入 bad | 与 C17 契约的关系 |
-|---|---|---|---|---|
-| 端口残留（调试端口） | **不变**（C17：只告警） | 写（独立小节） | **不计** | C17 既有契约，**不动** |
-| **夹具 preflight fail-closed** | **2**（跑批器级失败） | **不写** | 不适用（没跑套件） | **新面**：与上面是**不同面** |
-| 有红套件 | 1 | 写 | 计入 | 现状不动 |
-| 并发拒绝（锁被占） | 3 | 不写 | — | 现状不动 |
+**关键**：这些 `throw` 在 PS5.1 下写 stderr 时按**控制台输出编码（gb2312）**出字节 ⇒ **GBK 字节**。
 
-**裁定**：preflight fail-closed ⇒ **exit 2**（与「有红套件」的 1、「并发拒绝」的 3 区分开），
-**绝不产出 summary**（不产出错误基线），**不改任何既有断言口径**。
+### 3.2 方向 B：Node 输出 ⇒ PowerShell 侧捕获（**仓内无调用点 ⇒ 代码零改动**）
 
-**「不写 summary」的副作用必须显式处置**：`gui-summary.txt` 是上一轮的旧文件，
-差分器若被误喂 ⇒ 拿旧 summary 跟旧基线比 ⇒ **假绿**。
-裁定：preflight 中止时**写独立中止标记** `ECCLAW_LOG_DIR/gui-run-abort.json`
-（`{round_id, started_at, reason, fixtures:[…]}`）+ 打印 `!!` 行；
-**并在 Stage 3 产物写明操作纪律：「preflight 中止的一轮不得喂差分器」**。
-（**不删、不覆盖**旧的 `gui-summary.txt` —— 删除属人工红线。）
+- 全仓 `.ps1`（排除 `node_modules/`、`.claude/worktrees/`）grep `node |node\.exe|OutputEncoding|Get-Content|chcp|Encoding` ⇒ **零命中**。
+- 仓内 PowerShell 只做三件事：启动/停止沙箱实例、取窗口图标 —— **都不捕获 Node 的 stdout**。
+- ⇒ C17-7.3 的乱码**只能**来自人工在 PS 里跑 Node/跑批脚本、或外部脚本；
+  **仓内无法用代码消灭它**，只能（a）在**被捕获的一侧**显式设定编码，（b）给关键信息加 ASCII 兜底，（c）把人工规程写进产物。
+
+### 3.3 方向 C（邻接）：Node 写文件 ⇒ PowerShell 读文件（**已正确，不改**）
+
+- 跑批器落盘一律 UTF-8：`tools/run-gui-suites.cjs:1073`（summary，`'utf8'`）、`:899-902`（每套件日志，`'utf8'`）。
+- 差分器 `tools/regress-diff.cjs:195/218/267` 也按 utf8 读 ⇒ **机器侧口径自洽**。
+- 实测（E3）：PS5.1 `Get-Content` 默认编码读 node 写的 UTF-8 文件 ⇒ **乱码**；`Get-Content -Encoding UTF8` ⇒ **正确**。
+- ⇒ 裁定：**方向 C 不改**（R3）。理由见 R3。
 
 ---
 
-## 9. Stage 2 写集（逐文件，写死）
+## 4. 复现证据（全部为真实命令，脚本仓外 ASCII-only）
+
+探针与产物（仓外，事后清理）：
+
+- `C:/Temp/ecclaw-verify/c19-stage1/probe.cjs`
+- `C:/Temp/ecclaw-verify/c19-stage1/probe2.cjs`
+- `C:/Temp/ecclaw-verify/c19-stage1/probe-output.txt`（完整转录）
+
+### 4.1 E2：方向 B —— C17-7.3 乱码的确定性复现
+
+```
+## B. direction B: powershell captures node stdout
+  ps status=0
+--- B ps stdout bytes (what a CP936 console renders)
+  len           : 78
+  utf8          : "娓彛彖娈嬬暀锛氳皟璇曠鍙? 9238 浠嶲ISTENING 路 鎻?弱繘绋?=1234 路 宸查妗璇曞缃疆娆?=2"
+  gbk           : "娓彛彖娈嬬暀锛氳皟璇曠鍙? 9238 浠嶲ISTENING 路 鎻?弱繘绋?=1234 路 宸查妗璇曞缃疆娆?=2"
+  utf8_has_FFFD : false
+```
+
+Node stdout 本身是**合法 UTF-8**（见 §4.4 E4），PS 用 gb2312 解码后再编码 ⇒
+**`端口残留` ⇒ `娓彛彖娈嬬暀`**、`已尝试处置轮次` ⇒ `宸查妗璇曞…`
+⇒ 与 C17-7.3 记录的 `宸查娆呴悊锛…` **同型同源**（均为「GBK 壳包 UTF-8 汉字」）。
+
+**加 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` 后（E2' / probe2 §B2）**：输出即正确中文。
+
+### 4.2 E1：方向 A —— 仓内真实调用点确实毁字节
+
+做法：把 `tools/start-sandbox-electron.ps1` **逐字复制**到临时目录（不动仓内文件），使其 `$root` 解析到一个
+不存在的 electron.exe ⇒ 触发 L32 的中文 `throw`（真实错误路径，非伪造）。
+
+```
+## 1. E1 direction A: node captures powershell.exe Chinese throw (start-sandbox-electron.ps1)
+  spawnSync status: 1 signal=null
+--- E1 stdout raw bytes
+  utf8          : ""
+  gbk           : ""
+--- E1 stderr raw bytes
+  len           : 96
+  utf8          : "找不到 electron.exe：F:\\...\\electron.exe（先 npm install）\r\n"
+```
+
+补充要点（关键，Stage 2 必须照此实现）：
+
+- `spawnSync(..., {encoding:'buffer'})` ⇒ **stderr 是 GBK 字节**，`TextDecoder('gbk')` 解码得到
+  **完全正确的中文** ⇒ 字节**可恢复**，只要不提前用 utf8 解码。
+- `execFileSync(..., {encoding:'utf8'})` 抛错时 `err.stderr` 是**已被 utf8 解码并替换成 U+FFFD 的 String**
+  ⇒ **原始字节不可恢复** ⇒ 现有 `launch-sandbox-instance.cjs` 的写法**必须换成 Buffer 捕获**。
+- `execFileSync` 还把 stderr **继承**给父进程 ⇒ 控制台会同时看到「原始乱码」和（若修复后）「解码后的中文」
+  ⇒ 修复时必须**只解码一次**、避免重复喷洒（R7 的「失败路径把解码后的 stderr 再输出一遍」）。
+
+### 4.3 E3：方向 C —— `Get-Content` 默认 vs `-Encoding UTF8`
+
+```
+  DEFAULT=<乱码>  |UTF8=<正确中文>
+```
+
+⇒ 与 §3.3 一致：**落盘是 UTF-8，PS 默认读是 ANSI ⇒ 只在人工读日志时出错**，机器侧无影响。
+
+### 4.4 E4：对照组 —— Node stdout 重定向到文件
+
+```
+--- E4 redirected file bytes
+  utf8          : "港口残留：调试端口 9238 仍 LISTENING · 残留进程=1234 · 已尝试处置轮次=2"
+  utf8_has_FFFD : false
+```
+
+⇒ **同一串字符在「落盘」路径完全正确**，只在「被 PS 捕获」路径出错
+⇒ 证实：**问题在捕获边界，不在内容生成**。
+
+### 4.5 E5：回退判据自测（Node 侧）
+
+```
+  ascii_in       : "killed: 1234,5678"
+  utf8_cn_in     : "港口残留：调试端口 9238 仍 LISTENING · 残留进程=1234 · 已尝试处置轮次=2"
+  gbk_bytes_in   : "港口残留"（GBK 字节 ⇒ 经回退正确解码）
+  gbk_bytes_utf8 : "��;�B2���"（直接按 utf8 解 ⇒ 乱码，证明确需回退）
+```
+
+### 4.6 A：`.ps1` 侧修正试验（临时副本，仓内未动）
+
+在 `$ErrorActionPreference = 'Stop'`（L18）之后插入**一行 ASCII**：
+
+```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+```
+
+实测：
+
+```
+  patched BOM=True lf=80 crlf=0        （原文件 BOM=True lf=79 crlf=0；字节 5145 -> 5206）
+--- A stderr (OutputEncoding=UTF8)
+  first bytes : e689bee4b88d            （= "找" 的 UTF-8 编码）
+  utf8        : "找不到 electron.exe：F:\\...\\electron.exe（先 npm install）\r\n"
+  utf8_FFFD=False has_BOM=False
+```
+
+要点：
+
+- `UTF8Encoding::new($false)` ⇒ **不写 BOM**（用 `new()` 无参会带 BOM，会破坏首行解析与 `pid=` 正则），
+  实测 `pid=12345` 的字节仍是 `7069643d3132` ⇒ **BOM 会打破正则**，这条必须写死。
+- 插入必须是**字节级**（BOM 保留、CRLF 计数保持 0、纯 LF 不变）⇒ Stage 2 用字节级插入实现，插入后自检
+  `BOM=True, crlf=0, bare_lf=80`。
+
+---
+
+## 5. 口径裁定（R1–R8，逐条写死）
+
+### R1 · 方向 A 必须改为 Buffer 捕获
+
+- 现状 `execFileSync(..., {encoding:'utf8'})` ⇒ 中文 stderr **字节不可恢复**。
+- 裁定：改为 **Buffer 捕获**（`encoding:'buffer'` / `maxBuffer` 显式给足），再交给 §R4 的解码层。
+- 影响面：`tools/lib/launch-sandbox-instance.cjs` 的 A5/A6 两处（`execFileSync` 家族）。
+  **A7 保持不动**（该路径输出纯 ASCII，且改它会扩大风险面）。
+
+### R2 · 方向 B 仓内零代码改动
+
+- 仓内无 PS 捕获 Node 输出的调用点（§3.2）⇒ **不改任何仓内代码**。
+- 处置写进产物正文，供人工执行：
+  - 在需要读 Node 输出的 PS 会话里先设 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`；
+  - 读 Node 写的文件用 `Get-Content -Encoding UTF8`（或 PS 5.1 下 `[IO.File]::ReadAllText($p, [Text.UTF8Encoding]::new($false))`）；
+  - 需要在 PS 里原样转发 Node 输出时用 `cmd /c` 或重定向到文件再 `Get-Content -Encoding UTF8`。
+
+### R3 · 方向 C 不改（红线）
+
+- 落盘已是 UTF-8、机器侧读法已是 utf8 ⇒ **改动只会制造风险**：
+  给 summary 加 BOM 会污染差分器解析行首；改 summary 格式会破坏既有基线比对。
+- 裁定：**不改 summary 格式、不加 BOM、不改 `tools/regress-diff.cjs`**。
+
+### R4 · 单一真源解码层 `tools/lib/ps-decode.cjs`（新建）
+
+导出 `decodePsOutput(buf)`，语义（顺序写死）：
+
+1. `utf8 = new TextDecoder('utf-8', {fatal:false}).decode(buf)`；
+2. **若 utf8 不含 U+FFFD ⇒ 直接返回 utf8**（ASCII 不变；合法 UTF-8 中文不被二次解码）；
+3. `gbk = new TextDecoder('gbk', {fatal:false}).decode(buf)`；
+4. **若 gbk 仍含 U+FFFD ⇒ 返回 utf8**（两者都坏时不制造二次伤害）；
+5. 否则返回 gbk。
+
+附加约束：
+
+- **零新增依赖**：只用 Node 内置 `TextDecoder`；**不得**引入 `iconv-lite` 之类。
+- **小 ICU 降级**：若 `TextDecoder('gbk')` 不可用（构造抛错）⇒ 降级为「纯 UTF-8 + 附带提示」，
+  **绝不抛异常**（不能让解码失败盖掉真实错误）。
+- **已知残余歧义**（写进产物，不假装没有）：若一段 GBK 字节恰好也是**合法 UTF-8**，则第 2 步不会产生 U+FFFD ⇒
+  会按 UTF-8 解（可能解成别字）。这是「先 UTF-8 后 GBK」策略的固有代价；
+  **根治办法是在源侧统一**（R5），本回退层只是兜底。
+
+### R5 · `.ps1` 侧修正：**只改 `tools/start-sandbox-electron.ps1`**
+
+- 在 L18 `$ErrorActionPreference = 'Stop'` 之后**插入一行 ASCII**：
+  `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`
+- **必须**用 `::new($false)`（不带 BOM），否则首行会被 BOM 污染、`pid=` 正则会失效。
+- **`tools/stop-sandbox-electron.ps1` 不改**：其运行时输出全 ASCII（`killed: <ids>`），改了只是噪声。
+- **字节级插入 + 自检**：改后必须满足 `BOM=True`、CRLF 计数 `0`、纯 LF（`bare_lf=80`）。
+- 效果：PS 的中文输出变为**合法 UTF-8 字节** ⇒ Node 侧第 2 步即命中，**零歧义**。
+
+### R6 · `!!` 端口残留告警行：**追加式 ASCII 镜像**（不改中文本体）
+
+- 现状：`tools/run-gui-suites.cjs:350-357` `buildPortResidueWarning` 产出中文串，
+  在 `:855` 由 `console.log` 打印。
+- 裁定：**中文四项逐字保留**，**在行尾追加一段 ASCII 镜像**：
+
+```
+!! 端口残留：调试端口 9238 仍 LISTENING · 残留进程=1234 · 已尝试处置轮次=2 [ascii port=9238 still=LISTENING pids=1234 rounds=2]
+```
+
+- `still` 取值：`LISTENING` / `NOT_LISTENING`；`pids` 取值：pid 串（逗号分隔）/ `NONE`。
+- **只改 `stdout` 那一行**；写进 `gui-summary.txt` 的 `entry` 字段**逐字不变**（summary 格式是差分器基线，红线）。
+- 兼容性：既有自测 `tools/run-gui-suites-selftest.cjs:401-407` 断言
+  `startsWith('!!')` / `includes(port)` / `/LISTENING/` / `/111,222/` / 含 `2` ⇒ **追加式改动后全部仍然成立**
+  ⇒ 既有断言无需改（但 Stage 2 仍**新增**几条针对 ASCII 镜像的断言，只增不改）。
+
+### R7 · Stage 2 写集（5 个文件，逐条写死）
 
 | # | 文件 | 动作 | 约束 |
 |---|---|---|---|
-| 1 | `tools/fixture-guard.cjs` | **新**：`status` / `ensure` / `restart` 三动作 + 世代清单读写 + 取数（pid/CreationDate/Name/CommandLine）+ `--selftest` 形态矩阵 | 零新依赖；只用 node 内置 + `powershell.exe` WMI；**不得**改跑批器既有函数语义 |
-| 2 | `tools/fixtures/fixture-writer.cjs` | **新**：逐字复制 Temp 副本（sha256 `AB8C3D76…`） | 逐字，不改端口 |
-| 3 | `tools/fixtures/fixture-server.cjs` | **新**：逐字复制 Temp 副本（sha256 `C4655761…`） | 逐字，不改端口 |
-| 4 | `tools/run-gui-suites.cjs` | 改：接入 preflight（§8.1 落点）+ 需要夹具的端口集合判定 | **CLI 向后兼容零变化**（`[套件名…]` / `--list` / `--only=` / `ECCLAW_LOG_DIR` / `gui-runner.lock` / `gui-run-scope.json` / SELF·ISOLATED·REAL 三表 / REAL_PHASE_PLANS 多段语义全不变）；既有断言与计数口径逐字不动 |
-| 5 | `tools/run-gui-suites-selftest.cjs` | 改：**新增**（不修改既有断言）跑批器侧接入断言（preflight 落点 / 需要端口集合判定 / fail-closed 时不写 summary） | 只增不改；既有 87 条断言逐字保留 |
+| 1 | `tools/lib/ps-decode.cjs` | **新**：导出 `decodePsOutput(buf)`（R4） | 零新依赖；小 ICU 降级不抛；纯函数便于自测 |
+| 2 | `tools/run-gui-suites.cjs` | 改：R1 的字节捕获 + R4 解码；`!!` 行按 R6 追加 ASCII 镜像；**失败路径**把解码后的 stderr **再输出一次**到 `process.stderr` 并**前置**到异常消息（使崩溃横幅 `跑批器崩溃：…` 里是正确中文） | 退出码语义不变（0/1/2/3）；summary 格式不变；既有断言不改 |
+| 3 | `tools/lib/launch-sandbox-instance.cjs` | 改：A5/A6 两处改 Buffer 捕获 + `decodePsOutput`；**A7 不动** | 异常类型与消息结构保持（`'沙箱实例未回报 pid：'+out` 的**常量部分逐字保留**） |
+| 4 | `tools/run-gui-suites-selftest.cjs` | **只增不改**：新增解码层用例（N1 ASCII / N2 合法 UTF-8 中文 / N3 GBK 回退 / N4 双坏 / N5 混合）+ ASCII 镜像断言 | **不启 Electron、不起真夹具**；既有 110 条断言逐字保留 |
+| 5 | `tools/start-sandbox-electron.ps1` | 改：**插入 1 行 ASCII**（R5） | 字节级插入；BOM 保留；CRLF=0；纯 LF |
 
-- **形态矩阵自测归属**：夹具生命周期的 6 形态（missing / fresh / stale / foreign / 重起失败 / EADDRINUSE 静默死）
-  放在 **`tools/fixture-guard.cjs --selftest`**（自带、自注入探针、**不起 Electron、不起真夹具**）；
-  跑批器侧只留「接入是否正确」的少数几条断言（放 #5）。这样**不新增套件文件**、不改既有套件。
-- **禁改（逐条）**：`electron/**`、`src/**`、`resources/**`、`tools/suites/**`、`tools/lib/**`、
-  `tools/regress-diff*.cjs`、`docs/relay/*.ps1`、`package.json`、`AGENTS.md`、`CLAUDE.md`。
-- **若实施中必须改产品码或套件 ⇒ 立即 `blocked` 回人工**。
+**禁改（逐条）**：`electron/**`、`src/**`、`resources/**`、`tools/suites/**`、`tools/regress-diff*.cjs`、
+`tools/fixtures/**`、`tools/fixture-guard.cjs`、`docs/relay/*.ps1`、`package.json`、
+`tools/stop-sandbox-electron.ps1`、`docs/AGENT-RELAY.md`、`docs/RELAY-ADAPTATION.md`。
+
+**若实施中必须改产品码或套件 ⇒ 立即 `blocked` 回人工。**
+
+### R8 · Stage 3 抽样口径
+
+- **N = 3**（REAL 族），其中 **≥1** 来自 8898 依赖清单（12 套：`poll-subscribe-e2e`、`phase95-e2e`、
+  `phase3r-e2e`、`event-replay-e2e`、`export-guard-e2e`、`event-summary-e2e`、`phase3p-e2e`、
+  `phase3o-e2e`、`sse-e2e`、`phase3t-e2e`、`phase105-e2e`、`phase106-e2e`）。
+- 建议组合：`phase95-e2e` + `phase124-gui-e2e` + 一套 8898 依赖套件（`phase95-e2e` 本身即 8898 族，
+  故可取 `phase95-e2e` / `phase124-gui-e2e` / `poll-subscribe-e2e`）。
+- 沙箱纪律（沿用 C18 口径）：`ECCLAW_SANDBOX=1`、独立虚拟桌面、**不与他人抢前台**、
+  **不得起第二个实例**、**9223 零触碰**、探测用 **TCP connect**（**禁 `cdpAlive`** —— 陈旧实例同样应答）。
+- **先跑自测再跑夹具**：`node tools/run-gui-suites-selftest.cjs` 必须先绿，再起夹具。
+- 收尾核验：9238 无残留进程。
+
+---
+
+## 6. 风险与未做
+
+### 6.1 风险登记
+
+| # | 风险 | 缓解 |
+|---|---|---|
+| K1 | **控制台代码页是环境态，仓内无法 `chcp`**（进程级代码页由宿主决定） | R6 的 ASCII 镜像是最终兜底：任何代码页下端口号/是否 LISTENING/pid/轮次四项可读 |
+| K2 | `execFileSync` 的 stderr **双重路径**（继承 + 捕获） | 修复后**只解码一次**；失败路径显式再输出解码后的文本，否则错误会「静默消失」 |
+| K3 | `.ps1` 改动的 **BOM/LF 回归**（PS5.1 无 BOM 会按 GBK 读、吞 LF ⇒ 端口漂，见历史 phase92 教训） | 字节级插入 + 改后自检 `BOM=True / crlf=0 / bare_lf=80`，并与 HEAD 逐字节比对 diff |
+| K4 | 回退层的**残余歧义**（合法 UTF-8 的 GBK 字节） | R5 在源侧统一，歧义只剩「外部脚本」这一处残余，R6 ASCII 镜像兜底 |
+| K5 | 小 ICU 环境下 `TextDecoder('gbk')` 不可用 | R4 降级为纯 UTF-8，不抛异常 |
+| K6 | 套件/其他工具里的 PS 捕获点不在本链写集内 | 本链不改；列为**下一链候选**（§7） |
+
+### 6.2 本阶段未做
+
+- **未做**：Stage 2/3 的任何代码改动（本阶段工具链零改动，已用 `git status` + 自测确认）。
+- **未做**：受控 A/B 实测（属 Stage 3）。
+- **未做**：全量 L1（本链不改产品码 ⇒ 基线维持 3263 PASS / 8 FAIL / 5 SKIP · 107 套）。
+- **未做**：任何 git 写操作（commit / push 属人工验收点）。
+
+---
+
+## 7. 交给 Stage 2（实施）
+
+1. 按 R7 的 5 个文件实施；R1–R6 逐条落地，**不做二次设计**。
+2. 顺序：先写 `tools/lib/ps-decode.cjs`（纯函数，先自测）→ 改 `launch-sandbox-instance.cjs`（方向 A）
+   → 改 `run-gui-suites.cjs`（方向 A 家族 + `!!` ASCII 镜像 + 崩溃横幅）→ 改 `.ps1`（R5）→ 补自测。
+3. 自测：`node tools/run-gui-suites-selftest.cjs`（既有 110 + 新增，**全绿**）+
+   `node tools/regress-diff-selftest.cjs`（仍 72/72）。
+4. `.ps1` 改后自检：`BOM=True`、`crlf=0`、`bare_lf=80`、`git diff --numstat` 只显示 1 行新增。
+5. `pnpm typecheck` / `pnpm build` 实测通过；MCP 工具恒 **27**；产品码与套件零改动。
+
+## 8. 交给 Stage 3（实测对拍）
+
+1. **正例**：故意触发一次 `start-sandbox-electron.ps1` 的中文错误路径（临时副本，**不得改仓内脚本语义**）
+   ⇒ 断言捕获到的 stderr 是**正确中文**（不是 U+FFFD），且崩溃横幅里中文可读。
+2. **乱码负例**：用**故意不改 `[Console]::OutputEncoding`** 的临时副本跑一次 ⇒ 回退层必须仍能解出正确中文
+   （GBK 字节 → gbk 回退）⇒ 证明「源侧统一」与「捕获侧回退」**双保险各自成立**。
+3. **ASCII 镜像断言**：`!!` 行必须同时含中文四项与 `[ascii port=… still=… pids=… rounds=…]`。
+4. **回归抽样**：按 R8 跑 3 套 REAL 族；`gui-summary.txt` 的**格式与基线逐字同形**（差分器可解析）。
+5. **基线比对**：抽样结果与 L1 基线（3263/8/5）比对，**新增红必须归因**（本链不改产品码 ⇒ 原则上不应新增红）。
+6. 收尾核验：9238 无残留；临时副本与探针脚本清理干净。
+
+---
+
+## 9. 下一链候选（本链不做，留档）
+
+- 仓内**其他** PS→Node 捕获点普查（`tools/lib/**` 之外的文件、CI/构建脚本）。
+- 套件侧（`tools/suites/**`）若存在 PS 捕获点，统一改走 `tools/lib/ps-decode.cjs`（本链写集禁止改套件）。
+- `tools/regress-diff.cjs` 与 summary 的编码口径加固（当前已自洽，仅登记）。
+- 「跑批日志」落盘统一（每套件日志的编码/换行规范）——若出现混编现象再立项。
 
 ---
 
 ## 10. 越界核对（本环写集）
 
-- **仓内改动（全部在 `docs/relay/`）**：`docs/relay/stage-1-inventory.md`（本产物，**覆盖 C17 同名产物**）、
-  `docs/relay/stage-1-c17-inventory.md`（C17 同名产物**复制**归档，**未删除**）、台账 patch 文件。
-- **仓外**：`C:/Temp/ecclaw-verify/c18-s1-fixture-probe.ps1` / `…probe2.ps1`（+ 两份 `.log`）、
-  `c18-s1-*.{out,err}.log`、`c18-decoy-not-a-fixture.cjs`（decoy 探针脚本）。
+- **仓内改动（全部在 `docs/relay/`）**：`docs/relay/stage-1-inventory.md`（本产物，**覆盖 C18 同名产物**）、
+  `docs/relay/stage-1-c18-inventory.md`（C18 同名产物**复制**归档，**未删除**）、台账 patch 文件。
+- **仓外**：`C:/Temp/ecclaw-verify/c19-stage1/`（`probe.cjs`、`probe2.cjs`、`probe-output.txt`、
+  `e1/`、`a/`、`print-cn.js`、`summary-cn.txt`、`redirect-cn.txt`）。
 - **零编辑**：`tools/**`（只读 + 执行）、`tools/suites/**`、`electron/**`、`src/**`、`resources/**`、
   `docs/relay/*.ps1`、`package.json`。
 - **零 git 写操作**（commit / push 属人工验收点）。
-- **实验垃圾已收干净**（实测）：探针收尾 `port 8897 owner after = 0` · `port 8898 owner after = 0`；
-  **9223 / 9231 / 9238 / 9239 全程零触碰**（探针只碰 8897/8898）。
+- **零端口副作用**：本阶段只跑了 PowerShell/Node 子进程，未起 Electron、未起夹具、
+  **9223 / 9231 / 9238 / 9239 / 8897 / 8898 全程零触碰**。
 
 ---
 
-## 11. 交给 Stage 2（实施）
+## 11. 自审表（Stage 1 验收逐条自查）
 
-1. 按 §9 的 5 个文件实施；§5/§6/§7/§8 的裁定**逐条落地**（不做二次设计）。
-2. 先落 `tools/fixtures/*.cjs` 两份逐字副本（sha256 核对），再写 `tools/fixture-guard.cjs`，最后接跑批器。
-3. 自测：`node tools/fixture-guard.cjs --selftest`（6 形态矩阵全绿）+
-   `node tools/run-gui-suites-selftest.cjs`（既有 87 条 + 新增，逐条绿）+
-   `node tools/regress-diff-selftest.cjs`（仍 72/72）。
-4. CLI 向后兼容自检：`--list` 三表行逐字不变；`ECCLAW_LOG_DIR` 指向临时目录时能自建；
-   `gui-run-scope.json` / `gui-runner.lock` 落盘不变。
-5. `pnpm typecheck` / `pnpm build` 实测通过；MCP 工具恒 **27**；产品码与套件零改动。
-6. **不得**顺手改任何既有断言或放宽判据（红线）。
-
-## 12. 交给 Stage 3（实测对拍）
-
-1. **正例**：夹具本轮已起 ⇒ preflight 判新鲜 ⇒ **不重启**（比对 pid 前后一致）。
-2. **核心负例**：人为用旧世代夹具占住 8897/8898（`CreationDate` 早于本轮起点）⇒ preflight 判陈旧 ⇒ 精确重起 ⇒
-   **只杀匹配夹具名的那一个** ⇒ 跑批后 `agent-guard` 复跑。
-3. **受控 A/B（补 C17 §4.4 归因缺口）**：旧世代在位 vs 新世代在位各跑一次 `agent-guard`，对拍 PASS/FAIL 明细
-   ⇒ 给 C17 的 2/5 ↔ 7/0 归因定性（成立 / 不成立），如实记录。
-4. **守卫负例**：非夹具进程占 8897 ⇒ fail-closed + **不得杀**（杀完复查 pid 仍在）。
-5. **EADDRINUSE 静默死检出**：起第二个夹具撞端口 ⇒ 必被 preflight 检出（不带着病开跑）。
-6. 定向重跑清单以 §2.3 的 19 个套件为准（8897 族 8 + 8898 族 12，`export-guard` 重叠）。
-7. 收尾核验：9238 残留为空、残留 electron 归 0；夹具处置（默认留在位）写进产物。
-
----
-
-## 13. 本阶段未做 / 待人工知悉
-
-- **未做**：端到端的 `agent-guard` 2/5 ↔ 7/0 受控 A/B（需 Electron + 真实 profile + LLM agent）⇒
-  按计划归属 Stage 3（§12.3）。本阶段只做了**确定性机械内核**的复现（§4.2/§4.3）。
-- **未做**：C17 §7.2 的两个既存红点（`poll-subscribe` 2 条 / `whitelist` 4 条）根因定性 ⇒ 仍是下一链候选。
-- **未做**：全量 L1（本链工具侧零产品码改动 ⇒ 基线维持 3263 / 8 / 5）。
-- **未做**：任何 git 写操作（commit / push 属人工验收点）。
-- **待人工知悉**：`tools/fixtures/` 将新增两份夹具副本（Stage 2）；`docs/relay/stage-1-c17-inventory.md`
-  是 C17 同名产物的归档副本（复制，未删原件）。
+| 计划文档 Stage 1 验收项 | 结论 | 证据 |
+|---|---|---|
+| 编码边界普查（PS→Node / Node→PS 两条） | ✅ | §3.1 / §3.2（含邻接方向 C，§3.3） |
+| 乱码复现（确定性、真实命令） | ✅ | §4.1（方向 B，产出 `娓彛彖娈嬬暀`）/ §4.2（方向 A，GBK 字节 + utf8 解码毁字节） |
+| 回退判据（先 UTF-8 后 GBK） | ✅ | §4.5 E5 实测 + R4 写死 + K4 残余歧义登记 |
+| 工具链零改动 | ✅ | §10；`git status` 仅 `docs/` 变化；自测 110/0 绿 |
+| 交给 Stage 2 的写集与约束明确 | ✅ | R7（5 文件 + 禁改清单） |
+| Stage 3 抽样口径明确 | ✅ | R8（N=3、8898 依赖、沙箱纪律、收尾核验） |
+| 产品码与套件零改动 | ✅ | R7 禁改清单 + §10 |

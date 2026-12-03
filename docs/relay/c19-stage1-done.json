@@ -1,0 +1,19 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "verdict": "pass",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "toolchain_changed": false,
+    "product_code_changed": false,
+    "suites_changed": false,
+    "key_findings": "Direction A (PS output -> Node capture) exists in repo and destroys bytes: launch-sandbox-instance.cjs uses execFileSync with encoding utf8, PS5.1 Chinese stderr is GBK bytes, utf8 decode yields U+FFFD and the raw bytes are unrecoverable. Direction B (Node output -> PS capture) has no in-repo call site, so repo code changes zero; the C17-7.3 mojibake was reproduced deterministically as UTF-8 bytes decoded and re-encoded by gb2312 (port residue -> mojibake), same shape as C17. Direction C (Node file -> PS read) artifacts are already UTF-8, do not change.",
+    "rulings": "R1 buffer capture for direction A; R2 direction B zero code change, human procedure documented; R3 direction C unchanged; R4 new single-source tools/lib/ps-decode.cjs exporting decodePsOutput(buf): utf8 first, gbk fallback only when utf8 contains U+FFFD, gbk result used only when it has no U+FFFD, degrade to utf8 on small ICU and never throw; R5 only tools/start-sandbox-electron.ps1 changes, insert one ASCII line [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) after line 18, byte-level insert keeping BOM and pure LF; R6 the port residue warning line keeps its four Chinese items and appends an ASCII mirror bracket; R7 stage 2 write set is 5 files; R8 stage 3 samples N=3 REAL suites including at least one 8898 dependent suite.",
+    "stage2_write_set": "tools/lib/ps-decode.cjs (new); tools/run-gui-suites.cjs (modify); tools/lib/launch-sandbox-instance.cjs (modify); tools/run-gui-suites-selftest.cjs (add-only); tools/start-sandbox-electron.ps1 (modify, one line). Forbidden: electron/**, src/**, resources/**, tools/suites/**, tools/regress-diff*.cjs, tools/fixtures/**, tools/fixture-guard.cjs, docs/relay/*.ps1, package.json, tools/stop-sandbox-electron.ps1.",
+    "next_artifact": "docs/relay/stage-2-inventory.md"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "6c600ff4-30dd-44c9-8d11-281a19811d4c",
+  "notes_append": [
+    "C19 stage 1 done [1203-0954]: forensics + encoding-criteria ruling, toolchain zero change (git status shows only docs/relay edits; selftest 110 PASS / 0 FAIL). Mojibake root cause proven at the capture boundary, not in content generation. Artifact: docs/relay/stage-1-inventory.md (C18 same-name artifact archived as docs/relay/stage-1-c18-inventory.md)."
+  ]
+}

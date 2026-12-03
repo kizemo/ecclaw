@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 C19 forensics and encoding-criteria ruling (encoding boundary census + mojibake repro + fallback criterion, zero toolchain change) [1203-0954]",
+    "session_id": "cad828da-9b88-4fee-8a4c-0e30c1cd7a8b",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": "docs/relay/stage-1-inventory.md (new C19 artifact); docs/relay/stage-1-c18-inventory.md (C18 same-name artifact archive copy); docs/relay/c19-stage1-*.json (ledger patch files); tools/** read+execute only (zero edits); temp probes under C:/Temp/ecclaw-verify/c19-stage1/",
+    "acceptance": "Stage 1 only: encoding boundary census (PS->Node and Node->PS), deterministic mojibake repro with real commands and real bytes, fallback criterion ruling (utf8 first, gbk on U+FFFD via built-in TextDecoder, zero new deps), Stage 2 write set and Stage 3 sampling scope fixed. Toolchain zero change: product code and suites untouched."
+  }
+}

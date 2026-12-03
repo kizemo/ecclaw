@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（163 个阶段） | §5.x 各小节，§5.168 为最新 |
+| 逐阶段交付流水（164 个阶段） | §5.x 各小节，§5.169 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6162,6 +6162,44 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **交人工**：本链全部改动（5 工具 + 4 份 inventory + 4 份 C17 归档副本 + 计划文档 + 台账 + README/task.md）
   仍在工作树未 commit；git commit / push / tag 是人工验收点；**禁 `git add -A`**（另有 5 个历史遗留未跟踪文件）。
 
+## 5.169 日志捕获代码页修复：UTF-8/GBK 单一真源解码层（源侧钉 UTF-8 + 告警行 ASCII 镜像）（第一百六十四阶段 · 接力 C19 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261203-095429` / tag `1203-0954`，4/4 done，锁已释放）；计划 `docs/plan-relay-next16.md`；证据
+> `docs/relay/stage-1-inventory.md` / `stage-2-inventory.md` / `stage-3-inventory.md` / `stage-4-inventory.md`（C18 同名产物已归档为 `stage-*-c18-inventory.md`，原件未删）；
+> 终版交接 `handoff-ecclaw-c19-done-2026-12-03.md`。
+> **L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套）**（本链零产品码 / 零套件改动 ⇒ 不跑全量 L1）。
+
+- **问题（stage 1 取证，C17 §7.3 / C18 候选⑩）**：跑批器以 `encoding:'utf8'` 捕获 `powershell.exe` 输出，而 PS5.1
+  默认按 GBK 写中文 ⇒ **字节在捕获一刻即被解码成 U+FFFD，不可恢复**（`宸查娆呴悊` 式乱码）；`!!` 端口残留告警行的
+  关键四项（端口 / 是否 LISTENING / 残留 pid / 处置轮次）在 GBK 控制台下丢失。
+- **做成（stage 2，5 文件全在 `tools/`，产品码 / 套件零改动）**：`tools/lib/ps-decode.cjs`（**新**：单一真源解码层——
+  Buffer 捕获 ⇒ 先按 UTF-8 解 ⇒ 见 U+FFFD 再按 GBK 重解 ⇒ 双坏退回 UTF-8；`TextDecoder('gbk')` 不可用降级 `gb18030`；
+  **永不抛**；**零新增依赖**）· `tools/run-gui-suites.cjs`（PS 捕获点全改走解码层，**CLI 逐字不变**）·
+  `tools/run-gui-suites-selftest.cjs`（**只增不改**：既有 110 条逐字保留 + T18 组 32 条编码矩阵 ⇒ 基线 110 → **142**）·
+  `tools/start-sandbox-electron.ps1`（L18 后**字节级单行**插入 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`
+  把源侧输出钉死 UTF-8；**BOM 保留 · CRLF=0** · 语义/CLI/输出行格式不动）· `tools/lib/launch-sandbox-instance.cjs`
+  （仓内调用点改走同一解码层）。`!!` 告警行**中文四项逐字保留 + 行尾追加 ASCII 镜像**
+  （`[ascii port=… still=… pids=… rounds=…]`）⇒ **任何代码页下关键信息都可读**；summary `entry` 逐字不变（差分器基线红线）。
+- **门禁（stage 3 实测 + stage 4 复跑）**：正负例对拍 **ALL PROBES PASS（6 组）**——负例按修正口径构造
+  （复制仓内 `.ps1` 再删那一行、保 BOM，绝不手工拼 BOM）；A1 旧捕获已正确 = R5 源侧钉 UTF-8 生效的证据。
+  定向抽样 **N=3 REAL**（`phase95` · `phase124-gui` · `poll-subscribe`，4 条套件记录）= **636 PASS / 2 FAIL / 2 SKIP**；
+  差分器 `added=0` `mustRecheck=0` `healed=1` `lost=0` `missingPlanned=0`。自测 **142/0** + 差分器 **72/0**（逐字不变）；
+  `pnpm typecheck` / `pnpm build` 通过；9223 全程零触碰；9223/9231/9238/9239/8897/8898 收尾全 EMPTY、残留 electron 0。
+- **口径成文（stage 4 §4/§5，长期引用）**：**双保险 = 源侧 UTF-8（覆盖仓内）+ 捕获侧 GBK 回退（覆盖仓外）**，非冗余。
+  **方向 B（PS 捕获 Node 输出）仓内零调用点**（R2 裁定零代码改动）⇒ 落地为**人工规程**：读文件必 `-Encoding UTF8`、
+  跑前先设 `[Console]::OutputEncoding`、要转发先落盘再按 UTF-8 读；看到 ``/`宸查` = 解码口径错而非内容坏。
+  **方向 C（PS5.1 默认 `Get-Content` 读 UTF-8 产物）仍乱码**（R3 裁定不改 summary 格式），关键四项靠 ASCII 镜像可读。
+  残余歧义如实登记：合法 UTF-8 的 GBK 字节会按 UTF-8 解——根治靠源侧统一，回退层只是兜底。
+- **红线不变**：MCP 工具恒 27、零新增依赖、不新建套件、**不放宽任何既有断言**、`electron/**` `src/**` `resources/**`
+  `tools/suites/**` 零改动（`git diff --numstat -- tools` = 4 改 1 新，恰好落在 R7 声明写集内）。
+- **本链新发现 4 条（→ `docs/plan-relay-next17.md` 候选 ⑪–⑭，本链未动手）**：方向 C 的**仓内可读性载体**缺口 ·
+  方向 B 的**规程载体**缺口（规程目前只在链产物里）· 仓内其它 PS 捕获点**普查**缺口（套件在 C19 写集禁改区）·
+  `.ps1` 受 `core.autocrlf` 归一化**未来 checkout 变 CRLF** 的隐患（phase92 同族口子，候选做法 = `.gitattributes`
+  固定 `.ps1` 为 LF，**属仓级配置需人工批准写集**）。
+- **交人工**：本链全部改动（5 工具文件 + 4 份 inventory + 4 份 C18 归档副本 + 8 笔台账 patch + 归档副本 +
+  两份计划文档 + README/task.md）仍在工作树未 commit；活台账 `docs/relay.json`（`status=done`）起链前须由人
+  **move** 腾位；git commit / push / tag 是人工验收点；**禁 `git add -A`**（另有 5 个历史遗留未跟踪文件不提交也不删）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6196,10 +6234,24 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 
 ## 8. 当前状态与第二阶段候选
 
-**当前状态（2026-12-03）**：接力链 C18「跑批前夹具世代校验」四环收官（§5.168 / 第一百六十三阶段），
+**当前状态（2026-12-03）**：接力链 C19「日志捕获代码页修复」四环收官（§5.169 / 第一百六十四阶段），
 **L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套 · 3 套有红 · ZERO=0 · 缺段=0）**
 （本链零产品码 / 零套件改动 ⇒ 不跑全量 L1）。
-**跑批前夹具世代由工具链自己判**：C17 §7.1（8897/8898 夹具 `EADDRINUSE` 静默死掉 ⇒ 跑批连到上一轮的夹具）已修——
+**跑批器对 PowerShell 输出的捕获已收敛为单一真源解码层**：C17 §7.3（`!!` 中文告警行在 GBK 控制台乱码）已修——
+① **解码层** `tools/lib/ps-decode.cjs`（新）：Buffer 捕获 ⇒ 先按 UTF-8 解 ⇒ 见 U+FFFD 再按 GBK 重解 ⇒ 双坏退回 UTF-8
+（小 ICU 降级 `gb18030`；**永不抛**；零新增依赖），跑批器与 `launch-sandbox-instance.cjs` 的 PS 捕获点全改走它
+（**CLI 逐字不变**）；② **源侧钉死**：`tools/start-sandbox-electron.ps1` 字节级单行插入
+`[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`（BOM 保留 · CRLF=0）；
+③ **告警行 ASCII 镜像**：`!!` 行中文四项逐字保留 + 行尾追加 `[ascii port=… still=… pids=… rounds=…]`
+⇒ 任何代码页下关键信息可读（summary `entry` 逐字不变，差分器基线红线不动）；
+④ **方向 B（PS 捕获 Node 输出）仓内零调用点**（R2 裁定零代码改动）⇒ 成文为人工规程（stage-4 §5：读文件必
+`-Encoding UTF8`、跑前先设 `[Console]::OutputEncoding`、要转发先落盘再按 UTF-8 读）；
+**方向 C（PS5.1 默认 `Get-Content` 读 UTF-8 产物）未修**（R3 裁定不改 summary 格式，关键四项靠 ASCII 镜像可读）。
+实测：自测 **142/0**（基线 110 + T18 组 32，只增不改）+ **72/0**（差分器，逐字不变）· 正负例对拍 6 组
+ALL PROBES PASS · N=3 REAL 抽样（`phase95`/`phase124-gui`/`poll-subscribe`）636 PASS / 2 FAIL / 2 SKIP、
+差分器 `healed=1` `lost=0` · `electron/**` `src/**` `resources/**` `tools/suites/**` 零改动 ·
+9223/9231/9238/9239/8897/8898 收尾全 EMPTY · 残留 electron 0 · MCP 恒 27 · 零新增依赖。
+**C18 的成果同时在位**（§5.168 / 第一百六十三阶段）：**跑批前夹具世代由工具链自己判**：C17 §7.1（8897/8898 夹具 `EADDRINUSE` 静默死掉 ⇒ 跑批连到上一轮的夹具）已修——
 ① **夹具入仓**：`tools/fixtures/fixture-writer.cjs`（8897）+ `fixture-server.cjs`（8898）是 Temp 脚本的**逐字副本**
 （sha256 一致，**仓内副本是被启动的那一份**，Temp 降级为派生物，漂移只提示不判红）；
 ② **世代判据** = 端口属主 WMI `CreationDate ≥ 本轮起点 − 2 s`（秒级精度 ⇒ 2 s 容差），
@@ -6269,14 +6321,18 @@ MCP 工具数恒 27、零新增依赖不变。
 ⑦ 差分器 `--scope=` 显式路径**负例**未实测 · ⑧ 两个既有红点（`poll-subscribe` / `whitelist`）**根因取证**
 （取证前不动产品码）· ⑨ **夹具世代校验**（跑批前核对 8897/8898 夹具 `CreationDate` 属本轮，杜绝陈旧夹具假红）
 **⇒ 已在本链（C18）完成，不再留作候选** ·
-⑩ 中文告警的**日志捕获代码页**（GBK ⇒ UTF-8，不改产品行为）·
+⑩ 中文告警的**日志捕获代码页**（GBK ⇒ UTF-8，不改产品行为）**⇒ 已在本链（C19）完成，不再留作候选** ·
 ⑪ **世代清单加 `previousState`**（C18 新发现：清单 `state` 写的是处置后终态）·
 ⑫ **自测与在位夹具的秩序**（C18 新发现：跑批器自测 T17 ④ 会主动杀掉在位 8898 ⇒ 跑批纪律「先跑自测、再补夹具」）·
 ⑬ **C17 `agent-guard` 5 条红的真因取证**（C18 新发现：A/B 已排除「陈旧计数」，真因未定性，需 n>1 重复观测）；
+**C19 新发现 4 条**（→ `docs/plan-relay-next17.md` 候选 ⑪–⑭）：方向 C 的**仓内可读性载体**缺口 ·
+方向 B 的**规程载体**缺口 · 仓内其它 PS 捕获点**普查** · `.ps1` 受 `core.autocrlf` 归一化**未来 checkout 变 CRLF**
+的隐患（`.gitattributes` 固定 LF，**需人工批准写集**）；
 明文密码页 = 安全红线不做；已保存密码 = 无后端不做。
 （**C15 收官总账候选 ①②③ 已在 C16 链完成**：跑批器 `ECCLAW_LOG_DIR` 自建 · 差分器同轮校验 / 提示 ·
 差分器「定向重跑模式」——不再留作候选。**C16 收官总账候选 ①（跑批收尾核验调试端口释放）已在 C17 链完成**——
-不再留作候选。**C17 收官总账候选 ⑨（夹具世代校验）已在 C18 链完成**——不再留作候选。）
+不再留作候选。**C17 收官总账候选 ⑨（夹具世代校验）已在 C18 链完成**——不再留作候选。
+**C18 收官总账候选 ⑩（日志捕获代码页）已在 C19 链完成**——不再留作候选。）
 **交人工复验**：本链全部改动仍在工作树未 commit（git 属人工验收点，禁 `git add -A`）·
 phase96「发送有可见结果」的在线半条当前 SKIP（需活内核跑一次）· whitelist 看门狗未在活界面目视 ·
 C12 留项：分离窗 OS 级窗口态（最小化/最大化/全屏）真机未点过 · 失焦降灰未人工目视。

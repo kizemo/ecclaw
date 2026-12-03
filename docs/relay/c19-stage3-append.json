@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "stage 3 C19 measured head-to-head (positive case + mojibake negative case + regression sampling) [1203-0954]",
+    "session_id": "57373c58-b249-4291-ae37-c52dd8329ac3",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": "docs/relay/stage-3-inventory.md (new C19 artifact); docs/relay/stage-3-c18-inventory.md (C18 same-name artifact archive copy, copy only, never delete); docs/relay/c19-stage3-*.json (ledger patch files); temp probes under C:/Temp/ecclaw-verify/c19-stage3/; tools/** read+execute only, zero edits in this stage. Forbidden and untouched: electron/**, src/**, resources/**, tools/suites/**, tools/regress-diff*.cjs, tools/fixtures/**, tools/fixture-guard.cjs, docs/relay/*.ps1, package.json.",
+    "acceptance": "Stage 3 measurement only, no product or suite change: (a) re-run the positive/negative probe with the CORRECTED criterion (positive = A1 decodes to correct Chinese under the new capture; negative = A2 is mojibake under the OLD utf8 capture and still correct Chinese under the NEW capture); (b) build the A2 copy by copying the repo tools/start-sandbox-electron.ps1 and deleting the [Console]::OutputEncoding line so the BOM survives, never by hand-writing a BOM; (c) idempotence over repeated captures; (d) direction C negative case; (e) R6 ASCII mirror verification; (f) selftest re-run; (g) regression sampling of N=3 REAL suites per R8 with at least one 8898-mock dependent suite, fixture preflight checked first per the phase122 lesson, and a jitter-aware diff judgement where every red is attributed to environment or to a real regression. Evidence: probe ALL PROBES PASS, run-gui-suites-selftest 142 PASS / 0 FAIL, regress-diff-selftest 72 PASS / 0 FAIL, 3 REAL suites sampled with zero added red points, port teardown verified."
+  }
+}
