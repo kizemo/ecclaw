@@ -108,6 +108,44 @@
 - **必须纯 LF**（CRLF 计数 0）；改动用**字节级插入**，改后自检 `BOM=true / crlf=0`。
 - **必须用 `::new($false)`**：带 BOM 写法（`new($true)` 或 `UTF8` 别名）会污染首行并让 `pid=` 正则失效。
 
+### 4.1 换行口径：从「人工纪律」升级为「仓库级保证 + 纪律双保险」（C21 新增）
+
+仓根 `.gitattributes` 已落库一行规则（**本仓唯一的仓级换行约束**）：
+
+```gitattributes
+*.ps1 text eol=lf
+```
+
+| 层 | 谁保证 | 覆盖什么 |
+|---|---|---|
+| **仓库级保证（新）** | 仓根 `.gitattributes` 的 `*.ps1 text eol=lf` | **任何机器**上的 checkout / clone：`.ps1` 恒落 **LF**；且日后提交的 CRLF `.ps1` 会被规范化入库 |
+| **纪律双保险（保留）** | §4 的三条铁律 + 跑批器自测 `⑩ .ps1 仍为纯 LF（CRLF 计数=0）` | 人工改完的自检，以及**属性尚未入库时**的兜底 |
+
+**为什么必须是 `.gitattributes` 而不是 `core.autocrlf`**：本机 `core.autocrlf=true` 来自 **system 级**
+（`--local` / `--global` 皆空）⇒ 改本地 config 既越权又不可移植（换机器即失效）；
+`.gitattributes` 的属性优先级最高，是唯一**可入库、跨机生效**的修法。**禁改 `core.autocrlf`（任何级别）。**
+
+**范围**：**只管 `*.ps1`**。仓内其它文件类型（`.md` / `.json` / `.cjs` / `.ts`）落 CRLF 无功能风险，
+不纳入约束——避免 `git add --renormalize` 波及全仓历史文件、放大 blast radius。
+
+**BOM 与 EOL 是两个正交维度**：`.gitattributes` 的 `text` 属性**只管换行，不碰 BOM**（git 从不剥 BOM）
+⇒ 「保 BOM」与「纯 LF」互不冲突，两条都要守，但**互不替代**（修 CRLF 修不掉 BOM 缺失；加 BOM 也管不住换行）。
+
+**⚠ 已知非阻塞项**：`core.autocrlf=true` 会把 `.gitattributes` **自身**在别的机器上重写成 CRLF。
+实测 git **解析 CRLF 形式的 `.gitattributes` 完全正常**（属性照常生效；垃圾覆盖后强制重写，`.ps1` 仍落 LF），
+但 git 会在 `git add` 时打印一行 `LF will be replaced by CRLF the next time Git touches it`（**仅提示，无功能影响**）。
+若日后想连这条提示也消除，可再加一行自指规则 `.gitattributes text eol=lf`——**C21 未加**，以保持
+「只管 `.ps1`」的范围裁定不扩大；此项留给后续链/人工裁决。
+
+**CRLF 影响面（阶段 1 判定 · 官方级复现由链环 3 出清单）**：仓内既有断言中，CRLF 落盘的 `.ps1`
+**只有一处真破**——跑批器自测 `tools/run-gui-suites-selftest.cjs` 的 `⑩ .ps1 仍为纯 LF（CRLF 计数=0）`；
+其余路径（`pid=` 正则、`killed:` 行、`!!` 告警字段切分、`ps-decode` 解码层、闸门 sha256/CAS、
+`get-window-icon.ps1` 的 PNG 产物）经实测均**不敏感**。逐条判定见 `docs/relay/stage-1-inventory.md` §3。
+
+**换行自检的落盘思路（只增不改 · 本环未落地）**：仓内**已有**该断言（自测 `⑩`），故**无需新增**；
+若日后要在 `tools/` 侧再加一道（如「所有 tracked `.ps1` 的 CRLF 计数=0」汇总断言），
+口径必须是**只增断言、不放宽/删除任何既有断言**，且属**独立写集**（C21 环 2 写集不含 `tools/`，本环零改）。
+
 ---
 
 ## 5. 只读工具 `tools/read-run-log.ps1` 用法
@@ -134,4 +172,6 @@ pwsh -NoProfile -File tools/read-run-log.ps1 -Path gui-phase95.log
 | 只读工具 | `tools/read-run-log.ps1` |
 | 被读产物 | `$ECCLAW_LOG_DIR`（缺省 `C:/Temp/ecclaw-verify`）下 `gui-summary.txt` / `gui-<suite>.log` / `gui-run-scope.json` / `gui-run-abort.json` / `fixture-generation.json` / `fixture-<port>.err.log` |
 | 历史链证据（不复述口径，只引用） | `docs/relay/stage-4-inventory.md`（C19 末环）· `docs/relay/stage-1-inventory.md`（C20 裁定 R1–R7） |
+| C21 换行口径链证据 | `docs/relay/stage-1-inventory.md`（影响面逐条判定 · 同名文件已被 C21 覆盖，副本见 `stage-1-c20-inventory.md`）· `docs/relay/stage-2-inventory.md`（`.gitattributes` 落地 + SOP 增补 + 零漂移复核） |
+| 仓级换行约束 | 仓根 `.gitattributes`（`*.ps1 text eol=lf`）——唯一真源，本表与 §4.1 都不重复定义规则 |
 | 基线 | 跑批器自测 142/0 · 差分器自测 72/0 · L1 3263 PASS / 8 FAIL / 5 SKIP（107 套 · C13 run191）· MCP 27 · 新增依赖 0 |
