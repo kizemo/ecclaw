@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C21 stage-3 measured A/B (positive: clone + .gitattributes => LF checkout; negative: CRLF copy of 8 .ps1 => real break isolated to selftest T18 ⑩ crlf===0)",
+    "session_id": "e4b04301-a575-4397-a75e-d65a0f8f6a17",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c20-inventory.md",
+      "docs/relay/c21-stage3-*.json"
+    ],
+    "acceptance": "Positive: fresh clone + repo .gitattributes => check-attr text=set eol=lf; garbage-overwrite + checkout-index -f => 8/8 .ps1 land LF byte-identical to repo originals (45524/25728/30325/64019/1901/3253/5206/2099), BOM distribution unchanged; local core.autocrlf=true must NOT beat the eol attribute => still 8/8 crlf=0. Negative: CRLF copy of the same 8 .ps1 (repo untouched, proven by probe) => run-gui-suites-selftest 141/1 with the single red = T18 ⑩ 'crlf===0' (crlf=80); regress-diff-selftest 72/0 unchanged; read-run-log LF vs CRLF byte-identical output (129 B, GBK re-decode correct, no U+FFFD); relay-ledger gate under pwsh: CRLF copy and LF repo produce identical output; CRLF patch file parsed correctly (JSON+key validation passes, refused at CAS as expected). False reds proven NOT caused by CRLF: PS5.1 powershell.exe lacks Get-FileHash (fails identically for LF and CRLF copies); clone 'w/crlf' before the policy file lands; clone 'git status' M on 8 .ps1 is a stat-cache artifact (git diff --exit-code rc=0, cleaned hash == index blob). Gates: pnpm typecheck green, pnpm build rc=0, MCP tool count still 27, zero new dependencies, redline clean (no tracked-file changes). Dual selftests re-run in-session: 142/0 and 72/0."
+  }
+}

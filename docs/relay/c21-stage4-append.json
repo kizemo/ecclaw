@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C21 stage-4 closeout (final inventory: four-ring recap, target-closure check, acceptance reconciliation, honest list, baselines, human follow-ups, next-batch candidate pointers, chain close status=done)",
+    "session_id": "f07a5b04-28b9-4f86-a23e-ad89a60d4551",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c20-inventory.md",
+      "docs/relay/c21-stage4-*.json"
+    ],
+    "acceptance": "stage-4-inventory.md landed (four-ring recap table with a per-clause target-closure check against the C21 target sentence, one-row-per-stage acceptance reconciliation, honest list pointing at stage-3-inventory.md section 7 without restating it, baseline table 142/0 + 72/0 + L1 3263/8/5 over 107 suites (C13 run191, not re-run), human follow-up list (git commit/push + real-clone re-verification + root-file pointer + ledger archive-and-move + environment item + known non-blocking .gitattributes self-rule), next-batch candidate pointers); C20 artifact archived as stage-4-c20-inventory.md (8454 B, copy not delete) before overwrite, completing the four-ring C20 archive set; two ledger patches committed in order (append_stage id=4 then stage_done id=4 + stage_fields + notes_append + ledger_docs_append + bump_current_stage + set_status=done + next_session_id cleared); status=done only with all four stages done and blocked_on empty; lock released; no next session started; no next prompt written; zero code/SOP/.ps1/product/suite/runner/summary/differ edits; zero git writes"
+  }
+}

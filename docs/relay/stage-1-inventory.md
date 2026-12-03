@@ -1,124 +1,222 @@
-# Stage 1 · C20 取证与口径裁定（C19 读码规程的仓内常驻载体 · 候选 #11+#12）
+# C21 · Stage 1 取证与口径裁定（`.ps1` 换行口径固定）
 
-> 链 `relay-chain-20261203-132419` · 标签 `[1203-1324]` · link `relay-01of04` · session `408b1345-6472-465b-8959-37fa9f44a15c` · 2026-12-03
-> 目标：**C20 = C19 读码规程的仓内常驻载体**（#11 方向 C 读日志给仓内可读性载体，不动 summary 格式；#12 方向 B「PS 捕获 Node 输出」正确做法写进常驻文档一处）；产品码、套件、summary 格式、差分器零改动。
-> 计划真源：`docs/plan-relay-next17.md`（含 B33 用户裁决 + 额度裁决「已换模型，不管额度」）。
-> 同名归档：C19 的 `stage-1-inventory.md` 已先 `cp` 为 `docs/relay/stage-1-c19-inventory.md`（**复制，原件未删**，沿用 C19 处理 C18 同惯例）。
-> 本环性质：**只读取证 + 写本产物/归档副本/台账 patch**；`tools/**`、`docs/` 常驻文档、产品码 **零改动**；零 git 写。
-
----
-
-## 1. 结论摘要
-
-1. **#11/#12 的「仓内无常驻载体」缺口成立**（§2 实测）：编码规程全文目前**只存在于 C19 链产物**
-   `docs/relay/stage-4-inventory.md` §4/§5；`AGENTS.md` 对 `UTF-8/编码/乱码/Encoding` **零命中**；
-   `docs/` 下无任何常驻编码文档（`OutputEncoding` 命中全在 relay 链产物与 plan 文档）。
-2. **裁测定稿（R1–R7，§3）**：常驻载体 = 新建 **`docs/PS-ENCODING-SOP.md`**（规程文档，唯一真源）
-   + 新建 **`tools/read-run-log.ps1`**（只读小工具）；**存量文件一个不改**，根级 `AGENTS.md`/`CLAUDE.md` 不动（§3 检测器写集外，指针登记为收尾人工项）。
-3. Stage 2 可直接按 §3 写集实施，不做二次设计；Stage 3 按 §4 验收对拍。
+> 链 `relay-chain-20261203-162502` · 标签 `[1203-1625]` · link `relay-01of04` · session `c57f35c1-0053-4b05-86df-b5b373335c45` · 2026-12-03
+> 目标：**C21 = 固定仓内 `.ps1` 换行口径**（新增 `.gitattributes`，消除 `core.autocrlf=true` 导致的未来 checkout/clone 落 CRLF），并**实测** CRLF 对链上既有断言的真实影响面（真破/假破清单，不预设结论）；除 `.gitattributes` 外零 `.ps1` 字节改动，产品码 / 套件 / summary / 差分器零改动。
+> 计划真源：`docs/plan-relay-next18.md`（C21 四环设计 · 环 1）
+> 同名归档：C20 的 `stage-1-inventory.md` 已先 `cp` 为 `docs/relay/stage-1-c20-inventory.md`（**复制，原件未删**，沿用 C20 处理 C19 同惯例）。**环 2 写 `stage-2-inventory.md` 前必须先 `cp` 为 `stage-2-c20-inventory.md`**，环 3/环 4 同理。
+> 本环性质：**只读取证 + 写本产物 + 归档副本 + 台账 patch**；`tools/**`、`docs/` 常驻文档、产品码 **零改动**；**零 git 写**（所有实验在 `C:\Temp` 的临时克隆里做）。
 
 ---
 
-## 2. 取证（本环亲测，全部只读）
+## 0. 结论摘要（先结论后细节）
 
-### 2.1 载体缺口证据
-
-| 探针 | 命令/方式 | 结果 |
+| # | 结论 | 性质 |
 |---|---|---|
-| E1 根家规无编码条款 | `AGENTS.md` grep `UTF-8\|UTF8\|编码\|Encoding\|乱码\|代码页\|chcp\|GBK\|Get-Content` | **0 命中**（仅有沙箱启动器/relay 条款族） |
-| E2 docs/ 无常驻编码文档 | `docs/*.md` grep `OutputEncoding\|Encoding UTF8\|ReadAllText` | 12 个命中文件**全部**是 `docs/relay/stage-*-inventory.md`（C19 链产物）与 `docs/plan-relay*.md`（候选登记）；无一份「常驻规程」 |
-| E3 规程唯一全文源 | 读 `docs/relay/stage-4-inventory.md` | §4 双保险口径（源侧 UTF-8 + 捕获侧 GBK 回退，判据 7 条伪码）+ §5 R2 人工规程（四场景）——**即 #11/#12 要常驻化的正文**，本次新会话已读不到 |
-| E4 捕获侧实现现状 | 读 `tools/lib/ps-decode.cjs`（116 行） | 判据已实现：utf8→无 U+FFFD 即返回→gbk（小 ICU 降级 gb18030）→双坏退回 utf8→**永不抛**；`external_requires=(none)`。文件头注释引用 `docs/relay/stage-1-inventory.md §4.2`（C19 版）——**链产物路径，本身就在佐证「载体在链产物里」** |
-| E5 被读产物清单 | grep `tools/run-gui-suites.cjs` / `run-gui-suites-selftest.cjs` / `fixture-guard.cjs` | `LOG_DIR = process.env.ECCLAW_LOG_DIR \|\| 'C:/Temp/ecclaw-verify'`；产物 = `gui-summary.txt` / `gui-<suite>.log` / `gui-run-scope.json` / `gui-run-abort.json` / `fixture-generation.json` / `fixture-<port>.err.log` |
-| E6 仓内 .ps1 现状 | `tools/**/*.ps1` glob | 仅 3 个：`start-sandbox-electron.ps1`、`stop-sandbox-electron.ps1`、`fixtures/get-window-icon.ps1`；**无任何读日志工具**（候选 #11 的 `tools/read-summary.ps1` 位置空闲） |
-| E7 台账前置 | 读 `docs/relay.json` | `status=running · current_stage=1 ≤ max_stages=4 · stages=[]`；链锁本环起手 `renew` 成功（holder=本 session） |
+| C1 | **隐患已实锤**：本机 `core.autocrlf=true` 来自 **system 级**（local/global 皆空），仓内**无 `.gitattributes`** ⇒ 今天做一次全新 clone，8 个 `.ps1` **全部落成 CRLF**（实测 `w/crlf`） | 已实测 |
+| C2 | **影响面比预想小**：全仓**唯一**的字节级换行断言是跑批器自测 `T18 ⑩`（`⑩ .ps1 仍为纯 LF（CRLF 计数=0）`）⇒ 这是**唯一真破点**；其余 6 类路径经静态判定 + 实测均为**不敏感** | 已实测 + 判定 |
+| C3 | **PS 侧结论**：`.ps1` 源文件的换行风格**不影响**它自己的 stdout（PS 管道输出恒为 CRLF，实测 `78 0d 0a`），也**不影响** PS5.1 解析（CRLF 副本执行 rc=0、输出逐字相同）⇒ 「源文件落 CRLF」本身不会让脚本跑歪 | 已实测 |
+| C4 | **方案 A 有效**：`.gitattributes` 写 `*.ps1 text eol=lf` ⇒ 即使 `core.autocrlf=true`，强制重写工作副本仍落 **LF**，且 **BOM 保留**；`git add --renormalize .` 对现有 8 个文件**零漂移** | 已实测（临时克隆） |
+| C5 | **方案 B 否决**：`*.ps1 -text` 不做规范化 ⇒ 今天的 LF 只是「blob 恰好是 LF」，**不构成仓库级保证** | 已实测 + 判定 |
+| C6 | **范围裁定**：只管 `.ps1`，**不扩** `.md/.json/.cjs/.ts` ⇒ 这些类型落 CRLF 无功能风险，扩范围只会放大 blast radius | 判定 |
+| C7 | **写集裁定**：环 2 只允许 **新增 `.gitattributes`** + 增补 `docs/PS-ENCODING-SOP.md` + 链产物；**除 `.gitattributes` 外零 `.ps1` 字节改动**、零产品码/套件/summary/差分器改动、**禁改 `core.autocrlf`（含 global/system）**、禁 `git add -A` | 裁定 |
 
-### 2.2 环境事实（Stage 3 对拍要用）
+---
 
-- 本机默认 ANSI 代码页 **936（gbk）**；`powershell.exe` = PS5.1（乱码主要发生地），`pwsh` = PS7（默认 UTF-8，通常不见问题）。
-- **.NET 编码可移植性**（本环新知识，R2 采纳）：`[Text.Encoding]::GetEncoding(936)` 在 **PS5.1（.NET Framework）原生可用**；
-  在 **pwsh 7（.NET Core）默认抛异常**（需 CodePages 包）⇒ 工具必须 try/catch 降级，**判据与 ps-decode.cjs 的小 ICU 回退同构**（拿不到 gbk ⇒ 按 utf8 输出，不抛）。
-- `Write-Host` 走宿主 UI（WriteConsole 类 Unicode API），**不经 `[Console]::OutputEncoding` 字节层** ⇒ 在 chcp 936 的控制台里也能正确显示中文（这是工具选 Write-Host 而非 stdout 的原因）；代价：PS5.1 下 `>` 重定向接不走 Write-Host 输出（工具定位=人眼看，成立）。
+## 1. 基线核对
 
-### 2.3 基线（沿 `plan-relay-next17.md`，本环未动任何代码）
+| 项 | 值 | 判据 |
+|---|---|---|
+| `docs/relay.json` `status` | `running` | ✓ |
+| `current_stage` / `max_stages` | `1` / `4` | ✓ 本环 == current_stage，未超上限 |
+| 链锁 | `LOCK_RENEWED holder=c57f35c1-…`（本会话持有） | ✓ |
+| HEAD | `94eebbb`（= `origin/main`） | ✓ 与计划文档基线一致（`2908703` + C21 计划入库那一笔） |
+| `.gitattributes` | **不存在** | ✓ 与计划文档前置实测一致 |
+| `core.autocrlf` | local=空 / global=空 / **system=true** | ✓ 只有 `.gitattributes` 能跨机修 |
+| 活台账 `docs/relay.json` | **未跟踪**（`git status` 显示 `?? docs/relay.json`） | ⇒ 台账不受 checkout 影响（§3-E6） |
+| 台账 patch 文件 | `.gitignore:32 docs/relay/p*.json` 已忽略 | ⇒ patch 文件不入库、不受 EOL 转换影响 |
 
-| 口径 | 值 |
+---
+
+## 2. 清单化：8 个 tracked `.ps1` 的字节状态
+
+`git ls-files --eol -- "*.ps1"` ⇒ 全部 `i/lf w/lf attr/(空)`（`attr/` 空 = **无任何属性约束**）。
+字节级实测（探针 `C:\Temp\ecclaw-eol-probe.ps1`，逐文件读字节计数）：
+
+| # | 文件 | 字节 | BOM | CRLF | 纯 LF | 裸 CR | 执行器 | sha256 前 16 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `docs/relay/relay-ledger.ps1` | 45524 | ✗ | 0 | 903 | 0 | **pwsh(PS7)** | `c8e393fc848c3d38` |
+| 2 | `docs/relay/relay-lock.ps1` | 25728 | ✗ | 0 | 628 | 0 | **pwsh(PS7)** | `e6720164d93e2027` |
+| 3 | `docs/relay/relay-spawn.ps1` | 30325 | ✗ | 0 | 631 | 0 | **pwsh(PS7)** | `d78daa124e737bdb` |
+| 4 | `docs/relay/start-relay.ps1` | 64019 | ✗ | 0 | 1006 | 0 | **pwsh(PS7)** | `c6855acfb4b90d8a` |
+| 5 | `tools/fixtures/get-window-icon.ps1` | 1901 | ✓ | 0 | 43 | 0 | powershell.exe(PS5.1) | `f29543eb555011e4` |
+| 6 | `tools/read-run-log.ps1` | 3253 | ✓ | 0 | 73 | 0 | 人工 / pwsh | `d516954bda69006b` |
+| 7 | `tools/start-sandbox-electron.ps1` | 5206 | ✓ | 0 | 80 | 0 | powershell.exe(PS5.1) | `eb05eb5bb2099235` |
+| 8 | `tools/stop-sandbox-electron.ps1` | 2099 | ✓ | 0 | 42 | 0 | powershell.exe(PS5.1) | `11e59d2566ad6b88` |
+
+**读法（两个正交维度，不要混）**
+
+- **BOM 维度**：`docs/relay/*.ps1`（4 个）**无 BOM**，但全部由 **pwsh(PS7)** 执行 ⇒ PS7 默认按 UTF-8 读 ⇒ **无 GBK 风险**；
+  `tools/*.ps1`（4 个）**有 BOM** 且有 PS5.1 执行路径 ⇒ 同样安全。⇒ **BOM 与 CRLF 是两件事：CRLF 修不掉 BOM，也不制造 BOM 问题。**
+- **CRLF 维度**：8 个当前**全部纯 LF**，但 `attr/` 为空 ⇒ **下一次 clone / checkout 会落 CRLF**（§4 已实锤）。
+
+---
+
+## 3. 影响面取证（逐条判定 · 不预设结论）
+
+> 判据口径：**「敏感」= 该路径的判定量会因 `\r` 出现而改变；「不敏感」= 已用实测或可判定的语义证明其不变；「待实测」= 静态不足以判定，列给环 3。**
+
+| # | 路径 / 断言 | 位置 | 判定 | 证据 |
+|---|---|---|---|---|
+| **E1** | 跑批器自测换行断言 `⑩ .ps1 仍为纯 LF（CRLF 计数=0）` | `tools/run-gui-suites-selftest.cjs:695-700` | **敏感 · 唯一真破点** | 判据式 `crlf === 0`；实测 CRLF 副本 `crlf=80` ⇒ 必红。**全仓 `tools/**` 里唯一的字节级换行断言**（grep `crlf\|CRLF\|0x0d` 命中仅此一处） |
+| E1b | 同组 `⑩ .ps1 保留 BOM` / `⑩ .ps1 含 OutputEncoding=UTF8 行` | 同上 699-704 | **不敏感** | BOM 与 EOL 无关（实测 A1：`bom=True` 仍成立）；`split('\n')` + `trim()` + `includes()` 对 `\r` 稳健 |
+| **E2** | `pid=` 行正则匹配 | `tools/run-gui-suites.cjs:236` `/pid=(\d+)/.exec(out)` | **不敏感** | ① 正则无行尾锚点，`\d+` 不受 `\r` 影响；② **PS 管道输出恒为 CRLF**（实测 `powershell.exe -Command "Write-Output 'x'"` → 字节 `78 0d 0a`）⇒ 跑批器今天读到的就是 CRLF 流，源文件换行改不改都一样 |
+| **E3** | `killed: <ids>` 输出行的匹配 | `tools/run-gui-suites.cjs:261-288`（`stopPort`） | **不敏感** | 该串**未被任何断言匹配**（`grep 'killed:'` 仅命中 `run-gui-suites-selftest.cjs:352/602` 两条**自造的假 stdout**，与真脚本无关）；实测 PS5.1 执行 **CRLF 副本** `stop-sandbox-electron.ps1` → rc=0、输出 `[killed: ]`，与 **LF 原版逐字相同** |
+| **E4** | `!!` 端口残留告警行字段切分 | `tools/run-gui-suites.cjs:392-410` + 自测 `:674-689` | **不敏感** | 告警文案由 **JS 侧 `buildPortResidueWarning` 生成**（不是 `.ps1` 产出），断言用 `includes()`（无行尾锚点）；与 `.ps1` 换行无因果链 |
+| **E5** | PS 输出解码层（`tools/lib/ps-decode.cjs` / `tools/read-run-log.ps1`）是否把 `\r` 计入内容、是否干扰 U+FFFD 判据 | `ps-decode.cjs:25-26,89` · `read-run-log.ps1:21-27` | **不敏感** | 解码判据只看 **U+FFFD**；`\r` 是合法 ASCII 字节 ⇒ 不产生替换符，也不改变「UTF-8 优先 / GBK 回退」的分支判定 |
+| **E6** | 闸门脚本的 **ASCII patch 读写与 sha256 计算**（CRLF 是否影响 CAS） | `docs/relay/relay-ledger.ps1:128`（`Get-FileHash`）、`:539`（patch 读）、`:882-892`（写后回读） | **不敏感** | ① sha256 = `Get-FileHash` **按磁盘原始字节**算，每次都从盘上重算 ⇒ 自洽；② patch 文件是 **ASCII JSON**，`ConvertFrom-Json` 与行尾无关；③ patch 文件被 `.gitignore:32` 忽略、活台账 `docs/relay.json` **未跟踪** ⇒ 二者都不经 checkout ⇒ 永不受换行转换影响 |
+| **E7** | `tools/fixtures/get-window-icon.ps1` | `tools/suites/phase89-e2e.cjs:219-231` | **不敏感** | 产物是 **PNG 二进制**（EOL 无关）；文本输出 `PID=/WM_GETICON=/SAVED=` 被断言用 **正则** `/NO_ELECTRON_WINDOW\|NO_ICON_HANDLE/` 与 `replace(/\r?\n/g,' \| ')` 消费 ⇒ CRLF 兼容 |
+| **E8** | PS5.1 解析 CRLF 源文件是否出错（phase92 同款「吞 LF」隐患是否会被 CRLF 触发） | — | **不敏感** | 实测：把 `stop-sandbox-electron.ps1` 转成 CRLF 副本（保留 BOM）后用 **powershell.exe(PS5.1)** 执行 → rc=0、输出与 LF 原版逐字相同。phase92 的根因是 **BOM 缺失导致 GBK 字节错位**（逐字节移位可能吞掉 LF），**与 CRLF 无关**；且 `tools/*.ps1` 全带 BOM，`docs/relay/*.ps1` 由 PS7 跑 ⇒ 该隐患当前不存在 |
+| E9 | 链上「保 BOM / 纯 LF / CRLF=0」自检本身 | `tools/run-gui-suites-selftest.cjs:691-705` | **= E1** | 见 E1 |
+| E10 | 其它仓内 `.ps1` 捕获点（构建 / CI / `tools/suites/**` 内直接调 PS） | 全仓 grep `powershell.exe\|powershell -` | **不敏感** | 命中仅 3 个执行点：`run-gui-suites.cjs`（start/stop，PS5.1 + 有 BOM）、`phase89-e2e.cjs`（get-window-icon，PS5.1 + 有 BOM）；`docs/relay/*.ps1` 全部由 **pwsh** 驱动；**无任何 CI/构建脚本调 `.ps1`** |
+| E11 | 全仓其它文件类型（`.md/.json/.cjs/.ts`）落 CRLF 的功能风险 | — | **不敏感** | JSON 解析器、Node、TS 编译器对 CRLF 均无感；`.gitattributes` 若扩到全仓会牵动全部历史文件的规范化 ⇒ 扩范围只有坏处没有好处（§5） |
+
+### 3.1 真破 / 假破清单（阶段 1 判定版）
+
+| 分类 | 条目 | 说明 |
+|---|---|---|
+| **真破（已定位）** | **E1**：`run-gui-suites-selftest.cjs:700` `⑩ .ps1 仍为纯 LF（CRLF 计数=0）` | 若 `.ps1` 落 CRLF ⇒ 跑批器自测**少 1 条 PASS**（142 → 141）。**这不是假红**：它守的正是「仓内 `.ps1` 必须纯 LF」这条铁律，`.gitattributes` 落地后它自然回绿 |
+| **假破（会红但与 CRLF 无关）** | 无（E2/E4/E5/E6/E7/E10 均判定为真不敏感） | — |
+| **待实测（交环 3）** | E1 的**官方级**复现（整套自测在 CRLF 副本上的 PASS/FAIL 明细） | 阶段 1 已用「判据式 + 实测字节数」证明它必红；环 3 需在**副本**上跑整套出正式清单 |
+
+---
+
+## 4. 隐患实锤 + 方案裁定（全部在临时克隆里做，仓内零改动）
+
+探针：`C:\Temp\c21-stage1-probe.ps1` / `probe2.ps1` / `probe3.ps1`；克隆根：`C:\Temp\c21-probe-162815\{cloneA,cloneB,cloneC}`
+（`git clone --no-hardlinks`，**只写 `C:\Temp`**，源仓只被读；git 版本 `2.54.0.windows.1`）
+
+### 4.1 实锤：今天 clone 出来的 `.ps1` 全部是 CRLF
+
+```
+### CLONE_A_EOL (autocrlf=true, no .gitattributes)
+i/lf    w/crlf  attr/    docs/relay/relay-ledger.ps1
+i/lf    w/crlf  attr/    docs/relay/relay-lock.ps1
+i/lf    w/crlf  attr/    docs/relay/relay-spawn.ps1
+i/lf    w/crlf  attr/    docs/relay/start-relay.ps1
+i/lf    w/crlf  attr/    tools/fixtures/get-window-icon.ps1
+i/lf    w/crlf  attr/    tools/read-run-log.ps1
+i/lf    w/crlf  attr/    tools/start-sandbox-electron.ps1
+i/lf    w/crlf  attr/    tools/stop-sandbox-electron.ps1
+### CLONE_A_SAMPLE bom=True crlf=80 lf=0
+```
+
+⇒ **计划文档 §前置实测的推断（「下一次 checkout/clone 会落 CRLF」）已由实测坐实**；且 **BOM 仍在**（git 不剥 BOM）⇒ 与「保 BOM」铁律不冲突。
+
+### 4.2 方案 A：`*.ps1 text eol=lf` —— **采纳**
+
+```gitattributes
+*.ps1 text eol=lf
+```
+
+| 判据 | 实测 | 结论 |
+|---|---|---|
+| 属性是否被识别 | `git ls-files --eol` → `attr/text eol=lf`；`git check-attr text eol` → `text: set` / `eol: lf` | ✓ |
+| **强制重写工作副本后是否落 LF** | 把工作副本覆盖成垃圾字节后 `git checkout-index -f` ⇒ `bom=True crlf=0 lf=80`（**LF**） | ✓ **在 `core.autocrlf=true` 下依然落 LF ⇒ eol 属性压过 autocrlf** |
+| **`git add --renormalize .` 是否零漂移** | `git diff --cached --numstat -- '*.ps1'` = **空**；`git status --porcelain` = 仅 `?? .gitattributes` | ✓ **现有 8 个文件字节零漂移** ⇒ 满足「除 `.gitattributes` 外零 `.ps1` 字节改动」 |
+| BOM 是否被影响 | renormalize + 强制重写后 `bom=True` | ✓ git 不剥 BOM |
+| 是否波及其它文件 | status 仅 `?? .gitattributes` | ✓ 不波及其它任何文件 |
+
+### 4.3 方案 B：`*.ps1 -text` —— **否决**
+
+| 判据 | 实测 | 结论 |
+|---|---|---|
+| checkout 落什么 | `bom=True crlf=0 lf=80`（LF） | ⚠ **假象**：它只是「blob 本来就是 LF 且不做转换」，**不构成保证** |
+| 提交时是否规范化 | `-text` = 二进制 ⇒ **原样入库** | ✘ 日后谁提交一份 CRLF 的 `.ps1`，就会原样落 CRLF ⇒ **把「今天恰好是 LF」误当成「保证是 LF」** |
+| 用途 | 只适合「这文件是二进制、绝不能转换」 | ✘ 与 `.ps1` 语义相反 |
+
+### 4.4 对照实验（排除「假绿」）
+
+| 组 | 设置 | 工作副本被覆盖成垃圾后强制 checkout 的结果 |
+|---|---|---|
+| A1 | `*.ps1 text eol=lf` + `core.autocrlf=true` | `bom=True crlf=0 lf=80` ⇒ **LF** |
+| A2 | 同上 + `core.autocrlf=false` | `bom=True crlf=0 lf=80` ⇒ LF |
+| A3 | 同上 + `git checkout --` | `bom=True crlf=0 lf=80` ⇒ LF |
+| B1 | `*.ps1 -text` | `bom=True crlf=0 lf=80` ⇒ LF（无保障，见 §4.3） |
+| **C1** | **无 `.gitattributes`** + `core.autocrlf=true` | **`bom=True crlf=80 lf=0` ⇒ CRLF**（= 今天的行为） |
+| C2 | 无 `.gitattributes` + `core.autocrlf=false` | `bom=True crlf=0 lf=80` ⇒ LF（证明转换确由 `core.autocrlf` 驱动） |
+
+### 4.5 ⚠ 避坑（环 3 必须知道，否则会拿到**假绿**）
+
+**`git checkout -- <file>` 与 `git checkout-index -f -- <file>` 都会因 index 的 stat 缓存判定「工作副本已是最新」而跳过重写 ⇒ 文件内容没变，看起来像「属性没生效」。**
+阶段 1 第一次测就踩了这个坑（A 组第一次输出仍是 CRLF），后来改成 **① 先把工作副本覆盖成垃圾字节 ② 再强制 checkout** 才拿到真值（A1/C1 对照明确分叉）。
+⇒ **环 3 的正例必须用「垃圾覆盖 + 强制重写」或「全新 clone」，不得用「加了属性就 checkout 一下看有没有变」。**
+
+---
+
+## 5. 范围裁定
+
+- **只管 `*.ps1`**（8 个文件），**不扩** 到 `.md / .json / .cjs / .ts / .yml`。
+  理由：① E11 —— 这些类型落 CRLF **无功能风险**；② 扩范围会让 `git add --renormalize .` 波及全仓历史文件，**放大 blast radius**，而 §4.2 已证明 `.ps1` 零漂移 ⇒ 没有理由冒险；③ 计划文档 §环 1-3 明确「不扩范围」，本裁定与之一致。
+- **不需要给 `.json` 加约束**：`docs/relay.json` 未跟踪、patch 文件被 `.gitignore` 忽略 ⇒ 二者都不经 checkout（E6）。
+- **不改 `core.autocrlf`**（local/global/system 一律不动）：它是 **system 级**（跨机），改它既越权又不可移植；`.gitattributes` 是唯一可入库、可移植的修法。
+
+---
+
+## 6. 写集裁定（环 2 的唯一允许写集）
+
+| 允许写 | 禁止写 |
 |---|---|
-| 跑批器自测 | 142 / 0（C19 起） |
-| 差分器自测 | 72 / 0 |
-| L1 全量 | 3263 PASS / 8 FAIL / 5 SKIP（107 套 · C13 run191） |
-| MCP 工具数 / 新增依赖 | 27 / 0 |
+| **新增** `.gitattributes`（内容 = `*.ps1 text eol=lf` + 必要 ASCII 注释） | ❌ 任何 `.ps1` 的**字节**改动（8 个一律只读） |
+| `docs/PS-ENCODING-SOP.md` **增补**「换行口径由仓级保证」章（只增不改） | ❌ 改 `core.autocrlf`（任何级别） |
+| 链产物 `docs/relay/stage-2-inventory.md`（+ 归档副本 `stage-2-c20-inventory.md`） | ❌ 产品码 `electron/**` `src/**` `resources/**` |
+| `docs/relay.json`（**只经 `relay-ledger.ps1` 闸门**） | ❌ 套件 `tools/suites/**` / 跑批器 / summary / 差分器 |
+| | ❌ `git add -A`（须逐个 `git add`）；❌ git commit/push/tag/stash（人工验收点） |
 
 ---
 
-## 3. 裁台账（R1–R7，Stage 2/3 直接照此执行）
+## 7. 交给环 2 的实施清单（逐条）
 
-### R1 常驻规程落点 = 新建 `docs/PS-ENCODING-SOP.md`
+1. 在仓根**新增** `.gitattributes`，核心规则一行 `*.ps1 text eol=lf`（可加 1–2 行 ASCII 注释说明理由；**注释本身必须是 LF**）。
+2. `git ls-files --eol -- "*.ps1"` ⇒ 期望每行 `i/lf w/lf attr/text eol=lf`（属性读的是**工作树**里的 `.gitattributes`，无需先入库）。
+3. `git add --renormalize .` ⇒ `git diff --cached --numstat -- "*.ps1"` **必须为空**、`git status --porcelain --untracked-files=all` 除 `.gitattributes` 外**必须为空** ⇒ 证明零 `.ps1` 漂移。
+4. `docs/PS-ENCODING-SOP.md` 增补：把「保 BOM / 纯 LF」从**纯人工纪律**升级为「**仓库级保证（`.gitattributes`）+ 纪律双保险**」，并写明 BOM 与 EOL 是两个正交维度。
+5. **只增不改**：`tools/` 侧如要加换行自检，只许**新增**断言（如「仓内 `.ps1` 的 CRLF 计数=0」可与已有 E1 合并），**不得放宽/删除**任何既有断言。
+6. 产物落 `docs/relay/stage-2-inventory.md`；**写之前先 `cp` 现有的 `stage-2-inventory.md` 为 `stage-2-c20-inventory.md`**。
 
-- **新建文件**，命名风格随 `docs/RELAY-SOP.md`（大写常驻 SOP）；正文中文。
-- 内容 = C19 `stage-4-inventory.md` §4（双保险口径 + 判据伪码逐字）+ §5（R2 人工规程四场景 + 判症状表 + 一句话版）+ §4.5 改 `.ps1` 铁律（BOM/纯 LF/`::new($false)`）+ §4.4 残余歧义声明 + **新增** §2.2 的 GetEncoding(936) 可移植性事实 + 工具用法一节。
-- **口径唯一真源**：伪码判据必须与 `tools/lib/ps-decode.cjs` 文件头**逐字同构**（7 步），不得复述走样；C19 链产物降级为「历史证据」，SOP 文内引用其路径即可。
-- **不改根级 `AGENTS.md`/`CLAUDE.md`**：`RELAY-ADAPTATION.md` §3 允许写集只列目录（docs/electron/resources/src/tools），根文件在外；C19 惯例（README/task 留人工）沿用。⇒「在 AGENTS.md 加一行指针」登记为 **Stage 4 收尾的人工项**。
+## 8. 交给环 3 的实测清单（逐条）
 
-### R2 只读小工具 = 新建 `tools/read-run-log.ps1`
-
-- 候选 #11 建议名 `read-summary.ps1`，**裁定改用 `read-run-log.ps1`**：要读的不止 summary（还有 `gui-*.log`/`fixture-*.err.log`/世代 json），名字覆盖全集。
-- 行为：`param([string]$Path = 'C:/Temp/ecclaw-verify/gui-summary.txt', [switch]$All)`；
-  `$All`（或 Path 为目录）= 列 LOG_DIR 下 `gui-*/fixture-*` 产物清单及大小；单文件 = 按判据解码后 **Write-Host** 全文。
-- 解码判据（与 ps-decode.cjs 同构，.NET 版）：`[IO.File]::ReadAllBytes` ⇒ UTF-8 宽松解码（`[Text.UTF8Encoding]::new($false,$false)` 等效 GetString，坏字节成 U+FFFD）⇒ 不含 U+FFFD 直接输出 ⇒ 含则试 `GetEncoding(936)`（**try/catch，pwsh 拿不到 ⇒ 退回 UTF-8 结果**）⇒ gbk 结果仍含 U+FFFD ⇒ 用 UTF-8 结果。**永不抛**。
-- 文件编码：新建 `.ps1` 含中文注释 ⇒ **UTF-8 with BOM + 纯 LF**（phase92 铁律同源）；改后自检 `BOM=true / crlf=0`。若 Stage 2 选择纯 ASCII 正文则 BOM 无所谓，**但默认按带 BOM 交付**，与仓内其余 `.ps1` 一致。
-- 零依赖：只用 .NET 内置类型；不动 `ps-decode.cjs`（Node 侧单一真源保持独立）。
-
-### R3 写集红线（Stage 2 声明写集，逐字）
-
-允许**新增**：`docs/PS-ENCODING-SOP.md`、`tools/read-run-log.ps1`、`docs/relay/stage-2-inventory.md`、
-`docs/relay/stage-2-c19-inventory.md`（归档副本）、`docs/relay/c20-stage2-*.json`（台账 patch）、`C:/Temp` 仓外临时产物。
-**禁改**：`electron/**`、`src/**`、`resources/**`、`tools/suites/**`、`tools/regress-diff*.cjs`、`tools/fixture-guard.cjs`、
-`tools/fixtures/**`、`tools/lib/**`（含 ps-decode.cjs）、`tools/run-gui-suites*.cjs`、`tools/start-sandbox-electron.ps1`、
-`docs/relay/*.ps1`（relay 装置）、根级 `AGENTS.md`/`CLAUDE.md`/`README.md`/`task.md`、`docs/plan-relay-next17.md`（链上禁改计划）、`package.json`、一切 `.cjs` 存量。
-⇒ 本链**只新增两个仓内文件**，summary 格式、差分器、产品码、套件、既有工具**逐字不变**。
-
-### R4 Stage 2 验收
-
-1. 两文件按 R1/R2 落地；SOP 判据伪码与 `ps-decode.cjs` 头注释逐条对照无漂移（差分留痕进 stage-2 产物）。
-2. `read-run-log.ps1` 冒烟：对一份真实 UTF-8 中文产物（可用 `C:/Temp/ecclaw-verify/` 在位文件；无则构造最小夹具于 C:/Temp）出正确中文。
-3. 新 `.ps1` 字节自检：`BOM=true / crlf=0`。
-4. `git status --porcelain -uall`：新增仅 R3 清单内条目；禁改清单零命中。
-
-### R5 Stage 3 验收（各代码页读日志对拍）
-
-1. **矩阵**：`powershell.exe`（PS5.1）在 `chcp 936` 与 `chcp 65001` 两态 × 三种读法（默认 `Get-Content` / SOP 规程 `-Encoding UTF8` / `read-run-log.ps1`）× 两份样本（真实 UTF-8 中文产物、GBK 字节样本验回退层）；`pwsh` 7 同法复核。
-   判据：默认读法在 UTF-8 样本上乱码（**负例复现 = 问题真实**）；SOP 规程与工具在两代码页、两 PS 版本下均正确；GBK 样本经工具回退层出正确中文。
-2. **工具负例**：文件不存在 / 纯 ASCII / 双坏样本（随机字节）⇒ 不抛异常。
-3. **回归**：`node tools/run-gui-suites-selftest.cjs` = **142/0 不变**（先跑自测，自测 T17④ 会杀在位 8898 夹具属已知，无需补）；`node tools/regress-diff-selftest.cjs` = 72/0 不变。
-4. **红线复核**：`git diff --stat` 确认既有文件零改动。
-5. **不跑全量 L1**（零产品码/零套件改动 ⇒ 基线维持 3263/8/5，口径同 C19）。
-
-### R6 归档与命名惯例
-
-- 每环覆盖同名链产物前，先把上一链（C19）产物 `cp` 为 `stage-<N>-c19-inventory.md`（复制不删原件）；本环已做 stage-1。
-- 台账 patch 文件命名 `docs/relay/c20-stage<N>-<用途>.json`，ASCII JSON。
-
-### R7 台账纪律
-
-- 只走 `docs/relay/relay-ledger.ps1` 闸门（本环已读全脚本：`stage_done` 在 `append_stage` **之前**解析 ⇒ 空 `stages[]` 必须先 append 后 done，**两笔 patch**，同 C19 §9.1 教训）；`-DryRun` 先验 + `-ExpectSha256` CAS；`bump_current_stage` 必须是 JSON 布尔；`stage_fields` 不得含 `id/stage` 身份键；`stage_done` 提交时闸门自动把 session 记入 `sessions[]`（无需 sessions_append）。
+| 编号 | 实测 | 期望 | 判红口径 |
+|---|---|---|---|
+| P1（正例） | **全新 clone**（`--no-hardlinks` 到 `C:\Temp`）⇒ `git ls-files --eol -- "*.ps1"` | `w/lf` + `attr/text eol=lf` | 任一 `w/crlf` ⇒ 红 |
+| P2（正例） | 仓内**垃圾覆盖 + 强制重写**单个 `.ps1`（`git checkout-index -f`）⇒ 测 BOM/CRLF/LF | `bom=True crlf=0 lf=原值` | 见 §4.5 避坑 |
+| N1（负例） | 在 `C:\Temp` 副本上把 `.ps1` 转成 **CRLF**（**不碰仓内真文件**）⇒ 跑跑批器自测 | 预期：只有 E1 红（142 → 141），**其余全绿** | 出现 **E1 之外**的红 ⇒ 说明阶段 1 的「不敏感」判定有漏 ⇒ 列进真破清单 |
+| N2（负例） | 同上 ⇒ 跑**差分器自测**（72/0 基线） | 72/0 不变 | 有变 ⇒ 红 |
+| N3（负例） | 同上 ⇒ 跑 `tools/read-run-log.ps1` / `ps-decode.cjs` 解码断言 | 与 LF 版输出逐字相同（除行尾） | 有差异 ⇒ 红（E5 判定有漏） |
+| G1（门禁） | `pnpm typecheck` / `pnpm build`；MCP 工具数 = 27；零新增依赖 | 全绿 | — |
+| G2（红线） | `git status --porcelain --untracked-files=all` 复核：`electron/**` `src/**` `resources/**` `tools/suites/**` **零改动** | 零 | — |
+| G3 | **不跑全量 L1**（零产品码 + 零套件改动 ⇒ 基线沿用 3263/8/5） | — | — |
 
 ---
 
-## 4. 风险登记
+## 9. 诚实清单（本阶段**未**验证 / 留待后续）
 
-| # | 风险 | 缓解 |
-|---|---|---|
-| K1 | 残余歧义未根除（合法 UTF-8 的 GBK 字节按 UTF-8 解）——SOP 必须如实写明，不装作根治 | R1 强制含 §4.4 声明 |
-| K2 | pwsh 7 拿不到 codepage 936 → 回退层静默失能 | R2 try/catch 降级 + R5 用 pwsh 跑 GBK 样本验「退回 UTF-8 不抛」 |
-| K3 | Write-Host 输出不可 `>` 重定向（PS5.1） | 定位=人眼看；SOP 写明「要转发就先落盘」（§5 场景 3 原文） |
-| K4 | 新建 `.ps1` 无 BOM 被 PS5.1 按 GBK 读（phase92 同根因） | R2 钉 BOM+LF+字节自检 |
-| K5 | 根级指针缺失 ⇒ 新会话仍可能不知道 SOP 存在 | Stage 4 人工项：AGENTS.md/README 各加一行指针（链不写根文件）；链产物间互引兜底 |
-| K6 | 额度/模型：quota-guard 顶格提醒持续出现 | 人类已裁决覆盖（1203 13:25）；仅真实 429/卡死才按家规停链写 blocked |
+1. **未在「`.gitattributes` 已入库」的全新 clone 上验证**（本阶段不做 git commit，那是人工验收点）⇒ 用 §4.4 的等价实验（A1/C1 对照）代替；**P1 留给环 3**。
+2. **E1 的官方级真破复现未跑**（整套自测在 CRLF 副本上的 PASS 明细）⇒ 阶段 1 只用「判据式 + 实测字节数」证明它必红；**N1 留给环 3**。
+3. **`git add --renormalize .` 在真实仓（而非临时克隆）上的行为未跑** ⇒ 环 2 跑，且必须复核 `git diff --cached --numstat -- "*.ps1"` 为空。
+4. **`core.autocrlf` 在别的机器上是否也是 system 级，未取证** ⇒ `.gitattributes` 方案对 local/global/system 三种来源都成立（属性优先级最高，已实测），故不构成阻塞。
+5. **`.ps1` 之外是否还有别的「靠字节换行吃饭」的仓内产物** ⇒ 本阶段 grep 了 `tools/**` 的 `crlf|CRLF|0x0d`，未见第二处；**未穷举全仓所有断言**（全量断言在 `tools/suites/**`，已 grep 覆盖）。
 
 ---
 
-## 5. 本环写集自审
+## 10. 证据清单（路径）
 
-写入/新增：`docs/relay/stage-1-inventory.md`（本文件）、`docs/relay/stage-1-c19-inventory.md`（C19 归档副本）、`docs/relay/c20-stage1-append.json` + `c20-stage1-done.json`（台账 patch）。
-零 git 写；零产品码/工具/套件/根文件改动；链锁已 renew（收尾随起环 adopt 转交）。
+| 证据 | 路径 |
+|---|---|
+| 字节级 EOL 探针（脚本 / 输出） | `C:\Temp\ecclaw-eol-probe.ps1` · `C:\Temp\ecclaw-eol-rows.json` |
+| 主探针（clone / 方案 A/B / PS 输出行尾 / PS5.1 CRLF 执行） | `C:\Temp\c21-stage1-probe.ps1` |
+| 属性优先级探针（stat 缓存假绿 + 垃圾覆盖真值） | `C:\Temp\c21-stage1-probe2.ps1` · `C:\Temp\c21-stage1-probe3.ps1` |
+| 临时克隆（cloneA=方案A / cloneB=方案B / cloneC=无属性对照） | `C:\Temp\c21-probe-162815\clone{A,B,C}` |
+| CRLF 副本（PS5.1 执行对照） | `C:\Temp\c21-probe-162815\stop-crlf.ps1`（crlf=42）· `stop-lf.ps1`（lf=42） |
+| 本阶段产物 | `docs/relay/stage-1-inventory.md`（本文件） |
+| C20 同名产物归档 | `docs/relay/stage-1-c20-inventory.md`（复制，原件未删） |
+| 计划真源 | `docs/plan-relay-next18.md` |

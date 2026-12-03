@@ -6225,6 +6225,44 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **交人工**：git 两笔 commit + push；根级指针行（AGENTS.md/README，随收官人工补）；活台账 `docs/relay.json`
   起下一链前由人 **move** 腾位；**禁 `git add -A`**（5 个历史遗留未跟踪文件不提交也不删）。
 
+## 5.171 `.ps1` 换行口径固定（仓根 `.gitattributes` · CRLF 影响面实测）（第一百六十六阶段 · 接力 C21 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261203-162502` / tag `1203-1625`，4/4 done，锁已释放）；计划
+> `docs/plan-relay-next18.md`（B33：用户授权「按推荐执行」⇒ 激活会话拍板主线 = 候选 #14 `.gitattributes`）；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C20 同名产物已归档 `stage-*-c20-inventory.md`）。
+> **L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套）**（零产品码 / 零套件 / 零 `.ps1` 字节改动 ⇒ 不跑全量）。
+
+- **问题（C19/C20 连续两次实锤的隐患）**：本机 `core.autocrlf=true` 来自 **system 级**（`--local` / `--global` 皆空）
+  ⇒ 任何一次 `git checkout` / 全新 clone，仓内 **8 个 tracked `.ps1` 都会落成 CRLF**；而 PS5.1 读**无 BOM** 的
+  UTF-8 `.ps1` 会按 GBK 解、字节移位并吞掉 LF ⇒ **端口漂移 / 多开实例 / 假红**（phase92 根因族）。
+  改本地 git config 既越权又不可移植 ⇒ **`.gitattributes` 是唯一可入库、跨机生效的修法**。
+- **做成（仓级配置 + 文档增补；产品码 / 套件 / summary / 差分器 / 8 个 `.ps1` 字节全零改动）**：仓根
+  **`.gitattributes`（新）** 单条规则 `*.ps1 text eol=lf`（+ ASCII 注释说明为何是 `.ps1` 而非 `core.autocrlf`）；
+  `docs/PS-ENCODING-SOP.md` **§4.1 新增**「换行口径：从人工纪律升级为仓库级保证 + 纪律双保险」（含 BOM 与 EOL
+  正交说明、范围只管 `.ps1`、`.gitattributes` 自身被 CRLF 重写仅是提示无功能影响）+ §6 证据指针两行。
+- **实测（先量后修，不预设结论）**：
+  - **隐患复现**：不带属性的全新 clone ⇒ 8/8 `.ps1` 落 **CRLF**；带属性 ⇒ 8/8 落 **LF**，且 local
+    `core.autocrlf=true` **压不过** `eol=lf` 属性（属性优先级最高）。
+  - **零漂移硬判据**：`git add --renormalize` 后 `git diff --cached --numstat -- "*.ps1"` **为空**；
+    8 个 `.ps1` 字节数与 BOM 分布逐字不变；`git ls-files --eol` 8/8 `i/lf w/lf attr/text eol=lf`。
+  - **CRLF 真实影响面 = 一条断言**：CRLF 副本上跑批器自测 **141 PASS / 1 FAIL**，唯一红 = 跑批器自测
+    `⑩ .ps1 仍为纯 LF（CRLF 计数=0）`（`crlf=80`）⇒ **红是正确报警，不是回归**；差分器自测 **72/0 逐字不变**；
+    `read-run-log.ps1` 的 LF / CRLF 两版输出**逐字节相同**（129 B，GBK 回解中文正确、无 U+FFFD）；闸门 pwsh 下两版
+    输出逐字相同且**能正确解析 CRLF patch 文件**。
+  - **四条伪红 A/B 证伪**（PS5.1 缺 `Get-FileHash` / 936 字节层乱码 / clone `w/crlf` 未入库 / clone `git status`
+    的 ` M` 是 stat 缓存假象）⇒ 真破清单里不含这四条。
+- **门禁**：跑批器自测 **142/0** · 差分器自测 **72/0** · `pnpm typecheck` 绿 · `pnpm build` rc=0 · MCP **27** ·
+  零新增依赖；`electron/**` `src/**` `resources/**` `tools/suites/**` **零改动**；`core.autocrlf` **未改**（任何级别）。
+- **诚实清单**：未在「`.gitattributes` **已入库**」的全新 clone 上验证（用等价实验代替）⇒ 入库后须补一次真
+  `git clone` 复验（**判读看 `git diff --exit-code`，不要只看 `git status`**——stat 缓存会让 8 个 `.ps1` 显示成 ` M`）·
+  未跑全量 L1（基线沿用 C13 run191）· 本机 PS5.1 缺 `Get-FileHash`（与 CRLF 无关，登记为环境项）· 仓内其它 PS
+  捕获点未穷举（候选 #13 留给下一链）· 别的机器 `core.autocrlf` 来源未取证（属性优先级最高，不构成阻塞）。
+- **新发现（供下一链）**：「字节级回解判定」方法论可复用（跨进程 PS 捕获不能拿父 harness 外观当结论）·
+  「stat 缓存假绿」⇒ 依赖 git 落盘字节的验证必须「垃圾覆盖 + 强制重写」或「全新 clone」·
+  属性优先级实测：`eol=lf` 压过 `core.autocrlf`（local/global/system 同理）· 本机 pwsh7 已注册 codepage 936。
+- **交人工**：git 两笔 commit + push；活台账 `docs/relay.json` 起链前由人 **move** 腾位；**禁 `git add -A`**
+  （5 个历史遗留未跟踪文件不提交也不删）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6258,6 +6296,15 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-03 · C21）**：接力链 C21「`.ps1` 换行口径固定」四环收官（§5.171 / 第一百六十六阶段），
+**仓级换行约束自此入库**：仓根 `.gitattributes` 单条规则 `*.ps1 text eol=lf` ⇒ 任何机器的 checkout / clone 都落
+**LF**（实测 local `core.autocrlf=true` 压不过属性；不带属性的 clone 实测 8/8 落 CRLF）；`docs/PS-ENCODING-SOP.md`
+§4.1 增补「人工纪律 ⇒ 仓库级保证 + 纪律双保险」。**CRLF 真实影响面已实测 = 一条断言**（跑批器自测
+`⑩ .ps1 仍为纯 LF`；其余 `pid=` 正则 / `killed:` 行 / `ps-decode` 解码层 / 闸门 sha256 CAS / 差分器 均**不敏感**，
+四条伪红已 A/B 证伪）。**产品码 / 套件 / summary / 差分器 / 8 个 `.ps1` 字节全零改动**，`core.autocrlf` 未改，
+自测 **142/0** · 差分器 **72/0**，**L1 基线不变 = 3263 PASS / 8 FAIL / 5 SKIP（107 套）**。
+**C20 的成果同时在位**（§5.170 / 第一百六十五阶段）：
 
 **当前状态（2026-12-03 · C20）**：接力链 C20「读码规程的仓内常驻载体」四环收官（§5.170 / 第一百六十五阶段），
 **C19 的两条人工规程自此有了仓内唯一真源**：`docs/PS-ENCODING-SOP.md`（判症状表 / 四场景人工规程 / 双保险 7 步判据 /
