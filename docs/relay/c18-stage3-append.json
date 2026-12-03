@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "stage 4 C18 closeout and handoff [1203-0006]",
+    "session_id": "9dd5e6e0-74ea-452a-9ff6-61d9f0435195",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": "docs/relay/ artifacts, the repo-root README.md section (a new stage subsection plus the current-status part of section 8), the repo-root task.md (the stage entry), and the repo-root terminal handoff document (not committed). Forbidden and untouched: electron/**, src/**, resources/**, tools/** (including tools/suites/**, tools/lib/**, tools/fixture-guard.cjs, tools/fixtures/**, tools/run-gui-suites*.cjs, tools/regress-diff*.cjs), docs/relay/*.ps1, package.json, AGENTS.md, CLAUDE.md, and any git write (commit/push/tag/stash/checkout stay human checkpoints). The five tool files this chain produced stay uncommitted for the human acceptance point.",
+    "acceptance": "docs/relay/stage-4-inventory.md holds the C18 closeout: README.md gets a new stage subsection (5.168) plus the current-status part of section 8, task.md gets the stage entry, the ledger is closed through the gate docs/relay/relay-ledger.ps1 with status=done (stage_done and set_status=done in the same commit), the terminal handoff is written at the repo root and not committed, the git writes left for the human acceptance point are named, and the C17 same-name artifact is archived as stage-4-c17-inventory.md by copy before this file overwrites it. This is the last link of the chain: when the acceptance is met the ledger is closed with status=done (current_stage greater than max_stages is the completion signal, not a failure) and no further link is started; the chain lock is released afterwards."
+  }
+}

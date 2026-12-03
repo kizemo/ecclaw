@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 C18 forensics and generation-criteria ruling (fixture lifecycle for 8897/8898, zero toolchain change) [1203-0006]",
+    "session_id": "26fc7f9d-c98e-48a3-ab70-243a9a2b10fe",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": "docs/ only (docs/relay/stage-1-inventory.md as artifact, docs/relay/stage-1-c17-inventory.md as the C17 same-name archive, and the ledger patch files under docs/relay/); product code, tools/ and tools/suites/ zero change",
+    "acceptance": "docs/relay/stage-1-inventory.md holds: (a) the fixture lifecycle inventory for the 8897 writer and the 8898 server, with both Temp script sha256 values and the proof that no copy exists under repo tools/fixtures/, (b) a deterministic reproduction of the C17 7.1 stale-fixture red - a second instance dies on EADDRINUSE with exit code 1 while the port owner pid stays the previous generation and the stale instance still answers HTTP, so port-answer liveness is a false-green criterion, (c) the generation criteria ruling: fresh = WMI CreationDate >= round start minus 2 s, stale = port owner CommandLine matches the fixture script basename but CreationDate precedes the round start, port-answer liveness explicitly rejected, (d) the guard negative case - a foreign process owning the port is detected by CommandLine mismatch and is never killed, (e) the list of the 19 suites that depend on 8897/8898 with file:line, (f) the stage-2 write set file by file with the forbidden paths, (g) the action matrix and the fail-closed exit-code ruling. Product code and suites are unchanged in this stage."
+  }
+}

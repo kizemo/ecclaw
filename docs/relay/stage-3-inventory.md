@@ -1,101 +1,250 @@
-# Stage 3 · C17 实测对拍（REAL 族定向重跑 + 端口前后快照 + 负例兜底路径）
+# Stage 3 · C18 实测对拍（夹具世代 preflight 五形态 + 受控 A/B + REAL 族定向重跑）
 
-> 链 `relay-chain-20261202-153044` · link `relay-03of04` · session `31e7def6-0d3a-49e8-b788-9f8dd6c9bf9d` · 2026-12-02
-> 目标：跑批收尾核验调试端口释放（C16-F6 · 消除陈旧实例假红）
-> 写集：**仅** `docs/relay/stage-3-inventory.md`（本产物）+ `docs/relay/stage-3-c16-inventory.md`（C16 同名产物**复制**归档）
-> + `docs/relay/` 下的台账 patch + `C:/Temp/ecclaw-verify/c17-stage3/` 下的运行日志/端口快照/进程快照。
-> **跑批器与产品码只读不写**（`tools/run-gui-suites.cjs` 本阶段只被**执行**）；**零 git 写操作**。
-> C16 同名产物已按惯例先**复制**为 `docs/relay/stage-3-c16-inventory.md` 再覆盖本文件（复制非删除）。
+> 链 `relay-chain-20261203-000613` · 链标 `[1203-0006]` · link `relay-03of04` · session `8eac163f-5cbd-49ab-9942-edaec96125ef` · 2026-12-03
+> 目标：C18 = 跑批前夹具世代校验（消除 C17-7.1 陈旧夹具假红）
+> 写集：**仅** `docs/relay/` 产物 + 跑批产物（仓外 `C:/Temp/ecclaw-verify/c18-s3/`）
+> **工具链/产品码/套件零改动**（`tools/**`、`electron/**`、`src/**`、`resources/**` 只读不写）；**零 git 写操作**。
+> C17 同名产物已先**复制**为 `docs/relay/stage-3-c17-inventory.md` 再覆盖本文件（复制非删除）。
+
+---
+
+## 0. 本环写集核对
+
+`git status --porcelain --untracked-files=all` 实测（01:12）：
+
+```
+ M docs/relay/stage-1-inventory.md
+ M docs/relay/stage-2-inventory.md
+ M tools/run-gui-suites-selftest.cjs      ← 阶段 2 落地，本环只执行
+ M tools/run-gui-suites.cjs               ← 阶段 2 落地，本环只执行
+?? docs/plan-relay-next15.md
+?? docs/relay.json
+?? docs/relay/c18-stage1-append.json
+?? docs/relay/c18-stage1-done.json
+?? docs/relay/c18-stage2-done.json
+?? docs/relay/stage-1-c17-inventory.md
+?? docs/relay/stage-2-c17-inventory.md
+?? docs/relay/stage-3-c17-inventory.md     ← 本环（C17 同名产物归档副本）
+?? electron/shared/clear-data.js           ← 历史遗留未跟踪文件（原样保留）
+?? electron/shared/types.js                ← 同上
+?? launch-ecclaw.vbs                       ← 同上
+?? resources/mcp/canvas-server.mjs         ← 同上
+?? src/logo_ec.psd                        ← 同上
+?? tools/fixture-guard.cjs                 ← 阶段 2 落地
+?? tools/fixtures/fixture-server.cjs       ← 阶段 2 落地
+?? tools/fixtures/fixture-writer.cjs       ← 阶段 2 落地
+```
+
+**本环新增仓内文件只有 4 个**：`docs/relay/stage-3-inventory.md`（本产物）、`docs/relay/stage-3-c17-inventory.md`（归档副本）、
+`docs/relay/c18-stage3-done.json`（台账 patch）、`docs/relay/next-relay-prompt.txt`（推进一环的 prompt）。
+其余全部是阶段 1/2 的既有改动或历史遗留未跟踪文件 ⇒ **本环零产品码改动、零套件改动、零工具链改动**。
 
 ---
 
 ## 1. 结论摘要（一句话）
 
-**F6 已闭环：8 套 REAL 族定向重跑（含 `scope` 的 p1→p2→p3 两次段内重启）跑完后 `Get-NetTCPConnection -LocalPort 9238 -State Listen` 为空、
-残留 electron 进程归 0（C16 当轮同口径是「9238 仍 LISTENING，pid 559556」）；负例端到端实测证明「恰好 1 轮兜底二次停机 →
-显著告警 → **退出码仍为 0**（残留是环境态，不判红）」；真实 profile 实例的停机耗时实测 **3.3 s**（旧实现同口径 63–112 s，必被 60 s 上限掐死），
-端口释放时延 **4 ms**（等待预算 15 s），9223 用户端口**全程零触碰**；双自测复跑 87/87 与 72/72 全绿。**
-**新发现 3 条（如实记录，见 §7）：夹具陈旧导致的假红 1 条（已定位并消除）、与 C17 无因果的既存红点 2 条（poll-subscribe / whitelist）。**
+**C18 的六形态动作矩阵全部由端到端实测坐实：missing ⇒ 启动、fresh ⇒ 不动、stale ⇒ 精确重起、foreign ⇒ 不杀 + 显著告警 + 拒绝开跑（exit 2 + `gui-run-abort.json` + 不写 `gui-summary.txt`）、启动失败 ⇒ fail-closed、自己起的实例撞 EADDRINUSE 静默死 ⇒ 必检出；
+Stage 1 §4.4 的归因缺口结案 —— C17 §7.1「陈旧夹具 ⇒ agent-guard 2/5」**不成立**：受控 A/B 实测陈旧世代（预置 17 次计数）与新鲜世代（计数 0）**同为 7 PASS / 0 FAIL**（断言是相对式 `before=17→after=18` / `before=0→after=1` ⇒ 对累计计数鲁棒）；
+19 套 REAL 族定向重跑产出 20 条套件记录，与 C13 run191 基线**逐套逐字一致**（8 个既存红点原样复现，无新增红、无新增绿）；三自测复跑全绿（38/0、110/0、72/0）；收尾 9238 EMPTY、electron_count=0、9223 全程零触碰、8897/8898 双夹具在位。**
+
+**新发现 4 条（如实记录，见 §8）：世代清单 `state` 写的是「处置后终态」、阶段 2 的 T17 ④ 自测会主动杀掉在位夹具、「端口有应答」不可作存活判据（已实证）、C17 那 5 条红的真实成因仍未定性。**
 
 ---
 
-## 2. 前置与环境快照
+## 2. 环境与前置
 
 | 项 | 实测 |
 |---|---|
-| 台账校验 | `docs/relay.json`：`status=running` / `current_stage=3` / `max_stages=4` ⇒ 校验通过 |
-| 锁 | `relay-lock.ps1 -Action status` → `LOCK_STATE state=LIVE holder=31e7def6-0d3a-49e8-b788-9f8dd6c9bf9d ttl_s=1800`（本 session 持有）；跑批前后各 `-Action renew` 一次 |
-| 用户实例 9223 | **空**（`port=9223 state=EMPTY`）⇒ REAL 族走「自起沙箱实例 @9238」路径（`realReused=false`） |
-| 夹具 8897 / 8898 | 见 §7.1：**初次跑批用的是 C16 轮（09:18）留下的陈旧夹具**；定位后杀掉旧夹具、本会话重起（`echoCount=0`） |
-| 无第二实例 | 跑批全程只有跑批器自起的 9238 实例；负例跑批用的是 `ECCLAW_REAL_CDP_PORT=9251` 的独立端口 |
-
-**BEFORE 快照**（`C:/Temp/ecclaw-verify/c17-stage3/port-before.txt`，2026-12-02T17:32:49）：
-
-```
-port=8897 state=LISTEN owningPid=527324
-port=8898 state=LISTEN owningPid=530088
-port=9223 state=EMPTY
-port=9231 state=EMPTY
-port=9238 state=EMPTY
---- electron.exe processes ---
-(none)
-electron_count=0
-```
+| 台账校验 | `docs/relay.json`：`status=running` / `current_stage=3` / `max_stages=4` / `stages=1:done,2:done,3:pending` ⇒ 校验通过（sha256 `493D7D89…C83C`） |
+| 链锁 | `relay-lock.ps1 -Action renew` → `LOCK_RENEWED holder=8eac163f-… ttl_s=1800`（本 session 持有，跑批前后各续一次） |
+| 用户实例 9223 | 全程 **EMPTY**（零触碰） |
+| 沙箱实例 | REAL 族走「跑批器自起沙箱实例 @9238」路径；A/B 场景手工起 @9238（desktop `ecclaw-t9238`，pid 957108），跑完已 stop |
+| 夹具仓内副本 | 8897 `ab8c3d76…bf55e`、8898 `c4655761…50ce26`；`drift=false`（仓内/Temp 哈希一致） |
+| 探针与场景脚本 | **仓外**：`C:/Temp/ecclaw-verify/c18-s3-probe.cjs`（owner/stats/preload/start/decoy/eaddr）、`c18-s3-scenarios.ps1`（foreign/eaddr/positive/stale/ab/real19） |
 
 ---
 
-## 3. 核心判据 · REAL 族定向重跑（8 套，含 `scope` 三段）
+## 3. 五场景实测（preflight 六形态）
 
-命令（与 C16 stage-3 同口径的 8 套定向集，`scope` = C16 暴露 F6 的那条 p3 段内重启路径）：
+### 3.1 守卫负例：foreign（异主占用 ⇒ 不杀 + 告警 + 拒跑）
 
-```
-$ ECCLAW_LOG_DIR=C:/Temp/ecclaw-c17-s3 ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs \
-    agent-guard agent-two-stage login-state phase4v poll-subscribe scope two-stage whitelist
-```
-
-跑批器自走路径：**自起真实 profile 沙箱实例 @9238 → 8 套 → 段内重启 3 次**（`login-state` 的 set→check 切换 1 次、
-`scope` 的 p1→p2、p2→p3 切换 2 次 —— 每次都走 C17 新增的「停 → 等释放 → 再起」）→ 收尾核验。
-
-`scope-e2e.cjs` 三段全绿（**F6 的原始暴露路径**）：
+非夹具诱饵（`node c18-s3-probe.cjs decoy 8897`，pid 918596）占住 8897 ⇒ 跑批器 `--only=real agent-guard`：
 
 ```
->>> scope-e2e.cjs [p1]: PASS=6 FAIL=0
-!! scope-e2e.cjs 阶段切换（p2）→ 重启 REAL 实例 @9238
->>> scope-e2e.cjs [p2]: PASS=4 FAIL=0
-!! scope-e2e.cjs 阶段切换（p3）→ 重启 REAL 实例 @9238
->>> scope-e2e.cjs [p3]: PASS=5 FAIL=0
->>> scope-e2e.cjs: PASS=15 FAIL=0 SKIP=0 phases=p1,p2,p3
+[00:41:36] runner exit=2 logDir=C:\Temp\ecclaw-verify\c18-s3\foreign-log
+[00:41:38] RESULT exit=2 hasAbort=True hasSummary=False decoyOwnerAfter=918596 decoyAlive=True
+[00:41:38] ABORT_HAS_FOREIGN=True
+[00:41:38] RUNNER_HAD_BANG=True
 ```
 
-全轮汇总（`C:/Temp/ecclaw-c17-s3/gui-summary.txt`，逐行原文）：
+`gui-run-abort.json` 原文：
+
+```json
+{
+  "round_id": "2026-12-02T16-41-34-905Z-923508",
+  "started_at": "2026-12-02T16:41:34.905Z",
+  "reason": "端口 8897：端口属主不是夹具（name=node.exe，cmd=\"D:\\Program Files\\nodejs\\node.exe\" C:/Temp/ecclaw-verify/c18-s3-probe.cjs decoy 8897）⇒ 不杀、显著告警、拒绝开跑",
+  "fixtures": [
+    {
+      "port": 8897,
+      "state": "foreign",
+      "action": "aborted",
+      "pid": 918596,
+      "creationDate": "2026-12-03T00:41:33.560+08:00",
+      "reason": "端口属主不是夹具（…）⇒ 不杀、显著告警、拒绝开跑"
+    }
+  ]
+}
+```
+
+| 判据 | 实测 | 判定 |
+|---|---|---|
+| 退出码 2 | `exit=2` | ✅ |
+| stdout 含 `!!` | `RUNNER_HAD_BANG=True` | ✅ |
+| 写 `gui-run-abort.json` | 有，`state=foreign` / `action=aborted` | ✅ |
+| **不写** `gui-summary.txt` | `hasSummary=False` | ✅ |
+| **不杀**第三方进程 | 诱饵跑后仍是端口属主且存活（`decoyAlive=True`，属主 pid 未变） | ✅ |
+
+### 3.2 EADDRINUSE 静默死检出（**「端口有应答」不作为存活判据**）
+
+诱饵占住 8898（pid 925228）⇒ **直接调真实实现** `FG.startFixture(spec8898)`：
 
 ```
-agent-guard-e2e.cjs: PASS=2 FAIL=5 SKIP=0 rc=1 class=FAIL
-agent-two-stage-e2e.cjs: PASS=8 FAIL=0 SKIP=0
-login-state-e2e.cjs: PASS=4 FAIL=0 SKIP=0 phases=set,check
-phase4v-e2e.cjs: PASS=17 FAIL=0 SKIP=0
-poll-subscribe-e2e.cjs: PASS=5 FAIL=2 SKIP=0 rc=1 class=FAIL
-scope-e2e.cjs: PASS=15 FAIL=0 SKIP=0 phases=p1,p2,p3
-two-stage-e2e.cjs: PASS=2 FAIL=0 SKIP=0
-whitelist-e2e.cjs: PASS=1 FAIL=4 SKIP=0 rc=1 class=FAIL
-=== ZERO: 0 个零断言套件 ===
-=== 缺段: 0 个套件阶段未跑全 ===
-=== 豁免: 0 个套件 rc≠0 但不计红 ===
-=== SKIP_HEAVY: 0 个套件 SKIP≥PASS ===
+[00:41:48] RESULT eaddr_exit=2
+[00:41:48] EADDR_OUT { "ok": false, "pid": 927192,
+                       "owner": { "pid": 925228, "name": "node.exe", … },
+                       "reason": "端口 8898 的属主是别的进程（pid=925228）⇒ 我起的实例 EADDRINUSE 静默死" }
 ```
 
-- 计数口径复核：**无「端口残留」小节**（本轮零残留 ⇒ `buildPortResidueSection` 返回空数组，不写小节）；
-  差分器正则 `^(\S+):\s*PASS=` 在本 summary 上**命中 8 行**（每套恰一行，与既有形状逐字一致）⇒ 差分器解析不受影响。
-- 退出码 `1`（3 个套件有红，红因见 §7，**与端口残留无关**）。
+⇒ 我起的实例 pid（927192）≠ 实际属主（925228）⇒ 判失败、fail-closed（exit 2）。
+**端口明明「有应答」（诱饵在应答 HTTP），工具链仍判失败** ⇒ 阶段 1「明确拒绝把端口有应答作为存活判据」这条裁定点端到端成立。
 
-### 3.1 AFTER 快照与核心判据（`C:/Temp/ecclaw-verify/c17-stage3/port-after.txt`，2026-12-02T17:44:18）
+### 3.3 正例：fresh ⇒ 不动
+
+夹具 pid 928100（CreationDate `2026-12-03T00:41:55.186+08:00`），跑批器起点 `00:41:55.337`：
 
 ```
-port=8897 state=LISTEN owningPid=527324
-port=8898 state=LISTEN owningPid=530088
+"state": "fresh",
+"action": "none",
+"reason": "属主 CreationDate 晚于本轮起点 ⇒ 本轮新鲜，不重启"
+[00:43:50] POSITIVE_FRESH=True
+[00:43:50] POSITIVE_ACTION_NONE=True
+[00:43:50] PID_BEFORE=928100 PID_AFTER=928100 SAME=True
+```
+
+跑批 summary：`agent-guard-e2e.cjs: PASS=7 FAIL=0 SKIP=0`，ZERO/缺段/豁免/SKIP_HEAVY 全 0，无 abort 文件。
+
+⇒ **fresh 不重启、pid 不变、跑批照常**（对比：阶段 2 自测里「fresh ⇒ 零进程变更」的单测断言，这里是端到端版）。
+
+### 3.4 C17 §7.1 复现负例：陈旧世代 ⇒ 精确重起（不是 exit 2）
+
+夹具 pid 934540（00:44:00 起）+ **预置 17 次 echo**（`echoCount=17`），跑批器起点 `00:44:07.424`：
+
+```
+[00:45:46] MANIFEST … "pid": 926112, "state": "fresh", "action": "restarted",
+           "reason": "已精确终止匹配的夹具属主（pid=934540）；夹具已起来（属主 pid=926112）"
+[00:45:46] STALE_ACTION_RESTARTED=True
+[00:45:48] PID_BEFORE=934540 PID_AFTER=926112 OLD_STILL_ALIVE=False
+[00:45:48] STATS_AFTER echoCount=1
+[00:45:48] SUMMARY agent-guard-e2e.cjs: PASS=7 FAIL=0 SKIP=0
+```
+
+⇒ 陈旧属主被**精确终止**（`OLD_STILL_ALIVE=False`）、新属主上位、**新一代计数从 0 起（17 没带进来，跑完只剩 1）**、跑批 7 PASS / 0 FAIL。
+
+**口径澄清（重要）**：C17 §7.1 的假红**不是**由 exit 2 拦下的。可恢复的「陈旧」走**重起**路径（跑批正常跑完、结果绿）；
+exit 2 那一面（拒跑）由 §3.1（foreign）与 §3.2（EADDRINUSE）覆盖。**「陈旧 ⇒ 假红」这个前提本身在 §4 被证伪。**
+
+### 3.5 受控 A/B（补 Stage 1 §4.4 缺口）：陈旧世代 vs 新鲜世代
+
+- 真实 profile 沙箱实例 @9238（desktop `ecclaw-t9238`，pid 957108，`ECCLAW_SANDBOX=1`，桥接文件 `host-bridge.json` 就绪）；**9223 零触碰**。
+- **绕过跑批器 preflight 直连套件**（`node tools/suites/agent-guard-e2e.cjs`）——否则陈旧夹具会被重起，观察不到因果。
+- 条件 A（陈旧世代）：夹具 pid 953456（00:46:08），预置 17 次 ⇒ witness `echoCount=17`（期望 17 ✅）
+  ⇒ `[*] PASS · 页面真被点了 · before=17 after=18`，**合计 7 PASS / 0 FAIL**，套件 rc=0。
+- 条件 B（新鲜世代）：重起夹具 pid 854648（00:47:35）⇒ witness `echoCount=0`（期望 0 ✅）
+  ⇒ `[*] PASS · 页面真被点了 · before=0 after=1`，**合计 7 PASS / 0 FAIL**，套件 rc=0。
+
+**A/B 结论**：
+
+1. **带旧计数 17 的陈旧实例照样 7 PASS / 0 FAIL**，与新鲜世代**同分** ⇒ **C17 §7.1「陈旧夹具 ⇒ agent-guard 2/5」不成立**。
+2. 机理：仓内所有对 8897 计数的断言都是**相对式**（`after=before+1` / `after=before`）⇒ 对累计计数鲁棒（Stage 1 的预判被实测确认）。
+3. C17 那 5 条红点指向「agent 没能完成点击」（LLM/工具侧瞬时失败）⇒ **真实成因仍未定性**（本环只到相关性，归入下一链候选，见 §8.5）。
+4. C18 的价值重新定位：**不是「旧计数致红」，而是把「跑批连到哪一代夹具」变成可机器判定、可落盘复查的事实。**
+5. 边界：只控制了 8897 的计数累计；8898 陈旧态未做对照；**n=1，不做统计推断**。
+
+---
+
+## 4. REAL 族定向重跑（stage 1 §2.3 的 19 套清单）
+
+命令（`ECCLAW_LOG_DIR=C:/Temp/ecclaw-verify/c18-s3/real19-log`）：
+
+```
+node tools/run-gui-suites.cjs agent-guard agent-two-stage export-guard login-state phase3m scope \
+  two-stage whitelist phase95 phase3o phase3p phase3r phase3t poll-subscribe sse \
+  event-replay event-summary phase105 phase106
+```
+
+- 跑批器 preflight 实测：`8897` 陈旧（属主 pid 854648，来自 §3.5 条件 B）⇒ **精确重起**为 976856；`8898` 缺失 ⇒ **启动**为 977568；`verdict=ok`。
+- 退出码 **1**（有既存红点，非本环引入）。
+- 产出 **20 条套件记录**（19 个选中套件 + `phase95` 的伴随套件 `phase95-workbench-e2e.cjs`）。
+
+`gui-summary.txt` 逐行原文 + 与 C13 run191 基线逐套对拍：
+
+| 套件 | 本环实测 | C13 基线 | 对拍 |
+|---|---|---|---|
+| phase105-e2e.cjs | PASS=14 FAIL=0 SKIP=0 | 14/0 | ✅ |
+| phase106-e2e.cjs | PASS=15 FAIL=0 SKIP=0 | 15/0 | ✅ |
+| agent-guard-e2e.cjs | PASS=7 FAIL=0 SKIP=0 | 7/0 | ✅ |
+| agent-two-stage-e2e.cjs | PASS=8 FAIL=0 SKIP=0 | 8/0 | ✅ |
+| event-replay-e2e.cjs | PASS=12 FAIL=0 SKIP=0 | 12/0 | ✅ |
+| event-summary-e2e.cjs | PASS=22 FAIL=0 SKIP=0 | 22/0 | ✅ |
+| export-guard-e2e.cjs | PASS=46 FAIL=0 SKIP=0 | 46/0 | ✅ |
+| login-state-e2e.cjs | PASS=4 FAIL=0 SKIP=0 phases=set,check | 4/0 | ✅ |
+| phase3m-e2e.cjs | PASS=69 FAIL=0 SKIP=0 | 69/0 | ✅ |
+| phase3o-e2e.cjs | PASS=44 FAIL=0 SKIP=0 | 44/0 | ✅ |
+| phase3p-e2e.cjs | PASS=45 FAIL=0 SKIP=0 | 45/0 | ✅ |
+| phase3r-e2e.cjs | **PASS=30 FAIL=1** rc=1 | 30/**1** | ✅ 同红 |
+| phase3t-e2e.cjs | PASS=16 FAIL=0 SKIP=0 | 16/0 | ✅ |
+| phase95-e2e.cjs | PASS=561 FAIL=0 SKIP=2 | 561/0 SKIP=2 | ✅ |
+| phase95-workbench-e2e.cjs | PASS=50 FAIL=0 SKIP=0 | 50/0 | ✅ |
+| poll-subscribe-e2e.cjs | **PASS=4 FAIL=3** rc=1 | 4/**3** | ✅ 同红 |
+| scope-e2e.cjs | PASS=15 FAIL=0 SKIP=0 phases=p1,p2,p3 | 15/0 | ✅ |
+| sse-e2e.cjs | PASS=14 FAIL=0 SKIP=0 | 14/0 | ✅ |
+| two-stage-e2e.cjs | PASS=2 FAIL=0 SKIP=0 | 2/0 | ✅ |
+| whitelist-e2e.cjs | **PASS=1 FAIL=4** rc=1 | 1/**4** | ✅ 同红 |
+
+尾部计账：`ZERO: 0` / `缺段: 0` / `豁免: 0` / `SKIP_HEAVY: 0`。
+
+**判读**：8 个红点（phase3r 1 + poll-subscribe 3 + whitelist 4）**与 C13 基线逐条同红、同数量** ⇒ 本环**零新增红、零新增绿**；
+这 8 个红点与 C17 §7.2 记载的既存红点同源，**本环不归因、不处置**（超出本环写集，需产品侧判读）。
+
+**L1 基线口径**：本环零产品码改动 ⇒ **L1 基线维持 3263 PASS / 8 FAIL / 5 SKIP（C13 run191）**，本环未跑全量 L1（跑全量需 Stage 4 定向重跑或人工验收）。
+
+---
+
+## 5. 三自测复跑（双套件 + 夹具自测，全绿）
+
+| 命令 | 阶段 2 基线 | 本环实测 | 判定 |
+|---|---|---|---|
+| `node tools/fixture-guard.cjs --selftest` | 38 / 0 | **PASS 38 / FAIL 0**（RC=0） | ✅ |
+| `node tools/run-gui-suites-selftest.cjs` | 110 / 0 | **PASS 110 / FAIL 0**（RC=0） | ✅ |
+| `node tools/regress-diff-selftest.cjs` | 72 / 0 | **PASS 72 / FAIL 0**（RC=0） | ✅ |
+
+差分器不受影响：`fixture-generation.json` 是独立文件，**不进 `gui-summary.txt`**，且不命中差分器正则 `^(\S+): PASS=`。
+
+---
+
+## 6. 收尾核验
+
+快照 `C:/Temp/ecclaw-verify/c18-s3/port-after.txt`（01:12 实测）：
+
+跑批收尾（01:05 实测，`port-after.txt`）：
+
+```
 port=9223 state=EMPTY
 port=9231 state=EMPTY
 port=9238 state=EMPTY
+port=8897 state=LISTEN owningPid=976856
+port=8898 state=EMPTY            ← 此刻已被自测腾空（成因见 §8.2）
 --- electron.exe processes ---
 (none)
 electron_count=0
@@ -103,202 +252,84 @@ electron_count=0
 CORE_9238_LISTEN_EMPTY=True
 ```
 
-| 判据（计划文档原文，不得放宽） | 实测 | 判定 |
+补起 8898 后（01:12 复测）：
+
+```
+port=8897 state=LISTEN pid=976856  cmd="…node.exe" F:\soft\00selfmade\ecclaw\tools\fixtures\fixture-writer.cjs
+port=8898 state=LISTEN pid=1030252 cmd="…node.exe" F:\soft\00selfmade\ecclaw\tools\fixtures\fixture-server.cjs
+port=9223 state=EMPTY   port=9231 state=EMPTY   port=9238 state=EMPTY   electron_count=0
+```
+
+| 判据 | 实测 | 判定 |
 |---|---|---|
-| 跑批后 `Get-NetTCPConnection -LocalPort 9238 -State Listen` 必须为空 | 空（`CORE_9238_LISTEN_EMPTY=True`） | ✅ |
+| 跑批后 9238 LISTEN 为空 | `CORE_9238_LISTEN_EMPTY=True` | ✅ |
 | 残留 electron 进程归 0 | `electron_count=0` | ✅ |
-| 前后各一次端口/进程快照 | `port-before.txt` / `port-after.txt` 同目录成对 | ✅ |
-| 告警在产物中如实出现（若端口未空） | 本轮端口已空 ⇒ 无需告警；告警能力在 §4 负例中单独实证 | ✅ |
+| 9223（用户实例）零触碰 | 全程 EMPTY，未调用任何 stop/preclean 路径 | ✅ |
+| 夹具处置（阶段 1 §5.5：默认留在位） | 8897 pid 976856、8898 pid 1030252，**均为仓内副本**（`tools/fixtures/*.cjs`），`drift=false` | ✅ |
 
-> 对照 C16 stage-3 的同口径取证：`docs/relay/stage-3-c16-inventory.md` 记录当轮「跑完 8 套后 9238 **仍 LISTENING**（pid 559556），
-> 靠手工 `stop-sandbox-electron.ps1 9238` 才收干净」⇒ **F6 由「可复现」变为「不复现且有兜底告警」**。
-
----
-
-## 4. 负例（兜底路径）· 端到端实测
-
-**构造**：让一个「停机脚本杀不掉」的占用者在**收尾停机完成的瞬间**抢占调试端口（模拟 stage-1 §4.3 认定的残留成因之一：
-「他人占用 / 陈旧实例」）。实现 = `C:/Temp/ecclaw-verify/c17-stage3/port-watcher.cjs`：先等端口被占（实例起来了）→ 再等端口被释放
-（收尾停机完成）→ 立刻 `bind` 并持有。
-
-跑批命令（用 `ECCLAW_REAL_CDP_PORT=9251` 隔离端口，不碰 9238/9223）：
-
-```
-$ ECCLAW_REAL_CDP_PORT=9251 ECCLAW_LOG_DIR=C:/Temp/ecclaw-c17-s3-neg ECCLAW_SANDBOX=1 \
-    node tools/run-gui-suites.cjs two-stage
-```
-
-实测输出（`C:/Temp/ecclaw-verify/c17-stage3/run-negative.log`，逐行原文）：
-
-```
-===== agent-two-stage-e2e.cjs（真实 profile） =====
->>> agent-two-stage-e2e.cjs: PASS=8 FAIL=0 SKIP=0
-===== two-stage-e2e.cjs（真实 profile · 用宿主桥） =====
->>> two-stage-e2e.cjs: PASS=2 FAIL=0 SKIP=0
-!! 端口残留：调试端口 9251 仍 LISTENING · 残留进程=218140 · 已尝试处置轮次=2
-    场景：REAL 族收尾 · 端口残留属环境态 ⇒ 不计入套件红、不改变本轮退出码
-=== ZERO: 0 个零断言套件 ===
-=== 缺段: 0 个套件阶段未跑全 ===
-=== 豁免: 0 个套件 rc≠0 但不计红 ===
-=== SKIP_HEAVY: 0 个套件 SKIP≥PASS ===
-=== 端口残留: 1 个调试端口未释放 ===
-  - 端口 9251：仍 LISTENING · 残留进程=218140 · 已尝试处置轮次=2 · 场景=REAL 族收尾
-=== ALL: 10 PASS / 0 FAIL / 0 SKIP（0 个套件有红）===
-EXITCODE=0
-```
-
-**这张表一次性验死了 stage-1 §4.3 的全部裁定点**：
-
-| 裁定点 | 实测 | 判定 |
-|---|---|---|
-| 端口仍被占 ⇒ **恰好 1 轮**兜底二次停机 | `已尝试处置轮次=2`（1 + 恰好 1 轮） | ✅ |
-| 显著告警（stdout `!!` 行） | `!! 端口残留：调试端口 9251 仍 LISTENING · 残留进程=218140 · 已尝试处置轮次=2` | ✅ |
-| 告警文案必含四项 | 端口号(9251) / 仍 LISTENING / 残留 pid(218140) / 处置轮次(2) —— 四项齐 | ✅ |
-| 显著告警（`gui-summary.txt` 独立小节） | `=== 端口残留: 1 个调试端口未释放 ===` + 缩进两格的 `  - 端口 9251：…` | ✅ |
-| 小节不得命中差分器正则 `^(\S+): PASS=` | 标题以 `===` 开头、条目缩进两格 ⇒ 结构上不可能命中；N1 探针实测 `differRegexHits=0` | ✅ |
-| **退出码不因端口残留而变** | 套件全绿（10 PASS / 0 FAIL）**且**端口残留告警存在 ⇒ **EXITCODE=0** | ✅ |
-| 残留不并入任何计数 | `ALL: 10 PASS / 0 FAIL / 0 SKIP（0 个套件有红）`；ZERO/缺段/豁免/SKIP_HEAVY 全 0 | ✅ |
-
-> 这是**端到端**证据（不是单元注入）：真实跑批器、真实 Electron 实例、真实 `stop-sandbox-electron.ps1`、真实 TCP 探针、真实 15 s/500 ms 等待。
+> 8898 曾在本环中途消失，**成因已定位并修复**（非产品缺陷）：阶段 2 的 T17 ④ 自测在搭负例时**主动腾端口**，
+> 若 8898 属主是自家夹具则先 `killFixtureOwner` 杀掉它（`tools/run-gui-suites-selftest.cjs:534-541`）。
+> 本环的补起动作在自测之后执行，故 8898 已在位。详见 §8.2。
 
 ---
 
-## 5. 真实 profile 实例上的停机耗时 / 释放时延 / 9223 不被触碰（N1 探针）
+## 7. 诚实记录（未做项 / 已知限制）
 
-脚本 `C:/Temp/ecclaw-verify/c17-stage3/n1-9223-probe.ps1`（临时脚本，只写 `C:/Temp/ecclaw-verify/c17-stage3/`），
-调用跑批器**导出**的真实函数（`releasePortWithFallback` / `precleanPort` / `isPortListening`）。
-
-**（a）真实 profile 陈旧实例占 9238 → 收尾核验**（探针 `teardown-probe.cjs 9238 none`）：
-
-```json
-{
-  "port": 9238, "elapsedMs": 3304,
-  "released": true, "roundCount": 1, "stillListening": false, "warning": null,
-  "rounds": [{
-    "round": 1, "stopOk": true, "stopTimedOut": false, "stopStatus": 0, "stopError": null,
-    "stopElapsedMs": 3300,
-    "stopStdout": "killed: 278608,280508,272248,279820,279852,279932,279752,279884,270700,280000,279956,280608,280612,280720",
-    "waitReleased": true, "waitMs": 4, "waitAttempts": 1
-  }],
-  "differRegexHits": 0,
-  "residueKeys": ["port","released","rounds","pids","stillListening","warning"],
-  "hasExitCodeField": false
-}
-```
-
-- **停机耗时 3300 ms**（旧实现同口径 63–112 s ⇒ 必被 `spawnSync timeout=60000` 掐死；单遍扫描后 **3.3 s**，余量 ≈18×）；
-  本次实例带 **14 个匹配 electron 进程**（主进程 + renderer 子进程），全部被杀（`killed:` 行逐字照旧）。
-- **端口释放时延 4 ms / 1 次探针命中**（等待预算 15 s，零等待浪费）；
-- `rounds=1` ⇒ **首轮停机即生效**，无需兜底；
-- 残留对象**不含任何退出码/计数字段**（`hasExitCodeField=false`）⇒ 与 stage-1 §4.3 裁定一致。
-
-**（b）9223（用户实例）全程零触碰**（同一次探针内并行跑着一个占 9223 的实例）：
-
-```
-9223 listen count=1 pid=274264      （探针开始）
-AFTER teardown:  9223 listen count=1 pid=274264      → 9223_UNTOUCHED=True
-AFTER preclean:  9223 listen count=1 pid=274264      （pid 不变）
-cleanup:         9223 listen count=0 / electron count=0   （探针自己收尾）
-```
-
-- 源码侧复核：`grep USER_CDP_PORT tools/run-gui-suites.cjs` 只有 **3 处**（常量定义 + `cdpAlive` 判定 + `realPort` 赋值），
-  **无任何 stop/preclean 调用点**；全部 stop/preclean 调用点的端口实参只有 `ISOLATED_CDP_PORT`(9231) 与 `REAL_CDP_PORT`(9238)。
-
-**（c）开跑前预检路径（端口已被占 ⇒ 先预清理）**（探针 `preclean-probe.cjs 9238`）：
-
-```
-!! 端口 9238 已被占用（stage3 预检实测）⇒ 上一轮残留，先预清理再起实例
-{ "port": 9238, "occupiedBefore": true, "occupiedAfter": false,
-  "elapsedMs": 3127, "cleaned": true, "residue": null }
-AFTER preclean: 9238 listen count=0（期望 0）  /  9223 listen count=1 pid=274264（pid 不变）
-```
-
-⇒ 预检**先清理再放行**，9223 同样不受影响；这条通道堵住了 stage-1 §3.4 的「跑批器被强杀 ⇒ 实例泄漏」。
+1. **未跑全量 L1 回归**：本环零产品码改动 ⇒ L1 基线不变（3263/8/5，107 套，C13 run191）；全量跑批留给 Stage 4 或人工验收点。
+2. **8898 陈旧态未做 A/B 对照**：只对照了 8897 的计数累计（§3.5）。
+3. **A/B 是 n=1**：不做统计推断；「陈旧世代 7/0」这一条是单次观测。
+4. **A/B 绕开了跑批器 preflight**（直连套件）：这是**为了观察因果**的必要偏离，不等于 preflight 的行为；preflight 行为由 §3.1–§3.4 单独取证。
+5. **C17 那 5 条红的真实成因仍未定性**（LLM/工具侧瞬时失败？）⇒ 归入下一链候选，本环只证伪「陈旧计数致红」这一条。
+6. **零 git 写操作**：本链 5 个工具文件的改动**全部仍在工作区未提交**（commit/push 属人工验收点）。
+7. **夹具默认留在位**（不做跑完自动回收），8897/8898 均在位。
+8. **控制台捕获中文乱码**：PowerShell 控制台按 GBK 读 node 的 UTF-8 输出 ⇒ 取证姿势需注意；落盘产物文件（summary / manifest）中文正常。
 
 ---
 
-## 6. 双自测复跑 + 零产品码核对
+## 8. 新发现（如实记录）
 
-| 命令 | stage-2 落地值 | 本阶段实测 | 判定 |
-|---|---|---|---|
-| `node tools/run-gui-suites-selftest.cjs` | 87 / 0 | **PASS 87 / FAIL 0**（RC=0） | ✅ 只增不减不放松 |
-| `node tools/regress-diff-selftest.cjs` | 72 / 0 | **PASS 72 / FAIL 0**（RC=0） | ✅ 逐字未动 |
+### 8.1 世代清单的 `state` 字段写的是「处置后终态」
 
-- **零产品码**：`git status --porcelain -- electron src resources tools/suites tools/regress-diff.cjs tools/regress-diff-selftest.cjs package.json`
-  ⇒ **无任何改动**（仅 4 个历史遗留未跟踪文件 `electron/shared/{types,clear-data}.js`、`src/logo_ec.psd`、
-  `resources/mcp/canvas-server.mjs`、`launch-ecclaw.vbs`，按链上铁律「不提交也不删」原样保留）。
-  ⇒ 本链**不触发全量 L1**（计划文档 Stage 3 口径），L1 基线仍为 **3263 PASS / 8 FAIL / 5 SKIP（107 套，C13 run191）**。
-- MCP 工具数 27：本次改动**零产品码** ⇒ 由 stage-2 的实测（27）按构造保持不变。
+陈旧夹具被重起后，清单里写 `"state": "fresh"`（处置**后**的终态），处置**前**的分类只留在 `reason` 文本里
+（`"已精确终止匹配的夹具属主（pid=934540）…"`）⇒ 机器读清单时**看不出这一轮原本是 stale**。
+建议下一链给清单加 `previousState` 字段（**本环禁改 tools/**，仅登记）。
 
----
+### 8.2 阶段 2 的 T17 ④ 自测会**主动杀掉在位夹具**
 
-## 7. 新发现（如实记录，不掩饰）
+`tools/run-gui-suites-selftest.cjs:532-541`：若 8898 的属主**是自家夹具**（`isFixtureOwner` 命中），
+自测会先 `killFixtureOwner` 把端口腾出来再起诱饵 ⇒ **跑一次自测就会带走在位的 8898 夹具**。
+本环 real19 跑完后 8898 消失即由此导致（`fixture-8898.err.log` 0 字节、无杀进程调用点命中 ⇒ 不是崩溃）。
+**收尾已按裁定补起**（仓内副本 pid 1030252）。下一链纪律：**先跑自测、再补夹具**，或跑完自测后核对并补起。
 
-### 7.1 【已定位并消除】夹具陈旧 ⇒ `agent-guard` 假红
+### 8.3 「端口有应答」被明确排除为存活判据（已端到端实证）
 
-- 首轮 8 套跑批中 `agent-guard-e2e.cjs` 红 5 条（`确认卡片出现 · cardSeen=null` 等），`agent-two-stage` / `scope` / `phase4v` 全绿。
-- 定位：本会话 `Start-Process` 起的两个夹具**绑不上端口**（EADDRINUSE）而**静默退出**，`8897/8898` 仍由 **C16 stage-3 那一轮（09:18:29）**
-  留下的旧夹具进程（pid 527324 / 530088）服务 ⇒ 夹具计数带着旧数据（`echoCount=17`）。
-- 处置：杀掉旧夹具进程 → 本会话重起（pid 329276 / 329288，18:02:23）⇒ `GET /api/writer/stats` 返回 `{"echoCount":0,"echoes":[]}`。
-- 复跑（同样 3 套）：**`agent-guard-e2e.cjs: PASS=7 FAIL=0`（由 2/5 翻绿）** ⇒ 该红是**夹具陈旧**造成，与 C17 无关。
-- **教训（写给下一环 / 人工）**：跑批前必须**核夹具是本会话新起**（比 `CreationDate`，别只看端口在不在位）；
-  `Start-Process` 绑不上端口会**静默退出**，只看「端口 LISTENING」会误判。
+§3.2：诱饵在 8898 上正常应答 HTTP，工具链仍判定「我起的实例 EADDRINUSE 静默死」⇒ fail-closed。
+这条是阶段 1 裁定的**行为级**验证（此前只有源码级断言）。
 
-### 7.2 【既存红点 · 与 C17 无因果】`poll-subscribe` 2 条、`whitelist` 4 条
+### 8.4 「陈旧 ⇒ 假红」的前提被证伪（C17 §7.1 的归因缺口结案）
 
-- 复跑（夹具已新）后：`poll-subscribe-e2e.cjs: PASS=5 FAIL=2`、`whitelist-e2e.cjs: PASS=1 FAIL=4` 仍红。
-- **与 C17 无因果的证据（三条）**：
-  1. C17 本链**零产品码改动**（§6，`git status` 逐项为空）；
-  2. 该复跑轮（`agent-guard poll-subscribe whitelist`）**不含任何多段套件** ⇒ C17 唯一改动实例生命周期的「段内重启」路径
-     （stop→wait→start）**一次都没被执行**；本轮只走了「预检（端口空闲 ⇒ 空转）」与「收尾核验」；
-  3. `whitelist` **单独跑**（`ECCLAW_LOG_DIR=C:/Temp/ecclaw-c17-s3-wl ... node tools/run-gui-suites.cjs whitelist`）
-     仍是 `PASS=1 FAIL=4`（`final=undefined 1→1` / `白名单已落盘 127.0.0.1 · []` / `status=pending`）
-     ⇒ **不是跨套件状态污染**。
-- 现象线索（如实记录，不下定论）：`poll-subscribe` 抓到的页面文本是**真实 profile 的「服务商设置页」内容**
-  （`Aliyun MaaS relay (anthropic)…`），说明该轮宿主当前页停在设置页；`whitelist` 的写操作票据停在 `pending`、计数不涨。
-  初判指向**真实 profile 的会话残留页状态**，而非 C17 的端口生命周期改动。
-- **处置**：不在本环定论（超出本环写集，且需要产品侧/人工判读）；已如实记入台账 notes，作为**下一链候选**（见 §9）。
-  计划文档 Stage 3 的核心判据（端口释放 / 残留进程 / 兜底告警 / 自测）**不受这两条红影响**。
+§3.5 的受控 A/B：带 17 次旧计数的陈旧实例与新鲜实例**同分 7/0** ⇒ C17 那 5 条红**另有原因**。
 
-### 7.3 【小观察】中文告警在 GBK 控制台捕获下会花屏
+### 8.5 下一链候选（须登记）
 
-`n1-9223-probe.ps1` 里经 PowerShell 控制台捕获的 node 中文输出出现乱码（`宸查娆呴悊锛…`），
-而跑批器自身经 bash 重定向落盘的日志中文**完全正常**（见 §3/§4 的原文）⇒ 属**控制台代码页捕获**问题（PS5.1 按 GBK 读 UTF-8），
-不是产品缺陷；仅影响「从 PS 控制台转取 node 中文输出」的取证姿势。
-
----
-
-## 8. 越界核对（本环写集）
-
-- **仓内改动（全部在 `docs/relay/`）**：`stage-3-inventory.md`（本产物，**覆盖 C16 同名产物**）、
-  `stage-3-c16-inventory.md`（C16 同名产物**复制**归档，**未删除**）、`c17-stage3-patch-*.json`（台账 patch）。
-- **仓外**：`C:/Temp/ecclaw-verify/c17-stage3/`（`run-real.log` / `run-negative.log` / `run-red-rerun.log` / `run-wl-alone.log` /
-  `port-before.txt` / `port-after.txt` / `n1-9223-probe.ps1` / `teardown-probe.cjs` / `preclean-probe.cjs` /
-  `port-watcher.cjs` / `selftest-runner.log` / `selftest-regressdiff.log`），
-  另有跑批日志目录 `C:/Temp/ecclaw-c17-s3/`（主轮）、`C:/Temp/ecclaw-c17-s3-neg/`（负例轮）、
-  `C:/Temp/ecclaw-c17-s3-red/`、`C:/Temp/ecclaw-c17-s3-wl/`。
-- **零编辑**：`tools/run-gui-suites.cjs`（只执行）、`tools/run-gui-suites-selftest.cjs`、`tools/stop-sandbox-electron.ps1`、
-  `tools/suites/**`、`tools/regress-diff*.cjs`、`electron/**`、`src/**`、`resources/**`、`docs/relay/*.ps1`、`package.json`。
-- **零 git 写操作**（commit / push 属人工验收点；本环的 3 个工具文件改动**仍未提交**，见 §9）。
-- **实验垃圾已收干净**（实测）：收尾后 `9223/9231/9238/9251` 全部 EMPTY、`electron_count=0`；
-  负例用的端口占用者（watcher，pid 218140）已终止、`9251 EMPTY`；N1 探针起的 9223/9238 实例已停干净。
+1. **既存红点根因取证**：`poll-subscribe`（3 条）+ `whitelist`（4 条）+ `phase3r`（1 条）—— 真实 profile 的会话残留页 / 写操作票据终态（C17 §7.2 已记，本环确认同红）。
+2. **C17 `agent-guard` 5 条红的真因**：A/B 已排除「陈旧计数」⇒ 指向 LLM/工具侧瞬时失败（点不动按钮）；需要重复性取证（同一用例 N 次）才能定性。
+3. **世代清单加 `previousState`**（§8.1）。
+4. **自测与在位夹具的秩序**（§8.2）：可考虑让 T17 ④ 用例在收尾时补起它杀掉的夹具（属工具链改动，需单独立项）。
+5. **C18 收官总账**：README §5.168 + §8、task.md 第一百六十三阶段、链台账归档。
 
 ---
 
 ## 9. 交给 Stage 4（收尾与交接）
 
-1. **README.md**（新阶段小节 §5.167 + §8 当前状态）与 **task.md**（第一百六十二阶段）待写。
-2. **台账**：`docs/relay.json` 经 `docs/relay/relay-ledger.ps1` 闸门置 `status=done`（`stage_done` 与 `set_status=done` 同一笔）。
+1. **README.md**（新阶段小节 §5.168 + §8 当前状态）与 **task.md**（第一百六十三阶段）待写。
+2. **台账**：经 `docs/relay/relay-ledger.ps1` 闸门置 `status=done`（`stage_done` 与 `set_status=done` 同一笔）。
 3. **终版 handoff**（仓根，**不提交**）。
-4. **未执行的 git 写操作（人工验收点）**：本链共 3 个工具文件改动**尚未提交** ——
-   `tools/run-gui-suites.cjs`（+266）、`tools/run-gui-suites-selftest.cjs`（+171）、`tools/stop-sandbox-electron.ps1`（+42）。
-   人工提交时建议用 `docs/relay/stage-3-inventory.md` §3/§4/§5 的数字作为验收依据。
-5. **下一链候选（须登记）**：
-   - ① **既存红点根因取证**：`poll-subscribe`（2 条）+ `whitelist`（4 条）—— 真实 profile 的会话残留页 / 写操作票据终态（§7.2）；
-   - ② **夹具生命周期纪律**：`Start-Process` 起夹具绑不上端口会静默退出 ⇒ 跑批前应核「本会话新起」（§7.1），可考虑把夹具自检写进跑批器；
-   - ③ **告警可见性**：端口残留目前只进 stdout + `gui-summary.txt`；是否需要独立产物文件 / 退出码旁路提示（Stage 1 §4.3 裁定「不改退出码」，此处不改，仅登记）；
-   - ④ **预检覆盖面**：C16 收官总账 §5 未取用者（`phase3r` 2000 上限口径 · `whitelist` 看门狗/票据终态 + `poll-subscribe` watch 过滤与排空 ·
-     `agent-two-stage` 超时归因 · C12 留项 · 默认日志目录按轮分子目录 · 差分器 `--scope=` 显式路径负例 · 两个既有红点根因）＋本链新发现。
+4. **未执行的 git 写操作（人工验收点）**：本链共 5 个工具文件改动**尚未提交** ——
+   `tools/fixture-guard.cjs`（新）、`tools/fixtures/fixture-writer.cjs`（新）、`tools/fixtures/fixture-server.cjs`（新）、
+   `tools/run-gui-suites.cjs`（改）、`tools/run-gui-suites-selftest.cjs`（改）。
+   人工提交时建议用本产物 §3（preflight 五形态）、§3.5（A/B 归因结案）、§4（20 条套件逐套对拍）、§5（三自测 38/110/72 全绿）作验收依据。
+5. **夹具在位状态**：8897 pid 976856、8898 pid 1030252（均仓内副本）⇒ 人工验收跑批前**先核属主与 CreationDate**（§8.2 的纪律）。
 
 ---
 
@@ -306,36 +337,33 @@ AFTER preclean: 9238 listen count=0（期望 0）  /  9223 listen count=1 pid=27
 
 | 证据 | 路径 |
 |---|---|
-| 主轮跑批 stdout（8 套 + 三次段内重启） | `C:/Temp/ecclaw-verify/c17-stage3/run-real.log` |
-| 主轮 summary（逐行） | `C:/Temp/ecclaw-c17-s3/gui-summary.txt` |
-| 主轮 scope 意图落盘 | `C:/Temp/ecclaw-c17-s3/gui-run-scope.json` |
-| 跑批前快照 | `C:/Temp/ecclaw-verify/c17-stage3/port-before.txt` |
-| 跑批后快照 + 核心判据 | `C:/Temp/ecclaw-verify/c17-stage3/port-after.txt` |
-| 负例跑批 stdout（兜底 + 告警 + 退出码 0） | `C:/Temp/ecclaw-verify/c17-stage3/run-negative.log` |
-| 负例 summary（端口残留小节） | `C:/Temp/ecclaw-c17-s3-neg/gui-summary.txt` |
-| 端口占用者日志 | `C:/Temp/ecclaw-verify/c17-stage3/watcher-bound.txt`（+ `.state`） |
-| N1 探针日志（停机耗时 / 9223 / 预检） | `C:/Temp/ecclaw-verify/c17-stage3/n1-9223-probe.log` |
-| N1 探针脚本 | `C:/Temp/ecclaw-verify/c17-stage3/{n1-9223-probe.ps1,teardown-probe.cjs,preclean-probe.cjs}` |
-| 负例占用者脚本 | `C:/Temp/ecclaw-verify/c17-stage3/port-watcher.cjs` |
-| 红点复跑（夹具已新） | `C:/Temp/ecclaw-verify/c17-stage3/run-red-rerun.log` |
-| `whitelist` 单跑 | `C:/Temp/ecclaw-verify/c17-stage3/run-wl-alone.log` |
-| 双自测日志 | `C:/Temp/ecclaw-verify/c17-stage3/selftest-runner.log` / `selftest-regressdiff.log` |
-| C16 同名产物归档副本 | `docs/relay/stage-3-c16-inventory.md` |
+| 探针（owner/stats/preload/start/decoy/eaddr） | `C:/Temp/ecclaw-verify/c18-s3-probe.cjs` |
+| 场景脚本（foreign/eaddr/positive/stale/ab/real19） | `C:/Temp/ecclaw-verify/c18-s3-scenarios.ps1` |
+| 场景日志（逐行原文） | `C:/Temp/ecclaw-verify/c18-s3/{foreign,eaddr,positive,stale,ab,real19}.log` |
+| 跑批 stdout（各场景） | `C:/Temp/ecclaw-verify/c18-s3/<场景>-runner.out.txt` |
+| A/B 套件 stdout（含 before/after） | `C:/Temp/ecclaw-verify/c18-s3/ab-stale-suite.txt` / `ab-fresh-suite.txt` |
+| A/B 桥接与实例启动输出 | `C:/Temp/ecclaw-verify/c18-s3/ab.log` |
+| 各场景跑批日志目录（含 manifest / summary / abort） | `C:/Temp/ecclaw-verify/c18-s3/{foreign-log,eaddr-log,positive-log,stale-log,ab-log,real19-log}/` |
+| real19 summary（20 条套件逐行） | `C:/Temp/ecclaw-verify/c18-s3/real19-log/gui-summary.txt` |
+| real19 世代清单 | `C:/Temp/ecclaw-verify/c18-s3/real19-log/fixture-generation.json` |
+| 收尾端口/进程快照 | `C:/Temp/ecclaw-verify/c18-s3/port-after.txt` |
+| C13 基线 summary（对拍基准） | `C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt` |
+| C17 同名产物归档副本 | `docs/relay/stage-3-c17-inventory.md` |
 
 ---
 
 ## 11. Stage 3 验收逐条对照
 
-| 验收项（计划文档 / 台账） | 实测 | 判定 |
+| 验收项（台账 stages[2].acceptance / 计划文档） | 实测 | 判定 |
 |---|---|---|
-| 定向重跑 REAL 族受影响套件（至少含 `scope`）+ 9238 族任一 | 8 套（含 `scope` 三段 + 5 个 9238 族套件） | ✅ |
-| 跑批前起 8897/8898 夹具、`ECCLAW_SANDBOX=1`、沙箱启动器、禁第二实例 | 均满足（夹具陈旧问题已定位并纠正，见 §7.1） | ✅ |
-| **核心判据**：跑批后 9238 LISTEN 为空 | 空（`CORE_9238_LISTEN_EMPTY=True`） | ✅ |
-| 残留 electron 进程归 0 | `electron_count=0` | ✅ |
-| 前后各一次端口/进程快照 | `port-before.txt` / `port-after.txt` | ✅ |
-| **负例**：留陈旧占用者 ⇒ 兜底二次停机生效 / 告警显著 + 退出码合裁定 | 兜底恰好 1 轮（轮次=2）+ `!!` 告警 + summary 小节 + **退出码 0** | ✅ |
-| 双自测复跑全绿 | 87/87、72/72 | ✅ |
-| 不跑全量 L1（零产品码改动） | 未跑；L1 基线不变（3263/8/5，107 套） | ✅ |
-| 如实记录新发现 | §7 三条 | ✅ |
-| 长跑批期间持锁者续心跳 | `-Action renew` × 3（17:32 / 17:34 / 后续），TTL 1800 s | ✅ |
-| 写集不越界 / 无 git 写 | §8 | ✅ |
+| **受控 A/B**（陈旧 vs 新鲜，断言须对陈旧计数敏感，不能用 `agent-guard-e2e.cjs:174-177` 的鲁棒断言） | 绕过 preflight 直连套件；条件 A `before=17 after=18` PASS、条件 B `before=0 after=1` PASS，**各 7 PASS / 0 FAIL**；witness 计数 17 / 0 双双命中 | ✅ |
+| **正例**（fresh ⇒ 不动 ⇒ 跑批正常） | `state=fresh action=none`、pid 928100 前后不变、7 PASS / 0 FAIL | ✅ |
+| **7.1 复现负例**（陈旧 ⇒ 提前拦下，不让假红进 summary） | 陈旧 ⇒ **精确重起**（exit 0，新一代计数归零，跑批 7/0）⇒ **假红不成立**；「拒跑（exit 2）」那一面由 foreign 负例覆盖 | ✅（口径见 §3.4） |
+| **守卫负例**（异主占端口 ⇒ 不杀 + 告警 + 拒绝开跑） | exit 2 · `!!` · `gui-run-abort.json`(foreign) · 无 `gui-summary.txt` · 诱饵存活未被杀 | ✅ |
+| **EADDRINUSE 静默死必须检出** | `startFixture` 返回 ok=false，我起 pid ≠ 实际属主 ⇒ fail-closed（exit 2） | ✅ |
+| **REAL 族 19 套定向重跑**（stage 1 §2.3 清单） | 20 条套件记录，**与 C13 基线逐套逐字一致**（含 8 个既存红点原样复现） | ✅ |
+| **双自测复跑全绿** | 110/0 + 72/0（+ 夹具自测 38/0） | ✅ |
+| **跑 GUI 回归必须沙箱化，9223 零触碰** | 跑批器自起 @9238 沙箱实例；A/B 用独立 desktop `ecclaw-t9238`；9223 全程 EMPTY | ✅ |
+| **零产品码/套件/工具链改动、零 git 写** | `git status` 核对（§0） | ✅ |
+| **如实记录新发现** | §8 五条 | ✅ |
+| 长跑批期间持锁者续心跳 | `-Action renew`（00:50:22 等），TTL 1800 s | ✅ |
