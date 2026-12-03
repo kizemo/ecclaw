@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C22 stage-3 measured cross-check (full L1 new baseline + gates + redline recheck)",
+    "session_id": "aa6bdc7d-002c-4598-a27a-a38c4d1ce618",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c21-inventory.md",
+      "docs/relay/c22-stage3-*.json"
+    ],
+    "acceptance": "stage-3-inventory.md landed with: runner self-test 142/0 and differ self-test 72/0 rerun in-ring (before fixtures, self-test T17-iv kills resident 8898 fixture); pnpm typecheck + pnpm build green for the record; FULL L1 run (trigger met per stage-2: suite changed and its 3 reds cleared) with new baseline sentence measured not vanity (expect roughly 3266 PASS / 5 FAIL / 5 SKIP, product reds whitelist 4 + phase3r 1 remain, poll-subscribe 7/0 expected green); regress-diff vs run191 baseline with added/mustRecheck analysis and per-red attribution (no silent acceptance); redline recheck: zero product code (git status shows only declared chain write sets), MCP tool count stays 27, zero new dependencies; run discipline: sandboxed GUI regression via runner preflight, never touch 9223, logs to C:/Temp/ecclaw-verify/c22-stage3/; C21 stage-3 namesake archived as stage-3-c21-inventory.md (copy not delete) BEFORE overwrite; zero git writes"
+  }
+}

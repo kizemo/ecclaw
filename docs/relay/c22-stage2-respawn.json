@@ -1,0 +1,6 @@
+{
+  "next_session_id": "24e50a32-3e6a-4717-ab12-4e9f73132d63",
+  "notes_append": [
+    "C22 stage2 respawn (activation session, 2026-12-03 20:4x): first link2 attempt (session 9b4e7c2a-5d38-4f61-8a07-c22e19d4b7f5) was killed by an operator TaskStop on the spawn driver tree after ~3 min, leaving zero partial writes (tools/suites untouched, stage-2-inventory.md still the C21-era file). Respawn with the same id was refused by the sidecar CLI: 'Session ID 9b4e7c2a is already in use' (the killed attempt had registered it). Driver released the lock (reason=link_failed), ledger untouched. Recovery per C17 recipe: fresh UUID 24e50a32-3e6a-4717-ab12-4e9f73132d63 written via gate, prompt RELAY_SESSION_ID updated in both places (header + hand-off rule), lock re-acquired before relay-spawn -AdoptLock."
+  ]
+}

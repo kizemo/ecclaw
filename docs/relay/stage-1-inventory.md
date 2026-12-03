@@ -1,222 +1,111 @@
-# C21 · Stage 1 取证与口径裁定（`.ps1` 换行口径固定）
+# C22 · Stage 1 —— 红点清单化与真因取证（零改动）
 
-> 链 `relay-chain-20261203-162502` · 标签 `[1203-1625]` · link `relay-01of04` · session `c57f35c1-0053-4b05-86df-b5b373335c45` · 2026-12-03
-> 目标：**C21 = 固定仓内 `.ps1` 换行口径**（新增 `.gitattributes`，消除 `core.autocrlf=true` 导致的未来 checkout/clone 落 CRLF），并**实测** CRLF 对链上既有断言的真实影响面（真破/假破清单，不预设结论）；除 `.gitattributes` 外零 `.ps1` 字节改动，产品码 / 套件 / summary / 差分器零改动。
-> 计划真源：`docs/plan-relay-next18.md`（C21 四环设计 · 环 1）
-> 同名归档：C20 的 `stage-1-inventory.md` 已先 `cp` 为 `docs/relay/stage-1-c20-inventory.md`（**复制，原件未删**，沿用 C20 处理 C19 同惯例）。**环 2 写 `stage-2-inventory.md` 前必须先 `cp` 为 `stage-2-c20-inventory.md`**，环 3/环 4 同理。
-> 本环性质：**只读取证 + 写本产物 + 归档副本 + 台账 patch**；`tools/**`、`docs/` 常驻文档、产品码 **零改动**；**零 git 写**（所有实验在 `C:\Temp` 的临时克隆里做）。
+> 链 `relay-chain-20261203-200456` · 标签 `[1203-2004]` · 环 1/4（relay-01of04）· session `6bb6ce62-2ff2-453c-8f36-eeb7e312216b` · 2026-12-03 20:0x–20:3x
+> 本环**仓内改动仅两类**：本产物 + C21 同名产物的归档副本 `stage-1-c21-inventory.md`（20760 B，**复制不删原件**，覆盖前抢救性归档——计划把 C21 四份归档排在环 4，但环 1–3 的同名原件会在各自环被覆盖，故归档必须逐环在覆盖前做，环 2/3/4 照此办理）。全部跑批日志落仓外 `C:/Temp/ecclaw-verify/c22-stage1/`。无 git 写。
+> 台账起点核验：`status=running`、`current_stage=1`、`max_stages=4`、锁持有者=本环（20:07 / 20:21 两次 renew 成功）。
 
----
+## 1. run191（C13 · L1 基线）8 个 FAIL 的精确清单
 
-## 0. 结论摘要（先结论后细节）
+来源（原文尚存，逐条核过）：`C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt` + 各 `gui-<suite>.log`。
 
-| # | 结论 | 性质 |
-|---|---|---|
-| C1 | **隐患已实锤**：本机 `core.autocrlf=true` 来自 **system 级**（local/global 皆空），仓内**无 `.gitattributes`** ⇒ 今天做一次全新 clone，8 个 `.ps1` **全部落成 CRLF**（实测 `w/crlf`） | 已实测 |
-| C2 | **影响面比预想小**：全仓**唯一**的字节级换行断言是跑批器自测 `T18 ⑩`（`⑩ .ps1 仍为纯 LF（CRLF 计数=0）`）⇒ 这是**唯一真破点**；其余 6 类路径经静态判定 + 实测均为**不敏感** | 已实测 + 判定 |
-| C3 | **PS 侧结论**：`.ps1` 源文件的换行风格**不影响**它自己的 stdout（PS 管道输出恒为 CRLF，实测 `78 0d 0a`），也**不影响** PS5.1 解析（CRLF 副本执行 rc=0、输出逐字相同）⇒ 「源文件落 CRLF」本身不会让脚本跑歪 | 已实测 |
-| C4 | **方案 A 有效**：`.gitattributes` 写 `*.ps1 text eol=lf` ⇒ 即使 `core.autocrlf=true`，强制重写工作副本仍落 **LF**，且 **BOM 保留**；`git add --renormalize .` 对现有 8 个文件**零漂移** | 已实测（临时克隆） |
-| C5 | **方案 B 否决**：`*.ps1 -text` 不做规范化 ⇒ 今天的 LF 只是「blob 恰好是 LF」，**不构成仓库级保证** | 已实测 + 判定 |
-| C6 | **范围裁定**：只管 `.ps1`，**不扩** `.md/.json/.cjs/.ts` ⇒ 这些类型落 CRLF 无功能风险，扩范围只会放大 blast radius | 判定 |
-| C7 | **写集裁定**：环 2 只允许 **新增 `.gitattributes`** + 增补 `docs/PS-ENCODING-SOP.md` + 链产物；**除 `.gitattributes` 外零 `.ps1` 字节改动**、零产品码/套件/summary/差分器改动、**禁改 `core.autocrlf`（含 global/system）**、禁 `git add -A` | 裁定 |
-
----
-
-## 1. 基线核对
-
-| 项 | 值 | 判据 |
-|---|---|---|
-| `docs/relay.json` `status` | `running` | ✓ |
-| `current_stage` / `max_stages` | `1` / `4` | ✓ 本环 == current_stage，未超上限 |
-| 链锁 | `LOCK_RENEWED holder=c57f35c1-…`（本会话持有） | ✓ |
-| HEAD | `94eebbb`（= `origin/main`） | ✓ 与计划文档基线一致（`2908703` + C21 计划入库那一笔） |
-| `.gitattributes` | **不存在** | ✓ 与计划文档前置实测一致 |
-| `core.autocrlf` | local=空 / global=空 / **system=true** | ✓ 只有 `.gitattributes` 能跨机修 |
-| 活台账 `docs/relay.json` | **未跟踪**（`git status` 显示 `?? docs/relay.json`） | ⇒ 台账不受 checkout 影响（§3-E6） |
-| 台账 patch 文件 | `.gitignore:32 docs/relay/p*.json` 已忽略 | ⇒ patch 文件不入库、不受 EOL 转换影响 |
-
----
-
-## 2. 清单化：8 个 tracked `.ps1` 的字节状态
-
-`git ls-files --eol -- "*.ps1"` ⇒ 全部 `i/lf w/lf attr/(空)`（`attr/` 空 = **无任何属性约束**）。
-字节级实测（探针 `C:\Temp\ecclaw-eol-probe.ps1`，逐文件读字节计数）：
-
-| # | 文件 | 字节 | BOM | CRLF | 纯 LF | 裸 CR | 执行器 | sha256 前 16 |
-|---|---|---|---|---|---|---|---|---|
-| 1 | `docs/relay/relay-ledger.ps1` | 45524 | ✗ | 0 | 903 | 0 | **pwsh(PS7)** | `c8e393fc848c3d38` |
-| 2 | `docs/relay/relay-lock.ps1` | 25728 | ✗ | 0 | 628 | 0 | **pwsh(PS7)** | `e6720164d93e2027` |
-| 3 | `docs/relay/relay-spawn.ps1` | 30325 | ✗ | 0 | 631 | 0 | **pwsh(PS7)** | `d78daa124e737bdb` |
-| 4 | `docs/relay/start-relay.ps1` | 64019 | ✗ | 0 | 1006 | 0 | **pwsh(PS7)** | `c6855acfb4b90d8a` |
-| 5 | `tools/fixtures/get-window-icon.ps1` | 1901 | ✓ | 0 | 43 | 0 | powershell.exe(PS5.1) | `f29543eb555011e4` |
-| 6 | `tools/read-run-log.ps1` | 3253 | ✓ | 0 | 73 | 0 | 人工 / pwsh | `d516954bda69006b` |
-| 7 | `tools/start-sandbox-electron.ps1` | 5206 | ✓ | 0 | 80 | 0 | powershell.exe(PS5.1) | `eb05eb5bb2099235` |
-| 8 | `tools/stop-sandbox-electron.ps1` | 2099 | ✓ | 0 | 42 | 0 | powershell.exe(PS5.1) | `11e59d2566ad6b88` |
-
-**读法（两个正交维度，不要混）**
-
-- **BOM 维度**：`docs/relay/*.ps1`（4 个）**无 BOM**，但全部由 **pwsh(PS7)** 执行 ⇒ PS7 默认按 UTF-8 读 ⇒ **无 GBK 风险**；
-  `tools/*.ps1`（4 个）**有 BOM** 且有 PS5.1 执行路径 ⇒ 同样安全。⇒ **BOM 与 CRLF 是两件事：CRLF 修不掉 BOM，也不制造 BOM 问题。**
-- **CRLF 维度**：8 个当前**全部纯 LF**，但 `attr/` 为空 ⇒ **下一次 clone / checkout 会落 CRLF**（§4 已实锤）。
-
----
-
-## 3. 影响面取证（逐条判定 · 不预设结论）
-
-> 判据口径：**「敏感」= 该路径的判定量会因 `\r` 出现而改变；「不敏感」= 已用实测或可判定的语义证明其不变；「待实测」= 静态不足以判定，列给环 3。**
-
-| # | 路径 / 断言 | 位置 | 判定 | 证据 |
-|---|---|---|---|---|
-| **E1** | 跑批器自测换行断言 `⑩ .ps1 仍为纯 LF（CRLF 计数=0）` | `tools/run-gui-suites-selftest.cjs:695-700` | **敏感 · 唯一真破点** | 判据式 `crlf === 0`；实测 CRLF 副本 `crlf=80` ⇒ 必红。**全仓 `tools/**` 里唯一的字节级换行断言**（grep `crlf\|CRLF\|0x0d` 命中仅此一处） |
-| E1b | 同组 `⑩ .ps1 保留 BOM` / `⑩ .ps1 含 OutputEncoding=UTF8 行` | 同上 699-704 | **不敏感** | BOM 与 EOL 无关（实测 A1：`bom=True` 仍成立）；`split('\n')` + `trim()` + `includes()` 对 `\r` 稳健 |
-| **E2** | `pid=` 行正则匹配 | `tools/run-gui-suites.cjs:236` `/pid=(\d+)/.exec(out)` | **不敏感** | ① 正则无行尾锚点，`\d+` 不受 `\r` 影响；② **PS 管道输出恒为 CRLF**（实测 `powershell.exe -Command "Write-Output 'x'"` → 字节 `78 0d 0a`）⇒ 跑批器今天读到的就是 CRLF 流，源文件换行改不改都一样 |
-| **E3** | `killed: <ids>` 输出行的匹配 | `tools/run-gui-suites.cjs:261-288`（`stopPort`） | **不敏感** | 该串**未被任何断言匹配**（`grep 'killed:'` 仅命中 `run-gui-suites-selftest.cjs:352/602` 两条**自造的假 stdout**，与真脚本无关）；实测 PS5.1 执行 **CRLF 副本** `stop-sandbox-electron.ps1` → rc=0、输出 `[killed: ]`，与 **LF 原版逐字相同** |
-| **E4** | `!!` 端口残留告警行字段切分 | `tools/run-gui-suites.cjs:392-410` + 自测 `:674-689` | **不敏感** | 告警文案由 **JS 侧 `buildPortResidueWarning` 生成**（不是 `.ps1` 产出），断言用 `includes()`（无行尾锚点）；与 `.ps1` 换行无因果链 |
-| **E5** | PS 输出解码层（`tools/lib/ps-decode.cjs` / `tools/read-run-log.ps1`）是否把 `\r` 计入内容、是否干扰 U+FFFD 判据 | `ps-decode.cjs:25-26,89` · `read-run-log.ps1:21-27` | **不敏感** | 解码判据只看 **U+FFFD**；`\r` 是合法 ASCII 字节 ⇒ 不产生替换符，也不改变「UTF-8 优先 / GBK 回退」的分支判定 |
-| **E6** | 闸门脚本的 **ASCII patch 读写与 sha256 计算**（CRLF 是否影响 CAS） | `docs/relay/relay-ledger.ps1:128`（`Get-FileHash`）、`:539`（patch 读）、`:882-892`（写后回读） | **不敏感** | ① sha256 = `Get-FileHash` **按磁盘原始字节**算，每次都从盘上重算 ⇒ 自洽；② patch 文件是 **ASCII JSON**，`ConvertFrom-Json` 与行尾无关；③ patch 文件被 `.gitignore:32` 忽略、活台账 `docs/relay.json` **未跟踪** ⇒ 二者都不经 checkout ⇒ 永不受换行转换影响 |
-| **E7** | `tools/fixtures/get-window-icon.ps1` | `tools/suites/phase89-e2e.cjs:219-231` | **不敏感** | 产物是 **PNG 二进制**（EOL 无关）；文本输出 `PID=/WM_GETICON=/SAVED=` 被断言用 **正则** `/NO_ELECTRON_WINDOW\|NO_ICON_HANDLE/` 与 `replace(/\r?\n/g,' \| ')` 消费 ⇒ CRLF 兼容 |
-| **E8** | PS5.1 解析 CRLF 源文件是否出错（phase92 同款「吞 LF」隐患是否会被 CRLF 触发） | — | **不敏感** | 实测：把 `stop-sandbox-electron.ps1` 转成 CRLF 副本（保留 BOM）后用 **powershell.exe(PS5.1)** 执行 → rc=0、输出与 LF 原版逐字相同。phase92 的根因是 **BOM 缺失导致 GBK 字节错位**（逐字节移位可能吞掉 LF），**与 CRLF 无关**；且 `tools/*.ps1` 全带 BOM，`docs/relay/*.ps1` 由 PS7 跑 ⇒ 该隐患当前不存在 |
-| E9 | 链上「保 BOM / 纯 LF / CRLF=0」自检本身 | `tools/run-gui-suites-selftest.cjs:691-705` | **= E1** | 见 E1 |
-| E10 | 其它仓内 `.ps1` 捕获点（构建 / CI / `tools/suites/**` 内直接调 PS） | 全仓 grep `powershell.exe\|powershell -` | **不敏感** | 命中仅 3 个执行点：`run-gui-suites.cjs`（start/stop，PS5.1 + 有 BOM）、`phase89-e2e.cjs`（get-window-icon，PS5.1 + 有 BOM）；`docs/relay/*.ps1` 全部由 **pwsh** 驱动；**无任何 CI/构建脚本调 `.ps1`** |
-| E11 | 全仓其它文件类型（`.md/.json/.cjs/.ts`）落 CRLF 的功能风险 | — | **不敏感** | JSON 解析器、Node、TS 编译器对 CRLF 均无感；`.gitattributes` 若扩到全仓会牵动全部历史文件的规范化 ⇒ 扩范围只有坏处没有好处（§5） |
-
-### 3.1 真破 / 假破清单（阶段 1 判定版）
-
-| 分类 | 条目 | 说明 |
-|---|---|---|
-| **真破（已定位）** | **E1**：`run-gui-suites-selftest.cjs:700` `⑩ .ps1 仍为纯 LF（CRLF 计数=0）` | 若 `.ps1` 落 CRLF ⇒ 跑批器自测**少 1 条 PASS**（142 → 141）。**这不是假红**：它守的正是「仓内 `.ps1` 必须纯 LF」这条铁律，`.gitattributes` 落地后它自然回绿 |
-| **假破（会红但与 CRLF 无关）** | 无（E2/E4/E5/E6/E7/E10 均判定为真不敏感） | — |
-| **待实测（交环 3）** | E1 的**官方级**复现（整套自测在 CRLF 副本上的 PASS/FAIL 明细） | 阶段 1 已用「判据式 + 实测字节数」证明它必红；环 3 需在**副本**上跑整套出正式清单 |
-
----
-
-## 4. 隐患实锤 + 方案裁定（全部在临时克隆里做，仓内零改动）
-
-探针：`C:\Temp\c21-stage1-probe.ps1` / `probe2.ps1` / `probe3.ps1`；克隆根：`C:\Temp\c21-probe-162815\{cloneA,cloneB,cloneC}`
-（`git clone --no-hardlinks`，**只写 `C:\Temp`**，源仓只被读；git 版本 `2.54.0.windows.1`）
-
-### 4.1 实锤：今天 clone 出来的 `.ps1` 全部是 CRLF
-
-```
-### CLONE_A_EOL (autocrlf=true, no .gitattributes)
-i/lf    w/crlf  attr/    docs/relay/relay-ledger.ps1
-i/lf    w/crlf  attr/    docs/relay/relay-lock.ps1
-i/lf    w/crlf  attr/    docs/relay/relay-spawn.ps1
-i/lf    w/crlf  attr/    docs/relay/start-relay.ps1
-i/lf    w/crlf  attr/    tools/fixtures/get-window-icon.ps1
-i/lf    w/crlf  attr/    tools/read-run-log.ps1
-i/lf    w/crlf  attr/    tools/start-sandbox-electron.ps1
-i/lf    w/crlf  attr/    tools/stop-sandbox-electron.ps1
-### CLONE_A_SAMPLE bom=True crlf=80 lf=0
-```
-
-⇒ **计划文档 §前置实测的推断（「下一次 checkout/clone 会落 CRLF」）已由实测坐实**；且 **BOM 仍在**（git 不剥 BOM）⇒ 与「保 BOM」铁律不冲突。
-
-### 4.2 方案 A：`*.ps1 text eol=lf` —— **采纳**
-
-```gitattributes
-*.ps1 text eol=lf
-```
-
-| 判据 | 实测 | 结论 |
-|---|---|---|
-| 属性是否被识别 | `git ls-files --eol` → `attr/text eol=lf`；`git check-attr text eol` → `text: set` / `eol: lf` | ✓ |
-| **强制重写工作副本后是否落 LF** | 把工作副本覆盖成垃圾字节后 `git checkout-index -f` ⇒ `bom=True crlf=0 lf=80`（**LF**） | ✓ **在 `core.autocrlf=true` 下依然落 LF ⇒ eol 属性压过 autocrlf** |
-| **`git add --renormalize .` 是否零漂移** | `git diff --cached --numstat -- '*.ps1'` = **空**；`git status --porcelain` = 仅 `?? .gitattributes` | ✓ **现有 8 个文件字节零漂移** ⇒ 满足「除 `.gitattributes` 外零 `.ps1` 字节改动」 |
-| BOM 是否被影响 | renormalize + 强制重写后 `bom=True` | ✓ git 不剥 BOM |
-| 是否波及其它文件 | status 仅 `?? .gitattributes` | ✓ 不波及其它任何文件 |
-
-### 4.3 方案 B：`*.ps1 -text` —— **否决**
-
-| 判据 | 实测 | 结论 |
-|---|---|---|
-| checkout 落什么 | `bom=True crlf=0 lf=80`（LF） | ⚠ **假象**：它只是「blob 本来就是 LF 且不做转换」，**不构成保证** |
-| 提交时是否规范化 | `-text` = 二进制 ⇒ **原样入库** | ✘ 日后谁提交一份 CRLF 的 `.ps1`，就会原样落 CRLF ⇒ **把「今天恰好是 LF」误当成「保证是 LF」** |
-| 用途 | 只适合「这文件是二进制、绝不能转换」 | ✘ 与 `.ps1` 语义相反 |
-
-### 4.4 对照实验（排除「假绿」）
-
-| 组 | 设置 | 工作副本被覆盖成垃圾后强制 checkout 的结果 |
-|---|---|---|
-| A1 | `*.ps1 text eol=lf` + `core.autocrlf=true` | `bom=True crlf=0 lf=80` ⇒ **LF** |
-| A2 | 同上 + `core.autocrlf=false` | `bom=True crlf=0 lf=80` ⇒ LF |
-| A3 | 同上 + `git checkout --` | `bom=True crlf=0 lf=80` ⇒ LF |
-| B1 | `*.ps1 -text` | `bom=True crlf=0 lf=80` ⇒ LF（无保障，见 §4.3） |
-| **C1** | **无 `.gitattributes`** + `core.autocrlf=true` | **`bom=True crlf=80 lf=0` ⇒ CRLF**（= 今天的行为） |
-| C2 | 无 `.gitattributes` + `core.autocrlf=false` | `bom=True crlf=0 lf=80` ⇒ LF（证明转换确由 `core.autocrlf` 驱动） |
-
-### 4.5 ⚠ 避坑（环 3 必须知道，否则会拿到**假绿**）
-
-**`git checkout -- <file>` 与 `git checkout-index -f -- <file>` 都会因 index 的 stat 缓存判定「工作副本已是最新」而跳过重写 ⇒ 文件内容没变，看起来像「属性没生效」。**
-阶段 1 第一次测就踩了这个坑（A 组第一次输出仍是 CRLF），后来改成 **① 先把工作副本覆盖成垃圾字节 ② 再强制 checkout** 才拿到真值（A1/C1 对照明确分叉）。
-⇒ **环 3 的正例必须用「垃圾覆盖 + 强制重写」或「全新 clone」，不得用「加了属性就 checkout 一下看有没有变」。**
-
----
-
-## 5. 范围裁定
-
-- **只管 `*.ps1`**（8 个文件），**不扩** 到 `.md / .json / .cjs / .ts / .yml`。
-  理由：① E11 —— 这些类型落 CRLF **无功能风险**；② 扩范围会让 `git add --renormalize .` 波及全仓历史文件，**放大 blast radius**，而 §4.2 已证明 `.ps1` 零漂移 ⇒ 没有理由冒险；③ 计划文档 §环 1-3 明确「不扩范围」，本裁定与之一致。
-- **不需要给 `.json` 加约束**：`docs/relay.json` 未跟踪、patch 文件被 `.gitignore` 忽略 ⇒ 二者都不经 checkout（E6）。
-- **不改 `core.autocrlf`**（local/global/system 一律不动）：它是 **system 级**（跨机），改它既越权又不可移植；`.gitattributes` 是唯一可入库、可移植的修法。
-
----
-
-## 6. 写集裁定（环 2 的唯一允许写集）
-
-| 允许写 | 禁止写 |
-|---|---|
-| **新增** `.gitattributes`（内容 = `*.ps1 text eol=lf` + 必要 ASCII 注释） | ❌ 任何 `.ps1` 的**字节**改动（8 个一律只读） |
-| `docs/PS-ENCODING-SOP.md` **增补**「换行口径由仓级保证」章（只增不改） | ❌ 改 `core.autocrlf`（任何级别） |
-| 链产物 `docs/relay/stage-2-inventory.md`（+ 归档副本 `stage-2-c20-inventory.md`） | ❌ 产品码 `electron/**` `src/**` `resources/**` |
-| `docs/relay.json`（**只经 `relay-ledger.ps1` 闸门**） | ❌ 套件 `tools/suites/**` / 跑批器 / summary / 差分器 |
-| | ❌ `git add -A`（须逐个 `git add`）；❌ git commit/push/tag/stash（人工验收点） |
-
----
-
-## 7. 交给环 2 的实施清单（逐条）
-
-1. 在仓根**新增** `.gitattributes`，核心规则一行 `*.ps1 text eol=lf`（可加 1–2 行 ASCII 注释说明理由；**注释本身必须是 LF**）。
-2. `git ls-files --eol -- "*.ps1"` ⇒ 期望每行 `i/lf w/lf attr/text eol=lf`（属性读的是**工作树**里的 `.gitattributes`，无需先入库）。
-3. `git add --renormalize .` ⇒ `git diff --cached --numstat -- "*.ps1"` **必须为空**、`git status --porcelain --untracked-files=all` 除 `.gitattributes` 外**必须为空** ⇒ 证明零 `.ps1` 漂移。
-4. `docs/PS-ENCODING-SOP.md` 增补：把「保 BOM / 纯 LF」从**纯人工纪律**升级为「**仓库级保证（`.gitattributes`）+ 纪律双保险**」，并写明 BOM 与 EOL 是两个正交维度。
-5. **只增不改**：`tools/` 侧如要加换行自检，只许**新增**断言（如「仓内 `.ps1` 的 CRLF 计数=0」可与已有 E1 合并），**不得放宽/删除**任何既有断言。
-6. 产物落 `docs/relay/stage-2-inventory.md`；**写之前先 `cp` 现有的 `stage-2-inventory.md` 为 `stage-2-c20-inventory.md`**。
-
-## 8. 交给环 3 的实测清单（逐条）
-
-| 编号 | 实测 | 期望 | 判红口径 |
+| # | 套件 | 断言（原文） | run191 现场 |
 |---|---|---|---|
-| P1（正例） | **全新 clone**（`--no-hardlinks` 到 `C:\Temp`）⇒ `git ls-files --eol -- "*.ps1"` | `w/lf` + `attr/text eol=lf` | 任一 `w/crlf` ⇒ 红 |
-| P2（正例） | 仓内**垃圾覆盖 + 强制重写**单个 `.ps1`（`git checkout-index -f`）⇒ 测 BOM/CRLF/LF | `bom=True crlf=0 lf=原值` | 见 §4.5 避坑 |
-| N1（负例） | 在 `C:\Temp` 副本上把 `.ps1` 转成 **CRLF**（**不碰仓内真文件**）⇒ 跑跑批器自测 | 预期：只有 E1 红（142 → 141），**其余全绿** | 出现 **E1 之外**的红 ⇒ 说明阶段 1 的「不敏感」判定有漏 ⇒ 列进真破清单 |
-| N2（负例） | 同上 ⇒ 跑**差分器自测**（72/0 基线） | 72/0 不变 | 有变 ⇒ 红 |
-| N3（负例） | 同上 ⇒ 跑 `tools/read-run-log.ps1` / `ps-decode.cjs` 解码断言 | 与 LF 版输出逐字相同（除行尾） | 有差异 ⇒ 红（E5 判定有漏） |
-| G1（门禁） | `pnpm typecheck` / `pnpm build`；MCP 工具数 = 27；零新增依赖 | 全绿 | — |
-| G2（红线） | `git status --porcelain --untracked-files=all` 复核：`electron/**` `src/**` `resources/**` `tools/suites/**` **零改动** | 零 | — |
-| G3 | **不跑全量 L1**（零产品码 + 零套件改动 ⇒ 基线沿用 3263/8/5） | — | — |
+| 1 | `phase3r-e2e.cjs`（30/1） | `C2 summary kinds=[approval] 的 total 与单类条数一致` | `total=2029 vs 回放单类=2000` |
+| 2 | `poll-subscribe-e2e.cjs`（4/3） | `next_event#1 取到 observe 事件` | `kind=page seq=909353` |
+| 3 | 同上 | `宿主事件页出现 observe 事件` | （uiText 无 observe） |
+| 4 | 同上 | `watch_stop 后不再产出新事件` | `残留 5 条，null=false` |
+| 5 | `whitelist-e2e.cjs`（1/4） | `首次点击票据终态 executed 且计数 +1` | `final=undefined 128→128` |
+| 6 | 同上 | `白名单已落盘 127.0.0.1` | `· []`（空数组） |
+| 7 | 同上 | `二次点击直接放行（不再弹卡）` | `status=pending` |
+| 8 | 同上 | `二次点击计数再 +1` | `128→128` |
 
----
+**勘误（对计划文档口径的实测修正，如实记录）**：计划文档写「8 个既存 FAIL（poll-subscribe-e2e 族）」——实测 8 个 FAIL 跨 **3 个套件**：poll-subscribe 3 条 + whitelist 4 条 + phase3r 1 条。「watch 过滤与 watch_stop 排空」只是其中 3 条的主嫌疑。本环按实测全量取证，不改计划文档（链环禁改计划）。
 
-## 9. 诚实清单（本阶段**未**验证 / 留待后续）
+## 2. 「C17 那 5 条」定义出处与现状
 
-1. **未在「`.gitattributes` 已入库」的全新 clone 上验证**（本阶段不做 git commit，那是人工验收点）⇒ 用 §4.4 的等价实验（A1/C1 对照）代替；**P1 留给环 3**。
-2. **E1 的官方级真破复现未跑**（整套自测在 CRLF 副本上的 PASS 明细）⇒ 阶段 1 只用「判据式 + 实测字节数」证明它必红；**N1 留给环 3**。
-3. **`git add --renormalize .` 在真实仓（而非临时克隆）上的行为未跑** ⇒ 环 2 跑，且必须复核 `git diff --cached --numstat -- "*.ps1"` 为空。
-4. **`core.autocrlf` 在别的机器上是否也是 system 级，未取证** ⇒ `.gitattributes` 方案对 local/global/system 三种来源都成立（属性优先级最高，已实测），故不构成阻塞。
-5. **`.ps1` 之外是否还有别的「靠字节换行吃饭」的仓内产物** ⇒ 本阶段 grep 了 `tools/**` 的 `crlf|CRLF|0x0d`，未见第二处；**未穷举全仓所有断言**（全量断言在 `tools/suites/**`，已 grep 覆盖）。
+- **定义出处**：`docs/relay/stage-3-c17-inventory.md` §7.1 —— C17 stage 3 首轮跑批中 `agent-guard-e2e.cjs` 红 **5 条**（`确认卡片出现 · cardSeen=null` 等），当时归因「夹具陈旧（8897/8898 由 C16 旧进程服务，echoCount=17 带旧数据）」，换新鲜夹具后复跑翻绿 7/0。
+- **归因已被证伪**：C18 受控 A/B（`stage-4-c18-inventory.md` §8.3）——陈旧世代（before=17→18）与新鲜世代（before=0→1）**同分 7/0** ⇒「陈旧计数致红」不成立；断言是相对式、对累计计数鲁棒。真因指向 **LLM/工具侧瞬时失败（agent 点不动确认卡片）**，C18 明示「仍未定性，需同一用例 n>1 重复取证」。
+- **现状（本环 + 历史观测）**：run191 = 7/0 绿；C18 A/B 双条件 = 绿×2；**C22 R1（本轮实测）= 绿**（无 FAIL 行，summary 不入红榜）。4 个独立观测点全绿 ⇒ 5 条红**非稳定复现**。
+- **裁定：环境时序（瞬时失败）**。当前无任何可加固对象（套件现状全绿、断言已被 C18 证明对计数鲁棒）；真因细分（LLM 侧 or 工具侧瞬时）以现有证据**无法进一步定性，如实记录「无法定位到更细根因」**，列为观察项（若再现，按 C18 建议做同用例 n 次重复取证）。
 
----
+## 3. 沙箱复现矩阵（本环 3 轮 + 历史观测点）
 
-## 10. 证据清单（路径）
+本环实测（跑批器 preflight 自动起夹具与沙箱实例，命令 = `ECCLAW_LOG_DIR=C:/Temp/ecclaw-verify/c22-stage1/r<N> node tools/run-gui-suites.cjs <suites>`）：
+
+- **R1**（4 套：poll-subscribe whitelist phase3r agent-guard）：`poll-subscribe 5/2`、`whitelist 1/4`、`phase3r 30/1`、`agent-guard 绿`。
+- **R2**（poll-subscribe）：`5/2`。**R3**（poll-subscribe）：`5/2`。
+
+| 红点 | run191 | C17 复跑 | C19 复跑 | C22 R1 | C22 R2 | C22 R3 | 稳定性 |
+|---|---|---|---|---|---|---|---|
+| P1 `next_event#1 kind=observe` | 红(page) | 红 | 红(page) | 红(page seq=909749) | 红(page seq=909790) | 红(page seq=909794) | **稳定红 6/6** |
+| P2 `宿主事件页出现 observe` | 红 | 红(设置页文本) | 红 | **绿** | 红(设置页文本) | 红(设置页文本) | **间歇红 5/6** |
+| P3 `watch_stop 后不再产出` | 红(残留5) | — | 绿(残留1) | 红(残留5) | 绿 | 绿 | **间歇红 3/6** |
+| W1–W4 whitelist 4 条 | 红×4 | 红×4(单跑) | — | 红×4(1→1) | — | — | **稳定红 3/3 观测轮** |
+| R1r phase3r C2 total | 红(2029) | — | — | 红(**2234**) | — | — | **稳定红 2/2，随真实 profile 累积增长** |
+| C17 agent-guard 5 条 | 绿 | 绿(换夹具后) | — | 绿 | — | — | 不可复现（§2） |
+
+## 4. 逐红点真因取证（不预设结论 → 三选一裁定）
+
+产品侧读码锚点：`resources/mcp/host-server.mjs`（`ecclaw_watch/watch_stop/next_event` 定义 L336–L397，`next_event` **原生支持 `kinds` 过滤参数**）→ `electron/main/host-bridge.ts` L249–L256（透传）→ `electron/main/host-service.ts` L487–L550（`hostNextEvent(sinceSeq, timeoutMs)` = **全局事件流长轮询** `waitHostEvent`，不按 watchId 隔离；`hostStopWatch` 置 `stopped` + `handle.stop()`，无泄漏路径）。
+
+### P1 `next_event#1 取到 observe 事件`（稳定红 6/6）—— 裁定：**套件脆弱断言**
+- 机理：套件先 `ecclaw_open_page http://127.0.0.1:8898/demo`（L111）再 `ecclaw_watch`（L113），随后 `next_event` **不带 `kinds`、不带 `sinceSeq`**（L122）。open_page 自身产生的 `page` 事件先入全局流，首个事件必然 `kind=page`（三轮 seq 90974x–90979x，真实 profile 全局 seq 已 90 万+）。断言 `e1.kind === 'observe'`（L124）把「全局流首事件」当「watch 首事件」= **顺序假设缺陷**；产品行为符合设计（page 事件本属事件流，`kinds` 参数正是为过滤而设）。
+- 加固建议（环 2，字节级）：L122/L127/L132 的 `ecclaw_next_event` 参数加 `kinds: ['observe']`（用产品既有参数收窄取样，断言语义不放宽：仍要求取到 observe 且 seq 递增）。
+
+### P2 `宿主事件页出现 observe 事件`（间歇红 5/6）—— 裁定：**套件脆弱断言**（诱因含环境态）
+- 机理：失败现场 uiText = 「Aliyun MaaS relay (anthropic)…已配密钥…」**服务商设置页内容**（R2/R3 与 C17 §7.2 同款铁证）⇒ `宿主事件` 按钮 click（L140–L142）未生效或视图未切换完成，`.list li` 抓到残留视图（真实实例跨轮恢复上一轮停留页）。click 后只 `sleep(1200)`（L143）无状态锚点 = phase104 抖动族同款（先例：断言改轮询等 `[data-view]`，不回退产品）。
+- 加固建议（环 2）：click 后以有界轮询等待列表出现 observe 文本（或 `[data-view]` 锚点），替换固定 sleep；可重试 click。断言本体（前 5 条含 observe）不放宽。
+
+### P3 `watch_stop 后不再产出新事件`（间歇红 3/6）—— 裁定：**套件脆弱断言**（非产品缺陷）
+- 机理：排干循环（L155–L166）`next_event` **不带 kinds**、上限 5 次。红时 `残留 5 条，null=false` = 打满上限仍有事件——停止 watch 后**其它事件源**（真实实例 keepalive 页、8898 demo 页的 page 事件）继续入全局流；`watch_stop` 语义（停掉该 watch 的 observe 产出）并不承诺全局流静默。绿轮（C19 残留1、R2/R3 null）证明无产品侧泄漏。
+- 加固建议（环 2）：排干循环加 `kinds: ['observe']`（该 watch 是唯一 observe 源，停后应即刻 null），断言名与判定（`nullSeen`）不变。
+
+### W1–W4 `whitelist-e2e.cjs` 4 条（稳定红）—— 裁定：**产品真缺陷（疑似，票据终态族）**
+- 现象：写操作票据**停在 `pending`、终态 `final=undefined`、计数不涨（run191: 128→128；R1: 1→1，与夹具新旧无关）、白名单落盘空 `[]`**。C17 已排除跨套件污染（单跑仍 1/4）。同族 `agent-guard-e2e`（确认卡片流）绿 ⇒ 非卡片全局不弹；疑点集中在 **whitelist 路径的票据终态推进/落盘链路**（既有候选 #9「whitelist 看门狗/票据终态」同族；phase3n 记忆「护栏卡不弹两因：hostWriteGuard 遗留、默认仅本次」可查）。
+- 本环零改动、限时，未下钻到行级 ⇒ 根因**未定性到代码行**，如实记录。套件断言如实反映产品状态，**不得加固/放宽**（改了就是掩盖真红）。
+- 处置：**缺陷卡 B 交人工**（§5）；产品码 = 人工写集，本链不动。
+
+### R1r `phase3r-e2e.cjs` C2 total 一致性（稳定红，且增长）—— 裁定：**产品真缺陷（上限口径不一致）**
+- 机理：summary `kinds=[approval]` 的 `total` 随真实 profile 累积**持续增长**（run191=2029 → C22 R1=2234），而「回放单类」被 **2000 上限**截断 ⇒ 两口径永不相等，必然稳定红。即既有候选 **#8「phase3r C2 的 2000 上限口径」**（产品侧，需人工批写集）。
+- 套件断言（total 与单类条数一致）语义正当；改成 `min(total,2000)` 即**放宽**，禁止。处置：**缺陷卡 A 交人工**（§5）。
+
+## 5. 修复裁定清单（交环 2 执行）
+
+| 红点 | 裁定（三选一） | 环 2 动作 | 写集归属 |
+|---|---|---|---|
+| P1 next_event#1 kind | 套件脆弱断言 | `poll-subscribe-e2e.cjs` L122/127/132 加 `kinds:['observe']` | ✅ 本链可改（字节级加固） |
+| P2 宿主事件页 | 套件脆弱断言 | L140–L149：sleep 换有界轮询等视图/observe 文本（phase104 先例） | ✅ 本链可改 |
+| P3 watch_stop 排干 | 套件脆弱断言 | L158–L163 排干循环加 `kinds:['observe']` | ✅ 本链可改 |
+| W1–W4 whitelist | 产品真缺陷（疑似，未行级定性） | **缺陷卡 B**：复现=`whitelist-e2e` 稳定 1/4（票据停 pending/不落盘/计数不涨，夹具新旧无关，单跑可复现）；根因待查=票据终态推进与白名单落盘链路（候选 #9 族）；影响面=写操作白名单对真实 profile 不可用 | ❌ 产品码 → 人工 |
+| R1r phase3r total | 产品真缺陷（上限口径不一致） | **缺陷卡 A**：复现=`phase3r-e2e` C2 稳定红，total 随 profile 增长（2029→2234）vs 回放截断 2000；修复建议=统一上限口径（summary total 同截断或回放去上限，产品侧裁量）；影响面=事件汇总/回放对账（候选 #8 族） | ❌ 产品码 → 人工 |
+| C17 agent-guard 5 条 | 环境时序（瞬时，4 观测点全绿） | 无可加固对象；登记观察项（再现时按 C18 建议 n 次重复取证） | —（无动作） |
+
+**环 2 唯一允许写集** = `tools/suites/poll-subscribe-e2e.cjs`（既有断言字节级加固，不放宽、不删断言、不新建文件）+ 链产物 `docs/relay/stage-2-inventory.md`（含缺陷卡 A/B 全文）+ 覆盖前归档 `stage-2-c21-inventory.md`。**产品码零改动**；`electron/** src/** resources/**` 触碰即写集冲突 ⇒ `blocked`。
+**环 3 预期**：poll-subscribe 加固后 ≥3 轮全绿 ⇒ 触发**全量 L1** 立新基线（预期 8 FAIL 中 3 条消除、5 条产品红保留 ⇒ 约 3266 PASS/5 FAIL/5 SKIP 量级，以实测为准，不虚报）。
+
+## 6. 越界与纪律核对（本环）
+
+- 仓内改动：**仅** `docs/relay/stage-1-inventory.md`（本产物）+ `docs/relay/stage-1-c21-inventory.md`（C21 原件归档副本，复制不删）。产品码/套件/跑批器/差分器/`.ps1` **零改动**；无 git 写；未删任何文件。
+- 仓外产物：`C:/Temp/ecclaw-verify/c22-stage1/{r1,r2,r3}/`（gui-summary.txt + gui-*.log）+ `c22-stage1-r{1,2,3}-stdout.log`。
+- 环境：跑批全走跑批器沙箱装置（preflight 自动起夹具/实例）；未手动触碰 9223；未抢前台；R3 收尾 ZERO=0/缺段=0/豁免=0。
+- 锁：20:07:31 / 20:21:35 两次 `LOCK_RENEWED`（holder=本环 session）。
+- **工具调用 ≈45 次，超单环预算（40）**——如实记录：取证环需 3 轮真实跑批 + run191 原件逐条核对 + C21 产物抢救性归档；非连续第二轮超支，不触发停链条件（停链需连续两环超支）。
+- ctx 软提醒（122K/200K）触发后本环直接收尾，未再起新取证分支。
+
+## 7. 证据索引
 
 | 证据 | 路径 |
 |---|---|
-| 字节级 EOL 探针（脚本 / 输出） | `C:\Temp\ecclaw-eol-probe.ps1` · `C:\Temp\ecclaw-eol-rows.json` |
-| 主探针（clone / 方案 A/B / PS 输出行尾 / PS5.1 CRLF 执行） | `C:\Temp\c21-stage1-probe.ps1` |
-| 属性优先级探针（stat 缓存假绿 + 垃圾覆盖真值） | `C:\Temp\c21-stage1-probe2.ps1` · `C:\Temp\c21-stage1-probe3.ps1` |
-| 临时克隆（cloneA=方案A / cloneB=方案B / cloneC=无属性对照） | `C:\Temp\c21-probe-162815\clone{A,B,C}` |
-| CRLF 副本（PS5.1 执行对照） | `C:\Temp\c21-probe-162815\stop-crlf.ps1`（crlf=42）· `stop-lf.ps1`（lf=42） |
-| 本阶段产物 | `docs/relay/stage-1-inventory.md`（本文件） |
-| C20 同名产物归档 | `docs/relay/stage-1-c20-inventory.md`（复制，原件未删） |
-| 计划真源 | `docs/plan-relay-next18.md` |
+| run191 基线 summary / 套件 log（8 FAIL 原文） | `C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt`、`gui-{poll-subscribe,whitelist,phase3r,agent-guard}-e2e.log` |
+| C22 R1（4 套） | `C:/Temp/ecclaw-verify/c22-stage1/r1/` + `c22-stage1-r1-stdout.log` |
+| C22 R2 / R3（poll-subscribe ×2） | `C:/Temp/ecclaw-verify/c22-stage1/{r2,r3}/` + 对应 stdout.log |
+| 历史观测点 | `stage-3-c17-inventory.md` §7.1/§7.2 · `stage-4-c18-inventory.md` §8.3 · `stage-3-c19-inventory.md` §6.2/§6.3 |
+| 产品侧读码锚点 | `resources/mcp/host-server.mjs` L336–L397 · `electron/main/host-bridge.ts` L249–L256 · `electron/main/host-service.ts` L487–L550 |
+| C21 环 1 原件归档 | `docs/relay/stage-1-c21-inventory.md`（20760 B） |
+
+## 8. 交给 Stage 2
+
+1. 按 §5 裁定表实施：**只改** `tools/suites/poll-subscribe-e2e.cjs` 三处加固（P1/P2/P3），逐条保持断言名与判定语义；不放宽、不删断言、不新建文件。
+2. 缺陷卡 A（phase3r 2000 上限口径）+ 缺陷卡 B（whitelist 票据终态）全文写入 `stage-2-inventory.md` 交人工，**不动产品码**。
+3. 覆盖 `stage-2-inventory.md` 前先归档 C21 原件为 `stage-2-c21-inventory.md`（复制不删）。
+4. 改后连跑 poll-subscribe ≥3 轮验证（环 3 再正式对拍全量 L1）；台账只经闸门、锁续心跳照旧。

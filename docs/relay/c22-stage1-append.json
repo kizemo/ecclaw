@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C22 stage-1 red-dot inventory and root-cause forensics (zero changes)",
+    "session_id": "6bb6ce62-2ff2-453c-8f36-eeb7e312216b",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c21-inventory.md",
+      "docs/relay/c22-stage1-*.json"
+    ],
+    "acceptance": "stage-1-inventory.md landed: exact 8-FAIL list from run191 originals (phase3r 1 + poll-subscribe 3 + whitelist 4, plan-doc 'poll-subscribe family' phrasing corrected by measurement); C17 five reds located (agent-guard-e2e cardSeen family, C17 s7.1) with status verdict; 3 sandbox repro rounds (R1 four-suite, R2/R3 poll-subscribe) with per-red stability matrix over 6 observation points; per-red three-way verdicts (P1 stable fragile-suite 6/6, P2 intermittent fragile-suite 5/6, P3 intermittent fragile-suite 3/6 no product leak, whitelist stable suspected product defect -> card B, phase3r stable product defect cap mismatch -> card A, agent-guard environment-timing transient not finer-locatable, honestly recorded); stage-2 write set fixed to tools/suites/poll-subscribe-e2e.cjs byte-level hardening only; zero product/suite/runner/differ/.ps1 changes; zero git writes; C21 stage-1 artifact archived as stage-1-c21-inventory.md (copy not delete) before overwrite"
+  }
+}

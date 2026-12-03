@@ -1,348 +1,99 @@
-# C21 · Stage 3 实测对拍（正例 checkout + 负例 CRLF 副本）
+# C22 · Stage 3 —— 实测对拍（全量 L1 新基线 + 门禁自测 + 红线复核）
 
-> 链 `relay-chain-20261203-162502` · 标签 `[1203-1625]` · link `relay-03of04` · session `e4b04301-a575-4397-a75e-d65a0f8f6a17` · 2026-12-03
-> 目标：**C21 = 固定仓内 `.ps1` 换行口径**（新增 `.gitattributes`，消除 `core.autocrlf=true` 导致的未来 checkout/clone 落 CRLF），
-> 并**实测** CRLF 对链上既有断言的真实影响面（真破/假破清单，不预设结论）；除 `.gitattributes` 外零 `.ps1` 字节改动，产品码 / 套件 / summary / 差分器零改动。
-> 计划真源：`docs/plan-relay-next18.md`（C21 四环设计 · 环 3）· 上环产物：`docs/relay/stage-2-inventory.md`（§4 清单 / §4.5 避坑 / §3.4 属性鲁棒性）
-> 同名归档：C20 的 `stage-3-inventory.md`（7414 B）已先 `cp` 为 `docs/relay/stage-3-c20-inventory.md`（**复制，原件未删**）。
-> 本环性质：**只测量 + 写本产物/归档副本/台账 patch**；`tools/**`、产品码 **零改动**；8 个 `.ps1` **零字节改动**；**零 git 写**；`core.autocrlf` **未改**。
+> 链 `relay-chain-20261203-200456` · 标签 `[1203-2004]` · 环 3/4（relay-03of04）· session `6e40f767-54cc-480f-a155-71044dbd3c7e` · 2026-12-03 23:0x 起
+> 本环仓内改动仅三类：本产物 + C21 同名产物归档副本 `stage-3-c21-inventory.md`（23662 B，环 3 首次尝试覆盖前已归档，复制不删原件）+ 台账 patch `docs/relay/c22-stage3-*.json`。跑批日志落仓外 `C:/Temp/ecclaw-verify/c22-stage3c/`。无 git 写。**本环零套件/零产品码/零跑批器/零差分器改动**（纯测量环）。
+> 台账起点核验：`status=running`、`current_stage=3`、`max_stages=4`、本环条目由 `c22-stage3-append.json` 自宣。锁 `adopt` 自 23:00:26 起 holder=本环，23:02 / 23:0x 多次 `LOCK_RENEWED`。
+> **重启记录**：环 3 首次尝试（session `aa6bdc7d`）在全量 L1 跑到 phase93-r2 时死亡，半程 L1 不可复用；随后两次 respawn（`35fb0fb2` 遭 429、`6e40f767` 本环）见台账 notes。本产物四类测量全部由本环重新实测，未引用死环半程结果。
 
----
+## 1. 门禁自测（先于夹具，本环重跑非引用上游）
 
-## 0. 结论摘要（先结论后细节）
-
-| # | 结论 | 性质 |
-|---|---|---|
-| C1 | **正例成立**：全新 clone（`--no-hardlinks`）→ 复制仓内 `.gitattributes` → 垃圾覆盖 8 个 `.ps1` → `git checkout-index -f` ⇒ **8/8 落 LF**（`crlf=0` / `barecr=0`），**字节数与仓内原文件逐字一致**（45524/25728/30325/64019/1901/3253/5206/2099），**BOM 分布不变** | 已实测 |
-| C2 | **属性压过 `core.autocrlf`**：在 clone 内 `git config --local core.autocrlf true` 后重复强制重写 ⇒ 仍 **8/8 `crlf=0`**，`git ls-files --eol` = `i/lf w/lf attr/text eol=lf` | 已实测 |
-| C3 | **修复前的目标态已被量化**：不带 `.gitattributes` 的全新 clone ⇒ **8/8 落 CRLF**（`w/crlf`，`crlf` 计数 = `lf` 计数），BOM 仍保留 ⇒ **这正是 C21 要消灭的隐患**，不是回归 | 已实测 |
-| C4 | **假绿陷阱是真实的**：`git checkout -- <file>`（未改过的工作副本）**不重写**（字节与 `w/crlf` 原样不变）⇒ 只看 `git status`/属性表会拿到「修复无效」的假象；必须**垃圾覆盖 + 强制重写**或**全新 clone** | 已实测 |
-| C5 | **负例唯一真破**：`C:\Temp` CRLF 副本上跑跑批器自测 = **141 PASS / 1 FAIL**，唯一红 = `tools/run-gui-suites-selftest.cjs` 的 **T18 ⑩ `.ps1 仍为纯 LF（CRLF 计数=0）`**（`crlf=80`）；**其余 141 条全绿** | 已实测 |
-| C6 | **差分器不敏感**：CRLF 副本上差分器自测 **72 / 0**，与基线**逐字不变** | 已实测 |
-| C7 | **解码层不敏感**：`tools/read-run-log.ps1` 的 LF 版与 CRLF 版对同一 UTF-8 样本输出**逐字节相同**（129 B），按 GBK 回解后中文正确、无 U+FFFD、两版**逐字一致** | 已实测 |
-| C8 | **台账闸门不敏感**：`relay-ledger.ps1` 在 **pwsh**（链运行时）下对 CRLF 副本**正常工作**，输出与 LF 版**逐字相同**（同 sha256 `5F525757…`、同计数）；**CRLF 版 patch 文件**也被闸门正确解析（先过 JSON+键校验，才在 CAS 处按预期拒绝） | 已实测 |
-| C9 | **抓到一个「环境伪红」并已 A/B 证伪**：PS5.1（`powershell.exe`）下 `relay-ledger.ps1` 报 `Get-FileHash` 无法识别 ⇒ **LF 版与 CRLF 版同样失败** ⇒ 是**本机 `powershell.exe` 缺该 cmdlet** 的环境缺陷，**与 CRLF 无关**（链运行时用 pwsh，不受影响） | 已实测（真破清单里**不**记这一条） |
-
----
-
-## 1. 基线核对（开工前）
-
-| 项 | 值 | 判据 |
-|---|---|---|
-| `docs/relay.json` `status` | `running` | ✓ |
-| `current_stage` / `max_stages` | `3` / `4` | ✓ 本环 == current_stage，未超上限 |
-| 链锁 | `LOCK_RENEWED holder=e4b04301-…`（16:50 / 17:05 两次续心跳） | ✓ 本会话持有 |
-| HEAD | `94eebbb` | ✓ 未变（本环零 git 写） |
-| 仓内 8 个 tracked `.ps1` | `i/lf w/lf attr/text eol=lf` | ✓ 上环已落地，本环只读核对 |
-| `.gitattributes` | 958 B / `crlf=0` / `lf=18` / 纯 ASCII | ✓ 本环**零改动** |
-| `core.autocrlf` | system=true（local/global 空） | ✓ **未改**（只读） |
-| C20 同名产物 | `docs/relay/stage-3-inventory.md` = 7414 B | ✓ 已先 `cp` 为 `stage-3-c20-inventory.md` |
-| 跑批器自测基线 | **142 / 0**（本环亲跑） | ✓ |
-| 差分器自测基线 | **72 / 0**（本环亲跑） | ✓ |
-
----
-
-## 2. 正例（全新 clone + 策略文件 + 强制重写）
-
-探针：`C:\Temp\c21-s3-measure.cjs` · 输出：`C:\Temp\c21-s3-measure-out.log`
-
-### 2.1 P0 · 修复前的目标态（clone 不带 `.gitattributes`）
-
-`git clone --no-hardlinks F:/soft/00selfmade/ecclaw C:/Temp/c21-s3-clone`（**只写 C:\Temp**）
-⇒ clone 的是 HEAD `94eebbb`，`.gitattributes` **尚未入库** ⇒ clone 里**没有**该文件：
-
-```
-P0_ATTR_FILE_PRESENT=false
-P0_ATTR_PRE_FIX: *.ps1: text: unspecified | *.ps1: eol: unspecified
-i/lf    w/crlf  attr/    docs/relay/relay-ledger.ps1      （8/8 全部 w/crlf）
-```
-
-字节级（CRLF 副本态 = 修复前的真实落盘）：
-
-| 文件 | bytes | lf | crlf | BOM |
-|---|---|---|---|---|
-| `docs/relay/relay-ledger.ps1` | 46427 | 903 | **903** | 无 |
-| `docs/relay/relay-lock.ps1` | 26356 | 628 | **628** | 无 |
-| `docs/relay/relay-spawn.ps1` | 30956 | 631 | **631** | 无 |
-| `docs/relay/start-relay.ps1` | 65025 | 1006 | **1006** | 无 |
-| `tools/fixtures/get-window-icon.ps1` | 1944 | 43 | **43** | 有 |
-| `tools/read-run-log.ps1` | 3326 | 73 | **73** | 有 |
-| `tools/start-sandbox-electron.ps1` | 5286 | 80 | **80** | 有 |
-| `tools/stop-sandbox-electron.ps1` | 2141 | 42 | **42** | 有 |
-
-⇒ **C21 要消灭的隐患已量化**：8/8 落 CRLF（`crlf` 计数 = `lf` 计数 = 全文行数），**BOM 不受换行转换影响**。
-
-### 2.2 P1 · 复制策略文件 ⇒ 属性生效
-
-```
-P1_ATTR_AFTER_COPY: *.ps1: text: set | *.ps1: eol: lf
-i/lf    w/crlf  attr/text eol=lf    （8/8 —— 属性已生效，但工作副本尚未重写）
-```
-
-⇒ **属性生效 ≠ 工作副本已重写** ⇒ 只看属性表会误判，必须看字节。
-
-### 2.3 P1d · 假绿陷阱实证（stat 缓存跳过重写）
-
-```
-P1d_PROBE_BEFORE_PLAIN_CHECKOUT: tools/stop-sandbox-electron.ps1|bom=true|bytes=2141|lf=42|crlf=42
-P1d_CHECKOUT: （git checkout -- <file>，成功、无输出）
-P1d_PROBE_AFTER_PLAIN_CHECKOUT: tools/stop-sandbox-electron.ps1|bom=true|bytes=2141|lf=42|crlf=42
-```
-
-⇒ **文件根本没被重写**（stat 缓存判定「已是最新」）⇒ 上环 §4.5 的避坑是**必需的**，不是形式主义。
-
-### 2.4 P1b · 垃圾覆盖 + `git checkout-index -f` ⇒ 8/8 落 LF
-
-先把 8 个 `.ps1` **全部覆盖成垃圾字节**（`GARBAGE-GARBAGE-GARBAGE\r\n\r\n\x00\x01`），再 `git checkout-index -f -- <8 个路径>`：
-
-| 文件 | bytes | crlf | barecr | BOM | 与仓内原文件 |
-|---|---|---|---|---|---|
-| `docs/relay/relay-ledger.ps1` | 45524 | **0** | 0 | 无 | **逐字一致** |
-| `docs/relay/relay-lock.ps1` | 25728 | **0** | 0 | 无 | **逐字一致** |
-| `docs/relay/relay-spawn.ps1` | 30325 | **0** | 0 | 无 | **逐字一致** |
-| `docs/relay/start-relay.ps1` | 64019 | **0** | 0 | 无 | **逐字一致** |
-| `tools/fixtures/get-window-icon.ps1` | 1901 | **0** | 0 | 有 | **逐字一致** |
-| `tools/read-run-log.ps1` | 3253 | **0** | 0 | 有 | **逐字一致** |
-| `tools/start-sandbox-electron.ps1` | 5206 | **0** | 0 | 有 | **逐字一致** |
-| `tools/stop-sandbox-electron.ps1` | 2099 | **0** | 0 | 有 | **逐字一致** |
-
-⇒ **P1 PASS**：落盘 = LF、字节 = 仓内原件（BOM 4 有 4 无，分布不变）。
-
-**附加一致性核对**（排除「看起来一样但内容不同」）：
-
-```
-git -C <clone> hash-object --path=tools/stop-sandbox-electron.ps1 tools/stop-sandbox-electron.ps1
-  → ae426f8d44bf0291125dbe7b4699950930413b8f
-git -C <clone> rev-parse :tools/stop-sandbox-electron.ps1
-  → ae426f8d44bf0291125dbe7b4699950930413b8f      （清洗后哈希 == index blob）
-git -C <clone> diff --exit-code -- "*.ps1" → DIFF_RC=0      （零内容差异）
-```
-
-⚠ **诚实注记**：clone 内 `git status --porcelain` 会把这 8 个 `.ps1` 显示成 ` M`
-⇒ 那是 **`checkout-index` 不刷新 index stat 缓存**造成的显示假象：`git diff --exit-code` 归零、
-清洗后哈希与 index blob **逐字相同** ⇒ **内容零差异**。人复核时若只看 `git status` 会被误导，须看 `git diff`。
-
-### 2.5 P1c · `core.autocrlf=true`（local 级）压不过属性
-
-```
-P1c_CONFIG: git config --local core.autocrlf true
-（再次垃圾覆盖 8 个 .ps1 → git checkout-index -f）
-P1c_PROBE: 8/8 crlf=0 / barecr=0，bytes 与仓内原件逐字一致
-P1c_EOL: i/lf w/lf attr/text eol=lf   （8/8）
-```
-
-⇒ **P1c PASS**：`eol=lf` 属性**优先于** `core.autocrlf=true`（local / global / system 三种来源同理，属性优先级最高）。
-⇒ 与上环 §3.4 的结论（CRLF 形式的 `.gitattributes` 本身也能被正确解析）合起来：
-**修复不依赖「策略文件保持 LF」，也不依赖「本机 autocrlf 恰好不是 true」。**
-
----
-
-## 3. 负例（CRLF 副本，只在 `C:\Temp`）
-
-### 3.1 N0 · 副本构造（**仓内真文件零改动**）
-
-`C:\Temp\c21-s3-crlf-copy\` = `tools/` + `docs/` 的整树副本 + `docs/relay.json`，
-再把 **8 个 `.ps1` 全部转成 CRLF**（BOM 保留、`lf` 不变、`crlf` = `lf`）：
-
-```
-N_PROBE: docs/relay/relay-ledger.ps1|bom=false|bytes=46427|lf=903|crlf=903|barecr=0|nonascii=0
-N_PROBE: docs/relay/relay-lock.ps1|bom=false|bytes=26356|lf=628|crlf=628|barecr=0|nonascii=0
-N_PROBE: docs/relay/relay-spawn.ps1|bom=false|bytes=30956|lf=631|crlf=631|barecr=0|nonascii=0
-N_PROBE: docs/relay/start-relay.ps1|bom=false|bytes=65025|lf=1006|crlf=1006|barecr=0|nonascii=0
-N_PROBE: tools/fixtures/get-window-icon.ps1|bom=true|bytes=1944|lf=43|crlf=43|barecr=0|nonascii=81
-N_PROBE: tools/read-run-log.ps1|bom=true|bytes=3326|lf=73|crlf=73|barecr=0|nonascii=802
-N_PROBE: tools/start-sandbox-electron.ps1|bom=true|bytes=5286|lf=80|crlf=80|barecr=0|nonascii=1014
-N_PROBE: tools/stop-sandbox-electron.ps1|bom=true|bytes=2141|lf=42|crlf=42|barecr=0|nonascii=880
-N_REPO_UNTOUCHED: tools/start-sandbox-electron.ps1|bom=true|bytes=5206|lf=80|crlf=0|barecr=0   ← 仓内真文件仍是 LF
-```
-
-### 3.2 N1 · 跑批器自测（基线 142/0）
-
-```
-$ cd C:\Temp\c21-s3-crlf-copy && node tools/run-gui-suites-selftest.cjs
-  PASS T18 · ⑩ .ps1 保留 BOM
-  FAIL T18 · ⑩ .ps1 仍为纯 LF（CRLF 计数=0） :: crlf=80
-  PASS T18 · ⑩ .ps1 含 OutputEncoding=UTF8 行
-  PASS T18 · ⑩ .ps1 插入行不带 BOM 写出版（::new($false)）
-=== 自测结果：PASS 141 / FAIL 1
-  FAILED: T18 · ⑩ .ps1 仍为纯 LF（CRLF 计数=0）
-```
-
-⇒ **141 / 1**，与上环 §4 的**预期数字逐字吻合**：唯一真破就是那条换行自检断言本身；
-**其余 141 条（`pid=` 正则、`killed:` 行、`!!` 端口残留告警、PS 捕获解码、summary/tail 行、fixture-guard 等）全绿**
-⇒ 阶段 1 的「其余条目 CRLF 不敏感」判定**经实测复核成立**（含 T18 ②③④ 解码层 8 条）。
-
-### 3.3 N2 · 差分器自测（基线 72/0）
-
-```
-$ cd C:\Temp\c21-s3-crlf-copy && node tools/regress-diff-selftest.cjs
-=== 自测结果：PASS 72 / FAIL 0
-```
-
-⇒ **72/0 逐字不变** ⇒ 差分器（summary/tail 行解析、scope 解析、世代判据）**对 `.ps1` 换行不敏感**。
-
-### 3.4 N3 · `read-run-log` 解码层（字节级回解，house 方法）
-
-样本 `C:/Temp/c21-s3-sample-cn.txt` = UTF-8 无 BOM、含中文 4 行；LF 版与 CRLF 版 `tools/read-run-log.ps1` 各跑一次（PS5.1，字节级捕获）：
-
-```
-N3_BYTES lf=129 crlf=129 IDENTICAL_RAW=true
-N3_GBK_CJK lf=true crlf=true          （按 GBK 回解 ⇒ 中文正确出现）
-N3_GBK_FFFD lf=false crlf=false        （无替换符）
-N3_GBK_IDENTICAL=true                  （两版解码结果逐字相同）
-N3_UTF8_CJK lf=false crlf=false        （按 UTF-8 解 ⇒ 是乱码）
-```
-
-CRLF 版实际输出（GBK 回解）：
-
-```
---- C:/Temp/c21-s3-sample-cn.txt  (103 bytes) ---
-端口残留：调试端口 9238 仍 LISTENING
-纯 ASCII 行
-第二行中文：已尝试处置轮次=2
-```
-
-⇒ **N3 PASS**：CRLF 版与 LF 版**逐字节同输出**；
-⚠ **第一次测量得到的「乱码 + U+FFFD」是抓取层伪红**（PS5.1 的 `Write-Host` 经控制台 936 字节层输出，
-Node 按 UTF-8 回解必然乱码）⇒ **必须按字节级回解判定**，不能拿父 harness 的外观当结论（与 C20 链同款坑）。
-
-### 3.5 N4 · 台账闸门（`relay-ledger.ps1`）在 CRLF 副本上
-
-| 运行器 | LF 版（仓内原件） | CRLF 版（副本） | 判定 |
+| 命令 | 结果 | 期望 | 判定 |
 |---|---|---|---|
-| **pwsh**（链运行时） | `LEDGER_STATE … sha256=5F525757… current_stage=3 stages=2 sessions=2 notes=2` | **逐字相同**（同 sha256、同计数、同 `LEDGER_CHAIN`） | ✅ **CRLF 不敏感** |
-| **PS5.1**（`powershell.exe`） | `CommandNotFoundException: Get-FileHash` | **同样** `CommandNotFoundException: Get-FileHash` | ⚠ **环境伪红**（A/B 证伪） |
+| `node tools/run-gui-suites-selftest.cjs` | **PASS 142 / FAIL 0** | 142/0 | ✅ 逐字不变 |
+| `node tools/regress-diff-selftest.cjs` | **PASS 72 / FAIL 0** | 72/0 | ✅ 逐字不变 |
 
-**A/B 证伪链**（这是本环最关键的一次判读）：
+日志：`C:/Temp/ecclaw-verify/c22-stage3c-runner-selftest.log`、`c22-stage3c-differ-selftest.log`（本环 23:0x）。
+纪律：自测跑在夹具之前（自测 T17④ 会杀在位 8898 夹具，跑批器 preflight 随后自起新夹具）。实测前 8897/8898 有上一轮存活夹具（pid 222288/247552，22:09 起），自测后由跑批器 preflight 重新校验世代。
 
-1. 单独执行 `powershell -NoProfile -Command "Get-FileHash -Algorithm SHA256 -LiteralPath '…/docs/relay.json'"`
-   ⇒ **同样**报「无法将"Get-FileHash"项识别为 cmdlet」⇒ **与脚本内容无关**，是本机 `powershell.exe` 环境缺陷。
-2. 用**仓内原件**（LF）跑同一条闸门命令 ⇒ **同样失败** ⇒ LF 版不失败 ⇒ **CRLF 不是原因**。
-3. 链运行时用 **pwsh**（`pwsh -NoProfile -File …`）⇒ LF 与 CRLF **都正常**，输出逐字相同 ⇒ **闸门对 CRLF 不敏感**。
+## 2. 编译门禁（作数记录）
 
-**N4b · CRLF 版 patch 文件**：把 ASCII JSON patch 写成 **CRLF** 后喂给闸门（`-DryRun` + 故意错误的 sha）：
-
-```
-LEDGER_FAIL reason=cas_conflict expected=0000… disk=5F525757… 
-```
-
-⇒ 闸门**先过 JSON 解析 + 未知键校验**，才在 CAS 处按预期拒绝 ⇒ **CRLF patch 文件可被正确解析**；
-台账闸门的 `sha256`/CAS 比对对象是**台账文件本身**，不是 patch 文件 ⇒ **CRLF 落在 patch 上不影响 CAS**。
-
----
-
-## 4. 真破 / 假破清单（环 3 的核心交付 · 不预设结论，全部实测）
-
-### 4.1 真破（会真的红）
-
-| # | 断言 / 路径 | 红的表现 | 影响面 |
-|---|---|---|---|
-| **R1** | `tools/run-gui-suites-selftest.cjs` **T18 ⑩ `.ps1 仍为纯 LF（CRLF 计数=0）`**（第 700 行） | `crlf=80` ⇒ **142 → 141/1** | **仅此一条**。它是**换行自检本身**，即 C21 的「报警器」；红是**正确报警**，不是回归 |
-
-⇒ **阶段 1 的「唯一真破」判定经本环实测复核成立**；**未发现任何阶段 1 漏判的真破**。
-
-### 4.2 假破（看着像红，其实不是 CRLF 造成的）
-
-| # | 现象 | 朴素判读会得出 | A/B 实测结论 |
-|---|---|---|---|
-| **F1** | PS5.1 下 `relay-ledger.ps1` 报 `Get-FileHash` 无法识别 | 「CRLF 破了台账闸门/CAS」 | **伪红**：LF 版**同样**失败；本机 `powershell.exe` 缺该 cmdlet（环境缺陷），**与 CRLF 无关**；链运行时用 pwsh，两版都正常 |
-| **F2** | `read-run-log.ps1` 输出乱码 + U+FFFD | 「CRLF 破了解码层」 | **伪红**：抓取层按 UTF-8 解 936 字节层；按 GBK 回解后中文正确、两版**逐字节相同** |
-| **F3** | 全新 clone 里 `git ls-files --eol` 显示 `w/crlf` | 「修复无效 / 回归」 | **伪红**：`.gitattributes` **尚未入库**（git commit 是人工验收点），clone 到的 HEAD 里没有策略文件 ⇒ 这是**修复前的预期态**，正是 C21 要消灭的隐患 |
-| **F4** | clone 内 `git status` 把 8 个 `.ps1` 显示成 ` M` | 「强制重写改坏了文件」 | **伪红**：stat 缓存未刷新；`git diff --exit-code` rc=0 且清洗后哈希 == index blob ⇒ **内容零差异** |
-
-### 4.3 已实测不敏感（阶段 1 判定复核通过）
-
-| # | 路径 | 实测 |
+| 命令 | RC | 备注 |
 |---|---|---|
-| I1 | 差分器自测 72/0 | CRLF 副本下**逐字不变** |
-| I2 | `read-run-log.ps1` / `ps-decode.cjs` 解码层 | 两版输出**逐字节相同**；GBK 回解中文正确、无 U+FFFD |
-| I3 | 台账闸门（pwsh）：JSON 解析 / sha256 / CAS / CRLF patch 文件 | LF 与 CRLF 输出**逐字相同**；CRLF patch 被正确解析 |
-| I4 | 跑批器自测其余 141 条（`pid=` 正则、`killed:` 行、`!!` 告警、PS 捕获解码、summary/tail、fixture-guard…） | **全绿** |
+| `pnpm typecheck` | **0** | `tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit` 无报错 |
+| `pnpm build` | **0** | `✓ built in 214ms` |
 
----
+日志：`c22-stage3c-typecheck.log`、`c22-stage3c-build.log`（本环 23:0x）。套件是 `.cjs` 不入编译面，结果与「预期不受影响」一致。
 
-## 5. 门禁复跑（G1 / G2 / G3）
+## 3. 红线复核
 
-| 编号 | 口径 | 期望 | 实测 | 结论 |
-|---|---|---|---|---|
-| G1a | `pnpm typecheck` | 绿 | `tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit` 无报错 | ✅ |
-| G1b | `pnpm build` | 绿 | `BUILD_RC=0`，`✓ built in 454ms` | ✅ |
-| G1c | MCP 工具数 | 27 | `resources/mcp/host-server.mjs` 的 `TOOLS` 数组 = **27 个 `ecclaw_*` 工具**（另有 3 处 `name:` 是 schema 属性 / 循环变量 / `serverInfo`，非工具）；分派 `case '` = **27** | ✅ **恒 27** |
-| G1d | 零新增依赖 | 0 | `git diff --stat HEAD -- package.json pnpm-lock.yaml` = **空** | ✅ |
-| G2 | 红线：`electron/**` `src/**` `resources/**` `tools/suites/**` 零改动 | 零 | `git status --porcelain -uall` 对这些路径**零 tracked 改动**；仅 5 个历史遗留未跟踪文件（`electron/shared/clear-data.js`、`electron/shared/types.js`、`resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`、`launch-ecclaw.vbs`，**会话开始前即存在，不提交不删**） | ✅ |
-| G2b | 8 个 `.ps1` 零字节改动 | 零 | `git ls-files --eol` 8/8 `i/lf w/lf`；`git diff --numstat -- "*.ps1"` = **空**；字节数与 stage 2 表逐字一致 | ✅ |
-| G3 | 不跑全量 L1 | — | 零产品码 + 零套件改动 ⇒ 基线沿用 **3263 PASS / 8 FAIL / 5 SKIP（107 套 · C13 run191）** | ✅ |
+- **产品码零改动**：`git status --porcelain` 实测——修改件仅 `tools/suites/poll-subscribe-e2e.cjs`（环 2 声明写集）+ `docs/relay/stage-{1,2}-inventory.md`（环 1/2 产物）；`electron/** src/** resources/**` 零触碰。链外 5 个 untracked 文件（`electron/shared/{clear-data,types}.js`、`launch-ecclaw.vbs`、`resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`）mtime 实测 = 11-18 ~ 11-25，**均为链前遗留**，与本链无因果。
+- **MCP 工具数恒 27**：`resources/mcp/host-server.mjs` 中 `name: 'ecclaw_` 计数 = **27**（grep 实测，产品码零改动的直接结果）。
+- **零新增依赖**：`package.json` / `pnpm-lock.yaml` 均不在 git status 修改清单中。
+- **无 git 写**：本环未执行任何 commit/push/tag/stash/checkout。
 
----
+## 4. 全量 L1（触发条件成立：环 2 改了套件且其 3 红消除）
 
-## 6. 写集红线自审
+命令：`ECCLAW_LOG_DIR=C:/Temp/ecclaw-verify/c22-stage3/l1 node tools/run-gui-suites.cjs`（无参 = 全量轮，跑批器 preflight 自起夹具与沙箱实例，真实 profile）。
 
-| 红线 | 实测 | 结论 |
+### 4.1 实测结果（`gui-summary.txt` 原文）
+
+- **107 套全部跑完**（`缺段: 0`、`ZERO: 0`）：**3196 PASS / 6 FAIL / 4 SKIP**，**3 个套件有红**。
+- 红点套件：`phase3r-e2e` 30/1、`poll-subscribe-e2e` 6/1、`whitelist-e2e` 1/4。
+- 豁免：**10 个套件 rc≠0 但不计红**（`class=ENV_MISS`，仓外夹具缺失）；`SKIP_HEAVY: 0`。
+- SKIP 明细：phase89 1、phase95 2、phase96 1 = 4。
+
+### 4.2 基线口径（实测，不虚报）
+
+| 口径 | 值 | 说明 |
 |---|---|---|
-| 只写 `docs/relay/stage-3-inventory.md` + 归档副本 + 台账 patch | 见 §8 | ✓ |
-| 实验脚本 / 副本只在 `C:\Temp\` | `C:\Temp\c21-s3-*` | ✓ |
-| 8 个 `.ps1` 零字节改动 | §5 G2b | ✓ |
-| 产品码 `electron/**` `src/**` `resources/**` 零改动 | §5 G2 | ✓ |
-| 套件 `tools/suites/**` / 跑批器 / summary / 差分器零改动 | §5 G2（`git status` 零条目） | ✓ |
-| **未对仓内任何 `.ps1` 做 CRLF 转换** | CRLF 只发生在 `C:\Temp\c21-s3-crlf-copy`；`N_REPO_UNTOUCHED` 探针证明仓内仍是 `crlf=0` | ✓ |
-| `core.autocrlf` 未改（任何级别） | 本环**零 config 写**（clone 内的 `--local true` 只作用于 `C:\Temp` 的 clone） | ✓ |
-| 禁 `git add -A` | 本环**零 git 写**（未 add / commit / push / tag / stash / checkout 仓内文件） | ✓ |
-| 未删任何用户文件 | 只做 `cp`（复制）；C20 原件仍在 `stage-3-c20-inventory.md` | ✓ |
-| 台账只经闸门 | §8 的两笔 patch（append + done）走 `relay-ledger.ps1` | ✓ |
+| 本机本轮全量 | **3196 / 6 / 4**（107 套） | 含 10 套 ENV_MISS 豁免 |
+| 扣除环境差异的可比口径 | **≈3266 / 6 / 4** | 7 套仓外夹具缺失共少 70 条 PASS（§5），补回后与 run191 可比 |
+| 相对 run191（3263/8/5） | PASS −67、FAIL −2、SKIP −1 | FAIL −2 = poll-subscribe P1/P2 自愈；PASS −70+ 由 ENV_MISS 完全解释 |
+| 预测 3266/5/5 | **未达成，但差距全部归因** | poll-subscribe P3 复红 1 条（§6.3），产品既存红 5 条不变 |
 
----
+**基线句**：C22 后可复现口径 = 产品既存红 5 条（phase3r 1 + whitelist 4）不变；poll-subscribe 3 红 → 1 红（P1/P2 已消除）；机器环境补齐仓外夹具时全量约 3266/6/4，当前机器状态实测 3196/6/4。不把 ENV_MISS 少跑的断言算成“通过”，也不把 P3 复红说成“全绿”。
 
-## 7. 诚实清单（本阶段**未**验证 / 留给人工或后续链）
+## 5. 差分器对拍（基线 = C13 run191 全量 L1：3263 PASS / 8 FAIL / 5 SKIP）
 
-1. **未在「`.gitattributes` 已入库」的全新 clone 上验证** —— git commit 是**人工验收点**，本环不代做。
-   ⇒ 本环用「clone + 复制策略文件 + 垃圾覆盖 + 强制重写」的**等价实验**代替；
-   **人工 commit + push 后，建议再做一次真正的 `git clone` 复验**（一条命令即可：`git ls-files --eol -- "*.ps1"` 应 8/8 `w/lf`）。
-2. **未跑全量 L1**（按计划）⇒ 基线沿用 3263/8/5。
-3. **本机 `powershell.exe` 缺 `Get-FileHash`**（PS5.1 环境缺陷）⇒ **未修**（不属本链写集）；
-   **链运行时一律用 `pwsh`**，故链内闸门不受影响；若将来有人用 `powershell.exe` 调闸门会撞同一个坑，
-   **已在本环 §3.5 留证**（建议后续链或人工把它列成环境项）。
-4. **「无 BOM + 含中文」的 `.ps1` 在 PS5.1 下叠加 CRLF 的潜在风险未构造实测**：
-   当前 4 个无 BOM 的 `docs/relay/*.ps1` 实测 **`nonascii=0`（纯 ASCII）** ⇒ **当前无暴露**；
-   4 个含中文的 `tools/*.ps1` **都带 BOM** ⇒ PS5.1 按 UTF-8 读，CRLF 无害。
-   ⇒ 但**将来若新增「无 BOM + 含中文」的 `.ps1`，GBK 误读与 CRLF 叠加仍是 phase92 同款风险** ⇒ 依赖 `.gitattributes` + SOP 纪律双保险。
-5. **仓内其它 PS 捕获点未穷举**（候选 #13 未取用）⇒ 本环只复核了阶段 1 的 11 条判定 + 跑批器/差分器两套自测。
-6. **`core.autocrlf` 在别的机器上是否也是 system 级未取证** ⇒ P1c 已覆盖「local=true」场景；属性优先级最高，对三种来源同成立。
-7. **clone 内 `git status` 的 ` M` 显示假象**（stat 缓存）已在 §2.4 留证；**若人复核只看 `git status` 会被误导**，须看 `git diff --exit-code`。
-8. **`git add --renormalize` 的副作用未在本环复跑**（本环零 git 写）⇒ 沿用上环结论（对 `*.ps1` 零漂移）。
+命令：`node tools/regress-diff.cjs C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt C:/Temp/ecclaw-verify/c22-stage3c/l1/gui-summary.txt --logs=C:/Temp/ecclaw-verify/c22-stage3c/l1 --prev-logs=C:/Temp/ecclaw-verify/c13-stage3-logs --json=C:/Temp/ecclaw-verify/c22-stage3c/regress-diff.json`（RC=0）。
 
----
+| 字段 | 值 | 解读 |
+|---|---|---|
+| 套件数 | 107 / 107 | 全量，无漏跑 |
+| 原始 | 3196/6（上轮 3263/8） | §4 |
+| **新增红点** | **0 项** | 无新增红 |
+| 必须单跑复核 | 7 项（phase57/58/60/61/62/63/67） | **全部 class=ENV_MISS**，Pass 少 3–18 条；仓外夹具实测缺失（§6.4），非回归 |
+| 红点自愈 | poll-subscribe 4/3 → 6/1（**2 红点自愈**） | P1/P2 加固生效 |
+| 同名同数既有噪声 | phase3r 30/1、whitelist 1/4 | 产品既存红，未变 |
+| 日志来源 | 107/107 命中候选序，无歧义 | — |
+| scope | 全量（selected=107，ran=107） | — |
 
-## 8. 证据清单（路径）
+## 6. 红点归因（不静默接受）
 
-| 证据 | 路径 |
-|---|---|
-| 正例+负例总探针（本环主探针） | `C:\Temp\c21-s3-measure.cjs` |
-| 总探针输出（155 行原始日志） | `C:\Temp\c21-s3-measure-out.log` |
-| N3/N4 探针（GBK 回解 + 闸门 A/B） | `C:\Temp\c21-s3-n3.cjs` · 输出 `C:\Temp\c21-s3-n3-out.log` |
-| MCP 工具数计数探针 | `C:\Temp\c21-s3-mcp-count.cjs` |
-| 跑批器自测 · 基线（142/0） | `C:\Temp\c21-s3-runner-selftest-baseline.log` |
-| 跑批器自测 · CRLF 副本（141/1） | `C:\Temp\c21-s3-runner-selftest-crlf.log` |
-| 差分器自测 · 基线（72/0） | `C:\Temp\c21-s3-differ-selftest-baseline.log` |
-| 差分器自测 · CRLF 副本（72/0） | `C:\Temp\c21-s3-differ-selftest-crlf.log` |
-| `pnpm build` 日志 | `C:\Temp\c21-s3-build.log` |
-| 全新 clone（正例实验用，**只写 C:\Temp**） | `C:\Temp\c21-s3-clone` |
-| CRLF 副本（负例实验用，**只写 C:\Temp**） | `C:\Temp\c21-s3-crlf-copy` |
-| 本阶段产物 | `docs/relay/stage-3-inventory.md`（本文件） |
-| C20 同名产物归档（7414 B，复制未删） | `docs/relay/stage-3-c20-inventory.md` |
-| 台账 patch（本环两笔） | `docs/relay/c21-stage3-append.json` · `docs/relay/c21-stage3-done.json` |
-| 上环产物 | `docs/relay/stage-2-inventory.md`（C20 同名副本：`docs/relay/stage-2-c20-inventory.md`） |
-| 计划真源 | `docs/plan-relay-next18.md` |
+1. **phase3r 1 红（产品真缺陷 · 缺陷卡 A · 交人工）**：`C2 summary total=2306 vs 回放单类=2000`。随真实 profile 事件持续增长（2029 → 2234 → 2306），与夹具无关；口径差 = summary 不设上限 vs replay 上限 2000，>2000 后永不相等。产品码零改动，未改断言（改 `min(total,2000)` = 放宽，禁止）。卡片全文见 `stage-2-inventory.md §4`。
+2. **whitelist 4 红（产品真缺陷疑似 · 缺陷卡 B · 交人工）**：`1 PASS / 4 FAIL` 逐条与 run191 / C17 / C22-R1 相同——票据 `final=undefined`、计数 23→23 冻结、白名单 `[]`、二次点击仍 `pending`。同族 `agent-guard-e2e` 本轮绿（7/0）⇒ 非卡片全局失效；断言如实反映产品状态，未加固、未放宽。卡片全文见 `stage-2-inventory.md §5`。
+3. **poll-subscribe P3 复红 1 条（套件脆弱断言 · 环境时序，非产品泄漏）**：满负载全量 L1 下 `watch_stop 后不再产出新事件` → `残留 10 条，null=false`。铁证链：
+   - e1/e2/e3 取到的是**陈旧积压**（seq 910005/910006/910007，`at` = 23:18:16–18），而 [5] 界面已显示当前尾部 #910035–910038（23:29:08–09）——`afterSeq=0` 从全局流最旧保留事件起取样；
+   - 排干从 `e3.seq`（910007）起、上限 10 条，在到达 stop 时尾部（>910038）之前就被 10 条**停机前**积压事件耗尽（9 条在飞 observe + 1 条其它），因此 `null=false` **不包含任何“停后仍产出”的信息**；
+   - 陈旧积压来源 = 死环遗留夹具自 22:09 起持续产出 + 全量跑批拉长 UI 段；C19 与 stage-2 三轮绿（R2/R3/R4）已证 `watch_stop` 无泄漏。
+   - 结论：**环境时序 / 套件锚点脆弱**，不是产品缺陷；本环零改动授权，未改套件。后续链候选：排干锚点改为“stop 时刻活尾”或放宽有界预算（须另立写集，本环不动）。
+4. **7 项 mustRecheck（ENV_MISS · 非回归）**：`F:\soft\v0.4-话术质检报告-2026-07-06.docx` 与 `F:\soft\02office\rime\weasel\deps\boost_1_84_0\libs\spirit\doc\x3\cppnow_2013\Inside Spirit X3.pptx` 经 `Test-Path` 实测均为 `False`；PASS 减少 70 条与缺失夹具一一对应，FAIL 未增。补齐外部文件后可复现 run191 断言数。
+5. **C17 五条 agent-guard cardSeen 族**：本轮 `agent-guard-e2e` 7/0 绿，与环 1「环境时序瞬时」裁定一致，维持观察项，无动作。
 
----
+## 7. 越界与纪律核对（本环）
 
-## 9. 交给环 4（收尾交接）的提示
+- **本环仓内改动**：仅 `docs/relay/stage-3-inventory.md` + 台账 patch `docs/relay/c22-stage3-*.json`。`tools/suites/**`、`tools/run-gui-suites.cjs`、`tools/regress-diff*.cjs`、`electron/**`、`src/**`、`resources/**`、`.ps1` **零改动**（纯测量环）。
+- **产品码零改动**：`git status --porcelain` 跟踪修改件仅 `tools/suites/poll-subscribe-e2e.cjs`（环 2 声明写集）+ `docs/relay/stage-{1,2,3}-inventory.md`；产品三目录零触碰。
+- **MCP 恒 27**：`grep -c "name: 'ecclaw_" resources/mcp/host-server.mjs` = **27**。
+- **零新增依赖**：`package.json` / `pnpm-lock.yaml` 无改动。
+- **无 git 写**：未执行 commit/push/tag/stash/checkout。
+- **跑批纪律**：自测先于夹具；GUI 全量走跑批器 preflight 沙箱；9223 全程未触碰；端口判定用 TCP connect。日志全部落 `C:/Temp/ecclaw-verify/c22-stage3c/`（含 `l1/` 107 套日志、自测、编译、差分）。
+- **锁**：23:00 acquire → 多次 `LOCK_RENEWED`（holder=本环）。
+- **C21 同名归档**：`docs/relay/stage-3-c21-inventory.md` 23662 B 已于环 3 首次尝试覆盖前归档（复制不删原件）；本环未覆盖该归档。
 
-- **收官总账可引用**：§4 的真破/假破清单（R1 唯一真破；F1–F4 伪红及其 A/B 证伪链）、§5 门禁表、§7 诚实清单 8 条。
-- **人工项登记**（链上不代做）：
-  1. `git commit` + `push`：**`.gitattributes`（新增）+ `docs/PS-ENCODING-SOP.md`（§4.1 增补）+ 链产物**；
-     **禁 `git add -A`**（5 个历史遗留未跟踪文件不提交不删）。
-  2. **`.gitattributes` 入库后建议复验一次真正的 `git clone`**（§7 第 1 条）⇒ 这是「修复跨机生效」的唯一硬证据。
-  3. 根级 `AGENTS.md` / `README.md` 各加一行 `docs/PS-ENCODING-SOP.md` 指针（链上不写根文件，留收官后人工提交）。
-  4. 活台账 `docs/relay.json` **move** 归档（`ledger-moved-<date>-...json` 惯例）⇒ 否则下一链 `start-relay` exit 3。
-  5. 环境项：**本机 `powershell.exe` 缺 `Get-FileHash`**（§3.5 F1）——链运行时用 pwsh 不受影响，可留作后续链/人工项。
-- **台账纪律**：只经 `docs/relay/relay-ledger.ps1` 闸门；回写前取 `sha256`；`status=running` 只属于人；终态口径 `current_stage > max_stages` + 全部 stage done ⇒ `status=done`；**末环不发起下一会话**、释放链锁。
+## 8. 交给 Stage 4（收尾交接）
+
+1. **缺陷卡 A/B 交人工**（全文在 `stage-2-inventory.md §4/§5`）：phase3r 2000 上限口径、whitelist 票据终态/白名单落盘链路。链内不动产品码。
+2. **新基线口径**：§4.2 基线句；不要沿用“3263/8/5 未变”的旧说法，也不要写“poll-subscribe 全绿”——P3 在满负载/积压条件下复红 1 条，已归因为套件锚点脆弱。
+3. **后续链候选**：poll-subscribe P3 排干锚点加固（stop 时刻活尾 / 有界预算另立写集）；补齐仓外夹具后复跑 ENV_MISS 7 套以恢复可比断言数。
+4. **收尾动作**：台账两笔 patch（`append_stage` 环 4 + `stage_done` 环 3 同笔 `bump_current_stage` + `next_session_id`）；复制归档 C21 同名产物；活台账 move 腾位与 git commit/push 属人工。

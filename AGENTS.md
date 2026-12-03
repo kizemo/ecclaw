@@ -81,6 +81,7 @@
 ## 文档分工
 - `docs/PS-ENCODING-SOP.md`：Windows 编码规程**唯一真源**（PS 读日志/捕获输出的人工规程 + 改 `.ps1` 铁律）；配套只读工具 `tools/read-run-log.ps1`。
 - 仓根 `.gitattributes`：`*.ps1 text eol=lf`（**仓级换行约束唯一真源**）⇒ `.ps1` 换行由仓库保证，不再只靠人工纪律；**禁改 `core.autocrlf`**（任何级别）。
+- `docs/relay/relay-watch.ps1`：接力链**环静默死亡看门狗**（判活 = sidecar 进程存在，心跳过期仅告警；`-AutoRespawn` 按 C17 配方重启死环；只清 `C:/Temp/ecclaw-verify` 下的跑批残留实例，不碰用户实例）。
 - `README.md` §5.x：逐阶段交付记录与覆盖矩阵（CRLF，收尾脚本按 EOL 自适应）。
 - `task.md`：任务台账 + 状态段（LF）。
 - `handoff-*.md`：跨会话交接，多会话串行不覆盖；写路径索引，不复述全文。

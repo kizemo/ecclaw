@@ -1,0 +1,6 @@
+{
+  "next_session_id": "6e40f767-54cc-480f-a155-71044dbd3c7e",
+  "notes_append": [
+    "C22 stage3 respawn #2 (activation session, 2026-12-03 22:59): the first respawn link (session 35fb0fb2-4bcb-466d-8d9b-d1a060e3cda5) died from a genuine quota stop 182s in. Spawn output: 'API Error: 429 已达到 Token Plan 用量上限 (2056)', modelUsage MiniMax-M4, zero tool work performed, driver released the lock (reason=link_failed) and the ledger was untouched. Per the QUOTA RULING a surviving 429 is a stop condition, but the human explicitly overrode it at 22:59 ('已换模型，继续跑环4'); the model was switched app-side, so the next spawn picks up the new default (no -Model pin in the command). Stage 3 is still pending and must not be skipped: its partial L1 from the first attempt remains non-reusable. Fresh UUID 6e40f767-54cc-480f-a155-71044dbd3c7e allocated (dead session ids are permanently unusable), prompt RELAY_SESSION_ID updated in both places, lock re-acquired before relay-spawn -AdoptLock. Also in this session: a watchdog script docs/relay/relay-watch.ps1 is being added so a dead link surfaces within one poll interval instead of a silent multi-hour wait."
+  ]
+}

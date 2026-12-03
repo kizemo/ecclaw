@@ -1,0 +1,6 @@
+{
+  "next_session_id": "35fb0fb2-4bcb-466d-8d9b-d1a060e3cda5",
+  "notes_append": [
+    "C22 stage3 respawn (activation session, 2026-12-03 22:0x): link3 session aa6bdc7d-002c-4598-a27a-a38c4d1ce618 died mid-stage, it did NOT finish. Evidence: sidecar process gone, chain lock STALE (last renew ~21:24, age 2429s > TTL 1800s), spawn driver pwsh exited, no c22-stage3-done.json, stage-3-inventory.md still carries L1_RESULTS_PLACEHOLDER. Completed before death (logs under C:/Temp/ecclaw-verify/c22-stage3*): runner selftest 142/0, differ selftest 72/0, typecheck RC0, build RC0, redline recheck done; full L1 aborted at 21:30:12 during phase93-r2-gui-e2e, every suite up to that point had 0 FAIL. Leftovers: 4 electron processes of the runner-started isolated-profile instance @9231 (user-data-dir C:/Temp/ecclaw-verify/l1-isolated-userdata, not a user instance) plus gui-runner.lock. Recovery per C17 recipe: fresh UUID 35fb0fb2-4bcb-466d-8d9b-d1a060e3cda5 (a dead session id is permanently unusable in the sidecar, see the stage2 respawn note), prompt RELAY_SESSION_ID updated in both places, lock re-acquired before relay-spawn -AdoptLock. Stage 3 must be re-run in full: the partial L1 is not reusable, no baseline may be derived from it."
+  ]
+}

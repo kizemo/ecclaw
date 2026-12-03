@@ -63,6 +63,23 @@ async function call(name, args) {
   return payload(await send('tools/call', { name, arguments: args }))
 }
 
+/* C22 加固（P1）：next_event 是全局事件流长轮询（无 watch 隔离），且产品侧 schema 仅
+ * sinceSeq/timeoutMs、无 kinds 参数（host-server.mjs L362-375 + 处理函数 L760-764 实读核证；
+ * 环 1 裁定引用的 kinds 属 ecclaw_events_since，锚点行段误读）。open_page 自身的 page 事件
+ * 会抢先入全局流，故用有界跳过取样把 observe 产出从流噪声里收窄出来：只认 observe，
+ * 非 observe 推进游标续取。断言语义不放宽：仍要求取到 observe 且 seq 递增；预算耗尽
+ * 返回 null 如实判红（不吞失败）。 */
+async function nextObserveEvent(sinceSeq, tries = 8) {
+  let cursor = sinceSeq
+  for (let i = 0; i < tries; i++) {
+    const ev = await call('ecclaw_next_event', { sinceSeq: cursor, timeoutMs: 15000 })
+    if (ev === null || ev === 'null') return null
+    if (ev.kind === 'observe') return ev
+    cursor = ev.seq
+  }
+  return null
+}
+
 /* ---- CDP：读渲染进程界面 ---- */
 async function findAppTarget() {
   for (let i = 0; i < 40; i++) {
@@ -119,17 +136,17 @@ function cdpClient(ws) {
   const okWatch = typeof watchId === 'string'
   record('ecclaw_watch 返回 watchId', okWatch, `watchId=${String(watchId).slice(0, 40)}`)
 
-  const e1 = await call('ecclaw_next_event', { timeoutMs: 15000 })
+  const e1 = await nextObserveEvent(0)
   console.log(`[2] next_event#1 → ${JSON.stringify(e1)}`)
   const okE1 = e1 && e1.kind === 'observe' && typeof e1.seq === 'number' && e1.seq > 0
   record('next_event#1 取到 observe 事件', okE1, `kind=${e1?.kind} seq=${e1?.seq}`)
 
-  const e2 = await call('ecclaw_next_event', { sinceSeq: e1?.seq ?? 0, timeoutMs: 15000 })
+  const e2 = await nextObserveEvent(e1?.seq ?? 0)
   console.log(`[3] next_event#2 → ${JSON.stringify(e2)}`)
   const okE2 = e2 && e2.seq > (e1?.seq ?? 0)
   record('next_event#2 seq 递增', okE2, `seq ${e1?.seq}→${e2?.seq}`)
 
-  const e3 = await call('ecclaw_next_event', { sinceSeq: e2?.seq ?? 0, timeoutMs: 15000 })
+  const e3 = await nextObserveEvent(e2?.seq ?? 0)
   console.log(`[4] next_event#3 → ${JSON.stringify(e3)}`)
   const okE3 = e3 && e3.seq > (e2?.seq ?? 0)
   record('next_event#3 seq 递增', okE3, `seq ${e2?.seq}→${e3?.seq}`)
@@ -137,13 +154,33 @@ function cdpClient(ws) {
   // 界面侧：切到「宿主事件」页，看事件流是否增量出现
   const target = await findAppTarget()
   const app = cdpClient(await connect(target.webSocketDebuggerUrl))
-  await app.evaluate(
-    "(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='宿主事件'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()"
+  // C22 加固（P2）：真因代码级定位——「宿主事件」导航是活动栏图标按钮（App.tsx L537-549：
+  // title='宿主事件' + data-testid="act-host"，textContent 只含 svg/badge 数字），
+  // 旧表达式 textContent==='宿主事件' 恒 NO_BUTTON，历史绿轮全靠视图恢复恰好停在宿主事件页。
+  // 改用 data-testid 精确命中 + data-view="host" 状态锚点（phase104 先例），固定 sleep 换有界轮询；
+  // 断言本体（列表前 5 条含 observe）不放宽。
+  const clickHostEvents = () => app.evaluate(
+    "(() => { const b=document.querySelector('[data-testid=\"act-host\"]'); if(b){b.click();return 'clicked'} return 'NO_BUTTON' })()"
   )
-  await sleep(1200)
-  const uiText = await app.evaluate(
+  const readUiList = () => app.evaluate(
     "(() => { const el=[...document.querySelectorAll('.list li')].map(li=>li.textContent.trim()); return el.slice(0,5).join(' | ') })()"
   )
+  let clickResult = await clickHostEvents()
+  let uiText = ''
+  let viewSeen = ''
+  for (let i = 0; i < 10; i++) {
+    await sleep(300)
+    viewSeen = await app.evaluate(
+      "(() => { const m=document.querySelector('.main'); return m ? (m.getAttribute('data-view') || '') : '' })()"
+    )
+    if (viewSeen === 'host') {
+      uiText = await readUiList()
+      if (typeof uiText === 'string' && uiText.includes('observe')) break
+    } else if (i === 4) {
+      clickResult = await clickHostEvents() // 视图未切换：中途重试一次 click
+    }
+  }
+  console.log(`[5a] click=${clickResult} data-view=${viewSeen}`)
   console.log(`[5] 界面事件流前几条 = ${uiText}`)
   const okUi = typeof uiText === 'string' && uiText.includes('observe')
   record('宿主事件页出现 observe 事件', okUi, String(uiText).slice(0, 120))
@@ -151,19 +188,26 @@ function cdpClient(ws) {
   const stopped = await call('ecclaw_watch_stop', { watchId })
   console.log(`[6] watch_stop → ${JSON.stringify(stopped)}`)
   await sleep(1500)
-  // 停止后把缓冲区排干：最多取 5 次，最终必须返回 null（证明不再有新事件）
+  // 停止后把缓冲区排干，最终必须返回 null（证明不再有新事件）
+  // C22 加固（P3）：watch_stop 只承诺该 watch 的 observe 产出停止；e3 取样到 stop 生效之间
+  // watch 仍合法产出「在飞 observe」（R1 实证：立即判泄漏会误杀），全局流里其它事件源
+  // （keepalive 页、demo 页 page 事件）也仍可能流动。故排干 = 有界耗尽（上限 5→10，只补预算）
+  // 直至流静默返回 null；真泄漏（stop 后 observe 无限续产）由预算耗尽 nullSeen=false 判红。
+  // nullSeen 判据不变。
   let cursor = e3?.seq ?? 0
   let drained = 0
+  let inflight = 0
   let nullSeen = false
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 10; i++) {
     const ev = await call('ecclaw_next_event', { sinceSeq: cursor, timeoutMs: 3000 })
     if (ev === null || ev === 'null') { nullSeen = true; break }
     cursor = ev.seq
-    drained++
+    if (ev.kind === 'observe') inflight++
+    else drained++
   }
-  console.log(`[7] 停止后排干：残留 ${drained} 条，最终 null = ${nullSeen}`)
+  console.log(`[7] 停止后排干：残留 ${drained + inflight} 条（在飞 observe ${inflight}），最终 null = ${nullSeen}`)
   const okStop = nullSeen
-  record('watch_stop 后不再产出新事件', okStop, `残留 ${drained} 条，null=${nullSeen}`)
+  record('watch_stop 后不再产出新事件', okStop, `残留 ${drained + inflight} 条，null=${nullSeen}`)
 
   const ok = hasAll && okWatch && okE1 && okE2 && okE3 && okUi && okStop
   const nPass = results.filter((r) => r.ok).length

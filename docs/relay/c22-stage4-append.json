@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C22 stage-4 closeout and handoff (final ledger + defect cards A/B to human)",
+    "session_id": "01a23c8a-09e6-771c-9cb7-2dd43f5ec232",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c21-inventory.md",
+      "docs/relay/c22-stage4-*.json"
+    ],
+    "acceptance": "stage-4-inventory.md landed with: four-ring closeout ledger, acceptance-criteria check for C22 goal (8 baseline FAILs enumerated and adjudicated, C17 five reds located and adjudicated, poll-subscribe hardening landed and measured), defect cards A/B restated for the human with zero product code in chain, honest section for what is NOT closed (poll-subscribe P3 re-red under full-load/backlog attributed to suite anchor fragility not product leak; ENV_MISS 7 suites need external fixtures; P3 anchor hardening is a follow-up chain candidate), final baseline sentence from stage 3 (3196/6/4 measured, ~3266/6/4 comparable), next-batch candidate pointers, C21 stage-4 namesake archived as stage-4-c21-inventory.md (copy not delete) BEFORE overwrite, ledger terminal write via gate (stage_done=4, set_status=done if all done, next_session_id empty), chain lock released, zero git writes (commit/push stay human)"
+  }
+}
