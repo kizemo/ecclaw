@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C20 stage-1 forensics and ruling (#11/#12 carrier placement: docs/PS-ENCODING-SOP.md + tools/read-run-log.ps1)",
+    "session_id": "408b1345-6472-465b-8959-37fa9f44a15c",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c19-inventory.md",
+      "docs/relay/c20-stage1-*.json"
+    ],
+    "acceptance": "gap proven (AGENTS.md zero hits, procedure only in C19 chain artifact); rulings R1-R7 fixed in stage-1-inventory.md; zero edits to existing files"
+  }
+}

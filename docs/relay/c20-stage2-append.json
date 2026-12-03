@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C20 stage-2 implementation (docs/PS-ENCODING-SOP.md + tools/read-run-log.ps1, new-files-only)",
+    "session_id": "8086f135-9a9d-4497-b243-1d83cd3e5f4c",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "docs/PS-ENCODING-SOP.md",
+      "tools/read-run-log.ps1",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c19-inventory.md",
+      "docs/relay/c20-stage2-*.json"
+    ],
+    "acceptance": "SOP decode criteria verbatim-isomorphic with tools/lib/ps-decode.cjs (7-step, zero drift); read-run-log.ps1 smoke prints correct Chinese on real UTF-8 artifacts; new .ps1 byte check BOM=true crlf=0; git status --porcelain -uall shows new files only in R3 allow-list, deny-list zero hits"
+  }
+}

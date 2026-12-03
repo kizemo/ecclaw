@@ -1,0 +1,19 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "verdict": "pass",
+    "key_rulings": "chain closed 4/4: #11 carrier tools/read-run-log.ps1 + #12 carrier docs/PS-ENCODING-SOP.md landed and matrix-verified (16/16); honest list = stage-3 section 3 items (K2 pwsh-936 degrade branch untriggered on this host, backed by code walk + ps-decode isomorphism; C13 sample landed single-bad, never-throw still proven; C1 mojibake negative matches theoretical value); baselines unchanged 142/0 + 72/0 + L1 3263/8/5; zero product-code/suite/summary-format/differ edits; no next session (final link)",
+    "next_stage_hint": "chain done - human follow-ups only: (1) git commit/push new files + relay artifacts, no git add -A (5 legacy untracked files stay uncommitted); (2) one-line pointer to docs/PS-ENCODING-SOP.md in AGENTS.md/README.md (chain does not write root files); (3) move live docs/relay.json to archive (ledger-moved-2026-12-03-phase165c20chain.json convention) or next chain start-relay exits 3; (4) release lock done by this link; (5) register next-batch candidates into docs/plan-relay-next18.md (unused #2+#3/#5+#6/#1; C20 findings: local pwsh has codepage 936 so SOP degrade branch matters cross-machine, byte-level re-decode method reusable for candidate #13 survey)",
+    "evidence": "docs/relay/stage-4-inventory.md sections 1-8 (four-ring recap table, target-closure check, honest list pointers, baseline table, human follow-ups, candidate pointers); C19 artifact archived as docs/relay/stage-4-c19-inventory.md before overwrite; git status --porcelain -uall redline re-check this link matches stage-2/3 audits"
+  },
+  "notes_append": [
+    "C20 stage4 done: closeout inventory landed; chain relay-chain-20261203-132419 closed 4/4 (status=done, blocked_on empty, current_stage bumped to 5 > max_stages=4 as completion signal, next_session_id cleared); #11+#12 carriers verified, baselines unchanged, zero git writes on-chain"
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c19-inventory.md"
+  ],
+  "bump_current_stage": true,
+  "set_status": "done",
+  "next_session_id": ""
+}

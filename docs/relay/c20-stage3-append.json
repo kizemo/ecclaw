@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C20 stage-3 verification matrix (chcp936/65001 byte-layer x PS5.1/pwsh x default-GetContent/SOP/tool, GBK fallback, negative trio, dual selftests, redline)",
+    "session_id": "7d5020b2-1632-40d6-8127-ff7996feb796",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c19-inventory.md",
+      "docs/relay/c20-stage3-*.json",
+      "C:/Temp/c20-s3/**"
+    ],
+    "acceptance": "R5: PS5.1 default Get-Content mojibake reproduces on UTF-8 sample (negative case proven); SOP readings and read-run-log.ps1 correct under 936/65001 byte layers (byte-level re-decode criteria, not harness appearance); GBK sample correct via PS5.1 tool fallback; pwsh-936-unavailable degrades to UTF-8 without throwing; negative trio (missing/ascii/random-double-bad) exit 0 no exception; run-gui-suites-selftest 142/0 and regress-diff-selftest 72/0 unchanged; git diff redline zero existing-file edits"
+  }
+}

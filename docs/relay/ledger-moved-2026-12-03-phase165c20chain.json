@@ -1,0 +1,152 @@
+{
+  "goal": "C20 = C19 读码规程的仓内常驻载体（候选 #11+#12：方向 C 读日志给仓内可读性载体（不动 summary 格式）+ 方向 B PS 捕获 Node 输出的正确做法写进常驻文档一处）；产品码、套件、summary 格式、差分器零改动",
+  "plan_doc": "docs\\plan-relay-next17.md",
+  "stage_titles": "1. 取证与口径裁定（#11/#12 现状与载体落点）; 2. 实施（常驻规程/小工具落地）; 3. 实测对拍（各代码页读日志验证）; 4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261203-132419",
+  "chain_tag": "1203-1324",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-03T13:24:19.9580771+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C20 = C19 读码规程的仓内常驻载体（候选 #11+#12：方向 C 读日志给仓内可读性载体（不动 summary 格式）+ 方向 B PS 捕获 Node 输出的正确做法写进常驻文档一处）；产品码、套件、summary 格式、差分器零改动",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C20 stage-1 forensics and ruling (#11/#12 carrier placement: docs/PS-ENCODING-SOP.md + tools/read-run-log.ps1)",
+      "session_id": "408b1345-6472-465b-8959-37fa9f44a15c",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c19-inventory.md",
+        "docs/relay/c20-stage1-*.json"
+      ],
+      "acceptance": "gap proven (AGENTS.md zero hits, procedure only in C19 chain artifact); rulings R1-R7 fixed in stage-1-inventory.md; zero edits to existing files",
+      "verdict": "pass",
+      "key_rulings": "R1 new docs/PS-ENCODING-SOP.md (verbatim decode criteria, root files untouched); R2 new read-only tools/read-run-log.ps1 (UTF-8 first, cp936 fallback with try/catch, Write-Host, BOM+LF); R3 new-files-only write set; R5 stage-3 codepage matrix (936/65001 x PS5.1/pwsh x default-getcontent/sop/tool)",
+      "next_stage_hint": "stage 2 implements per docs/relay/stage-1-inventory.md section 3 (R1-R7); archive C19 stage-2/3/4 artifacts before overwriting",
+      "evidence": "E1-E7 in docs/relay/stage-1-inventory.md section 2",
+      "status": "done",
+      "finished_at": "2026-12-03T13:32:21.3667308+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C20 stage-2 implementation (docs/PS-ENCODING-SOP.md + tools/read-run-log.ps1, new-files-only)",
+      "session_id": "8086f135-9a9d-4497-b243-1d83cd3e5f4c",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "docs/PS-ENCODING-SOP.md",
+        "tools/read-run-log.ps1",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c19-inventory.md",
+        "docs/relay/c20-stage2-*.json"
+      ],
+      "acceptance": "SOP decode criteria verbatim-isomorphic with tools/lib/ps-decode.cjs (7-step, zero drift); read-run-log.ps1 smoke prints correct Chinese on real UTF-8 artifacts; new .ps1 byte check BOM=true crlf=0; git status --porcelain -uall shows new files only in R3 allow-list, deny-list zero hits",
+      "verdict": "pass",
+      "key_rulings": "R1 landed: docs/PS-ENCODING-SOP.md (C19 stage-4 sections 4/5 verbatim + new GetEncoding(936) portability + tool usage, single source of truth declared); R2 landed: tools/read-run-log.ps1 (utf8-first, cp936 try/catch fallback, never throws, Write-Host, BOM+LF at creation: bytes=3253 BOM=true crlf=0); R3 honored: only 2 repo files added + chain artifacts, deny-list zero hits",
+      "next_stage_hint": "stage 3 runs stage-1 R5 matrix: chcp 936/65001 x PS5.1/pwsh x default-GetContent/SOP-encoding/tool, plus GBK byte sample for fallback layer and pwsh-936-unavailable degradation check; negative trio (missing file / pure ASCII / random double-corrupt bytes) must not throw; re-run dual selftests 142/0 and 72/0; git diff --stat redline check; caveat: parent-harness capture of PS5.1 child Write-Host re-encodes through console byte layer - judge in real console or byte-level re-decode, not harness appearance (stage-2 section 3)",
+      "evidence": "S1-S6 smoke table + criteria diff table in docs/relay/stage-2-inventory.md sections 2-3; git status --porcelain -uall write-set self-audit in section 4",
+      "status": "done",
+      "finished_at": "2026-12-03T13:42:41.2679995+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C20 stage-3 verification matrix (chcp936/65001 byte-layer x PS5.1/pwsh x default-GetContent/SOP/tool, GBK fallback, negative trio, dual selftests, redline)",
+      "session_id": "7d5020b2-1632-40d6-8127-ff7996feb796",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c19-inventory.md",
+        "docs/relay/c20-stage3-*.json",
+        "C:/Temp/c20-s3/**"
+      ],
+      "acceptance": "R5: PS5.1 default Get-Content mojibake reproduces on UTF-8 sample (negative case proven); SOP readings and read-run-log.ps1 correct under 936/65001 byte layers (byte-level re-decode criteria, not harness appearance); GBK sample correct via PS5.1 tool fallback; pwsh-936-unavailable degrades to UTF-8 without throwing; negative trio (missing/ascii/random-double-bad) exit 0 no exception; run-gui-suites-selftest 142/0 and regress-diff-selftest 72/0 unchanged; git diff redline zero existing-file edits",
+      "verdict": "pass",
+      "key_rulings": "R5 matrix 16/16 PASS (byte-level re-decode criteria, chcp emulated via Console.OutputEncoding which shares SetConsoleOutputCP origin): C1 PS5.1 default Get-Content mojibake reproduced exactly vs theoretical 936-reads-utf8 value; C2/C3 SOP readings exact; C4 pwsh default correct; C5-C8 tool correct under 65001 and 936 byte layers incl GBK-sample fallback (criteria steps 4/6 proven); C9/C10 pwsh tool exit-0 no-throw; C11ab/C12/C13 negative trio no exceptions; C14 real gui-summary via tool ok",
+      "next_stage_hint": "stage 4 closeout: final inventory (four-ring total + section 8 honest list may cite stage-3 section 3 notes: K2 pwsh-936 branch not triggered on this host (CodePages provider registered, degrade path backed by code walk + ps-decode isomorphism), C13 sample landed single-bad, never-throw still proven); register human items (AGENTS.md/README one-line pointer to docs/PS-ENCODING-SOP.md, done via human commit after chain); ledger archive-and-move trap (live relay.json must be moved after done or next chain exits 3); status=done only if all stages closed and blocked_on empty; release lock per recipe",
+      "evidence": "16-cell matrix table + section 1 method + section 3 honest notes in docs/relay/stage-3-inventory.md; raw results C:/Temp/c20-s3/results.txt (SUMMARY PASS=16 FAIL=0); selftests run in-session 142/0 and 72/0; git diff --stat / status --porcelain -uall redline tables in section 4",
+      "status": "done",
+      "finished_at": "2026-12-03T13:55:13.8591752+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C20 stage-4 closeout (final inventory: four-ring recap, honest list, baselines, human follow-ups, chain close status=done)",
+      "session_id": "2fe8dc86-724d-4dec-93be-e7477ca15eff",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c19-inventory.md",
+        "docs/relay/c20-stage4-*.json"
+      ],
+      "acceptance": "stage-4-inventory.md landed (four-ring recap with target-closure check, section 8 honest list citing stage-3 section 3, baseline table 142/0 72/0 L1 3263/8/5 unchanged, human follow-ups: git commit/push + root-file pointer + ledger archive-and-move + lock release, next-batch candidate pointers); C19 artifact archived as stage-4-c19-inventory.md before overwrite; two ledger patches committed in order (append then done+set_status); status=done only with all four stages done and blocked_on empty; next_session_id cleared; lock released; no next session started; zero code/SOP/tool edits; zero git writes",
+      "verdict": "pass",
+      "key_rulings": "chain closed 4/4: #11 carrier tools/read-run-log.ps1 + #12 carrier docs/PS-ENCODING-SOP.md landed and matrix-verified (16/16); honest list = stage-3 section 3 items (K2 pwsh-936 degrade branch untriggered on this host, backed by code walk + ps-decode isomorphism; C13 sample landed single-bad, never-throw still proven; C1 mojibake negative matches theoretical value); baselines unchanged 142/0 + 72/0 + L1 3263/8/5; zero product-code/suite/summary-format/differ edits; no next session (final link)",
+      "next_stage_hint": "chain done - human follow-ups only: (1) git commit/push new files + relay artifacts, no git add -A (5 legacy untracked files stay uncommitted); (2) one-line pointer to docs/PS-ENCODING-SOP.md in AGENTS.md/README.md (chain does not write root files); (3) move live docs/relay.json to archive (ledger-moved-2026-12-03-phase165c20chain.json convention) or next chain start-relay exits 3; (4) release lock done by this link; (5) register next-batch candidates into docs/plan-relay-next18.md (unused #2+#3/#5+#6/#1; C20 findings: local pwsh has codepage 936 so SOP degrade branch matters cross-machine, byte-level re-decode method reusable for candidate #13 survey)",
+      "evidence": "docs/relay/stage-4-inventory.md sections 1-8 (four-ring recap table, target-closure check, honest list pointers, baseline table, human follow-ups, candidate pointers); C19 artifact archived as docs/relay/stage-4-c19-inventory.md before overwrite; git status --porcelain -uall redline re-check this link matches stage-2/3 audits",
+      "status": "done",
+      "finished_at": "2026-12-03T14:01:55.8466766+08:00"
+    }
+  ],
+  "sessions": [
+    "408b1345-6472-465b-8959-37fa9f44a15c",
+    "8086f135-9a9d-4497-b243-1d83cd3e5f4c",
+    "7d5020b2-1632-40d6-8127-ff7996feb796",
+    "2fe8dc86-724d-4dec-93be-e7477ca15eff"
+  ],
+  "notes": [
+    "C20 stage1 done: #11/#12 carrier gap proven by grep (AGENTS.md zero hits; procedure text only in docs/relay/stage-4-inventory.md); rulings R1-R7 written; C19 stage-1 artifact archived as stage-1-c19-inventory.md",
+    "C20 stage2 done: PS-ENCODING-SOP.md + read-run-log.ps1 landed (new files only), smoke S2 correct Chinese on gui-summary.txt, S6 PS5.1 child no-parser-error; C19 stage-2 artifact archived as stage-2-c19-inventory.md",
+    "C20 stage3 done: codepage matrix 16/16 PASS (mojibake negative reproduced; SOP+tool correct across 936/65001 x PS5.1/pwsh incl GBK fallback; negative trio never-throws; selftests 142/0 72/0 unchanged; redline clean); K2 degrade branch untriggerable on this host (pwsh has codepage 936), backed by try/catch walk + ps-decode isomorphism",
+    "C20 stage4 done: closeout inventory landed; chain relay-chain-20261203-132419 closed 4/4 (status=done, blocked_on empty, current_stage bumped to 5 > max_stages=4 as completion signal, next_session_id cleared); #11+#12 carriers verified, baselines unchanged, zero git writes on-chain"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-c19-inventory.md",
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-2-c19-inventory.md",
+    "docs/PS-ENCODING-SOP.md",
+    "tools/read-run-log.ps1",
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-3-c19-inventory.md",
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c19-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-03T14:01:55.9446846+08:00"
+}

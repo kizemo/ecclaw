@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C20 stage-4 closeout (final inventory: four-ring recap, honest list, baselines, human follow-ups, chain close status=done)",
+    "session_id": "2fe8dc86-724d-4dec-93be-e7477ca15eff",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c19-inventory.md",
+      "docs/relay/c20-stage4-*.json"
+    ],
+    "acceptance": "stage-4-inventory.md landed (four-ring recap with target-closure check, section 8 honest list citing stage-3 section 3, baseline table 142/0 72/0 L1 3263/8/5 unchanged, human follow-ups: git commit/push + root-file pointer + ledger archive-and-move + lock release, next-batch candidate pointers); C19 artifact archived as stage-4-c19-inventory.md before overwrite; two ledger patches committed in order (append then done+set_status); status=done only with all four stages done and blocked_on empty; next_session_id cleared; lock released; no next session started; zero code/SOP/tool edits; zero git writes"
+  }
+}

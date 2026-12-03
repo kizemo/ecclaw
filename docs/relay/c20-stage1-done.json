@@ -1,0 +1,17 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "verdict": "pass",
+    "key_rulings": "R1 new docs/PS-ENCODING-SOP.md (verbatim decode criteria, root files untouched); R2 new read-only tools/read-run-log.ps1 (UTF-8 first, cp936 fallback with try/catch, Write-Host, BOM+LF); R3 new-files-only write set; R5 stage-3 codepage matrix (936/65001 x PS5.1/pwsh x default-getcontent/sop/tool)",
+    "next_stage_hint": "stage 2 implements per docs/relay/stage-1-inventory.md section 3 (R1-R7); archive C19 stage-2/3/4 artifacts before overwriting",
+    "evidence": "E1-E7 in docs/relay/stage-1-inventory.md section 2"
+  },
+  "notes_append": [
+    "C20 stage1 done: #11/#12 carrier gap proven by grep (AGENTS.md zero hits; procedure text only in docs/relay/stage-4-inventory.md); rulings R1-R7 written; C19 stage-1 artifact archived as stage-1-c19-inventory.md"
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-1-c19-inventory.md"
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "8086f135-9a9d-4497-b243-1d83cd3e5f4c"
+}

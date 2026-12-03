@@ -1,0 +1,20 @@
+{
+  "stage_done": 2,
+  "stage_fields": {
+    "verdict": "pass",
+    "key_rulings": "R1 landed: docs/PS-ENCODING-SOP.md (C19 stage-4 sections 4/5 verbatim + new GetEncoding(936) portability + tool usage, single source of truth declared); R2 landed: tools/read-run-log.ps1 (utf8-first, cp936 try/catch fallback, never throws, Write-Host, BOM+LF at creation: bytes=3253 BOM=true crlf=0); R3 honored: only 2 repo files added + chain artifacts, deny-list zero hits",
+    "next_stage_hint": "stage 3 runs stage-1 R5 matrix: chcp 936/65001 x PS5.1/pwsh x default-GetContent/SOP-encoding/tool, plus GBK byte sample for fallback layer and pwsh-936-unavailable degradation check; negative trio (missing file / pure ASCII / random double-corrupt bytes) must not throw; re-run dual selftests 142/0 and 72/0; git diff --stat redline check; caveat: parent-harness capture of PS5.1 child Write-Host re-encodes through console byte layer - judge in real console or byte-level re-decode, not harness appearance (stage-2 section 3)",
+    "evidence": "S1-S6 smoke table + criteria diff table in docs/relay/stage-2-inventory.md sections 2-3; git status --porcelain -uall write-set self-audit in section 4"
+  },
+  "notes_append": [
+    "C20 stage2 done: PS-ENCODING-SOP.md + read-run-log.ps1 landed (new files only), smoke S2 correct Chinese on gui-summary.txt, S6 PS5.1 child no-parser-error; C19 stage-2 artifact archived as stage-2-c19-inventory.md"
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-2-c19-inventory.md",
+    "docs/PS-ENCODING-SOP.md",
+    "tools/read-run-log.ps1"
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "7d5020b2-1632-40d6-8127-ff7996feb796"
+}

@@ -1,0 +1,61 @@
+{
+  "goal": "C20 = C19 读码规程的仓内常驻载体（候选 #11+#12：方向 C 读日志给仓内可读性载体（不动 summary 格式）+ 方向 B PS 捕获 Node 输出的正确做法写进常驻文档一处）；产品码、套件、summary 格式、差分器零改动",
+  "plan_doc": "docs\\plan-relay-next17.md",
+  "stage_titles": "1. 取证与口径裁定（#11/#12 现状与载体落点）; 2. 实施（常驻规程/小工具落地）; 3. 实测对拍（各代码页读日志验证）; 4. 收尾交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261203-132012",
+  "chain_tag": "1203-1320",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "current_stage": 1,
+  "max_stages": 4,
+  "started_at": "2026-12-03T13:20:12.8996186+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C20 = C19 读码规程的仓内常驻载体（候选 #11+#12：方向 C 读日志给仓内可读性载体（不动 summary 格式）+ 方向 B PS 捕获 Node 输出的正确做法写进常驻文档一处）；产品码、套件、summary 格式、差分器零改动",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [],
+  "sessions": [],
+  "notes": [
+    "relay-01of04 (cf04376d-3388-4b55-939f-af60d6237da5) stopped pre-work at stage 1 (chain relay-chain-20261203-132012). No forensics, no code touched, no artifact content written. C20 target and 4-stage plan unchanged; stage-1 write set untouched. Blocked note: docs/relay/stage-1-blocked-note.md. Human restart: start-relay.ps1 -Target C20 -PlanDoc docs/plan-relay-next17.md (delete or archive this ledger first per archive trap)."
+  ],
+  "blocked_on": [
+    "quota_ceiling_2026-12-03: MiniMax Token Plan block (ends 15:00) at 100% when relay-01of04 started; stage 1 forensics deliberately not run to avoid 429 mid-stage. Restart C20 chain after next quota block, same target, same plan doc docs/plan-relay-next17.md."
+  ],
+  "status": "blocked",
+  "next_session_id": "",
+  "updated_at": "2026-12-03T13:22:29.3771308+08:00"
+}
