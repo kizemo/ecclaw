@@ -1,0 +1,137 @@
+# PS-ENCODING-SOP — PowerShell 中文输出/日志的编码规程（常驻唯一真源）
+
+> **定位**：本文件是 ecclaw 仓内**常驻**编码规程，覆盖两件事：
+> ① 方向 B「PS 捕获/运行 Node 输出」的正确人工做法；② 仓内「源侧 UTF-8 + 捕获侧 GBK 回退」双保险口径（方向 A/C 判据）。
+> **来源**：C19 链（`relay-chain-20261203-095429`）末环产物 `docs/relay/stage-4-inventory.md` §4/§5 的常驻化（C20 候选 #11+#12）。
+> 链产物是历史证据，**口径以本文为准**；代码级单一真源是 `tools/lib/ps-decode.cjs`（Node 侧），只读工具是 `tools/read-run-log.ps1`（PS 侧）。
+> **适用**：Windows 上读 / 捕获 / 转发 Node 与 PowerShell 的中文产物（主场景：跑批器 `gui-summary.txt`、`gui-*.log`、`fixture-*.err.log`）。
+> **不动的东西**：summary 格式、差分器、产品码——本规程只规定"人怎么读、新代码怎么解码"，不改任何写侧格式。
+
+---
+
+## 0. 一句话版
+
+> **要读就用 `-Encoding UTF8`（或跑 `tools/read-run-log.ps1`）；要跑就先设 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`；要转发就先落盘再按 UTF-8 读。**
+> 看到 ``（U+FFFD）或 `宸查娆呴悊` 这类字样 = **解码口径错了，不是内容坏了**。
+
+---
+
+## 1. 判症状（先分清「内容坏了」还是「解码口径错了」）
+
+| 现象 | 结论 |
+|---|---|
+| 输出里出现 ``（U+FFFD）或 `宸查娆呴悊` 这类 | **解码口径错了**，不是内容坏了 |
+| 同一段内容**重定向落盘**后用 UTF-8 读是**对的** | 证明「落盘正确、捕获出错」⇒ 问题就在 PS 捕获这条边界 |
+| 落盘文件本身也是乱的 | 才是内容生成侧的问题（不在本规程范围） |
+
+背景事实：本机默认 ANSI 代码页 **936（gbk）**；`powershell.exe`（PS5.1）是乱码主要发生地（默认控制台 gb2312、`Get-Content` 默认 ANSI）；`pwsh`（PS7）默认 UTF-8，通常不见问题——若 `pwsh` 里仍乱码，先确认读文件时漏没漏 `-Encoding UTF8`。
+
+---
+
+## 2. 人工规程（方向 B：PS 会话里捕获/运行 Node 输出）
+
+1. **读 Node 写的文件**（`gui-summary.txt` / `gui-*.log` / `gui-run-scope.json` / `fixture-*.err.log` …）——**必须显式指定 UTF-8**：
+   ```powershell
+   Get-Content -Raw -Encoding UTF8 .\gui-summary.txt
+   # 或（PS5.1 更稳妥，不受 PS7 -Encoding utf8NoBOM 差异影响）：
+   [IO.File]::ReadAllText($p, [Text.UTF8Encoding]::new($false))
+   # 或者直接跑仓内只读工具（自带 UTF-8 优先 + GBK 回退判据）：
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/read-run-log.ps1 -Path C:/Temp/ecclaw-verify/gui-summary.txt
+   ```
+   ⚠ **禁止**用默认 `Get-Content`、**禁止**用 `type` / `more` 读 UTF-8 中文文件（它们按 ANSI/GBK 读 ⇒ 乱码）。
+2. **在 PS 会话里跑 Node / 跑批脚本** —— 先把控制台输出编码设成 UTF-8：
+   ```powershell
+   [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+   node tools/run-gui-suites.cjs phase95
+   ```
+   ⚠ PS5.1 的 `$OutputEncoding` 默认为 **us-ascii**，它管的是「PS ⇒ 外部命令的管道输入」，与「PS ⇒ 控制台」是**两件事**：需要哪个设哪个，别只设一个。
+   ⚠ `chcp 65001` 只改**控制台代码页**，且对**之后新起**的子进程才生效；它也**救不了**「PS 读 UTF-8 文件」那条路径。
+3. **需要在 PS 里原样转发 Node 输出**（管道给别的工具 / 存盘再看）——**绕开管道**：
+   ```powershell
+   cmd /c "node tools/run-gui-suites.cjs phase95 > out.txt"
+   Get-Content -Raw -Encoding UTF8 .\out.txt
+   ```
+   （先落到字节流、再按 UTF-8 读，绕开 PS 的 ANSI 解码层。）
+4. **PS 5.1 与 PS 7 的差别**：乱码主要出现在 **Windows PowerShell 5.1**；在 `pwsh` 里通常看不到本问题。
+
+---
+
+## 3. 仓内双保险口径：源侧 UTF-8 + 捕获侧 GBK 回退
+
+### 3.1 两层保险的分工
+
+| 层 | 位置 | 做什么 | 覆盖谁 |
+|---|---|---|---|
+| **源侧（写字节的一侧）** | `tools/start-sandbox-electron.ps1` 第 19 行 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` | 让 PS 写出的中文**本身就是合法 UTF-8 字节** | **仓内**被本链启动器拉起的 `powershell.exe` |
+| **捕获侧（读字节的一侧）** | `tools/lib/ps-decode.cjs` → `decodePsOutput(buf)` / `decodePsStderr(err)` | 先 UTF-8；**含 U+FFFD 才**按 GBK 重解；GBK 也坏 ⇒ 退回 UTF-8；小 ICU ⇒ 降级 `gb18030`；**永不抛** | **任何** PS 子进程输出（仓内 + 外部 + 历史脚本） |
+
+### 3.2 为什么两层都要（不是冗余）
+
+- 只做**捕获侧**：外部/历史 `.ps1` 仍是 GBK，靠回退兜底，但**残余歧义**存在（见 3.4）。
+- 只做**源侧**：只能覆盖仓内这一个脚本；任何别的 PS 输出继续乱码。
+- **两层都在**：仓内路径**零歧义**（源侧就是 UTF-8，捕获侧第 2 步直接命中）；仓外路径**有兜底**（GBK 回退）。
+
+### 3.3 判据（逐字写死，禁止启发式猜测）
+
+与 `tools/lib/ps-decode.cjs` 文件头判据**逐条同构**（Node 侧 1–7 全用；PS 侧工具用其 .NET 等效形，见 §3.5）：
+
+```
+1) 若输入是 string          ⇒ 原样返回（不二次解码）
+2) utf8 = TextDecoder('utf-8').decode(buf)
+3) 若 utf8 不含 U+FFFD        ⇒ 返回 utf8        // 纯 ASCII 与合法 UTF-8 中文都走这里
+4) gbk  = TextDecoder('gbk').decode(buf)
+5) 若 gbk 仍含 U+FFFD        ⇒ 返回 utf8        // 双坏不制造二次伤害
+6) 否则                      ⇒ 返回 gbk
+7) TextDecoder('gbk') 不可用 ⇒ 降级 'gb18030'；再不可用 ⇒ 纯 UTF-8
+```
+
+**永不抛**是硬约束：解码失败绝不能盖掉真实错误（工具/回退层任何一步异常 ⇒ 退回已有最好结果，不向调用方抛）。
+
+### 3.4 残余歧义（不假装没有）
+
+一段 **GBK 字节恰好也是合法 UTF-8** 时，第 3 步不会产生 U+FFFD ⇒ 会按 UTF-8 解（可能解成别字）。
+这是「先 UTF-8 后 GBK」策略的**固有代价**。根治手段是**源侧统一**（已在 `start-sandbox-electron.ps1` 落地）；回退层只是**兜底**。
+⇒ 所以跑批器 `!!` 端口残留告警行的 **ASCII 镜像**（`[ascii port=… still=… pids=… rounds=…]`）不是装饰，是**最后一道可读性保险**——任何代码页下关键四项（端口号 / 是否仍 LISTENING / 残留 pid / 已尝试处置轮次）都可读。
+
+### 3.5 .NET/PowerShell 侧的可移植性事实（C20 新增）
+
+- `[Text.Encoding]::GetEncoding(936)` 在 **PS5.1（.NET Framework）原生可用**；在 **pwsh 7（.NET Core）默认抛异常**（需 CodePages 包）。
+- ⇒ PS 侧解码必须 **try/catch 降级**：拿不到 gbk ⇒ 按 UTF-8 结果输出，**不抛**——与 `ps-decode.cjs` 的小 ICU 回退（3.3 第 7 步）**同构**。
+- `Write-Host` 走宿主 UI（WriteConsole 类 Unicode API），**不经 `[Console]::OutputEncoding` 字节层** ⇒ 在 chcp 936 的控制台里也能正确显示中文（`read-run-log.ps1` 选它的原因）。
+  代价：PS5.1 下 `>` 重定向接不走 `Write-Host` 输出 ⇒ 该工具定位 = **人眼看**；要转发就先按 §2 场景 3 落盘。
+
+---
+
+## 4. 改 `.ps1` 的铁律（phase92 同根因，勿再踩）
+
+- **必须保 UTF-8 BOM**：PS5.1 读**无 BOM** 的 UTF-8 `.ps1` 会按 GBK 读 ⇒ 吞 LF、读坏中文注释 ⇒ 端口漂 / 多实例假红。
+- **必须纯 LF**（CRLF 计数 0）；改动用**字节级插入**，改后自检 `BOM=true / crlf=0`。
+- **必须用 `::new($false)`**：带 BOM 写法（`new($true)` 或 `UTF8` 别名）会污染首行并让 `pid=` 正则失效。
+
+---
+
+## 5. 只读工具 `tools/read-run-log.ps1` 用法
+
+```powershell
+# 读默认产物（$ECCLAW_LOG_DIR 或 C:/Temp/ecclaw-verify 下的 gui-summary.txt）：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/read-run-log.ps1
+# 列产物清单（gui-*/fixture-* 及大小）：
+pwsh -NoProfile -File tools/read-run-log.ps1 -All
+# 读指定文件（相对名自动在 LOG_DIR 下找）：
+pwsh -NoProfile -File tools/read-run-log.ps1 -Path gui-phase95.log
+```
+
+行为 = §3.3 判据的 .NET 版（§3.5 可移植性规则内建）：**UTF-8 优先，无 U+FFFD 即采用；有则试 codepage 936 回退（try/catch）；双坏退回 UTF-8；永不抛**。输出走 `Write-Host`。零依赖、零写侧改动、只读。
+
+---
+
+## 6. 关联文件与基线
+
+| 项 | 位置 |
+|---|---|
+| Node 侧解码单一真源 | `tools/lib/ps-decode.cjs`（判据 5 步注释 = 本文 §3.3 的 7 步同构形） |
+| 源侧 UTF-8 钉死点 | `tools/start-sandbox-electron.ps1` L19 |
+| 只读工具 | `tools/read-run-log.ps1` |
+| 被读产物 | `$ECCLAW_LOG_DIR`（缺省 `C:/Temp/ecclaw-verify`）下 `gui-summary.txt` / `gui-<suite>.log` / `gui-run-scope.json` / `gui-run-abort.json` / `fixture-generation.json` / `fixture-<port>.err.log` |
+| 历史链证据（不复述口径，只引用） | `docs/relay/stage-4-inventory.md`（C19 末环）· `docs/relay/stage-1-inventory.md`（C20 裁定 R1–R7） |
+| 基线 | 跑批器自测 142/0 · 差分器自测 72/0 · L1 3263 PASS / 8 FAIL / 5 SKIP（107 套 · C13 run191）· MCP 27 · 新增依赖 0 |
