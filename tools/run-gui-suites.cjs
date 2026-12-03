@@ -32,6 +32,11 @@ const path = require('node:path')
 
 const SUITES_DIR = path.join(__dirname, 'suites')
 const LIB_DIR = path.join(__dirname, 'lib')
+// C19：PS 子进程输出统一走解码层（UTF-8 优先 + GBK 回退，判据见 tools/lib/ps-decode.cjs）
+const { decodePsOutput, decodePsStderr } = require(path.join(LIB_DIR, 'ps-decode.cjs'))
+
+/** PS 捕获缓冲上限（给足但有界） */
+const PS_MAX_BUFFER = 8 * 1024 * 1024
 const LOG_DIR = process.env.ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'
 const LOCK_FILE = path.join(LOG_DIR, 'gui-runner.lock')
 const REAL_STATE = path.join(
@@ -180,11 +185,17 @@ function pidAlive(pid) {
 /** 探某个 CDP 端口有没有活着的实例 */
 function cdpAlive(port) {
   try {
-    const out = execFileSync(
+    const out = decodePsOutput(execFileSync(
       'powershell.exe',
       ['-NoProfile', '-Command', `$ErrorActionPreference='SilentlyContinue'; (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 'http://127.0.0.1:${port}/json/version').Content`],
-      { encoding: 'utf8', timeout: 15000, windowsHide: true }
-    )
+      {
+        encoding: 'buffer',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 15000,
+        windowsHide: true,
+        maxBuffer: PS_MAX_BUFFER
+      }
+    ))
     return out.includes('webSocketDebuggerUrl')
   } catch {
     return false
@@ -198,9 +209,30 @@ function startRealProfileInstance(port) {
     path.join(__dirname, 'start-sandbox-electron.ps1'),
     String(port), 'ecclaw-t' + port, process.env.ECCLAW_DOWNLOADS_DIR || ''
   ]
-  const out = execFileSync('powershell.exe', args, {
-    encoding: 'utf8', timeout: 180000, windowsHide: true
-  })
+  // C19：Buffer 捕获 + 解码层（PS5.1 的中文 throw 是 GBK 字节 ⇒ utf8 捕获 ⇒ 乱码且不可恢复）
+  let outBuf
+  try {
+    outBuf = execFileSync('powershell.exe', args, {
+      encoding: 'buffer',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 180000,
+      windowsHide: true,
+      maxBuffer: PS_MAX_BUFFER
+    })
+  } catch (e) {
+    // 失败路径：把**解码后的** stderr 输出一次（原始 GBK 字节不再直通控制台 ⇒ 不喷乱码），
+    // 并前置到异常消息 ⇒ 崩溃横幅「跑批器崩溃：…」里是正确中文而不是乱码。
+    const stderrText = decodePsStderr(e)
+    if (stderrText) {
+      try { process.stderr.write(stderrText) } catch { /* 忽略 */ }
+    }
+    const base = e && e.message ? String(e.message) : String(e)
+    const err = new Error(stderrText ? stderrText + '\n' + base : base)
+    if (e && e.code) err.code = e.code
+    if (e && typeof e.status === 'number') err.status = e.status
+    throw err
+  }
+  const out = decodePsOutput(outBuf)
   const m = /pid=(\d+)/.exec(out)
   return m ? Number(m[1]) : 0
 }
@@ -231,7 +263,14 @@ function stopPort(port) {
   const r = spawnSync(
     'powershell.exe',
     ['-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'stop-sandbox-electron.ps1'), String(port)],
-    { timeout: 60000, windowsHide: true, encoding: 'utf8' }
+    {
+      timeout: 60000,
+      windowsHide: true,
+      // C19：与其它 PS 捕获同一解码口径（输出纯 ASCII ⇒ 解码后逐字不变）
+      encoding: 'buffer',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: PS_MAX_BUFFER
+    }
   )
   const elapsedMs = Date.now() - started
   const status = r.status === undefined || r.status === null ? null : r.status
@@ -243,7 +282,7 @@ function stopPort(port) {
     timedOut,
     status,
     error,
-    stdout: String(r.stdout || ''),
+    stdout: decodePsOutput(r.stdout),
     elapsedMs
   }
 }
@@ -326,12 +365,18 @@ async function waitPortReleased(port, opts) {
 /** 取端口 LISTEN 态的占用进程 pid（取不到 ⇒ []；不抛） */
 function findPortOwnerPids(port) {
   try {
-    const out = execFileSync(
+    const out = decodePsOutput(execFileSync(
       'powershell.exe',
       ['-NoProfile', '-Command',
         `$ErrorActionPreference='SilentlyContinue'; (Get-NetTCPConnection -LocalPort ${Number(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess) -join ','`],
-      { encoding: 'utf8', timeout: 20000, windowsHide: true }
-    )
+      {
+        encoding: 'buffer',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 20000,
+        windowsHide: true,
+        maxBuffer: PS_MAX_BUFFER
+      }
+    ))
     return String(out || '')
       .split(',')
       .map((s) => s.trim())
@@ -350,8 +395,16 @@ function findPortOwnerPids(port) {
 function buildPortResidueWarning(port, stillListening, pids, rounds) {
   const pidText = Array.isArray(pids) && pids.length ? pids.join(',') : '(未取到)'
   const listening = stillListening ? 'LISTENING' : '未释放'
+  // C19 · R6：**中文四项逐字保留**，行尾追加一段 ASCII 镜像。
+  // 为什么：控制台代码页是环境态（仓内无法 chcp），ASCII 镜像保证
+  // **任何代码页下**端口号 / 是否仍 LISTENING / 残留 pid / 已尝试处置轮次都可读。
+  // summary 的 entry 字段**逐字不变**（差分器基线，红线）。
+  const asciiStill = stillListening ? 'LISTENING' : 'NOT_LISTENING'
+  const asciiPids = Array.isArray(pids) && pids.length ? pids.join(',') : 'NONE'
   return {
-    stdout: `!! 端口残留：调试端口 ${port} 仍 ${listening} · 残留进程=${pidText} · 已尝试处置轮次=${rounds}`,
+    stdout:
+      `!! 端口残留：调试端口 ${port} 仍 ${listening} · 残留进程=${pidText} · 已尝试处置轮次=${rounds} ` +
+      `[ascii port=${port} still=${asciiStill} pids=${asciiPids} rounds=${rounds}]`,
     entry: `端口 ${port}：仍 ${listening} · 残留进程=${pidText} · 已尝试处置轮次=${rounds}`
   }
 }

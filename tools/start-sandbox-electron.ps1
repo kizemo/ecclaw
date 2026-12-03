@@ -16,6 +16,7 @@
 # 注意：沙箱桌面上的窗口**拿不到 OS 级键盘输入**（keybd_event 只发给当前输入桌面），
 #      依赖真实按键的断言在沙箱内应记 SKIP，不要当成回归红点。
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $port = if ($args.Count -ge 1) { $args[0] } else { '9223' }
 $deskName = if ($args.Count -ge 2) { $args[1] } else { 'ecclaw-test' }
 # 第一百二十二阶段：可选下载目录覆盖（第三参 > 现有环境变量）。CreateProcess 传 env=NULL

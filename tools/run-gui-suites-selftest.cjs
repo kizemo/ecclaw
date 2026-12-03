@@ -586,6 +586,124 @@ console.log('')
       await fg.waitPortReleased(8898, { timeoutMs: 15000, pollMs: 200 })
     }
   }
+
+  // ---- T18 PS 输出捕获解码层（C19 · Stage 1 R4 / R5 / R6）---------------------
+  // 既有 110 条断言逐字保留；本组**只增不改**。**不起 Electron、不起真夹具**、
+  // 不连任何端口（纯字节级断言 ⇒ 秒级跑完）。
+  {
+    const g = 'T18'
+    const dec = require(path.join(__dirname, 'lib', 'ps-decode.cjs'))
+    const CN = '端口残留：调试端口 9238 仍 LISTENING · 残留进程=1234 · 已尝试处置轮次=2'
+    // 「端口残留」的 GBK 字节（本机代码页 936 真实字节，PS 实测取得）
+    const GBK_CN = Buffer.from([0xb6, 0xcb, 0xbf, 0xda, 0xb2, 0xd0, 0xc1, 0xf4])
+
+    // ① 纯 ASCII 输出不受影响
+    {
+      const ascii = 'killed: 1234,5678'
+      const out = dec.decodePsOutput(Buffer.from(ascii, 'ascii'))
+      check(g, '① 纯 ASCII ⇒ 逐字不变', out === ascii, JSON.stringify(out))
+      check(g, '① 纯 ASCII ⇒ 不含替换符', !out.includes('\uFFFD'), JSON.stringify(out))
+    }
+
+    // ② 合法 UTF-8 中文 ⇒ **不得**被二次重解
+    {
+      const out = dec.decodePsOutput(Buffer.from(CN, 'utf8'))
+      check(g, '② 合法 UTF-8 中文 ⇒ 逐字正确', out === CN, JSON.stringify(out))
+      check(g, '② 合法 UTF-8 中文 ⇒ 无替换符', !out.includes('\uFFFD'), JSON.stringify(out))
+    }
+
+    // ③ GBK 字节 ⇒ 回退正确解码（判据 = utf8 解出现 U+FFFD）
+    {
+      const asUtf8 = new TextDecoder('utf-8', { fatal: false }).decode(GBK_CN)
+      check(g, '③ 前置条件：GBK 字节按 utf8 解 ⇒ 出现 U+FFFD', asUtf8.includes('\uFFFD'), JSON.stringify(asUtf8))
+      const out = dec.decodePsOutput(GBK_CN)
+      check(g, '③ GBK 字节 ⇒ 回退解出正确中文', out === '端口残留', JSON.stringify(out))
+      check(g, '③ GBK 字节 ⇒ 解码结果无替换符', !out.includes('\uFFFD'), JSON.stringify(out))
+    }
+
+    // ④ 混合内容（ASCII 前缀 + GBK 中文）
+    {
+      const mixed = Buffer.concat([Buffer.from('ok: ', 'ascii'), GBK_CN])
+      const out = dec.decodePsOutput(mixed)
+      check(g, '④ 混合内容 ⇒ ASCII + GBK 中文都正确', out === 'ok: 端口残留', JSON.stringify(out))
+    }
+
+    // ⑤ 双坏（既不是合法 UTF-8 也不是合法 GBK）⇒ 退回 UTF-8 结果，不制造二次伤害
+    {
+      const broken = Buffer.from([0xff])
+      const out = dec.decodePsOutput(broken)
+      const asUtf8 = new TextDecoder('utf-8', { fatal: false }).decode(broken)
+      check(g, '⑤ 双坏 ⇒ 退回 UTF-8 结果（不抛异常）', out === asUtf8, JSON.stringify(out))
+      check(g, '⑤ 双坏 ⇒ 不抛异常且不返回空', typeof out === 'string' && out.length > 0)
+    }
+
+    // ⑥ 边界输入：null / undefined / 空串 / 已是字符串的输入
+    {
+      check(g, '⑥ null ⇒ 空串', dec.decodePsOutput(null) === '')
+      check(g, '⑥ undefined ⇒ 空串', dec.decodePsOutput(undefined) === '')
+      check(g, '⑥ 空 Buffer ⇒ 空串', dec.decodePsOutput(Buffer.alloc(0)) === '')
+      check(g, '⑥ 已是字符串 ⇒ 原样返回（不二次解码）', dec.decodePsOutput(CN) === CN)
+      check(g, '⑥ decodePsStderr 取到可读中文',
+        dec.decodePsStderr({ stderr: GBK_CN }) === '端口残留',
+        JSON.stringify(dec.decodePsStderr({ stderr: GBK_CN })))
+      check(g, '⑥ decodePsStderr 无 stderr ⇒ 空串', dec.decodePsStderr(null) === '')
+    }
+
+    // ⑦ 解码层零新增依赖（只用 Node 内置 TextDecoder）
+    {
+      const src = fs.readFileSync(path.join(__dirname, 'lib', 'ps-decode.cjs'), 'utf8')
+      check(g, '⑦ 解码层不 require 任何外部模块（零新增依赖）', !/require\s*\(/.test(src), src.slice(0, 120))
+      check(g, '⑦ 解码层用 Node 内置 TextDecoder', src.includes('TextDecoder'))
+    }
+
+    // ⑧ 捕获层统一（源码级：PS 捕获一律走 buffer + 解码层）
+    {
+      const runnerSrc = fs.readFileSync(RUNNER, 'utf8')
+      const utf8Count = (runnerSrc.match(/encoding: 'utf8'/g) || []).length
+      const bufCount = (runnerSrc.match(/encoding: 'buffer'/g) || []).length
+      check(g, '⑧ 跑批器里只剩 node 子进程那处 encoding:utf8', utf8Count === 1, 'utf8=' + utf8Count)
+      check(g, '⑧ 跑批器四处 PS 捕获统一走 buffer', bufCount === 4, 'buffer=' + bufCount)
+      check(g, '⑧ 跑批器引用了解码层', runnerSrc.includes('ps-decode.cjs'))
+      const libSrc = fs.readFileSync(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs'), 'utf8')
+      check(g, '⑧ 沙箱库两处 PS 捕获走 buffer（A7 不动）',
+        (libSrc.match(/encoding: 'buffer'/g) || []).length === 2,
+        'buffer=' + (libSrc.match(/encoding: 'buffer'/g) || []).length)
+      check(g, '⑧ 沙箱库不再有 encoding:utf8', !libSrc.includes("encoding: 'utf8'"))
+    }
+
+    // ⑨ 端口残留告警的 ASCII 镜像（R6：中文四项保留 + 追加 ASCII 兜底）
+    {
+      const w = R.buildPortResidueWarning(9238, true, [111, 222], 2)
+      check(g, '⑨ 告警 stdout 含 ASCII 镜像四项',
+        w.stdout.includes('[ascii port=9238 still=LISTENING pids=111,222 rounds=2]'), w.stdout)
+      check(g, '⑨ 中文四项逐字保留',
+        w.stdout.includes('!! 端口残留：调试端口 9238 仍 LISTENING · 残留进程=111,222 · 已尝试处置轮次=2'),
+        w.stdout)
+      check(g, '⑨ summary entry 不含 ASCII 镜像（差分器基线不变）', !w.entry.includes('[ascii'), w.entry)
+      const w2 = R.buildPortResidueWarning(9238, false, [], 1)
+      check(g, '⑨ 无 pid ⇒ pids=NONE',
+        w2.stdout.includes('[ascii port=9238 still=NOT_LISTENING pids=NONE rounds=1]'), w2.stdout)
+      check(g, '⑨ 非 LISTENING 分支中文四项不变',
+        w2.stdout.includes('!! 端口残留：调试端口 9238 仍 未释放 · 残留进程=(未取到) · 已尝试处置轮次=1'),
+        w2.stdout)
+    }
+
+    // ⑩ .ps1 侧输出编码（BOM / 换行铁律：PS5.1 无 BOM 会按 GBK 读 ⇒ 吞 LF ⇒ 端口漂）
+    {
+      const buf = fs.readFileSync(path.join(__dirname, 'start-sandbox-electron.ps1'))
+      const bom = buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf
+      let crlf = 0
+      for (let i = 0; i + 1 < buf.length; i++) if (buf[i] === 0x0d && buf[i + 1] === 0x0a) crlf++
+      const lines = buf.toString('utf8').split('\n')
+      const li = lines.findIndex((l) => l.trim().startsWith('[Console]::OutputEncoding'))
+      check(g, '⑩ .ps1 保留 BOM', bom)
+      check(g, '⑩ .ps1 仍为纯 LF（CRLF 计数=0）', crlf === 0, 'crlf=' + crlf)
+      check(g, '⑩ .ps1 含 OutputEncoding=UTF8 行',
+        li >= 0 && lines[li].includes('[Text.UTF8Encoding]::new($false)'), 'line=' + (li + 1))
+      check(g, '⑩ .ps1 插入行不带 BOM 写出版（::new($false)）',
+        li >= 0 && lines[li].includes('::new($false)'), li >= 0 ? lines[li] : '(none)')
+    }
+  }
 })().then(finish, (e) => {
   failures.push('T16 · 异步用例异常')
   console.log(`  FAIL T16 · 异步用例异常 :: ${e && e.stack ? e.stack : e}`)

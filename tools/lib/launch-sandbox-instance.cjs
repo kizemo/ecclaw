@@ -18,6 +18,10 @@
 const path = require('node:path')
 const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
+const { decodePsOutput, decodePsStderr } = require('./ps-decode.cjs')
+
+/** PS 捕获缓冲上限（默认 1 MB 不够跑批日志用；给足但有界） */
+const PS_MAX_BUFFER = 8 * 1024 * 1024
 
 /** 仓库根目录（本文件在 tools/lib/ 下） */
 const REPO_ROOT = path.resolve(__dirname, '..', '..')
@@ -63,11 +67,30 @@ function launchSandboxInstance(opts) {
   ]
   // 端口上可能有上一轮没杀干净的实例 → 先按端口清掉（只杀带这个调试端口的进程树）
   stopSandboxPort(port)
-  const out = execFileSync('powershell.exe', args, {
-    encoding: 'utf8',
-    timeout: opts.timeoutMs || 120000,
-    windowsHide: true
-  })
+  // C19：按 **Buffer** 捕获再解码（PS5.1 的中文 stderr 是 GBK 字节；按 utf8 捕获
+  // ⇒ U+FFFD 且**字节不可恢复**）。stdio 显式给管道 ⇒ 原始 GBK 字节不再直通控制台，
+  // 失败时由下面统一把**解码后的**文本输出一次（只解码一次，不喷两遍）。
+  let outBuf
+  try {
+    outBuf = execFileSync('powershell.exe', args, {
+      encoding: 'buffer',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: opts.timeoutMs || 120000,
+      windowsHide: true,
+      maxBuffer: PS_MAX_BUFFER
+    })
+  } catch (e) {
+    const stderrText = decodePsStderr(e)
+    if (stderrText) {
+      try { process.stderr.write(stderrText) } catch { /* 忽略 */ }
+    }
+    const base = e && e.message ? String(e.message) : String(e)
+    const err = new Error(stderrText ? stderrText + '\n' + base : base)
+    if (e && e.code) err.code = e.code
+    if (e && typeof e.status === 'number') err.status = e.status
+    throw err
+  }
+  const out = decodePsOutput(outBuf)
   const m = /pid=(\d+)/.exec(out)
   const pid = m ? Number(m[1]) : 0
   if (!pid) throw new Error('沙箱实例未回报 pid：' + String(out).slice(0, 200))
@@ -121,12 +144,25 @@ function stopSandboxInstance(pid) {
 /** 按端口停（只杀带 --remote-debugging-port=<port> 的 electron 进程树） */
 function stopSandboxPort(port) {
   try {
+    // C19：与启动路径同一解码口径（Buffer 捕获；输出纯 ASCII ⇒ 解码后逐字不变）
     execFileSync(
       'powershell.exe',
       ['-ExecutionPolicy', 'Bypass', '-File', STOP_PS1, String(port)],
-      { timeout: 60000, windowsHide: true, encoding: 'utf8' }
+      {
+        timeout: 60000,
+        windowsHide: true,
+        encoding: 'buffer',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: PS_MAX_BUFFER
+      }
     )
-  } catch {
+  } catch (e) {
+    // 历史上 stderr 是继承到父进程 stderr 的（肉眼可见）；改成管道捕获后
+    // 这里把**解码后的**文本补回控制台，保持可见性且不再是乱码。
+    const stderrText = decodePsStderr(e)
+    if (stderrText) {
+      try { process.stderr.write(stderrText) } catch { /* 忽略 */ }
+    }
     /* 没找到实例 */
   }
 }
