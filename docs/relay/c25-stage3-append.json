@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "relay-03of04-实测对拍 [1204-2013]",
+    "session_id": "c1cd53f6-b483-40d9-ae26-25ea0adffdff",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/c25-stage3-*.json",
+      "docs/relay/next-relay-prompt.txt",
+      "C:\\Temp\\c25-stage3-*"
+    ],
+    "acceptance": "stage-3-inventory.md landed with: zero change in tools/** this ring (the differ + selftest edits stay exactly as ring 2 left them: regress-diff.cjs +75/-4, regress-diff-selftest.cjs +218/-0); differ selftest re-run 185 PASS / 0 FAIL (existing T1-T20 verbatim and green + new T21-T27 113 assertions green, no drift vs ring 2); runner selftest (ring-3 exclusive gate) 159 PASS / 0 FAIL; pnpm typecheck RC0 and pnpm build RC0; MCP runtime tool count re-verified read-only via tools/list on a short-lived resources/mcp/host-server.mjs stdio process = 27; positive cross-check: explicit --scope= entry vs auto-probe entry pointing at the SAME scope file with the SAME --logs give identical judgement (scope 7 fields + top-level 6 fields) and byte-identical stdout once the entry marker is normalised, while --json.scope.source differs (explicit vs probed) so the two entries stay machine-distinguishable; N1-N7 re-run case by case with evidence under C:/Temp/c25-stage3-n1n7 (N1/N2 reason=unreadable with the [scope 读不出] hint, N3a-g all 7 non-objects print [scope 不是对象] with reason=not-object and NEVER [scope 过期], N4a/b/c source=empty with probed=false and full-round fallback so the silent adoption of another round's scope is gone, N5a relative=true with cwd-resolved 'resolved' and N5b readable-miss warns instead of silently adopting, N6/N7 source=explicit with explicit taking priority over probe, P1 probed, P2 none); zero-regression byte diff of before (git show HEAD:tools/regress-diff.cjs written byte-for-byte) vs after over 8 scenarios = 7 identical in stdout AND in the legacy --json projection, the 8th (explicit + usable) differs only by the adjudicated '（显式指定）' marker (18 bytes) and its --json projection stays identical; five existing judgement functions (scopeMatchesCur/scopeUsable/isTargetedRound/missingPlanned/missingOutside) md5-identical to HEAD, the two existing hint strings and the '（自动探测）' marker unchanged in code lines, pure-LF line endings kept; T1-T20 byte-preservation proven mechanically (466 HEAD lines all present in order in the worktree copy, 218 lines added, 0 deleted); full L1 NOT run (baseline 3202/0/4 over 107 suites retained) because only tools/** changed; zero tracked change in package.json / suites / electron / src / resources, all 4 .ps1 clean, no git write performed, 9223 never touched (it stayed closed and no Electron instance was started), no process killed by this ring (the 8898 fixture was replaced by the runner selftest's own repo-internal fixture: pid 457184 -> 121456, command line still F:/soft/00selfmade/ecclaw/tools/fixtures/fixture-server.cjs, registered honestly); no C:\\Temp artifact deleted"
+  }
+}

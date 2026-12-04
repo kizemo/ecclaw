@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（169 个阶段） | §5.x 各小节，§5.174 为最新 |
+| 逐阶段交付流水（170 个阶段） | §5.x 各小节，§5.175 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6375,6 +6375,36 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
   `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase169c24chain.json`；`C:/Temp/c24-stage3-*`
   与 `C:/Temp/c24-stage4-*` 证据日志保留不删。
 
+## 5.175 差分器显式 `--scope=` 路径负例（第一百七十阶段 · 接力 C25 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261204-201333` / tag `1204-2013`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next22.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C24 同名产物已归档 `stage-{1,2,3,4}-c24-inventory.md`）。
+
+- **目标**：把 `tools/regress-diff.cjs` 在 `--scope=` 显式给路径时的负例行为逐条钉死为可验证断言，并让「显式路径」与「自动探测」两条入口在 `--json` 上可区分。
+  红线：只改 `tools/**`；产品码 / 套件 / `.ps1` / 依赖零改动；零断言放宽；不跑全量 L1。
+- **消掉的静默（N3）**：改前 scope 文件是合法 JSON 但**顶层非对象**时 —— `null` / `false` / `0` / `""` **一条提示都不打**（静默回落全量），`[]` / `123` / `"x"` 被误报成 `[scope 过期] …ran 集合对不上…`（归因错误）。
+  改后 7 种非对象**全部**打新增的 `[scope 不是对象] …（读到 <类型>）…`，`--json.scope.reason='not-object'`；
+  判定**一字未改**（仍不可用、仍回落全量、仍 exit 0）。
+- **消掉的静默（N4）**：改前 `--scope=`（等号后为空）+ `--logs` ⇒ **静默套用日志目录里别的轮的 scope**（`probed=true` / `usable=true`，口径由全量变定向）。
+  改后显式空值 ⇒ `source='empty'` / `probed=false` / `usable=false` / 回落全量 + 新增 `[scope 为空] …` 提示，**不再自动探测**。
+- **入口可区分（N6 / N7）**：`--json.scope` 新增 5 字段 `source` / `resolved` / `relative` / `reason` / `readError`；`source` 四取值 `explicit` / `probed` / `empty` / `none` **两两可区分** ⇒ 显式与自动探测两条入口机读可分；
+  stdout 上显式入口追加 `（显式指定）`（相对路径追加 `（显式指定·相对路径按当前工作目录解析）`），探测路径的 `（自动探测）` **逐字不动**。
+- **相对路径口径（N5）**：显式相对路径一律按 **`process.cwd()`** 解析（= 现状 Node 语义，**不改解析行为、不拒绝相对路径**）；
+  `--json.scope.relative` 标出相对性、`resolved` 给出 cwd 解析结果、`path` 保留**用户原值**。
+  换 cwd 后同一相对串读不出 ⇒ 落 `[scope 读不出]`，**不再静默套用**别处的 scope。
+- **写集**：`tools/regress-diff.cjs`（+75 / −4：4 行替换全是结构性行，零判定函数行、零既有文案行）
+  + `tools/regress-diff-selftest.cjs`（+218 / −0：纯增量，新增 T21–T27 共 113 条断言覆盖 N1–N7）；产品码 / 套件 / `.ps1` / 依赖零改动。
+- **实测（环 3 首跑 + 环 4 复跑）**：差分器自测 **185/0**（既有 72 条逐字保留 + 新增 113 条，只增不松）· 跑批器自测 **159/0** ·
+  `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27**；
+  零回归逐字节对拍：8 个场景里 7 个 stdout 与 `--json` 既有字段投影**逐字节相同**，仅「显式 + 可用」多 `（显式指定）`（18 字节）且其 `--json` 投影仍相同；
+  五个既有判定函数（`scopeMatchesCur` / `scopeUsable` / `isTargetedRound` / `missingPlanned` / `missingOutside`）md5 与 HEAD **逐字相同**，
+  两条既有提示文案逐字保留。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **交人工**：git commit + push（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删）；活台账
+  `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase170c25chain.json`；`C:/Temp/c25-stage2-*`
+  与 `C:/Temp/c25-stage3-*` / `c25-stage4-*` 证据日志保留不删。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6408,6 +6438,18 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-04 · C25）**：接力链 C25「差分器显式 `--scope=` 路径负例」四环收官（§5.175 / 第一百七十阶段），
+`regress-diff` 的显式 `--scope=` 负例全部钉成可机读断言：合法 JSON 但**顶层非对象**（7 种）不再静默、不再误报「过期」，
+改判为 `[scope 不是对象]` + `reason='not-object'`；显式空值 `--scope=` 不再**静默套用日志目录里别的轮的 scope**
+（`source='empty'` / `probed=false` / 回落全量 + `[scope 为空]`）；相对路径口径写死为 **按当前工作目录解析**且可见
+（`relative` / `resolved` / stdout 标记）。`--json.scope` 新增 `source` / `resolved` / `relative` / `reason` / `readError`，
+显式与自动探测两条入口**机读可区分**。
+门禁：差分器自测 **185/0**（既有 72 逐字保留 + 新增 113，只增不松）· 跑批器自测 **159/0** ·
+`pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 零回归逐字节对拍 8 场景中 7 个 stdout 与 `--json` 投影全同
+（仅「显式 + 可用」多 `（显式指定）` 18 字节）· 五个既有判定函数 md5 与 HEAD 逐字相同。
+**产品码 / 套件 / `.ps1` / 依赖零改动**，不跑全量 L1 ⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**
+（可比口径 ≈3272 / 0 / 4，本链未重新证明）。**C24 的成果继续在位**：
 
 **当前状态（2026-12-04 · C24）**：接力链 C24「跑批器按轮分子目录 + 自测/在位夹具秩序」四环收官（§5.174 / 第一百六十九阶段），
 跑批器默认每轮把 `gui-summary.txt` / `gui-<suite>.log` / `gui-run-scope.json` / `gui-run-abort.json` 落

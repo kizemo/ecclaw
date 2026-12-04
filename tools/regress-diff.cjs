@@ -43,6 +43,21 @@
  *     C14 只把「已证实的条件 SKIP」与「不可判定」移出必须单跑复核清单（改准，不是放宽）。
  *   F CLI 向后兼容：--logs / --prefix / --related / --json 语义不变，老用法不报错。
  *
+ * C25 落地的口径裁定（依据 docs/relay/stage-1-inventory.md §4/§5，只补不松）：
+ *   G scope 入口来源显式化：source = explicit | probed | empty | none。
+ *     「没给 --scope」与「给了空的 --scope=」在取值层同形（都是 ''），故按 **flag 是否出现**区分：
+ *       explicit = 显式给了非空路径；empty = 显式给了空值；none = 压根没给；probed = 自动探测命中。
+ *   H 显式空值（--scope= 空）⇒ **不做自动探测** + 明确提示「[scope 为空]」：
+ *     此前会把日志目录里**别的轮**的 scope 静默套到本轮（目标句点名的「静默忽略」）。
+ *   I 合法 JSON 但顶层非对象（null/false/0/""/[]/123/"x"）⇒ 新增「[scope 不是对象]」提示：
+ *     此前 falsy 类**一条提示都不打**、truthy 类被错误归因为「[scope 过期]」。
+ *   J 相对路径口径**写死并可见**：一律按 process.cwd() 解析（= Node 默认语义，**不改解析行为、
+ *     不拒绝相对路径**）；path 保留用户原值，resolved 给出 cwd 解析结果，relative 标出相对性。
+ *   K 只补可见性、不改判定：所有负例仍 scopeUsable=false ⇒ 仍回落全量口径、退出码仍 0；
+ *     scopeMatchesCur / scopeUsable / isTargetedRound / missingPlanned / missingOutside 一字未改。
+ *   L 既有输出向后兼容：无 --scope 的老用法与自动探测路径 stdout **逐字不变**；
+ *     「[scope 读不出] …」/「[scope 过期] …」两句文案逐字未动，只在其前面新增分支。
+ *
  * 只读：只读 summary/日志，不写业务目录。
  */
 'use strict'
@@ -70,13 +85,20 @@ const jsonOut = opt('json')
 // scope = 跑批器落的「本轮意图」（gui-run-scope.json）：只有跑批器知道本轮是全量还是
 // 定向重跑。未显式给 --scope 时，若给了 --logs 就自动探测 <logsDir>/gui-run-scope.json。
 const scopeOpt = opt('scope')
+// C25：判定「--scope= 是否**出现过**」（不是取值是否为空）——
+// 「没给」与「给了空的 --scope=」在取值层同形（都是 ''），必须靠 flag 是否出现来区分。
+const scopeFlagGiven = argv.some((a) => a.startsWith('--scope='))
 let scopePath = scopeOpt
 let scopeProbed = false
-if (!scopePath && logsDir) {
+// 入口来源：explicit=显式给了非空 --scope=；empty=显式给了空的 --scope=；
+//            none=压根没给；probed=压根没给但从 --logs 目录自动探测命中。
+let scopeSource = scopeFlagGiven ? (scopeOpt === '' ? 'empty' : 'explicit') : 'none'
+if (scopeSource === 'none' && logsDir) {
   const cand = path.join(logsDir, 'gui-run-scope.json')
   if (fs.existsSync(cand)) {
     scopePath = cand
     scopeProbed = true
+    scopeSource = 'probed'
   }
 }
 let scope = null
@@ -88,6 +110,21 @@ if (scopePath) {
     scopeReadError = e && e.message ? String(e.message) : String(e)
   }
 }
+
+// C25：顶层对象性校验 —— 合法 JSON 但顶层不是对象（null / false / 0 / "" / [] / 123 / "x"）
+// ⇒ 不采用，且归因不再是「过期」。
+// ⚠ **判定函数一字不改**：非对象天然满足 scopeUsable=false（scopeRan 取不到 ⇒ ran 为空 ⇒ 不匹配），
+//    本处只补「可见性 + 归因」，不改任何判定结果。
+const scopeAttempted = !!scopePath
+const scopeIsObject =
+  scopeAttempted && !scopeReadError && scope !== null && typeof scope === 'object' && !Array.isArray(scope)
+const scopeNotObject = scopeAttempted && !scopeReadError && !scopeIsObject
+/** JSON 顶层类型名（供提示文案用） */
+const jsonTypeName = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
+// C25：解析口径**可见化**（语义不变）：相对路径一律按 process.cwd() 解析（= Node 默认语义），
+//      显式相对路径不被改写成绝对路径（path 保留用户原值），resolved 给出 cwd 解析结果。
+const scopeRelative = !!scopePath && !path.isAbsolute(scopePath)
+const scopeResolved = scopePath ? path.resolve(scopePath) : ''
 
 // ---- 裁定 A：前缀集合（确定顺序）与候选文件名序 --------------------------------
 // ① --prefix 显式值优先；② 未给出时从 cur 摘要文件名推导 /run\d+/，取不到回落 gui（不再回落 run）；
@@ -373,6 +410,19 @@ const scopeUsable = !!scope && !scopeReadError && scopeMatchesCur
 const scopePicked = scope && Array.isArray(scope.picked) ? scope.picked : []
 const scopeOnly = scope && typeof scope.only === 'string' ? scope.only : ''
 const isTargetedRound = scopeUsable && (scopePicked.length > 0 || scopeOnly !== '')
+// C25：回落原因枚举 —— 让「读不出 / 非对象 / 过期 / 空值 / 没给」在 --json 上**可机读区分**
+// （此前只有 usable=false，三种回落原因同形，负例钉不成断言）。
+const scopeReason = scopeUsable
+  ? 'usable'
+  : scopeSource === 'empty'
+    ? 'empty'
+    : scopeReadError
+      ? 'unreadable'
+      : scopeNotObject
+        ? 'not-object'
+        : scopeAttempted
+          ? 'stale'
+          : 'none'
 
 const added = []          // 新增红点（FAIL 增加 → 数不同 → 必须单跑复核）
 const lost = []           // PASS 减少但 FAIL 未增（条件 SKIP / 断言缺失 / 无法判定）
@@ -543,8 +593,15 @@ out(`=== 原始 PASS=${p} FAIL=${f}（上轮 PASS=${pPrev} FAIL=${fPrev}）`)
   for (const m of logSummaryMismatch) {
     warn.push(`[口径不一致] ${m.name}：摘要 ${m.summary.pass}/${m.summary.fail} 与日志收尾行 ${m.log.pass}/${m.log.fail} 不一致（疑似拿了别的轮的日志 · ${m.path}）`)
   }
-  if (scopeReadError) {
+  if (scopeSource === 'empty') {
+    // C25 新增分支：显式给了空的 --scope= ⇒ 不采用任何 scope，**也不自动探测**
+    // （否则会把日志目录里别的轮的 scope 静默套到本轮 —— 目标句点名的「静默忽略」）。
+    warn.push(`[scope 为空] --scope= 给了空值 ⇒ 不采用任何 scope（也不自动探测日志目录里的 gui-run-scope.json），回落到全量口径`)
+  } else if (scopeReadError) {
     warn.push(`[scope 读不出] ${scopePath}：${scopeReadError} ⇒ 不采用，回落到全量口径`)
+  } else if (scopeNotObject) {
+    // C25 新增分支：合法 JSON 但顶层不是对象 ⇒ 归因从「过期」改准为「不是对象」。
+    warn.push(`[scope 不是对象] ${scopePath}：顶层不是 JSON 对象（读到 ${jsonTypeName(scope)}），取不到 ran/picked/selected 字段 ⇒ 不采用，回落到全量口径`)
   } else if (scope && !scopeMatchesCur) {
     warn.push(`[scope 过期] ${scopePath} 的 ran 集合与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用，回落到全量口径`)
   }
@@ -553,7 +610,15 @@ out(`=== 原始 PASS=${p} FAIL=${f}（上轮 PASS=${pPrev} FAIL=${fPrev}）`)
     for (const w of warn) out(`  - ${w}`)
   }
   if (scopeUsable) {
-    out(`=== 本轮范围（scope）· ${isTargetedRound ? '定向重跑' : '全量'} · ${scopePath}${scopeProbed ? '（自动探测）' : ''}`)
+    // C25：显式入口加「（显式指定）」标记（相对路径再加口径说明），
+    // 让「显式路径」与「自动探测」两条入口在 stdout 上也可区分。
+    // ⚠ **探测分支的输出串逐字不动**（仍是「（自动探测）」）。
+    const scopeTag = scopeProbed
+      ? '（自动探测）'
+      : scopeRelative
+        ? '（显式指定·相对路径按当前工作目录解析）'
+        : '（显式指定）'
+    out(`=== 本轮范围（scope）· ${isTargetedRound ? '定向重跑' : '全量'} · ${scopePath}${scopeTag}`)
     out(`  - picked=${JSON.stringify(scopePicked)} only=${JSON.stringify(scopeOnly)} selected=${scopeSelected.length} ran=${scopeRan.length}`)
   }
 }
@@ -679,7 +744,13 @@ if (jsonOut) {
           picked: scopePicked,
           only: scopeOnly,
           selected: scopeSelected,
-          ran: scopeRan
+          ran: scopeRan,
+          // —— C25 新增（既有 9 字段一字未改、语义未变）——
+          source: scopeSource,        // explicit | probed | empty | none（入口来源，正向标记）
+          resolved: scopeResolved,    // path.resolve 后的绝对路径；无 scope 时为 ''
+          relative: scopeRelative,    // scopePath 是否为相对路径（相对路径按 process.cwd() 解析）
+          reason: scopeReason,        // usable | empty | unreadable | not-object | stale | none
+          readError: scopeReadError   // 读出错时的原始消息；无错 = ''
         },
         sameLogsDir,
         leftoverLogs,

@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "relay-04of04-收尾交接 [1204-2013]",
+    "session_id": "ea8abe44-e378-407d-8434-6b06a8a076ce",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/c25-stage4-*.json",
+      "C:\\Temp\\c25-stage4-*"
+    ],
+    "acceptance": "stage-4-inventory.md landed with: four-ring artifact completeness check (docs/relay/stage-{1,2,3,4}-inventory.md all present AND the four C24 archive copies docs/relay/stage-{1..4}-c24-inventory.md all present, zero missing, so no blocked write); one-page closeout ledger (what C25 did, the N1-N7 adjudication table with the before/after behaviour of every negative case, the gate results, the byte-level zero-regression evidence and the R1-R9 risk register); ring-4 exclusive gates re-run by this ring itself - differ selftest 185 PASS / 0 FAIL (existing 72 verbatim + new T21-T27 113, no drift), runner selftest 159 PASS / 0 FAIL, pnpm typecheck RC0, pnpm build RC0, MCP runtime tool count re-verified read-only via tools/list = 27, full L1 NOT run (baseline 3202/0/4 over 107 suites retained because only tools/** changed); redline self-check (package.json clean, all 4 .ps1 clean, zero tracked change in suites/electron/src/resources, zero git write, 9223 never touched - 9223/9231/9238/9239/8897 all had no listener at closeout - no process killed by this ring, C:/Temp artifacts not deleted); zero change in tools/** this ring (numstat still regress-diff.cjs +75/-4 and regress-diff-selftest.cjs +218/-0, exactly as ring 2 left them); the 8898 fixture honestly registered (pid 341100, command line still F:/soft/00selfmade/ecclaw/tools/fixtures/fixture-server.cjs, replaced by the runner selftest's own repo-internal fixture, no kill issued by this ring); the human closeout checklist (explicit-name git commit + push with git add -A forbidden, move the live docs/relay.json aside so the next chain can start, the exact paste text for README section 5.175 + section 8 status line + the 169->170 stages table row, the task.md phase 170 entry) and the open items left for a human (R1 outbound wording visibility, the --scope without-equals semantics, R9 relative semantics); the closeout is committed through the ledger gate in two patches (append_stage id=4 then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty) and the chain lock is released afterwards; no next link is started (this chain is 4/4) and no next-relay-prompt.txt is written"
+  }
+}

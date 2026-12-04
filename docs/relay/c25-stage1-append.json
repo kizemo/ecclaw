@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C25 ring 1: forensics and adjudication of explicit --scope= path negatives (zero change)",
+    "session_id": "f5e4ee3e-5dcf-422f-96e2-c57c8123a47d",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-{1..4}-c24-inventory.md",
+      "docs/relay/c25-stage1-*.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "stage-1-inventory.md landed with: N1-N7 current-state table confirmed by real runs (probe at C:/Temp/c25-stage1-probe, report.json + per-case stdout, repo untouched); code reading of tools/regress-diff.cjs L52-90 / L362-375 / L546-558 / L673-683 pinning the exact silent-fallback mechanisms; per-case adjudication table (N1 nonexistent file and N2 directory: behaviour already correct, gap is assertion coverage only -> product untouched; N3 legal JSON but not an object: falsy non-objects (null/false/0/\"\") produce ZERO hints while truthy non-objects ([]/123/\"x\") get a MISATTRIBUTED '[scope expired]' hint -> new '[scope not-object]' branch required, judgement unchanged; N4 empty --scope= : treated as 'not given' and, with --logs present, SILENTLY ADOPTS another round's scope (usable=true, targeted=true) -> explicit empty must not probe and must warn; N5 relative path: resolved against process.cwd(), unreadable case already warns but the silent risk is silently adopting a different scope that happens to resolve -> cwd-relative semantics DEFINED and made visible via resolved/relative, parsing behaviour unchanged and relative paths NOT rejected; N6 explicit scope without --logs: works but stdout scope section carries no entry marker; N7 explicit usable scope: only negatively distinguishable via probed=false -> new positive source field); --json.scope contract listing the 9 existing fields kept verbatim plus new source/resolved/relative/reason/readError so every negative becomes machine-assertable; stage-2 implementation checklist confined to tools/regress-diff.cjs + tools/regress-diff-selftest.cjs (only additive, existing judgement functions and the two existing hint strings byte-identical, T1-T20 verbatim preserved, new T21-T27 covering N1-N7); risk register R1-R7; stage-3 acceptance plan (differ selftest >=72/0 with new group green, runner selftest 159/0, typecheck/build RC0, N1-N7 real-run evidence under C:/Temp/c25-stage3-*, no full L1, L1 baseline 3202/0/4); 8898 in-place fixture adjudicated as a REPO-INTERNAL fixture (owner pid 457184, command line .../tools/fixtures/fixture-server.cjs, parent 463188 gone = orphan) -> keep as is, never kill silently, reuse first in stage 3; C24 stage-1..4 artifacts archived as stage-{1..4}-c24-inventory.md (copy, not delete) BEFORE this ring overwrote stage-1-inventory.md, so ring 4 only has to verify the four copies; zero product/suite/.ps1/dependency changes in this ring"
+  }
+}

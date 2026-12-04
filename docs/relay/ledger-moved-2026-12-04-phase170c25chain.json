@@ -1,0 +1,135 @@
+{
+  "goal": "C25 = 差分器显式 --scope= 路径负例：把 regress-diff.cjs 在 --scope= 显式给路径时的负例行为逐条钉死为可验证断言（路径不存在 / 路径是目录 / 合法 JSON 但非对象 / 空值 / 相对路径解析口径 / 显式 scope 而不给 --logs），消掉静默回落与静默忽略，并让显式路径与自动探测两条入口在 --json 上可区分；只改 tools/**（差分器与其自测），不改产品码/套件/.ps1，不新增依赖，不放宽任何既有断言，不跑全量 L1。",
+  "plan_doc": "docs\\plan-relay-next22.md",
+  "stage_titles": "1. 取证与口径裁定（零改动）; 2. 实施（显式 scope 负例落地）; 3. 实测对拍（自测 + 正例 + 负例）; 4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261204-201333",
+  "chain_tag": "1204-2013",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-04T20:13:33.3299369+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C25 = 差分器显式 --scope= 路径负例：把 regress-diff.cjs 在 --scope= 显式给路径时的负例行为逐条钉死为可验证断言（路径不存在 / 路径是目录 / 合法 JSON 但非对象 / 空值 / 相对路径解析口径 / 显式 scope 而不给 --logs），消掉静默回落与静默忽略，并让显式路径与自动探测两条入口在 --json 上可区分；只改 tools/**（差分器与其自测），不改产品码/套件/.ps1，不新增依赖，不放宽任何既有断言，不跑全量 L1。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C25 ring 1: forensics and adjudication of explicit --scope= path negatives (zero change)",
+      "session_id": "f5e4ee3e-5dcf-422f-96e2-c57c8123a47d",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-{1..4}-c24-inventory.md",
+        "docs/relay/c25-stage1-*.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "stage-1-inventory.md landed with: N1-N7 current-state table confirmed by real runs (probe at C:/Temp/c25-stage1-probe, report.json + per-case stdout, repo untouched); code reading of tools/regress-diff.cjs L52-90 / L362-375 / L546-558 / L673-683 pinning the exact silent-fallback mechanisms; per-case adjudication table (N1 nonexistent file and N2 directory: behaviour already correct, gap is assertion coverage only -> product untouched; N3 legal JSON but not an object: falsy non-objects (null/false/0/\"\") produce ZERO hints while truthy non-objects ([]/123/\"x\") get a MISATTRIBUTED '[scope expired]' hint -> new '[scope not-object]' branch required, judgement unchanged; N4 empty --scope= : treated as 'not given' and, with --logs present, SILENTLY ADOPTS another round's scope (usable=true, targeted=true) -> explicit empty must not probe and must warn; N5 relative path: resolved against process.cwd(), unreadable case already warns but the silent risk is silently adopting a different scope that happens to resolve -> cwd-relative semantics DEFINED and made visible via resolved/relative, parsing behaviour unchanged and relative paths NOT rejected; N6 explicit scope without --logs: works but stdout scope section carries no entry marker; N7 explicit usable scope: only negatively distinguishable via probed=false -> new positive source field); --json.scope contract listing the 9 existing fields kept verbatim plus new source/resolved/relative/reason/readError so every negative becomes machine-assertable; stage-2 implementation checklist confined to tools/regress-diff.cjs + tools/regress-diff-selftest.cjs (only additive, existing judgement functions and the two existing hint strings byte-identical, T1-T20 verbatim preserved, new T21-T27 covering N1-N7); risk register R1-R7; stage-3 acceptance plan (differ selftest >=72/0 with new group green, runner selftest 159/0, typecheck/build RC0, N1-N7 real-run evidence under C:/Temp/c25-stage3-*, no full L1, L1 baseline 3202/0/4); 8898 in-place fixture adjudicated as a REPO-INTERNAL fixture (owner pid 457184, command line .../tools/fixtures/fixture-server.cjs, parent 463188 gone = orphan) -> keep as is, never kill silently, reuse first in stage 3; C24 stage-1..4 artifacts archived as stage-{1..4}-c24-inventory.md (copy, not delete) BEFORE this ring overwrote stage-1-inventory.md, so ring 4 only has to verify the four copies; zero product/suite/.ps1/dependency changes in this ring",
+      "status": "done",
+      "finished_at": "2026-12-04T20:18:59.3149455+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C25 ring 2: implementation of explicit --scope= negative cases (differ + selftest only)",
+      "session_id": "01a240fd-ade8-70a5-ad46-3a136fe220a9",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/regress-diff.cjs",
+        "tools/regress-diff-selftest.cjs",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/c25-stage2-*.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "stage-2-inventory.md landed with: tools/regress-diff.cjs changed additively (75 insertions / 4 deletions; the 4 replaced lines are structural only - probe guard '!scopePath && logsDir' -> 'scopeSource===\\'none\\' && logsDir', the 'if (scopeReadError)' branch head replaced by the new 'scopeSource===\\'empty\\'' branch, the scope stdout line replaced by a scopeTag variable, and 'ran: scopeRan' gaining the 5 new --json fields); new --json.scope.source (explicit|probed|empty|none) makes the two entry paths machine-distinguishable and additionally separates 'explicit empty' from 'not given'; explicit empty --scope= no longer auto-probes (the N4 silent adoption of another round's scope is eliminated) and prints the new '[scope 为空]' hint; a legal-JSON-but-non-object scope (null/false/0/\"\"/[]/123/\"x\") now hits the new '[scope 不是对象]' branch instead of being silent (falsy) or misattributed to '[scope 过期]' (truthy); relative-path semantics DEFINED and made visible (resolved = cwd-resolved absolute path, relative flag, stdout tag '（显式指定·相对路径按当前工作目录解析）') without changing parsing behaviour; the five existing judgement functions (scopeMatchesCur/scopeUsable/isTargetedRound/missingPlanned/missingOutside) are byte-identical to HEAD (md5 compared) and the two existing hint strings '[scope 读不出] …' / '[scope 过期] …' plus the probe marker '（自动探测）' are byte-identical; 7/7 old-usage and probe-path stdout snapshots are byte-identical before vs after (diffed, not eyeballed) and 8/8 --json legacy projections (existing fields only) are byte-identical; selftest is 185 PASS / 0 FAIL with the existing T1-T20 byte-preserved (numstat +218/-0, pure addition) and new T21-T27 adding 113 assertions covering N1-N7; N1-N7 real-run evidence with before/after pairs under C:/Temp/c25-stage2-n1n7 (red line: not deleted) and byte-diff snapshots under C:/Temp/c25-stage2-snap; zero product/suite/.ps1/dependency changes (package.json clean, 4 .ps1 clean, no suites/** or electron/**/src/**/resources/** tracked change); no git write performed; full L1 not run (baseline 3202/0/4 retained); 9223 untouched, no process killed, 8898 in-place fixture left as is",
+      "status": "done",
+      "finished_at": "2026-12-04T20:30:14.7263236+08:00"
+    },
+    {
+      "id": "3",
+      "title": "relay-03of04-实测对拍 [1204-2013]",
+      "session_id": "c1cd53f6-b483-40d9-ae26-25ea0adffdff",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/c25-stage3-*.json",
+        "docs/relay/next-relay-prompt.txt",
+        "C:\\Temp\\c25-stage3-*"
+      ],
+      "acceptance": "stage-3-inventory.md landed with: zero change in tools/** this ring (the differ + selftest edits stay exactly as ring 2 left them: regress-diff.cjs +75/-4, regress-diff-selftest.cjs +218/-0); differ selftest re-run 185 PASS / 0 FAIL (existing T1-T20 verbatim and green + new T21-T27 113 assertions green, no drift vs ring 2); runner selftest (ring-3 exclusive gate) 159 PASS / 0 FAIL; pnpm typecheck RC0 and pnpm build RC0; MCP runtime tool count re-verified read-only via tools/list on a short-lived resources/mcp/host-server.mjs stdio process = 27; positive cross-check: explicit --scope= entry vs auto-probe entry pointing at the SAME scope file with the SAME --logs give identical judgement (scope 7 fields + top-level 6 fields) and byte-identical stdout once the entry marker is normalised, while --json.scope.source differs (explicit vs probed) so the two entries stay machine-distinguishable; N1-N7 re-run case by case with evidence under C:/Temp/c25-stage3-n1n7 (N1/N2 reason=unreadable with the [scope 读不出] hint, N3a-g all 7 non-objects print [scope 不是对象] with reason=not-object and NEVER [scope 过期], N4a/b/c source=empty with probed=false and full-round fallback so the silent adoption of another round's scope is gone, N5a relative=true with cwd-resolved 'resolved' and N5b readable-miss warns instead of silently adopting, N6/N7 source=explicit with explicit taking priority over probe, P1 probed, P2 none); zero-regression byte diff of before (git show HEAD:tools/regress-diff.cjs written byte-for-byte) vs after over 8 scenarios = 7 identical in stdout AND in the legacy --json projection, the 8th (explicit + usable) differs only by the adjudicated '（显式指定）' marker (18 bytes) and its --json projection stays identical; five existing judgement functions (scopeMatchesCur/scopeUsable/isTargetedRound/missingPlanned/missingOutside) md5-identical to HEAD, the two existing hint strings and the '（自动探测）' marker unchanged in code lines, pure-LF line endings kept; T1-T20 byte-preservation proven mechanically (466 HEAD lines all present in order in the worktree copy, 218 lines added, 0 deleted); full L1 NOT run (baseline 3202/0/4 over 107 suites retained) because only tools/** changed; zero tracked change in package.json / suites / electron / src / resources, all 4 .ps1 clean, no git write performed, 9223 never touched (it stayed closed and no Electron instance was started), no process killed by this ring (the 8898 fixture was replaced by the runner selftest's own repo-internal fixture: pid 457184 -> 121456, command line still F:/soft/00selfmade/ecclaw/tools/fixtures/fixture-server.cjs, registered honestly); no C:\\Temp artifact deleted",
+      "status": "done",
+      "finished_at": "2026-12-04T20:39:33.1836454+08:00"
+    },
+    {
+      "id": "4",
+      "title": "relay-04of04-收尾交接 [1204-2013]",
+      "session_id": "ea8abe44-e378-407d-8434-6b06a8a076ce",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/c25-stage4-*.json",
+        "C:\\Temp\\c25-stage4-*"
+      ],
+      "acceptance": "stage-4-inventory.md landed with: four-ring artifact completeness check (docs/relay/stage-{1,2,3,4}-inventory.md all present AND the four C24 archive copies docs/relay/stage-{1..4}-c24-inventory.md all present, zero missing, so no blocked write); one-page closeout ledger (what C25 did, the N1-N7 adjudication table with the before/after behaviour of every negative case, the gate results, the byte-level zero-regression evidence and the R1-R9 risk register); ring-4 exclusive gates re-run by this ring itself - differ selftest 185 PASS / 0 FAIL (existing 72 verbatim + new T21-T27 113, no drift), runner selftest 159 PASS / 0 FAIL, pnpm typecheck RC0, pnpm build RC0, MCP runtime tool count re-verified read-only via tools/list = 27, full L1 NOT run (baseline 3202/0/4 over 107 suites retained because only tools/** changed); redline self-check (package.json clean, all 4 .ps1 clean, zero tracked change in suites/electron/src/resources, zero git write, 9223 never touched - 9223/9231/9238/9239/8897 all had no listener at closeout - no process killed by this ring, C:/Temp artifacts not deleted); zero change in tools/** this ring (numstat still regress-diff.cjs +75/-4 and regress-diff-selftest.cjs +218/-0, exactly as ring 2 left them); the 8898 fixture honestly registered (pid 341100, command line still F:/soft/00selfmade/ecclaw/tools/fixtures/fixture-server.cjs, replaced by the runner selftest's own repo-internal fixture, no kill issued by this ring); the human closeout checklist (explicit-name git commit + push with git add -A forbidden, move the live docs/relay.json aside so the next chain can start, the exact paste text for README section 5.175 + section 8 status line + the 169->170 stages table row, the task.md phase 170 entry) and the open items left for a human (R1 outbound wording visibility, the --scope without-equals semantics, R9 relative semantics); the closeout is committed through the ledger gate in two patches (append_stage id=4 then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty) and the chain lock is released afterwards; no next link is started (this chain is 4/4) and no next-relay-prompt.txt is written",
+      "verdict": "pass",
+      "key_rulings": "C25 ring 4 closeout complete with zero code change. C24 stage-4 artifact archived by copy as docs/relay/stage-4-c24-inventory.md before overwrite; all four C24 archive copies stage-{1,2,3,4}-c24-inventory.md verified present. docs/relay/stage-4-inventory.md landed as the chain closeout: the four-ring artifact completeness table, the one-page closeout ledger (N1-N7 adjudication with before/after behaviour, gates, byte-level zero-regression evidence, R1-R9 final states), the ring-4 exclusive gate results re-run by this ring (differ selftest 185 PASS / 0 FAIL, runner selftest 159 PASS / 0 FAIL, pnpm typecheck RC0, pnpm build RC0, MCP runtime tool count 27 read-only, full L1 not run - baseline 3202/0/4 over 107 suites retained), the redline self-check (package.json clean, 4 .ps1 clean, zero tracked change in suites/electron/src/resources, zero git write, 9223 never touched, no process killed, C:/Temp artifacts kept), and the human closeout checklist with the exact paste text for README section 5.175 + section 8 status line + the 169->170 stages table row and the task.md phase 170 entry, plus the three open items left to a human (R1 outbound wording visibility, --scope without equals, R9 relative semantics). Ledger written in two gate patches: append_stage id=4 then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty. All four stages done, blocked_on empty, chain lock released, no next link started, no next-relay-prompt.txt written.",
+      "evidence": "docs/relay/stage-4-inventory.md (sections 0-7); docs/relay/stage-{1,2,3}-inventory.md; docs/relay/stage-{1..4}-c24-inventory.md (archive copies); docs/relay/c25-stage4-append.json; docs/relay/c25-stage4-close.json; C:/Temp/c25-stage4-selftest/{regress-diff-selftest,run-gui-suites-selftest,typecheck,build}.txt; C:/Temp/c25-stage4-mcp/mcp-count.json; C:/Temp/c25-stage3-{selftest,n1n7,snap,verify,mcp} reuse; git status --porcelain and git diff --numstat -- tools/ read-only checks",
+      "status": "done",
+      "finished_at": "2026-12-04T20:45:45.5925441+08:00"
+    }
+  ],
+  "sessions": [
+    "f5e4ee3e-5dcf-422f-96e2-c57c8123a47d",
+    "01a240fd-ade8-70a5-ad46-3a136fe220a9",
+    "c1cd53f6-b483-40d9-ae26-25ea0adffdff",
+    "ea8abe44-e378-407d-8434-6b06a8a076ce"
+  ],
+  "notes": [
+    "C25 stage4 done (final link): closeout landed. C24 stage-4 artifact archived by copy as stage-4-c24-inventory.md; all four C24 archive copies verified present, zero missing. stage-4-inventory.md records the four-ring completeness table, the closeout ledger, the ring-4 gate re-run (185/0 differ selftest, 159/0 runner selftest, typecheck RC0, build RC0, MCP 27, L1 not run - baseline 3202/0/4 retained), the redline self-check and the human closeout checklist including the exact README and task.md paste text. Ledger closed via two gate patches: append_stage id=4 then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty. All four stages done, blocked_on empty, chain lock released, no next link started. Human closeout: explicit-name git commit + push on user authorization (git add -A forbidden), move the live docs/relay.json aside so the next chain can start, README section 5.175 + section 8 status 2026-12-04 C25 + the 170 stages table row, task.md phase 170 completion, and three open items for a human (R1 outbound wording visibility, --scope without equals, R9 relative semantics)."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-1-c24-inventory.md",
+    "docs/relay/stage-2-c24-inventory.md",
+    "docs/relay/stage-3-c24-inventory.md",
+    "docs/relay/stage-4-c24-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-04T20:45:45.6473319+08:00"
+}

@@ -1,115 +1,298 @@
-# C24 · Stage 1 —— 取证与口径裁定（跑批器按轮分目录 + 夹具秩序 · 零改动）
+# C25 · 环 1 —— 取证与口径裁定（差分器显式 `--scope=` 路径负例 · 零改动）
 
-> 链 `relay-chain-20261204-095706` · 标签 `[1204-0957]` · 环 1/4（relay-01of04）· session `4c6068ea-50b9-42d4-a793-659a3f1ddaa8` · 2026-12-04 09:57–10:1x
+> 链 `relay-chain-20261204-201333` · 标签 `[1204-2013]` · 环 1/4（relay-01of04）· session `f5e4ee3e-5dcf-422f-96e2-c57c8123a47d` · 2026-12-04 20:13 起
 > 台账起点核验：`status=running`、`current_stage=1`、`max_stages=4` ✓（`docs/relay.json` 原文）。
-> 本环**零改动**：`tools/**` / 产品码 / 套件 / `.ps1` 未写一字节；只读取证与裁定，落盘仅本产物 + C23 同名归档副本。
-> 归档：C23 的 `stage-1-inventory.md`（12409 B，2026-12-04 00:47）已在覆盖前复制为 `stage-1-c23-inventory.md`（复制不删原件）。
+> 本环**零改动**：`tools/**` / 产品码 / 套件 / `.ps1` / `package.json` 未写一字节；只读取证 + 实跑探针 + 落盘本产物。
+> 归档：**C24 的 `stage-1..4-inventory.md`（2026-12-04 10:01 / 10:08 / 10:15 / 10:19）已在被覆盖前复制为 `stage-{1..4}-c24-inventory.md`（复制不删原件，原件仍在 `stage-N-inventory.md`）** —— 因环 1 现在就要写 `stage-1-inventory.md`，若等环 4 再归档，C24 环 1 产物会被覆盖丢失；环 4 因此只剩「核对四份副本齐备」。
+> 探针与夹具全部在 `C:\Temp\c25-stage1-probe\`（红线：不删）。
 
-## 1. 取证清单（当前落点 → 消费点 → 共享/每轮）
+---
 
-| 产物 | 当前落点与证据 | 消费点 | 裁定 |
-|---|---|---|---|
-| `gui-runner.lock` | `tools/run-gui-suites.cjs:41` `LOCK_FILE = path.join(LOG_DIR,'gui-runner.lock')`；读写 `:143/:154/:158`；取锁 `:800` | 跑批器互斥（并发互杀 9238 → 整族假红） | **共享根** |
-| `fixture-generation.json` | `tools/fixture-guard.cjs:362-367`（logDir 由 `run-gui-suites.cjs:846` 传入）；载荷 `:535-543` | 夹具世代清单 / 漂移与新鲜度取证 | **共享根**（计划环 1 明写「世代状态留在稳定根」） |
-| `fixture-<port>.err.log` | `tools/fixture-guard.cjs:288-291`（startFixture 的 stderr 追加） | 夹具生命周期排障；夹具可跨轮存活 | **共享根** |
-| `gui-summary.txt` | `run-gui-suites.cjs:1109` / 写 `:1126` | `regress-diff.cjs` 的 summary 输入；`read-run-log.ps1:16` 缺省读它 | **每轮** |
-| `gui-<suite>.log` | `run-gui-suites.cjs:952` / 写 `:955` | `regress-diff.cjs:14/97-161` 的 `--logs` / `--prev-logs` 扫描 | **每轮** |
-| `gui-run-scope.json` | `run-gui-suites.cjs:720-729` / 写 `:1142` | `regress-diff.cjs:18-19/71-76` 在 `--logs` 目录内自动探测 | **每轮** |
-| `gui-run-abort.json` | `run-gui-suites.cjs:863-865`（preflight fail-closed 时） | 人 / 工具判读「本轮未产出基线」 | **每轮** |
-| `l1-isolated-userdata` | `run-gui-suites.cjs:243`，根是 `ECCLAW_TEMP_ROOT || 'C:/Temp/ecclaw-verify'` | L1 隔离实例 userData | **不属本轮产物**，语义不动 |
+## 1. 基线（本人亲核，2026-12-04）
 
-外部消费（无需改码即可配合）：`tools/regress-diff.cjs:60` 用法 = 显式 `--logs=<dir>` / `--prev-logs=<dir>`；
-`tools/read-run-log.ps1:15` 缺省 `$LogDir = ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'`（`.ps1` 零字节红线 ⇒ 不修改，改由使用者显式 `-LogDir`）；
-`tools/lib/suite-paths.cjs:33`（TMP）与 `tools/lib/launch-sandbox-instance.cjs:29`（TEMP_ROOT）是套件/沙箱的运行期根，**不参与本轮日志布局**。
-
-## 2. 目录布局裁定（环 2 实现口径）
-
-**稳定根 `ROOT`**（跨轮共享，锁与世代状态唯一居所）：
-`ROOT = process.env.ECCLAW_LOG_ROOT || 'C:/Temp/ecclaw-verify'`。
-新增 `ECCLAW_LOG_ROOT` 只为把互斥/世代与「本轮产物」解耦，缺省值与旧行为同路径。
-
-**本轮产物目录 `RUN_DIR`**（解析优先级写死）：
-1. `ECCLAW_LOG_DIR` 非空 ⇒ **就用它**（扁平布局 = 旧语义逐字保留；显式给目录 = 精确落这里）。
-2. 否则 `ECCLAW_LOG_LAYOUT=flat` ⇒ `ROOT`（旧版扁平行为，供回退）。
-3. 否则 **默认** ⇒ `ROOT/runs/<round_id>/`；`round_id` 沿用 `run-gui-suites.cjs:773-774` 的
-   `${ISO 把 [:. ]→-}-${pid}`（文件系统安全、天然可区分、同毫秒靠 pid 去重）。
-
-落点分配：
-- `ROOT`：`gui-runner.lock`、`fixture-generation.json`、`fixture-<port>.err.log`（三个都必须跨轮）。
-- `RUN_DIR`：`gui-summary.txt`、`gui-<suite>.log`、`gui-run-scope.json`、`gui-run-abort.json`。
-- 取锁顺序：`ensureLogDir(ROOT)` → `acquireRunnerLock()` → 算 `round_id` → `ensureLogDir(RUN_DIR)` → `preflight(logDir: ROOT)` → 开跑。
-  `RUN_DIR` 建不出来 ⇒ 与今日 `ensureLogDir` 失败同口径：点名路径、`exit 2`（锁由 `process.on('exit')` 释放）。
-- `--list` 保持零副作用（仍在任何建目录之前返回，`run-gui-suites.cjs:775-783`）。
-
-**为什么 `ECCLAW_LOG_DIR` 显式时走扁平**：自测既有断言 `run-gui-suites-selftest.cjs:565-579`
-（T17④ 以 `ECCLAW_LOG_DIR=临时目录` 断言 `gui-run-abort.json` 就在该目录）与 T14/T15（`:309/:321`）
-必须原样继续通过（计划红线：不得放宽既有断言）；C23 文档也已在用 `ECCLAW_LOG_DIR=…/r1` 的显式子目录用法
-（`stage-5-inventory.md:60`）。显式覆盖因此语义不变。
-
-**共享根与旧行为的一处有意识纠正**：旧代码锁随 `LOG_DIR` 走；一旦用每轮 `ECCLAW_LOG_DIR`，锁就落在每轮目录里 ⇒ 并发闸门失效。
-C24 起锁恒在 `ROOT`。默认路径（无 env）仍等于旧路径，T11 的 before/after 锁断言不动。
-自测 E2E 用例（T14/T15/T17）应同时传 `ECCLAW_LOG_ROOT=<临时根>` 把锁隔离在临时目录，避免与真实跑批互相拒绝。
-
-**兼容与可见性**：
-- 旧文件一律不删、不迁移；新默认只是「不再往根写 summary」，根下旧 summary 原样保留（差分器需显式路径，不会误吃）。
-- stdout 必须打印两行机器可读：`LOG_ROOT=<ROOT>`、`LOG_DIR=<RUN_DIR>`，并给差分器提示
-  `node tools/regress-diff.cjs <prev>/gui-summary.txt <cur>/gui-summary.txt --logs=<RUN_DIR>`。
-- `read-run-log.ps1` 不改：使用者传 `-LogDir <RUN_DIR>`；文档在人工收尾时补。
-
-## 3. 自测带走 8898 在位夹具：确切调用点与裁定
-
-**确切调用点**：`tools/run-gui-suites-selftest.cjs` T17④（`:525-587`）。
-- `:530` 取 8898 属主；`:532` 非夹具属主才 SKIP（不碰第三方，正确）；
-- `:534-541` **若是夹具属主 ⇒ 直接 `fg.killFixtureOwner(spec8898, owner)` 并等端口释放**；
-- `:546-586` 起 decoy 占 8898 → 跑 `runRunner(['--only=real','phase3p'], ECCLAW_LOG_DIR=logDir)` 断言 fail-closed →
-  杀 decoy → `waitPortReleased(8898)` 结束。
-- **全程没有恢复步骤** ⇒ 自测结束后 8898 由「在位的 fixture-server.cjs」变成「无属主」。
-- 判据（可机器复核）：自测前 `fg.isFixtureOwner(fg.findPortOwnerDetail(8898), 'fixture-server.cjs') === true`，
-  自测后 `findPortOwnerDetail(8898) === null` ⇒ 在位夹具被测试带走。
-
-**裁定：三选一取「自测后自动重启夹具」（方案 2），实现为 finally 恢复，且只恢复原本就存在的那一个。**
-1. 破坏前记 `hadFixture = owner && fg.isFixtureOwner(owner, spec8898.basename)`。
-2. 破坏性段落包进 `try/finally`；`finally` 内先确保 decoy 已停、端口已释放，再：
-   `hadFixture === true` ⇒ `await fg.startFixture(spec8898, { logDir: ROOT })`，并新增断言
-   「夹具已恢复（属主命令行匹配 fixture-server.cjs）」；恢复失败记 **FAIL**（测试不得留下破坏，不是 SKIP）。
-   `hadFixture === false` ⇒ 新增断言「未凭空起夹具（8898 仍空闲）」。
-3. 恢复必须走仓内副本（`fixture-guard.cjs:274-285` 已保证 startFixture 用 `tools/fixtures`），
-   恢复后的夹具对新一轮而言是 stale ⇒ 下一轮 preflight 仍按世代矩阵精确重起（`:458-496`），不冲突。
-
-**为什么不选另两条**：
-- **自测改端口**：`detectFixturePorts`（`run-gui-suites.cjs:737-761`）与 `FIXTURE_SPECS`（`fixture-guard.cjs:72-75`）
-  只认 8897/8898，套件源码也硬编码这两个端口；换端口等于改套件/夹具契约（越界），且只是把破坏换个端口发生。
-- **跑批 preflight 强制世代校验与自愈**：这条**已经存在**——`fixture-guard.cjs:413-427` 对 `missing` 就是起夹具，
-  stale 是精确重起（`:458-496`）。它只能在「下一次跑批」时补救，无法消除「自测本身破坏了在位夹具」；
-  测试借用的状态必须由测试归还。preflight 保留为纵深防线，环 2 用断言把两层都钉住。
-
-## 4. 环 2 改动清单（只改 `tools/**`）
-
-| 文件 | 改什么 | 风险 |
+| 口径 | 值 | 取证方式 |
 |---|---|---|
-| `tools/run-gui-suites.cjs` | 新增纯函数 `resolveLogDirs(env)`（ROOT/RUN_DIR 解析，导出供自测）；用 `ROOT` 建锁与 preflight `logDir`；用 `RUN_DIR` 写 summary/log/scope/abort；stdout 打印 `LOG_ROOT=`/`LOG_DIR=` + 差分器提示；`--list` 不变 | 锁位置对显式 `ECCLAW_LOG_DIR` 用法是行为纠正（并发闸门变真）；旧扁平目录不再自动更新 summary（可 `--logs` 显式消费） |
-| `tools/run-gui-suites-selftest.cjs` | T14/T15/T17 的 E2E 调用补 `ECCLAW_LOG_ROOT=<临时根>` 隔离锁；T17④ 加 finally 恢复 + 两条新断言；新增 T19 组断言新布局（默认 `runs/<round_id>`、`ECCLAW_LOG_DIR` 扁平、`LAYOUT=flat`、锁/世代在 ROOT、abort 在 RUN_DIR、无 env 时根不产 summary） | 仅增断言，不改既有断言；T19 仍只跑 `--only=real phase3p` 的 fail-closed 短路径，不跑套件 |
-| `tools/fixture-guard.cjs` | **预计零改动**（`preflight` 已接受 `logDir`，由跑批器传 ROOT）；仅当恢复路径需要导出才动，且仍在 `tools/**` | 若动须保证 T17 六形态矩阵与 fixture-guard 自测不回归 |
+| 差分器自测基线 | **72 PASS / 0 FAIL** | `node tools/regress-diff-selftest.cjs` 实跑（逐条 PASS，无 FAIL） |
+| 既有 scope 组 | T15（探测+定向）/ T16（探测+全量）/ T18（过期）/ T19（读不出） | 读 `tools/regress-diff-selftest.cjs` L355–L447，**逐字保留**，环 2 只增不改 |
+| 显式 `--scope=` 路径负例组 | **空**（465 行自测全文里无一条以显式路径为负例的断言） | 读自测文件全文 |
+| 工作树 | 7 个 untracked，无 modified | `git status --porcelain --untracked-files=all`：`docs/plan-relay-next22.md` · `docs/relay.json` · `electron/shared/clear-data.js` · `electron/shared/types.js` · `launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd` |
+| 端口 | 9223 / 9231 / 9238 / 9239 / 8897 **空闲**；**8898 在位** | `Get-NetTCPConnection -State Listen` 实测 |
 
-红线复述：不碰 `tools/suites/**`、`tools/fixtures/**` 内容、`electron/**`、`src/**`、`resources/**`、任何 `.ps1`；
-零新增依赖；MCP 恒 27；不放宽任何既有断言；不跑全量 L1。
+---
 
-## 5. 验收判据与环 3 对拍计划
+## 2. 读码取证（`tools/regress-diff.cjs`，共 693 行）
 
-- 环 2：跑批器自测 **≥ 142 PASS / 0 FAIL**（只增不减）；新增断言覆盖「布局解析 + 锁/世代在 ROOT + 产物在 RUN_DIR + 夹具恢复」。
-- 环 3：跑批器自测 ≥142/0；差分器自测 **72/0**；`pnpm typecheck` / `pnpm build` RC0。
-  正例：真跑一轮（选最小可跑的 REAL 或 SELF 套件）⇒ `RUN_DIR` 内 `gui-summary.txt` + `gui-<suite>.log` +
-  `gui-run-scope.json` 齐全；`ROOT` 内锁与 `fixture-generation.json`；`regress-diff --logs=<RUN_DIR>` 可直接消费。
-  负例：`RUN_DIR` 不可写（路径被文件占）⇒ 点名路径并 `exit 2`；锁被占 ⇒ `exit 3`；在位夹具 stale/foreign 行为不变；
-  `ECCLAW_LOG_DIR` 显式覆盖 ⇒ 扁平且 abort 落该目录。
-  **不跑全量 L1**；L1 基线沿用 C23 的 3202/0/4。
-- 环 4：`stage-{2,3,4}-inventory.md` 覆盖前，先各自复制 C23 同名产物为 `stage-{2,3,4}-c23-inventory.md`
-  （stage-1 已在本环完成），再收官台账与人工清单。
+### 2.1 参数解析（L52–57）
 
-## 6. 本环结论
+```
+const opt = (name) => { const hit = argv.find((a) => a.startsWith(`--${name}=`)); return hit ? hit.slice(name.length + 3) : '' }
+```
 
-1. 共享 vs 每轮的分界已经可执行：锁 + 世代清单 + 夹具 stderr 留 `ROOT`；summary/log/scope/abort 进 `RUN_DIR`；
-   默认 `ROOT/runs/<round_id>`，`ECCLAW_LOG_DIR` 显式覆盖保持扁平旧语义。
-2. 8898 在位夹具消失的根因是自测 T17④ 的「只腾不还」（`:534-541` 杀、`:546-586` 无恢复），
-   裁定用 finally 恢复原夹具，并以断言钉死；preflight 自愈保留为第二层。
-3. 写集 `tools/**` 足以完成，无越界；环 2 可直接按本文件 §4 实施。
+- `--scope=` （等号后为空）⇒ `opt('scope')` 返回 **`''`**（falsy）。
+- `--scope` （**无等号**）⇒ `startsWith('--scope=')` 为 false ⇒ 也返回 `''`。
+- ⇒ **「没给 `--scope`」与「给了空的 `--scope=`」在解析层完全同形**（都是 `''`），无任何标记可区分。
+
+### 2.2 scope 入口解析（L69–90）
+
+```
+const scopeOpt = opt('scope')
+let scopePath = scopeOpt
+let scopeProbed = false
+if (!scopePath && logsDir) {            // ← 触发条件只有「scopePath 为 falsy」且「给了 --logs」
+  const cand = path.join(logsDir, 'gui-run-scope.json')
+  if (fs.existsSync(cand)) { scopePath = cand; scopeProbed = true }
+}
+let scope = null
+let scopeReadError = ''
+if (scopePath) {
+  try { scope = JSON.parse(fs.readFileSync(scopePath, 'utf8')) }
+  catch (e) { scopeReadError = e && e.message ? String(e.message) : String(e) }
+}
+```
+
+- 探测只在 **`scopePath` 为 falsy** 时发生 ⇒ 显式非空路径**优先**于探测（现状正确，见 N7）。
+- 相对路径 ⇒ `fs.readFileSync` 相对 **`process.cwd()`** 解析（Node 默认语义），与 `--logs` 目录**无关**。
+- `scope` 无「是不是对象」的校验 ⇒ JSON 解析成功即被当作 scope 使用。
+
+### 2.3 可用性判定（L362–375）
+
+```
+const scopeRan = scope && Array.isArray(scope.ran) ? scope.ran : []
+const scopeMatchesCur = scopeRan.length > 0 && scopeRan.length === curSuiteSet.size && [...scopeRanSet].every((n) => curSuiteSet.has(n))
+const scopeUsable = !!scope && !scopeReadError && scopeMatchesCur
+const scopePicked = scope && Array.isArray(scope.picked) ? scope.picked : []
+const scopeOnly  = scope && typeof scope.only === 'string' ? scope.only : ''
+const isTargetedRound = scopeUsable && (scopePicked.length > 0 || scopeOnly !== '')
+```
+
+### 2.4 提示分支（L546–558）—— **真缺口就在这里**
+
+```
+if (scopeReadError) { warn.push(`[scope 读不出] ${scopePath}：${scopeReadError} ⇒ 不采用，回落到全量口径`) }
+else if (scope && !scopeMatchesCur) { warn.push(`[scope 过期] ${scopePath} 的 ran 集合与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用，回落到全量口径`) }
+...
+if (scopeUsable) { out(`=== 本轮范围（scope）· ${isTargetedRound ? '定向重跑' : '全量'} · ${scopePath}${scopeProbed ? '（自动探测）' : ''}`) ... }
+```
+
+- `else if (scope && ...)` 的 **`scope` 真值门** ⇒ `scope` 为 `null` / `false` / `0` / `""` 时**两个分支都不进** ⇒ **一条提示都不打**，静默回落全量口径。
+- `scope` 为 truthy 非对象（`[]` / `123` / `"x"`）⇒ 落进「过期」分支 ⇒ **归因错误**（说「ran 集合对不上」，实际是「根本没有 ran 字段」）。
+- stdout 的 scope 段**只有自动探测带「（自动探测）」** ⇒ 显式路径**不带任何入口标记** ⇒ stdout 上两条入口**不可区分**。
+
+### 2.5 `--json.scope` 字段（L673–683）—— 现有 9 个字段
+
+```
+scope: { path, probed, usable, matchedCur, targeted, picked, only, selected, ran }
+```
+
+- `probed` 是**唯一的入口标记**，且是**负向**的（`false` = 「不是探测」⇒ 可能是显式、也可能是「压根没给」）。
+- **`path === ''`（没给 / 给了空值）⇒ 与「没给」完全同形** ⇒ 负例在 `--json` 上**不可区分**。
+- **无 `readError` 字段** ⇒ 「读不出」/「非对象」/「过期」三种回落原因在 `--json` 上**只有 `usable:false`，无法区分**。
+
+---
+
+## 3. 实跑取证（`C:\Temp\c25-stage1-probe\probe.cjs` → `out\report.json` + `out\<case>.stdout`）
+
+> 探针只读仓内 `tools/regress-diff.cjs`，**未改动仓内任何文件**；夹具与产物全在 `C:\Temp\c25-stage1-probe\`。
+> 夹具摘要：prev = 5 套件（a–e），cur = 1 套件（`a-e2e.cjs: PASS=6 FAIL=0`）。
+
+| 用例 | 输入 | exit | stdout 提示 | `--json.scope`（截断） | 口径 |
+|---|---|---|---|---|---|
+| **N1** | `--scope=<不存在的文件>` | 0 | `[scope 读不出] …ENOENT…` | `path=…scope-not-there.json, probed=false, usable=false` | 回落全量（`=== 本轮缺失套件 4 项`） |
+| **N2** | `--scope=<目录>` | 0 | `[scope 读不出] …EISDIR…` | `path=…scope-dir, probed=false, usable=false` | 回落全量 |
+| **N3a** | scope 文件 = `null` | 0 | **无任何提示** | `usable=false, matchedCur=false, ran=[]` | **静默**回落全量 |
+| **N3b** | scope 文件 = `false` | 0 | **无任何提示** | 同上 | **静默** |
+| **N3c** | scope 文件 = `0` | 0 | **无任何提示** | 同上 | **静默** |
+| **N3d** | scope 文件 = `""` | 0 | **无任何提示** | 同上 | **静默** |
+| **N3e** | scope 文件 = `[]` | 0 | `[scope 过期]` | `usable=false` | 回落全量（**归因错误**） |
+| **N3f** | scope 文件 = `123` | 0 | `[scope 过期]` | `usable=false` | 回落全量（**归因错误**） |
+| **N3g** | scope 文件 = `"hello"` | 0 | `[scope 过期]` | `usable=false` | 回落全量（**归因错误**） |
+| **N4a** | `--scope=`（空，无 `--logs`） | 0 | 无 | `path='', probed=false` | 回落全量；**与「没给」同形** |
+| **N4b** | `--scope=`（空）+ `--logs=<含 scope 的目录>` | 0 | **无任何提示** | `path=<logsDir>\gui-run-scope.json, probed=**true**, usable=**true**, targeted=**true**` | ⚠ **静默套用了别的轮的 scope**；口径整体变成定向重跑（`=== 本轮未跑（定向重跑范围外）4 项`） |
+| **N4c** | `--scope=`（空）+ `--logs=<无 scope 的目录>` | 0 | 无 | `path='', probed=false` | 回落全量；与「没给」同形 |
+| **N5a** | `--scope=fix/scope-ok.json`（cwd = probe 根） | 0 | 无 | `path='fix/scope-ok.json', usable=true, targeted=true` | **命中**（cwd 相对解析） |
+| **N5b** | 同一相对串，cwd = `<repo>/tools` | 0 | `[scope 读不出] …F:\…\ecclaw\tools\fix\scope-ok.json` | `usable=false` | 回落全量（**有提示，非静默**） |
+| **N5c** | 同一相对串，cwd = `<repo>/electron` | 0 | `[scope 读不出] …F:\…\ecclaw\electron\fix\scope-ok.json` | `usable=false` | 回落全量（有提示） |
+| **N6a** | `--scope=<可用 scope>`（**不给 `--logs`**） | 0 | 无 | `probed=false, usable=true, matchedCur=true, targeted=true` | scope **照常参与判定**；stdout scope 段**无入口标记** |
+| **N7a** | `--scope=<可用 scope>` + `--logs=<含 scope 的目录>` | 0 | 无 | `probed=**false**, path=<显式值>` | 显式**优先于探测**（正确）；scope 段仍**无入口标记** |
+| **P1** | 不给 `--scope`，给 `--logs`（含 scope） | 0 | 无 | `probed=**true**, path=<logsDir>\gui-run-scope.json` | 探测正常 |
+| **P2** | 什么都不给 | 0 | 无 | `path='', probed=false` | 老用法基准 |
+| **E1** | `--scope=<坏 JSON>` | 0 | `[scope 读不出] …Expected property name…` | `usable=false` | 回落全量（T19 已覆盖**同一代码分支**） |
+| **E2** | `--scope=<对象但 ran 不匹配>` | 0 | `[scope 过期]` | `usable=false, ran=['zzz-e2e.cjs']` | 回落全量（T18 已覆盖**同一代码分支**） |
+
+### 3.1 三条关键实测结论
+
+1. **N3 的「静默回落」是真缺口**：falsy 非对象（`null`/`false`/`0`/`""`）**一条提示都不打**；truthy 非对象（`[]`/`123`/`"x"`）打的是**归因错误**的「[scope 过期]」。⇒ 现状既**缺提示**又**归因错**。
+2. **N4 是最危险的一条**：显式 `--scope=`（空）+ 给了 `--logs` ⇒ **静默采用了日志目录里别的轮的 scope**（`usable=true`、口径从全量变定向）。⇒ 用户的显式意图被静默丢弃，且套用了别人的意图。
+3. **N5 的静默风险不在「读不出」**：读不出时**有** `[scope 读不出]` 提示（N5b/N5c 实测）；真正的静默风险是**同一相对串在不同 cwd 下恰好命中别的 scope 文件** ⇒ 会静默套用（因为它「可用」）。⇒ 必须让**解析基准与解析结果可见**。
+
+---
+
+## 4. 裁定表（N1–N7 · 期望行为）
+
+> 裁定总原则（对应计划「只补不松」红线）：
+> **① 只补可见性，不改判定**：负例一律仍 `scopeUsable=false` ⇒ 仍回落全量口径；退出码一律仍 `0`（「只提示不改判定」是 C16 既有铁律，T12/T13/T14/T19 都断言 exit 0；改退出码会破坏既有口径并超出本链授权）。
+> **② 既有判定函数一字不改**：`scopeMatchesCur` / `scopeUsable` / `isTargetedRound` / `missingPlanned` / `missingOutside` 全部保持原样。
+> **③ 既有提示文案逐字保留**：`[scope 读不出] …` 与 `[scope 过期] …` 两句**逐字不动**（只在其**前面**新增分支）。
+> **④ 老用法逐字不变**：无 `--logs` 且无 `--scope` ⇒ stdout 与 `--json` 的既有字段**逐字不变**；「没给 `--scope` 但给了 `--logs`」⇒ 探测路径**逐字不变**（含「（自动探测）」标记）。
+> **⑤ 目标句点名要的两件事**：消掉静默回落（N3/N4）+ 显式与自动探测两条入口在 `--json` 上**可区分** ⇒ 用**新增**字段实现，**不删不改**既有字段。
+
+| # | 负例 | 现状（实测） | **裁定：期望行为** | 提示文案（新增/沿用） | 回落口径 | exit | `--json` 可机读判据 |
+|---|---|---|---|---|---|---|---|
+| **N1** | 显式路径**不存在** | `[scope 读不出]`（ENOENT） | **行为已正确**，缺口只在无断言 ⇒ **只补断言，不改产品** | 沿用 `[scope 读不出] …`（逐字） | 全量 | 0 | `source='explicit'`, `reason='unreadable'`, `readError≠''`, `usable=false`, `probed=false` |
+| **N2** | 显式路径**是目录** | `[scope 读不出]`（EISDIR） | 同 N1 ⇒ **只补断言，不改产品** | 沿用 `[scope 读不出] …`（逐字） | 全量 | 0 | 同 N1（`readError` 含 EISDIR） |
+| **N3** | 合法 JSON **但非对象** | falsy ⇒ **完全静默**；truthy ⇒ 错误归因为「[scope 过期]」 | **必须补提示**（消掉静默 + 修正归因）；**不改判定**（仍不可用、仍回落全量、仍 exit 0） | **新增** `[scope 不是对象] <path>：顶层不是 JSON 对象（读到 <类型>），取不到 ran/picked/selected 字段 ⇒ 不采用，回落到全量口径` | 全量 | 0 | `source='explicit'`, `reason='not-object'`, `usable=false`, `matchedCur=false`；**一条分支覆盖 null/false/0/""/[]/123/"x" 全部 7 种** |
+| **N4** | `--scope=` **空值** | 当成「没给」；给了 `--logs` 时**静默套用别的轮的 scope** | **必须消掉**（目标句点名）：显式空值 ⇒ **不做自动探测** + **明确提示**；判定不变（不可用、回落全量、exit 0） | **新增** `[scope 为空] --scope= 给了空值 ⇒ 不采用任何 scope（也不自动探测日志目录里的 gui-run-scope.json），回落到全量口径` | 全量 | 0 | `source='empty'`, `reason='empty'`, `path=''`, `probed=**false**`, `usable=false` ⇒ 与「没给」**可区分** |
+| **N5** | `--scope=` **相对路径** | 按 `process.cwd()` 解析；读不出有提示，**恰好命中别的 scope 时静默套用** | **口径定义**：显式相对路径一律按 **`process.cwd()`** 解析（= 现状 Node 语义，**不改解析行为、不拒绝相对路径**）；**消掉静默** ⇒ 解析基准与解析结果**必须可见** | scope 段显式路径后追加 `（显式指定·相对路径按当前工作目录解析）` | 按 scope 实际可用性 | 0 | `source='explicit'`, `relative=true`, `resolved=<绝对路径>`（= cwd 解析结果）, `path` 保留**用户原值** |
+| **N6** | 显式 scope **不给 `--logs`** | scope 照常参与；stdout scope 段**无入口标记** | **补入口标记**（目标句点名「两条入口可区分」）；判定一字不改 | scope 段追加 `（显式指定）` | 按 scope 实际可用性 | 0 | `source='explicit'`, `probed=false` |
+| **N7** | 显式 scope **可用** | `probed=false` + `path`=用户值 ⇒ 已可区分，但是**负向推断** | 保留 `probed` 字段不动，**新增正向字段** `source` ⇒ 正反两侧都可机读 | 同 N6 | 定向/全量按既有口径 | 0 | `source='explicit'`, `probed=false`, `usable=true`, `matchedCur=true`, `path`=用户原值, `resolved`=绝对路径 |
+
+### 4.1 附带的必要性裁定（服务于「负例钉死为可验证断言」）
+
+| # | 事实 | 裁定 |
+|---|---|---|
+| A1 | `--json.scope` **无 `readError`**，三种回落原因（读不出 / 非对象 / 过期）在 `--json` 上**同形**（只有 `usable:false`） | **新增** `readError`（字符串）+ `reason`（枚举），否则负例**无法钉成可机读断言** |
+| A2 | scope 段 stdout **只有探测带标记** | 显式入口追加 `（显式指定）`；**探测路径逐字不动**（含「（自动探测）」） |
+| A3 | N4 的行为变更（显式空值不再探测）**是本链目标内的变更** | 允许：它只影响「用户显式写了空的 `--scope=`」这一**新增**分支；**「没给 `--scope`」的老路径一字不改**（T15/P1 依赖它） |
+| A4 | `--scope`（**无等号**）当前视为「没给」 | **维持现状**，不引入新语义（避免范围外扩张） |
+
+---
+
+## 5. `--json.scope` 契约（向后兼容 · 只增不删不改名）
+
+```jsonc
+"scope": {
+  // —— 既有 9 个字段：逐字保留，值语义一字不改 ——
+  "path":      "<用户给的原值；探测时为 <logsDir>/gui-run-scope.json>",
+  "probed":    false,          // 既有：true = 自动探测得来（T15 依赖）
+  "usable":    false,
+  "matchedCur": false,
+  "targeted":  false,
+  "picked":    [],
+  "only":      "",
+  "selected":  [],
+  "ran":       [],
+  // —— 新增字段（C25）——
+  "source":    "explicit" | "probed" | "empty" | "none",   // 入口来源（正向标记）
+  "resolved":  "<path.resolve 后的绝对路径；无 scope 时为 ''>",
+  "relative":  false,           // 用户给的是否为相对路径
+  "reason":    "none" | "empty" | "unreadable" | "not-object" | "stale" | "usable",
+  "readError": ""               // 读出错时的原始消息；无错 = ''
+}
+```
+
+- `source` 取值：`explicit` = 用户显式给了非空 `--scope=`；`probed` = 自动探测命中；`empty` = 用户给了空的 `--scope=`；`none` = 压根没给 `--scope`。
+- `reason` 取值：`usable` = 已采用；`empty` = 显式空值；`unreadable` = 读出错（ENOENT / EISDIR / 坏 JSON）；`not-object` = 解析成功但顶层非对象；`stale` = 是对象但 `ran` 与本轮摘要对不上；`none` = 压根没有 scope。
+- **既有字段全部保留且语义不变** ⇒ 任何既有消费者（T11 的「老字段齐全」断言等）不受影响。
+
+---
+
+## 6. 实施方案（环 2 写集，逐点）
+
+### 6.1 写集（严格限定）
+
+| 文件 | 动作 |
+|---|---|
+| `tools/regress-diff.cjs` | 改（**只加** scope 负例分支 + `--json` 新字段 + 显式入口标记） |
+| `tools/regress-diff-selftest.cjs` | 改（**只增** T21–T27 负例组；T1–T20 逐字保留、零放宽） |
+
+**零改动**：`electron/**` · `src/**` · `resources/**` · `suites/**` · `docs/relay/*.ps1` · 任何 `.ps1`（**零字节改动**）· `package.json`（**零新增依赖**）· MCP 工具数（恒 27）。
+
+### 6.2 `tools/regress-diff.cjs` 逐点改动清单
+
+1. **入口区分**（L52–67 区）：新增一个「`--scope=` 是否出现过」的判定（看 `argv` 里是否存在以 `--scope=` 开头的项）。
+   - `scopeOpt === ''` **且**该 flag 出现过 ⇒ `scopeSource='empty'`，**跳过自动探测**（新增分支）。
+   - `scopeOpt !== ''` ⇒ `scopeSource='explicit'`，`scopePath=scopeOpt`，**不探测**（现状已如此，一字不改）。
+   - flag 没出现 ⇒ `scopeSource='none'`；**现状的自动探测逻辑一字不改**（仍只在 `logsDir` 存在时探测，命中则 `scopeSource='probed'`、`scopeProbed=true`）。
+2. **对象性校验**（读出 `scope` 之后）：`scope` 不是 plain object（`null` / 数组 / 标量）⇒ 置 `scopeNotObject=true`，**不采用**。
+3. **提示分支**（L546–550 区）：在现有 `if (scopeReadError)` **之前**插入两条新分支；**顺序**为
+   `empty` → `unreadable`（沿用逐字）→ `not-object`（新增）→ `stale`（沿用逐字）。
+   - 「过期」分支的触发条件从 `scope && !scopeMatchesCur` 收紧为 **`scope` 是对象 && `!scopeMatchesCur`**（只把非对象从「过期」挪到「新分支」，**判定结果不变**，只是归因变准）。
+   - ⚠ 影响面：truthy 非对象原先落「[scope 过期]」，改后落「[scope 不是对象]」。**仓内消费者只有 selftest，且现有没有非对象用例 ⇒ 仓内零影响**（既有 T18/T19 走的是对象 / 坏 JSON，两条文案**逐字不变**）。
+4. **`--json.scope` 新增字段**（L673–683 区）：`source` / `resolved` / `relative` / `reason` / `readError`。
+   - `resolved` = `scopePath ? path.resolve(scopePath) : ''`；`relative` = `scopePath ? !path.isAbsolute(scopePath) : false`。
+   - `path` 保留**用户原值**（相对路径**不**被改写成绝对路径）⇒ 老消费者语义不变。
+5. **stdout scope 段标记**（L556）：显式路径追加 `（显式指定）`；相对路径追加 `（显式指定·相对路径按当前工作目录解析）`。
+   - **探测分支的输出串逐字不动**（仍是 `…（自动探测）`）。
+
+### 6.3 `tools/regress-diff-selftest.cjs` 新增组（只增，逐条对应 N1–N7）
+
+| 组 | 覆盖 | 断言要点（全部为**收紧**方向，不放宽任何既有断言） |
+|---|---|---|
+| **T21** | N1 不存在 | 显式路径 ⇒ stdout 有 `[scope 读不出]`；`json.scope.source==='explicit'`；`reason==='unreadable'`；`readError≠''`；`usable=false`；`probed=false`；回落全量（`=== 本轮缺失套件`）；exit 0 |
+| **T22** | N2 目录 | 同 T21，额外断言 `readError` 含 `EISDIR` |
+| **T23** | N3 非对象（**7 种全测**：`null`/`false`/`0`/`""`/`[]`/`123`/`"x"`） | 每一种：stdout 有 `[scope 不是对象]`；**不得**有 `[scope 过期]`（falsy 类当前是零提示 ⇒ 新断言是收紧）；`reason==='not-object'`；`usable=false`；回落全量；exit 0 |
+| **T24** | N4 空值（**3 种**：`--scope=` 无 logs / `--scope=` + 含 scope 的 logs / `--scope=` + 无 scope 的 logs） | ① `source==='empty'`；② `reason==='empty'`；③ stdout 有 `[scope 为空]`；④ **`probed===false`**（**不得**自动探测）；⑤ **`usable===false`**（**不得**套用别的轮的 scope）；⑥ `path===''`；⑦ 回落全量；⑧ exit 0；⑨ 与「没给」**可区分**（对比 P2 组的 `source==='none'`） |
+| **T25** | N5 相对路径 | ① `source==='explicit'`；② `relative===true`；③ `path` **保留相对原值**；④ `resolved` = cwd 解析出的绝对路径；⑤ cwd 改到别处 ⇒ **读不出且有提示**（`[scope 读不出]`），不得静默套用 |
+| **T26** | N6 显式 scope 不给 `--logs` | ① `source==='explicit'`；② `probed===false`；③ scope **照常参与判定**（`usable=true`、`matchedCur=true`、`targeted=true`）；④ stdout scope 段含 `（显式指定）`；⑤ 定向口径照旧生效（`=== 本轮未跑（定向重跑范围外）4 项`） |
+| **T27** | N7 显式 scope 可用（+ `--logs` 也在场） | ① `source==='explicit'`；② `probed===false`（**显式优先于探测**）；③ `path` = 用户给的原值；④ `resolved` = 绝对路径；⑤ `usable=true`；⑥ stdout scope 段含 `（显式指定）`、**不含**「（自动探测）」；⑦ **显式与探测两条入口在 `--json` 上可区分**（`source` 不同 ⇒ 断言 `source` 判据成立） |
+
+**既有 T1–T20：逐字保留，零放宽、零删除、零改写。**
+
+---
+
+## 7. 风险登记
+
+| # | 风险 | 影响 | 处置 |
+|---|---|---|---|
+| R1 | 新增 `[scope 不是对象]` 分支会把 truthy 非对象从「[scope 过期]」改到新分支 | 外部若依赖旧文案会受影响 | 仓内消费者仅 selftest 且无该用例 ⇒ 仓内零影响；**在产物与 handoff 中如实登记** |
+| R2 | 新增 `--json` 字段 | 无 | 只增不删不改名；既有 T11「老字段齐全」仍绿 |
+| R3 | stdout scope 段加 `（显式指定）` | 显式路径场景的输出文本变化 | 老用法（无 `--scope`）**不打印该段** ⇒ 老用法逐字不变；探测路径逐字不变 |
+| R4 | **N4 的行为变更**（显式空值不再自动探测） | 用户若误写 `--scope=` 将不再自动拿到日志目录里的 scope | **这正是目标句要求的「消掉静默忽略」**；只影响「显式给了空值」这一新增分支，老路径不动；提示文案写清后果 |
+| R5 | 相对路径口径写死为 cwd | 若有人期望「相对 `--logs` 目录」 | 现状本就是 cwd；**本链只把它变成可见**，不改语义；口径写进产物与工具头注释 |
+| R6 | 环 3 跑批器自测 159/0 可能撞 8898 在位夹具 | 门禁红 | 见 §9 判定：**8898 满足在位夹具判据 ⇒ 保留原样，不 kill、不重启**；撞冲突时按环 3 处置并如实登记 |
+| R7 | C24 产物被本链覆盖 | C24 环 1 留证丢失 | **已在本环覆盖前复制归档**为 `stage-{1..4}-c24-inventory.md`（原件仍在 `stage-N-inventory.md`）；环 4 只需核对四份副本齐备 |
+
+---
+
+## 8. 验收判据（环 2 / 环 3 交棒用）
+
+**环 2（实施）**
+1. 差分器自测 **≥ 72/0**（既有 72 条**逐字保留且全绿**）+ 新增 T21–T27 **全绿**。
+2. 既有判定函数（`scopeMatchesCur` / `scopeUsable` / `isTargetedRound`）**逐字未改**（环 3 用 diff 复核）。
+3. 既有提示文案 `[scope 读不出] …` / `[scope 过期] …` 与 scope 段 `（自动探测）` **逐字未改**。
+4. 老用法（无 `--logs` 无 `--scope`）stdout **逐字不变**（环 3 用快照 diff 对拍）。
+5. 零新增依赖；`.ps1` 零字节改动；产品码 / 套件零改动；MCP 恒 27。
+
+**环 3（实测对拍）**
+1. 差分器自测 ≥72/0 且新增组全绿；跑批器自测 **159/0**；`pnpm typecheck` / `pnpm build` RC0。
+2. N1–N7 **逐条实跑取证**，产物落 `C:\Temp\c25-stage3-*`（**红线：不删**）。
+3. 正例：显式 `--scope=` 与自动探测两条入口**判定结果一致**（同为 usable 时同口径）；探测路径零回归。
+4. **不跑全量 L1**（仅 `tools/**` 改动）；L1 基线沿用 **3202/0/4**。
+
+---
+
+## 9. 8898 在位夹具判定（计划「环境事实」要求环 1 裁定）
+
+**实测（本环亲核）**：
+
+| 判据 | 实测值 |
+|---|---|
+| 监听者 | `Get-NetTCPConnection -State Listen` ⇒ 8898 → **OwningProcess 457184**；9223 / 9231 / 9238 / 9239 / 8897 **无监听** |
+| 属主命令行 | `"D:\Program Files\nodejs\node.exe" F:\soft\00selfmade\ecclaw\tools\fixtures\fixture-server.cjs` |
+| 父进程 | 463188 **已不存在**（查询无返回）⇒ 孤儿残留 |
+| 夹具自述 | `tools/fixtures/fixture-server.cjs` 第 10 行 `const PORT = 8898` ⇒ 端口与仓内夹具自洽 |
+
+**裁定：满足「在位夹具」判据（属主命令行 = 仓内 `tools/fixtures/fixture-server.cjs`）⇒**
+1. **保留原样**：不 kill、不重启、不静默处置、不删 `C:\Temp` 遗留。
+2. 这是**仓内工具夹具**，**不是**用户实例 ⇒ 与「9223 全程不碰」不冲突（9223 本就空闲，也不得去拉起）。
+3. 环 3 若跑批器自测因 8898 冲突而红 ⇒ 按本裁定**优先复用这个在位夹具**；只有在它与自测需求确实互斥且无法复用时，才用**仓内副本**重启并**断言属主命令行仍为仓内 `fixture-server.cjs`**，且**如实登记**（进程号 / 端口 / 命令行 / 处置理由）。
+4. **任何情况下不得无主静默 kill**。
+
+---
+
+## 10. 本环零改动声明 + 交棒清单（给环 2）
+
+**零改动声明**：本环**未修改**仓内任何产品码 / 套件 / `.ps1` / `package.json`；仓内唯一写入 = 本产物 `docs/relay/stage-1-inventory.md` + C24 归档副本 `docs/relay/stage-{1..4}-c24-inventory.md`（复制）。全部探针、夹具、日志产物落在 `C:\Temp\c25-stage1-probe\`（`probe.cjs` · `fix\` · `out\report.json` · `out\<case>.stdout` · `out\<case>.json`）。**未做任何 git 写**（commit/push/tag 属人工验收点）。
+
+**环 2 实现清单（按此顺序落地）**：
+1. `tools/regress-diff.cjs` L52–67：加「`--scope=` 是否出现过」判定 ⇒ `scopeSource`（`explicit`/`empty`/`none`）；`empty` ⇒ **跳过探测**。
+2. 同文件 L69–90：`explicit` 不探测；`none` 时探测逻辑**一字不改**；读出后加 plain-object 校验。
+3. 同文件 L546–550：按 `empty → unreadable → not-object → stale` 顺序分支；沿用两条既有文案**逐字**；新写两条新增文案（见 §4）。
+4. 同文件 L556：scope 段显式路径追加 `（显式指定）`（相对路径追加 `（显式指定·相对路径按当前工作目录解析）`）；探测分支**逐字不动**。
+5. 同文件 L673–683：`--json.scope` 增 `source` / `resolved` / `relative` / `reason` / `readError`；既有 9 字段**一字不改**。
+6. `tools/regress-diff-selftest.cjs`：**只增** T21–T27（§6.3）；T1–T20 逐字保留。
+
+**遗留问题（不在本环解决）**：
+- 「相对路径按 cwd 解析」这条口径**是否要写进仓内 README** ⇒ 本链写集只含 `tools/**`，README 属环 4 交人工范围，环 2 不越界改；工具头注释可在环 2 内补（属 `tools/**`）。
+- `--scope`（无等号）视为「没给」这一语义**未变**；若人工认为应视为「显式空值」，属计划外变更 ⇒ 记入产物，不在本链处理。
+- C24 归档副本已就位 ⇒ 环 4 **不再需要**复制动作，只需核对 `stage-{1..4}-c24-inventory.md` 四份齐备即可。

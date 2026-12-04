@@ -19,6 +19,12 @@
  *   T10 摘要无 SKIP 字段 + 日志不可读      → 判「无法判定」，不进必须单跑复核
  *   T11 旧用法回归（--related/--prefix/--json）→ 不报错、输出结构兼容
  *
+ * C25 新增组（T21-T27，显式 --scope= 路径负例，依据 docs/relay/stage-1-inventory.md §6.3）：
+ *   T21 N1 显式路径不存在   T22 N2 显式路径是目录   T23 N3 合法 JSON 但非对象（7 种全测）
+ *   T24 N4 显式空值（3 种）  T25 N5 相对路径解析口径  T26 N6 显式 scope 不给 --logs
+ *   T27 N7 显式 scope 可用（+ --logs 在场）与自动探测入口可区分
+ *   ⚠ T1–T20 逐字保留、零放宽、零删除；T21–T27 全部为**收紧**方向。
+ *
  * 跑法：node tools/regress-diff-selftest.cjs
  * 退出码：0 全过 / 1 有失败。
  */
@@ -107,6 +113,38 @@ const hasText = (stdout, needle) => stdout.includes(needle)
  *  不是分档标题（标题「新增红点 N 项（其中必须单跑复核 N 项）」是老文案，不算判读）。 */
 const linesOf = (stdout, name) => stdout.split(/\r?\n/).filter((l) => l.includes(name))
 const verdictSays = (stdout, name, needle) => linesOf(stdout, name).some((l) => l.includes(needle))
+
+// ---- C25 新增跑法（与既有 runDiff 完全独立；不改既有 T1–T20 的任何一行）------------
+// ① runTool：任意参数 + 可指定 cwd（用于「相对路径按 process.cwd() 解析」这条口径）。
+// ② writeScopeRaw：scope 文件写**原始文本**（'null' / '[]' / '"x"' 这类非对象字面量）。
+const runTool = (group, { prev, cur, args = [], cwd, prevName = 'prev-summary.txt', curName = 'gui-summary.txt' }) => {
+  const dir = path.join(ROOT, group)
+  fs.mkdirSync(dir, { recursive: true })
+  const prevPath = writeFixture(group, prevName, prev)
+  const curPath = writeFixture(group, curName, cur)
+  const jsonPath = path.join(dir, 'out.json')
+  const full = [TOOL, prevPath, curPath, ...args, `--json=${jsonPath}`]
+  let stdout = ''
+  let exitCode = 0
+  try {
+    stdout = execFileSync(process.execPath, full, { encoding: 'utf8', cwd })
+  } catch (e) {
+    exitCode = typeof e.status === 'number' ? e.status : -1
+    stdout = (e.stdout || '') + (e.stderr || '')
+  }
+  let json = null
+  try { json = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) } catch { /* json 缺失由用例自己断言 */ }
+  return { stdout, json, exitCode, dir }
+}
+
+/** scope 文件写原始文本（非对象字面量必须逐字写，不能 JSON.stringify） */
+const writeScopeRaw = (group, name, content) => {
+  const dir = path.join(ROOT, group)
+  fs.mkdirSync(dir, { recursive: true })
+  const p = path.join(dir, name)
+  fs.writeFileSync(p, content, 'utf8')
+  return p
+}
 
 console.log('regress-diff 自测（C14）· 临时目录 ' + ROOT)
 console.log('')
@@ -453,6 +491,186 @@ const CUR1 = 'a-e2e.cjs: PASS=6 FAIL=0\n'
   check(g, '老用法 ⇒ 缺失照旧逐字报', hasText(r.stdout, '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'))
   check(g, '老用法 ⇒ 退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
   check(g, '老用法 ⇒ json 老字段齐全', !!r.json && ['suites', 'pass', 'fail', 'added', 'mustRecheck', 'lost', 'sameNoise', 'misc', 'newSuites', 'missing'].every((k) => k in r.json))
+}
+
+// ---- C25 新增用例（T21-T27）：显式 --scope= 路径负例组 --------------------------
+// 覆盖 N1–N7（依据 docs/relay/stage-1-inventory.md §6.3）：
+//   T21 N1 显式路径不存在   T22 N2 显式路径是目录   T23 N3 合法 JSON 但非对象（7 种）
+//   T24 N4 显式空值（3 种）  T25 N5 相对路径解析口径  T26 N6 显式 scope 不给 --logs
+//   T27 N7 显式 scope 可用（+ --logs 在场）与探测入口可区分
+// ⚠ 全部为**收紧**方向：不删、不放宽任何既有断言；既有 T1–T20 逐字保留。
+const SCOPE_USABLE_C25 = {
+  round_id: 'c25-1',
+  started_at: '2026-12-04T00:00:00.000Z',
+  finished_at: '2026-12-04T00:10:00.000Z',
+  picked: ['a'],
+  only: '',
+  selected: ['a-e2e.cjs'],
+  ran: ['a-e2e.cjs']
+}
+const FULL_ROUND_TEXT = '=== 本轮缺失套件 4 项（上一轮有、本轮 summary 没有 → 核是否漏跑）'
+
+// ---- T21 N1：显式路径不存在 ⇒ 读不出提示 + 回落全量 -----------------------------
+{
+  const g = 'T21'
+  const missingPath = path.join(ROOT, g, 'scope-not-there.json')
+  const r = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${missingPath}`] })
+  check(g, '显式路径不存在 ⇒ 提示出现', hasText(r.stdout, '[scope 读不出]'), r.stdout.slice(0, 500))
+  check(g, '显式路径不存在 ⇒ source=explicit（入口来源可机读）', !!r.json && r.json.scope.source === 'explicit', JSON.stringify(r.json && r.json.scope))
+  check(g, '显式路径不存在 ⇒ reason=unreadable', !!r.json && r.json.scope.reason === 'unreadable', JSON.stringify(r.json && r.json.scope))
+  check(g, '显式路径不存在 ⇒ readError 非空', !!r.json && r.json.scope.readError !== '', JSON.stringify(r.json && r.json.scope))
+  check(g, '显式路径不存在 ⇒ 不采用（usable=false / probed=false）', !!r.json && r.json.scope.usable === false && r.json.scope.probed === false)
+  check(g, '显式路径不存在 ⇒ path 保留用户原值', !!r.json && r.json.scope.path === missingPath, r.json && r.json.scope.path)
+  check(g, '显式路径不存在 ⇒ resolved 给出绝对路径', !!r.json && r.json.scope.resolved === path.resolve(missingPath), r.json && r.json.scope.resolved)
+  check(g, '显式路径不存在 ⇒ 回落全量口径', hasText(r.stdout, FULL_ROUND_TEXT))
+  check(g, '显式路径不存在 ⇒ 退出码 0（只提示不改判定）', r.exitCode === 0, 'exit=' + r.exitCode)
+  check(g, '显式路径不存在 ⇒ 不得误报「不是对象」/「为空」', !hasText(r.stdout, '[scope 不是对象]') && !hasText(r.stdout, '[scope 为空]'))
+}
+
+// ---- T22 N2：显式路径是目录 ⇒ 读不出提示（EISDIR）+ 回落全量 ---------------------
+{
+  const g = 'T22'
+  const dirScope = path.join(ROOT, g, 'scope-dir')
+  fs.mkdirSync(dirScope, { recursive: true })
+  const r = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${dirScope}`] })
+  check(g, '显式路径是目录 ⇒ 提示出现', hasText(r.stdout, '[scope 读不出]'), r.stdout.slice(0, 500))
+  check(g, '显式路径是目录 ⇒ readError 含 EISDIR', !!r.json && r.json.scope.readError.includes('EISDIR'), r.json && r.json.scope.readError)
+  check(g, '显式路径是目录 ⇒ source=explicit / reason=unreadable', !!r.json && r.json.scope.source === 'explicit' && r.json.scope.reason === 'unreadable')
+  check(g, '显式路径是目录 ⇒ 不采用（usable=false / probed=false）', !!r.json && r.json.scope.usable === false && r.json.scope.probed === false)
+  check(g, '显式路径是目录 ⇒ 回落全量口径', hasText(r.stdout, FULL_ROUND_TEXT))
+  check(g, '显式路径是目录 ⇒ 退出码 0（只提示不改判定）', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T23 N3：合法 JSON 但顶层非对象（7 种全测）⇒ 补提示 + 归因改准 --------------
+{
+  const g = 'T23'
+  const NON_OBJECTS = [
+    { id: 'null', label: 'null', raw: 'null', type: 'null' },
+    { id: 'false', label: 'false', raw: 'false', type: 'boolean' },
+    { id: 'zero', label: '0', raw: '0', type: 'number' },
+    { id: 'emptystr', label: '""（空串）', raw: '""', type: 'string' },
+    { id: 'emptyarr', label: '[]（空数组）', raw: '[]', type: 'array' },
+    { id: 'num123', label: '123', raw: '123', type: 'number' },
+    { id: 'strx', label: '"x"', raw: '"x"', type: 'string' }
+  ]
+  for (const c of NON_OBJECTS) {
+    const sp = writeScopeRaw(g, `scope-nonobj-${c.id}.json`, c.raw)
+    const r = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${sp}`] })
+    check(g, `非对象 ${c.label} ⇒ 提示出现（消掉静默回落）`, hasText(r.stdout, '[scope 不是对象]'), r.stdout.slice(0, 600))
+    check(g, `非对象 ${c.label} ⇒ 不得归因为「[scope 过期]」`, !hasText(r.stdout, '[scope 过期]'), r.stdout.slice(0, 600))
+    check(g, `非对象 ${c.label} ⇒ 归因类型为 ${c.type}`, hasText(r.stdout, `（读到 ${c.type}）`), r.stdout.slice(0, 600))
+    check(g, `非对象 ${c.label} ⇒ source=explicit / reason=not-object`, !!r.json && r.json.scope.source === 'explicit' && r.json.scope.reason === 'not-object', JSON.stringify(r.json && r.json.scope))
+    check(g, `非对象 ${c.label} ⇒ 不采用（usable=false / matchedCur=false）`, !!r.json && r.json.scope.usable === false && r.json.scope.matchedCur === false)
+    check(g, `非对象 ${c.label} ⇒ 回落全量口径`, hasText(r.stdout, FULL_ROUND_TEXT))
+    check(g, `非对象 ${c.label} ⇒ 退出码 0（只提示不改判定）`, r.exitCode === 0, 'exit=' + r.exitCode)
+  }
+}
+
+// ---- T24 N4：显式空值（--scope=）⇒ 不探测 + 不套用别的轮的 scope ------------------
+{
+  const g = 'T24'
+  // ① 空值，不给 --logs
+  const r1 = runTool(g, { prev: PREV5, cur: CUR1, args: ['--scope='] })
+  check(g, '空值（不给 --logs）⇒ 提示出现', hasText(r1.stdout, '[scope 为空]'), r1.stdout.slice(0, 600))
+  check(g, '空值（不给 --logs）⇒ source=empty / reason=empty', !!r1.json && r1.json.scope.source === 'empty' && r1.json.scope.reason === 'empty', JSON.stringify(r1.json && r1.json.scope))
+  check(g, '空值（不给 --logs）⇒ path 为空串', !!r1.json && r1.json.scope.path === '', JSON.stringify(r1.json && r1.json.scope))
+  check(g, '空值（不给 --logs）⇒ probed=false / usable=false', !!r1.json && r1.json.scope.probed === false && r1.json.scope.usable === false)
+  check(g, '空值（不给 --logs）⇒ 回落全量口径', hasText(r1.stdout, FULL_ROUND_TEXT))
+  check(g, '空值（不给 --logs）⇒ 退出码 0（只提示不改判定）', r1.exitCode === 0, 'exit=' + r1.exitCode)
+
+  // ② 空值 + --logs 指向**含可用 scope** 的目录 ⇒ 不得自动探测、不得套用别的轮的 scope
+  const logsWithScope = path.join(ROOT, g, 'logs-with-scope')
+  fs.mkdirSync(logsWithScope, { recursive: true })
+  fs.writeFileSync(path.join(logsWithScope, 'gui-run-scope.json'), JSON.stringify(SCOPE_USABLE_C25, null, 2), 'utf8')
+  const r2 = runTool(g, { prev: PREV5, cur: CUR1, args: ['--scope=', `--logs=${logsWithScope}`] })
+  check(g, '空值 + 含 scope 的 --logs ⇒ 提示出现', hasText(r2.stdout, '[scope 为空]'), r2.stdout.slice(0, 600))
+  check(g, '空值 + 含 scope 的 --logs ⇒ 不得自动探测（probed=false）', !!r2.json && r2.json.scope.probed === false, JSON.stringify(r2.json && r2.json.scope))
+  check(g, '空值 + 含 scope 的 --logs ⇒ 不得套用别的轮的 scope（usable=false / targeted=false）', !!r2.json && r2.json.scope.usable === false && r2.json.scope.targeted === false, JSON.stringify(r2.json && r2.json.scope))
+  check(g, '空值 + 含 scope 的 --logs ⇒ path 仍为空串', !!r2.json && r2.json.scope.path === '')
+  check(g, '空值 + 含 scope 的 --logs ⇒ stdout 不得出现「（自动探测）」', !hasText(r2.stdout, '（自动探测）'))
+  check(g, '空值 + 含 scope 的 --logs ⇒ 不得走定向口径（回落全量）', hasText(r2.stdout, FULL_ROUND_TEXT) && !hasText(r2.stdout, '本轮未跑（定向重跑范围外）'))
+  check(g, '空值 + 含 scope 的 --logs ⇒ 退出码 0', r2.exitCode === 0, 'exit=' + r2.exitCode)
+
+  // ③ 空值 + --logs 指向**不含 scope** 的目录
+  const logsNoScope = path.join(ROOT, g, 'logs-no-scope')
+  fs.mkdirSync(logsNoScope, { recursive: true })
+  const r3 = runTool(g, { prev: PREV5, cur: CUR1, args: ['--scope=', `--logs=${logsNoScope}`] })
+  check(g, '空值 + 无 scope 的 --logs ⇒ 提示出现', hasText(r3.stdout, '[scope 为空]'))
+  check(g, '空值 + 无 scope 的 --logs ⇒ source=empty / usable=false', !!r3.json && r3.json.scope.source === 'empty' && r3.json.scope.usable === false)
+
+  // ④ 与「压根没给 --scope」必须可区分
+  const r4 = runTool(g, { prev: PREV5, cur: CUR1 })
+  check(g, '「没给 --scope」⇒ source=none（与 empty 可区分）', !!r4.json && r4.json.scope.source === 'none', JSON.stringify(r4.json && r4.json.scope))
+  check(g, '「没给 --scope」⇒ reason=none', !!r4.json && r4.json.scope.reason === 'none')
+  check(g, '「没给 --scope」⇒ 不得出现「[scope 为空]」提示', !hasText(r4.stdout, '[scope 为空]'))
+}
+
+// ---- T25 N5：相对路径 ⇒ 按 cwd 解析，口径可见（不改解析行为） --------------------
+{
+  const g = 'T25'
+  const base = path.join(ROOT, g)
+  fs.mkdirSync(path.join(base, 'fix'), { recursive: true })
+  fs.writeFileSync(path.join(base, 'fix', 'scope-ok.json'), JSON.stringify(SCOPE_USABLE_C25, null, 2), 'utf8')
+  // ① cwd = base ⇒ 相对路径命中
+  const r1 = runTool(g, { prev: PREV5, cur: CUR1, args: ['--scope=fix/scope-ok.json'], cwd: base })
+  check(g, '相对路径（cwd 内命中）⇒ source=explicit', !!r1.json && r1.json.scope.source === 'explicit', JSON.stringify(r1.json && r1.json.scope))
+  check(g, '相对路径（cwd 内命中）⇒ relative=true', !!r1.json && r1.json.scope.relative === true)
+  check(g, '相对路径（cwd 内命中）⇒ path 保留用户原值（不被改写成绝对路径）', !!r1.json && r1.json.scope.path === 'fix/scope-ok.json', r1.json && r1.json.scope.path)
+  check(g, '相对路径（cwd 内命中）⇒ resolved = 按 cwd 解析出的绝对路径', !!r1.json && r1.json.scope.resolved === path.resolve(base, 'fix/scope-ok.json'), r1.json && r1.json.scope.resolved)
+  check(g, '相对路径（cwd 内命中）⇒ scope 照常可用（usable/matchedCur=true）', !!r1.json && r1.json.scope.usable === true && r1.json.scope.matchedCur === true)
+  check(g, '相对路径（cwd 内命中）⇒ stdout 标出相对路径解析口径', hasText(r1.stdout, '（显式指定·相对路径按当前工作目录解析）'), r1.stdout.slice(0, 800))
+  // ② 同一相对串换 cwd ⇒ 读不出 + 有提示（不得静默套用）
+  const other = path.join(base, 'other')
+  fs.mkdirSync(other, { recursive: true })
+  const r2 = runTool(g, { prev: PREV5, cur: CUR1, args: ['--scope=fix/scope-ok.json'], cwd: other })
+  check(g, '相对路径（换 cwd）⇒ 读不出且有提示（不得静默套用）', hasText(r2.stdout, '[scope 读不出]') && !!r2.json && r2.json.scope.usable === false, r2.stdout.slice(0, 600))
+  check(g, '相对路径（换 cwd）⇒ reason=unreadable', !!r2.json && r2.json.scope.reason === 'unreadable', JSON.stringify(r2.json && r2.json.scope))
+  check(g, '相对路径（换 cwd）⇒ resolved 随 cwd 改变（解析基准可见）', !!r2.json && r2.json.scope.resolved === path.resolve(other, 'fix/scope-ok.json'), r2.json && r2.json.scope.resolved)
+  // ③ 绝对路径 ⇒ relative=false
+  const abs = path.join(base, 'fix', 'scope-ok.json')
+  const r3 = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${abs}`] })
+  check(g, '绝对路径 ⇒ relative=false', !!r3.json && r3.json.scope.relative === false)
+  check(g, '绝对路径 ⇒ resolved = 该绝对路径', !!r3.json && r3.json.scope.resolved === path.resolve(abs))
+  check(g, '绝对路径 ⇒ 退出码 0', r3.exitCode === 0, 'exit=' + r3.exitCode)
+}
+
+// ---- T26 N6：显式 scope 不给 --logs ⇒ 照常参与判定 + 入口标记 --------------------
+{
+  const g = 'T26'
+  const sp = writeScopeRaw(g, 'scope-usable.json', JSON.stringify(SCOPE_USABLE_C25, null, 2))
+  const r = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${sp}`] })
+  check(g, '显式 scope（不给 --logs）⇒ source=explicit', !!r.json && r.json.scope.source === 'explicit', JSON.stringify(r.json && r.json.scope))
+  check(g, '显式 scope（不给 --logs）⇒ probed=false', !!r.json && r.json.scope.probed === false)
+  check(g, '显式 scope（不给 --logs）⇒ 照常参与判定（usable/matchedCur/targeted 全 true）', !!r.json && r.json.scope.usable === true && r.json.scope.matchedCur === true && r.json.scope.targeted === true, JSON.stringify(r.json && r.json.scope))
+  check(g, '显式 scope（不给 --logs）⇒ stdout scope 段带「（显式指定）」', hasText(r.stdout, '（显式指定）'), r.stdout.slice(0, 900))
+  check(g, '显式 scope（不给 --logs）⇒ stdout 不得带「（自动探测）」', !hasText(r.stdout, '（自动探测）'))
+  check(g, '显式 scope（不给 --logs）⇒ 定向口径照旧生效', hasText(r.stdout, '本轮未跑（定向重跑范围外）4 项'))
+  check(g, '显式 scope（不给 --logs）⇒ 退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T27 N7：显式 scope 可用（+ --logs 在场）⇒ 与探测入口可区分 -------------------
+{
+  const g = 'T27'
+  const sp = writeScopeRaw(g, 'scope-usable.json', JSON.stringify(SCOPE_USABLE_C25, null, 2))
+  const logsDir = path.join(ROOT, g, 'logs')
+  fs.mkdirSync(logsDir, { recursive: true })
+  // 日志目录里放**另一轮**的（过期的）scope ⇒ 显式必须优先于探测
+  fs.writeFileSync(path.join(logsDir, 'gui-run-scope.json'), JSON.stringify({ ...SCOPE_USABLE_C25, ran: ['zzz-e2e.cjs'] }, null, 2), 'utf8')
+  const r = runTool(g, { prev: PREV5, cur: CUR1, args: [`--scope=${sp}`, `--logs=${logsDir}`] })
+  check(g, '显式可用 + --logs 在场 ⇒ source=explicit（显式优先于探测）', !!r.json && r.json.scope.source === 'explicit', JSON.stringify(r.json && r.json.scope))
+  check(g, '显式可用 + --logs 在场 ⇒ probed=false', !!r.json && r.json.scope.probed === false)
+  check(g, '显式可用 + --logs 在场 ⇒ path = 用户给的原值', !!r.json && r.json.scope.path === sp, r.json && r.json.scope.path)
+  check(g, '显式可用 + --logs 在场 ⇒ resolved = 绝对路径', !!r.json && r.json.scope.resolved === path.resolve(sp))
+  check(g, '显式可用 + --logs 在场 ⇒ usable=true / reason=usable', !!r.json && r.json.scope.usable === true && r.json.scope.reason === 'usable')
+  check(g, '显式可用 + --logs 在场 ⇒ stdout 带「（显式指定）」', hasText(r.stdout, '（显式指定）'), r.stdout.slice(0, 900))
+  check(g, '显式可用 + --logs 在场 ⇒ stdout 不带「（自动探测）」', !hasText(r.stdout, '（自动探测）'))
+  check(g, '显式可用 + --logs 在场 ⇒ 定向口径生效', hasText(r.stdout, '本轮未跑（定向重跑范围外）4 项'))
+
+  // 同一 --logs，走探测入口 ⇒ source=probed ⇒ 两条入口在 --json 上可区分
+  const r2 = runTool(g, { prev: PREV5, cur: CUR1, args: [`--logs=${logsDir}`] })
+  check(g, '自动探测入口 ⇒ source=probed / probed=true', !!r2.json && r2.json.scope.source === 'probed' && r2.json.scope.probed === true, JSON.stringify(r2.json && r2.json.scope))
+  check(g, '两条入口在 --json 上可区分（source 不同）', !!r.json && !!r2.json && r.json.scope.source !== r2.json.scope.source)
+  check(g, '自动探测入口（探测到过期 scope）⇒ 回落全量口径', hasText(r2.stdout, FULL_ROUND_TEXT))
 }
 
 console.log('')

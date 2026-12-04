@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C25 ring 2: implementation of explicit --scope= negative cases (differ + selftest only)",
+    "session_id": "01a240fd-ade8-70a5-ad46-3a136fe220a9",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/regress-diff.cjs",
+      "tools/regress-diff-selftest.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/c25-stage2-*.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "stage-2-inventory.md landed with: tools/regress-diff.cjs changed additively (75 insertions / 4 deletions; the 4 replaced lines are structural only - probe guard '!scopePath && logsDir' -> 'scopeSource===\\'none\\' && logsDir', the 'if (scopeReadError)' branch head replaced by the new 'scopeSource===\\'empty\\'' branch, the scope stdout line replaced by a scopeTag variable, and 'ran: scopeRan' gaining the 5 new --json fields); new --json.scope.source (explicit|probed|empty|none) makes the two entry paths machine-distinguishable and additionally separates 'explicit empty' from 'not given'; explicit empty --scope= no longer auto-probes (the N4 silent adoption of another round's scope is eliminated) and prints the new '[scope 为空]' hint; a legal-JSON-but-non-object scope (null/false/0/\"\"/[]/123/\"x\") now hits the new '[scope 不是对象]' branch instead of being silent (falsy) or misattributed to '[scope 过期]' (truthy); relative-path semantics DEFINED and made visible (resolved = cwd-resolved absolute path, relative flag, stdout tag '（显式指定·相对路径按当前工作目录解析）') without changing parsing behaviour; the five existing judgement functions (scopeMatchesCur/scopeUsable/isTargetedRound/missingPlanned/missingOutside) are byte-identical to HEAD (md5 compared) and the two existing hint strings '[scope 读不出] …' / '[scope 过期] …' plus the probe marker '（自动探测）' are byte-identical; 7/7 old-usage and probe-path stdout snapshots are byte-identical before vs after (diffed, not eyeballed) and 8/8 --json legacy projections (existing fields only) are byte-identical; selftest is 185 PASS / 0 FAIL with the existing T1-T20 byte-preserved (numstat +218/-0, pure addition) and new T21-T27 adding 113 assertions covering N1-N7; N1-N7 real-run evidence with before/after pairs under C:/Temp/c25-stage2-n1n7 (red line: not deleted) and byte-diff snapshots under C:/Temp/c25-stage2-snap; zero product/suite/.ps1/dependency changes (package.json clean, 4 .ps1 clean, no suites/** or electron/**/src/**/resources/** tracked change); no git write performed; full L1 not run (baseline 3202/0/4 retained); 9223 untouched, no process killed, 8898 in-place fixture left as is"
+  }
+}
