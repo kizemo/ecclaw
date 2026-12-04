@@ -49,6 +49,9 @@ const path = require('node:path')
 const net = require('node:net')
 const crypto = require('node:crypto')
 const { execFileSync, spawn } = require('node:child_process')
+// C27：PS 子进程输出统一走解码层（UTF-8 优先 + GBK 回退，判据见 tools/lib/ps-decode.cjs）。
+// 捕获形态 = Buffer（原始字节可恢复）；解码语义由解码层单一真源决定，本文件不改其语义。
+const { decodePsOutput } = require('./lib/ps-decode.cjs')
 
 /** 仓内夹具目录（真源） */
 const FIXTURES_DIR = path.join(__dirname, 'fixtures')
@@ -153,11 +156,17 @@ function findPortOwnerDetail(port) {
   ].join(' ')
   let out = ''
   try {
-    out = execFileSync('powershell.exe', ['-NoProfile', '-Command', script], {
-      encoding: 'utf8',
-      timeout: 20000,
-      windowsHide: true
-    })
+    // C27：改 Buffer 捕获 + 既有解码层。
+    //   旧形态（encoding:'utf8'）会把 PS5.1 的 cp936 字节按 UTF-8 硬解 ⇒ U+FFFD ⇒ 原始字节不可恢复；
+    //   新形态先拿原始字节，再交给 tools/lib/ps-decode.cjs（utf8-first + gbk 回退）。
+    //   PS 脚本 / '|' 分隔符 / 字段顺序 / 默认 stdio（stderr 仍继承父控制台）/ catch⇒null 全部逐字不变。
+    out = decodePsOutput(
+      execFileSync('powershell.exe', ['-NoProfile', '-Command', script], {
+        encoding: 'buffer',
+        timeout: 20000,
+        windowsHide: true
+      })
+    )
   } catch {
     return null
   }
