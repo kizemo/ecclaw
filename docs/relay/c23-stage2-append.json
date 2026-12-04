@@ -1,0 +1,19 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C23 stage-2 card A implementation (replay cap 2000->50000, pagination-to-full retrieval)",
+    "session_id": "8b58acd2-5f86-43ef-a312-29b3a6aacf43",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "electron/main/host-events.ts",
+      "resources/mcp/host-server.mjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c22-inventory.md",
+      "docs/relay/c23-stage2-*.json"
+    ],
+    "acceptance": "card A implemented exactly per stage-1 s1.2 table (2 files 3 spots: host-events.ts L409 cap 2000->50000 + L403 comment sync + host-server.mjs L424 schema description, no new params, array return shape kept, MCP count stays 27); phase3r-e2e sandbox single run 31 PASS / 0 FAIL with C2 green (total=2330 vs replay single-kind=2330) and B3 green (union 7294, cap not hit), zero assertion edits; pnpm typecheck RC0 + pnpm build success; card B files untouched this ring; C22 stage-2 artifact archived as stage-2-c22-inventory.md (copy not delete) before overwrite"
+  },
+  "sessions_append": [
+    "8b58acd2-5f86-43ef-a312-29b3a6aacf43"
+  ]
+}

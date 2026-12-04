@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": "5",
+    "title": "C23 stage-5 FINAL ring (poll-subscribe P3 drain-anchor hardening + full L1 final baseline + closeout general ledger + terminal status=done)",
+    "session_id": "5833a9bc-afee-4ac4-8680-8864ec2935cc",
+    "artifact": "docs/relay/stage-5-inventory.md",
+    "write_set": [
+      "tools/suites/poll-subscribe-e2e.cjs",
+      "docs/relay/stage-5-inventory.md",
+      "docs/relay/c23-stage5-*.json"
+    ],
+    "acceptance": "final ring per plan s-ring5 + ring-4 hint: (1) P3 drain anchor hardened in tools/suites/poll-subscribe-e2e.cjs ONLY - drain cursor anchored at stop-time live tail via ecclaw_event_summary byPackage[].lastSeq max (bounded single call, fallback to e3.seq on summary failure = C22 behavior), assertion names + nullSeen verdict semantics ZERO change, no relaxation, no deletion, no new suite files; (2) triple-proof: sandbox single-run poll-subscribe 3 rounds 7/0 green including high-load preamble (whitelist-e2e 5/0 run before r2), anchor evidence summary-tail=910255/910264 in r1/r2 logs; gate self-tests 142/0 + 72/0 re-run; FULL L1 re-run (suite changed => mandatory) for final baseline, expect P3 healed and differ vs c23-stage4/l1 added=[]; (3) closeout general ledger stage-5-inventory.md = five-ring ledger + goal-sentence clause-by-clause closure + full-chain redline re-check (product 7-file write set cites ring-1 s2.4 authorization for human review) + final baseline sentence + human handoff checklist; no C22 stage-5 namesake exists (C22/C21 were 4-ring chains, empty set recorded honestly); (4) terminal ledger: append_stage FIRST then ONE patch stage_done=5 + set_status=done + bump_current_stage + next_session_id empty; do NOT start any next session; release chain lock; (5) zero git writes, zero deletions, zero questions; card A/B product files and all other suites hands-off this ring"
+  },
+  "sessions_append": [
+    "5833a9bc-afee-4ac4-8680-8864ec2935cc"
+  ]
+}

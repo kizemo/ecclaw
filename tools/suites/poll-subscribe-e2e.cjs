@@ -194,7 +194,20 @@ function cdpClient(ws) {
   // （keepalive 页、demo 页 page 事件）也仍可能流动。故排干 = 有界耗尽（上限 5→10，只补预算）
   // 直至流静默返回 null；真泄漏（stop 后 observe 无限续产）由预算耗尽 nullSeen=false 判红。
   // nullSeen 判据不变。
+  // C23 环5 加固（P3）：满负载下 nextObserveEvent(0) 从全局流「最旧保留事件」起跳取样，
+  // e1~e3 可能全部落在停机前积压里（C23 环 4 全量 L1 实测：残留 10 条、null=false，预算
+  // 在到达活尾前被积压耗尽；C22 已裁定非产品泄漏）。修法 = 排干锚点改为 **stop 时刻活尾**：
+  // 用 ecclaw_event_summary 的 byPackage[].lastSeq 取已落盘事件库当前最大 seq 作锚，
+  // 排干循环只度量 stop 之后的新产出；summary 失败/为空则回退 e3.seq 旧锚（行为退回 C22 版）。
+  // 断言名与 nullSeen 判定语义零改动：真泄漏（stop 后 observe 无限续产）仍由预算 10 耗尽
+  // nullSeen=false 判红，不放宽、不删、不新建套件。
   let cursor = e3?.seq ?? 0
+  let tailAnchor = 'e3-fallback'
+  try {
+    const summary = await call('ecclaw_event_summary', {})
+    const tailSeq = (summary?.byPackage ?? []).reduce((m, p) => Math.max(m, p?.lastSeq ?? 0), 0)
+    if (tailSeq > cursor) { cursor = tailSeq; tailAnchor = `summary-tail=${tailSeq}` }
+  } catch {}
   let drained = 0
   let inflight = 0
   let nullSeen = false
@@ -205,7 +218,7 @@ function cdpClient(ws) {
     if (ev.kind === 'observe') inflight++
     else drained++
   }
-  console.log(`[7] 停止后排干：残留 ${drained + inflight} 条（在飞 observe ${inflight}），最终 null = ${nullSeen}`)
+  console.log(`[7] 停止后排干：锚点 ${tailAnchor}，残留 ${drained + inflight} 条（在飞 observe ${inflight}），最终 null = ${nullSeen}`)
   const okStop = nullSeen
   record('watch_stop 后不再产出新事件', okStop, `残留 ${drained + inflight} 条，null=${nullSeen}`)
 

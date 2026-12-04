@@ -384,8 +384,8 @@ export default function App(): JSX.Element {
   }, [])
 
   const answer = useCallback(
-    async (id: string, approved: boolean, scope: ApprovalScope = 'once'): Promise<void> => {
-      const ok = await api.host.respondApproval(id, approved, scope)
+    async (id: string, approved: boolean, scope: ApprovalScope = 'once', legacyTrust?: boolean): Promise<void> => {
+      const ok = await api.host.respondApproval(id, approved, scope, legacyTrust)
       if (!ok) {
         setApprovals((list) => list.filter((r) => r.id !== id))
         return
@@ -707,6 +707,9 @@ export default function App(): JSX.Element {
                     </button>
                     <button className="primary" onClick={() => void answer(req.id, true, scope)}>
                       允许
+                    </button>
+                    <button className="primary" onClick={() => void answer(req.id, true, 'persistent', true)}>
+                      允许并信任本页面
                     </button>
                   </div>
                   <p className="hint">

@@ -233,8 +233,8 @@ const api: EcclawApi & { window: DetachedWindowControls } = {
     pendingApprovals: (): Promise<WriteApproval[]> => ipcRenderer.invoke('host:write-approvals'),
     approvalStatus: (id: string): Promise<WriteApproval | null> =>
       ipcRenderer.invoke('host:write-approval-status', id),
-    respondApproval: (id: string, approved: boolean, scope?: ApprovalScope): Promise<boolean> =>
-      ipcRenderer.invoke('host:write-approval-respond', id, approved, scope ?? 'once'),
+    respondApproval: (id: string, approved: boolean, scope?: ApprovalScope, legacyTrust?: boolean): Promise<boolean> =>
+      ipcRenderer.invoke('host:write-approval-respond', id, approved, scope ?? 'once', legacyTrust === true),
     guardAllowlist: (): Promise<AllowRule[]> => ipcRenderer.invoke('host:write-guard-allowlist'),
     guardRuleGroups: (): Promise<GuardRuleGroups> =>
       ipcRenderer.invoke('host:write-guard-rule-groups'),

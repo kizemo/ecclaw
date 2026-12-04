@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（167 个阶段） | §5.x 各小节，§5.172 为最新 |
+| 逐阶段交付流水（168 个阶段） | §5.x 各小节，§5.173 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6303,6 +6303,45 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
   并入库；`relay-watch.ps1` 入库（`.watch-state.json` 运行时状态不入库）；**缺陷卡 A + 卡 B 裁决为同链修复**
   ⇒ 下一链主线候选 = 产品侧修复（需人工批产品写集）。
 
+## 5.173 缺陷卡 A/B 产品修复 + poll-subscribe P3 锚点加固（第一百六十八阶段 · 接力 C23 链 Stage 1–5）
+
+> **接力链 stage 1–5**（链 `relay-chain-20261204-002630` / tag `1204-0026`，5/5 done，锁已释放，看门狗见 `ledger_terminal` 正常退出）；
+> 计划 `docs/plan-relay-next20.md`（B33：用户裁决「缺陷卡 A + 卡 B 同链修复」）；
+> 证据 `docs/relay/stage-{1,2,3,4,5}-inventory.md`（C22 同名产物已归档 `stage-{1,2,3,4}-c22-inventory.md`；
+> C22/C21 为四环链，**无 stage-5 同名文件可归档**，如实登记为空集）。
+> **终版 L1 基线 = 3202 PASS / 0 FAIL / 4 SKIP（107 套 · 0 红套件）**；补齐 7 套仓外夹具后可比口径 **≈3272 / 0 / 4**。
+
+- **目标**：卡 A 统一 `event_summary.total`（全量语义）与 `event_replay` 单类上限的对账口径（产品侧，不放宽断言）；
+  卡 B 修复 whitelist 路径「票据终态推进 + 白名单持久化落盘」链路（产品侧）；环 5 加固 poll-subscribe P3 排干锚点（套件写集）。
+  红线：不改 MCP 工具数（恒 27）、零新增依赖、零断言放宽、零新建套件。
+- **卡 A（环 2）**：`replayHostEvents` 钳点 **2000 → 50000**（默认 200 不变）+ `host-server.mjs` schema 描述同步；
+  `total` 全量语义零改动、`sinceSeq`/`untilSeq` 分页游标本就存在、数组返回形状不变
+  ⇒ phase3r C2 `total=2377 = 回放单类 2377`，**断言一字未改**转绿（30/1 → 31/0）。语料余量 ≈21×。
+  已知边界：**单类事件 >50000 时 C2 会再红**（L1 会检出，已登记）。
+- **卡 B（环 3）**：恢复**从未存在于 src 的专用按钮**「允许并信任本页面」（环 1 `git f5c1da4` 铁证：套件按 2026-11-02 设计文档写成，
+  UI 实际发布的是范围下拉 + 通用「允许」）+ `legacyTrust` 可选参贯通 5 文件（`src/App.tsx` → `electron/preload/index.ts`
+  → `electron/shared/types.ts` → `electron/main/index.ts` → `electron/main/write-guard.ts`）；`allowSite` 新增 `format:'string'`
+  旧格式落盘（仅 plain 规则：domain ∧ all ∧ persistent ∧ 无 path，否则回落对象；去重仍走 `sameRule`）
+  ⇒ whitelist-e2e **1/4 → 5/0**（单跑 + 满负载双证）；scope-e2e **15/0**（对象格式断言仍绿 = 双通道格式隔离）、
+  agent-guard-e2e **7/0** 未染红。已知边界：**raw 白名单已有等价对象规则时字符串不追加**（真实 profile 实测为空，未触发）。
+- **环 5（P3 加固）**：排干锚点改锚「stop 时刻活尾」（`ecclaw_event_summary` 的 `byPackage[].lastSeq` 最大值，
+  一次有界调用；summary 失败回退旧锚 = C22 行为），断言名与 `nullSeen` 语义零改动、**非放宽**（真泄漏仍会耗尽预算 10 判红）
+  ⇒ 单跑 3 轮 **7/0 ×3**（含高负载前导）+ 满负载转绿（`summary-tail=910361`，残留 0）。
+- **实测对拍**：全量 L1 **3202/0/4**（107 套，0 红套件），差分器 vs C23 环 4 `added=[]`、`healed=poll-subscribe 6/1 → 7/0`；
+  门禁 **142/0** · 差分器自测 **72/0** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP 恒 **27** · 零新增依赖 ·
+  `.ps1` 零字节改动 · 无写集扩散（tracked 改动 = 产品 7 + 套件 1 + 链文档）。
+  **C22 起点 6 条红（phase3r 1 + whitelist 4 + poll-subscribe P3 1）全部清零。**
+- **产品写集越界说明（交人工复核）**：卡 B 修复必然越过 `electron/main`（`src/App.tsx` / `electron/preload/index.ts` /
+  `electron/shared/types.ts`），依据环 1 §2.4 授权论证（B33 Q2「全链授权产品码修复」+ 红线「仅限实现两处修复所必需的文件」
+  = 行为清单而非目录清单）；改动为**可选参、默认路径零行为变化、完全可回退**。激活会话已 diff 复核认可（8 文件 +48/−18，与链内声明逐字一致）。
+- **事故登记（环 4 §6.1）**：探查跑批器用法时用 `--help`，跑批器把未知参数当「无参」→ **误起真全量跑批 ~3 分钟**
+  （TaskStop + 4 个孤儿 electron 核实后清理；根目录半程日志 `gui-phase100~106-e2e.log` / `fixture-generation.json` 与陈旧
+  `gui-runner.lock` **留置不删**）；正式 L1 用隔离日志目录重跑，**零污染**。
+  教训：**跑批器无 `--help`，探查用法只读文件头注释**。
+- **交人工**：git commit + push（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删）；活台账 `docs/relay.json` **move** 腾位；
+  观察项：`.watch-state.json` 不入库（沿用 C22 裁决）· 两个仓外 ENV_MISS 夹具补齐可再收 ~70 PASS ·
+  `C:/Temp/ecclaw-verify` 根目录半程日志**只许人工点名删除**。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6336,6 +6375,16 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-04 · C23）**：接力链 C23「缺陷卡 A + B 产品修复」五环收官（§5.173 / 第一百六十八阶段），
+**C22 起点 6 条红全部清零**：卡 A（`replayHostEvents` 钳点 2000 → 50000，`total` 全量语义不变）⇒ phase3r **30/1 → 31/0**；
+卡 B（恢复「允许并信任本页面」专用按钮 + `legacyTrust` 贯通 5 文件 + `allowSite` `format:'string'` 旧格式落盘）
+⇒ whitelist-e2e **1/4 → 5/0**，scope-e2e **15/0**、agent-guard-e2e **7/0** 未染红；环 5 poll-subscribe P3 排干锚点加固 ⇒ **6/1 → 7/0**。
+**L1 终版基线 = 3202 PASS / 0 FAIL / 4 SKIP（107 套 · 0 红套件）**，补齐 7 套仓外夹具后可比口径 **≈3272 / 0 / 4**
+（**替代 3200/1/5 与 3196/6/4**）。门禁 **142/0** · 差分器 **72/0** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** ·
+零新增依赖 · 零断言放宽 · 零新建套件 · `.ps1` 零字节改动。
+已知边界：单类事件 >50000 时 phase3r C2 会再红 · raw 白名单已有等价对象规则时字符串不追加。
+产品写集越过 `electron/main`（App.tsx / preload / shared types）依据环 1 §2.4 授权，可选参、默认路径零行为变化、可回退。**C22 的成果继续在位**：
 
 **当前状态（2026-12-04 · C22）**：接力链 C22「红点真因取证」四环收官（§5.172 / 第一百六十七阶段），
 **8 个基线 FAIL 全部裁定**：3 条 poll-subscribe = **套件脆弱断言**（环 2 已字节级加固，环 3 实测 4/3 → 6/1）、

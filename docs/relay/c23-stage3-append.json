@@ -1,0 +1,22 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C23 stage-3 card B implementation (dedicated trust button + legacy string allowlist write, dual-channel format isolation)",
+    "session_id": "7ab2d98e-5323-47a3-9007-0a920114443e",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "src/App.tsx",
+      "electron/preload/index.ts",
+      "electron/shared/types.ts",
+      "electron/main/index.ts",
+      "electron/main/write-guard.ts",
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c22-inventory.md",
+      "docs/relay/c23-stage3-*.json"
+    ],
+    "acceptance": "card B implemented exactly per stage-1 s2.3 table (5 files, dual-channel format isolation): src/App.tsx dedicated button 允许并信任本页面 next to 允许 (onClick answer(req.id,true,'persistent',true)) + answer optional 4th param legacyTrust passed through; electron/preload/index.ts respondApproval proxy optional legacyTrust; electron/shared/types.ts signature sync; electron/main/index.ts IPC handler resolveWriteApproval(id, approved, scope ?? 'once', legacyTrust === true); electron/main/write-guard.ts resolveWriteApproval 4th param -> allowSite format option ('string' only for plain domain/all/persistent/no-path rules appending host STRING to raw disk list, non-plain falls back to object, dedup still normalized sameRule, default path zero behavior change); whitelist-e2e sandbox single run 5 PASS / 0 FAIL (C22 baseline 1/4, all four card-B defects green); scope-e2e p1/p2/p3 15/0 (L273 object-entry assertion stays green proving dual-channel isolation) and agent-guard-e2e 7/0 not reddened; pnpm typecheck + pnpm build RC0; zero assertion/suite edits, zero new suites, MCP count untouched (host-server.mjs zero touch this ring); card A files untouched (per-ring attribution); C22 stage-3 artifact archived as stage-3-c22-inventory.md (copy not delete) before overwrite"
+  },
+  "sessions_append": [
+    "7ab2d98e-5323-47a3-9007-0a920114443e"
+  ]
+}

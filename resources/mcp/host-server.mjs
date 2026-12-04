@@ -421,7 +421,7 @@ const TOOLS = [
           items: { type: 'string', enum: ['observe', 'approval', 'page'] },
           description: '可选：只看这几类事件（多选）。比 kind 优先；不给 = 不限'
         },
-        limit: { type: 'number', description: '最多返回多少条（默认 200，上限 2000）' }
+        limit: { type: 'number', description: '最多返回多少条（默认 200，上限 50000；再大语料用 sinceSeq 游标分页取满）' }
       },
       additionalProperties: false
     }

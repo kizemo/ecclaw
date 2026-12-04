@@ -1349,8 +1349,8 @@ export interface EcclawApi {
     pendingApprovals(): Promise<WriteApproval[]>
     /** 查一张写操作票据的状态与结果（agent 轮询用） */
     approvalStatus(id: string): Promise<WriteApproval | null>
-    /** 回应一次写操作确认（scope 决定顺带记住多少信任：once/session/persistent/persistent-scroll） */
-    respondApproval(id: string, approved: boolean, scope?: ApprovalScope): Promise<boolean>
+    /** 回应一次写操作确认（scope 决定顺带记住多少信任：once/session/persistent/persistent-scroll；legacyTrust=旧格式字符串落盘，仅「允许并信任本页面」按钮用） */
+    respondApproval(id: string, approved: boolean, scope?: ApprovalScope, legacyTrust?: boolean): Promise<boolean>
     /** 当前白名单条目（含仅本次会话有效的） */
     guardAllowlist(): Promise<AllowRule[]>
     /** 当前信任规则分组（本次会话 / 永久） */

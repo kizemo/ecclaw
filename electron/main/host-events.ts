@@ -400,13 +400,13 @@ class SeqSelector {
 /**
  * 回放历史事件。
  * 过滤条件都是可选的：sinceSeq / untilSeq / sinceAt / untilAt / packageId / pageId / kind。
- * 结果**按 seq 升序**返回（最多 limit 条，默认 200、上限 2000）。
+ * 结果**按 seq 升序**返回（最多 limit 条，默认 200、上限 50000）。
  *
  * 第十四阶段修正：以前是「按文件顺序返回」，与「按 seq 升序」的注释不符 ——
  * 落盘里存在多个 seq 空间时，agent 拿「返回列表最后一条的 seq」当游标会踩坑。
  */
 export function replayHostEvents(filter: HostEventFilter & { limit?: number }): HostEvent[] {
-  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 2000)
+  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 50000)
   const selector = new SeqSelector(limit)
   scanDiskEvents(filter, (event) => {
     selector.offer(event)

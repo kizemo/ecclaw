@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C23 stage-1 line-level root-cause drill-down and fix plans for cards A/B (zero changes)",
+    "session_id": "b56a2ed3-a47e-4e15-ba35-673e50429f8b",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c22-inventory.md",
+      "docs/relay/c23-stage1-*.json"
+    ],
+    "acceptance": "stage-1-inventory.md landed with line-level root causes and fix plans for both defect cards, zero product/suite/runner/differ/.ps1 changes; card A: sole clamp point proven at host-events.ts L409 (limit min(...,2000)) vs summary total full-scan count L449/454, fix = raise cap to 50000 + schema description update in host-server.mjs L424 (no new params, sinceSeq pagination already exists, array return shape preserved, all 4 call sites backward compatible); card B: plan hypothesis CORRECTED by drill-down - ticket state machine and persistence write point are INTACT (scope-e2e green proves same resolveWriteApproval/allowSite/runner chain), real break #1 = dedicated button text never existed in src (git grep f5c1da4 proves suite was written against the 2026-11-02 design doc, UI shipped scope dropdown instead) so watchdog never clicks and ticket stays pending, real break #2 = latent disk-format conflict (whitelist-e2e asserts string entry, scope-e2e L273 asserts object entry, single format cannot satisfy both frozen assertions), fix = restore dedicated button writing legacy string format via optional legacyTrust flag threaded through 5 files (App.tsx, preload, types, index.ts L653, write-guard.ts allowSite format option) while select+allow path keeps object format; write-set authorization for src/preload/types argued from B33 Q2 ruling verbatim plus redline phrase 'only files necessary for the two fixes' (behavior list not directory list), recorded for human review, changes incremental and fully revertible; C22 stage-1 artifact archived as stage-1-c22-inventory.md (copy not delete) before overwrite"
+  }
+}

@@ -1,10 +1,10 @@
-# C22 · Stage 4 —— 收尾交接（收官总账 · 链闭环）
+# C23 · Stage 4 —— 实测对拍 + 全量 L1 立新基线（纯测量环）
 
-> 链 `relay-chain-20261203-200456` · 标签 `[1203-2004]` · 环 4/4（relay-04of04，**末环**，无 relay-05of04）· session `01a23c8a-09e6-771c-9cb7-2dd43f5ec232` · 2026-12-03 23:3x–23:5x
-> 目标：**C22 = 红点真因取证**——对 L1 的 8 个既存 FAIL 与 C17 那 5 条红点做清单化 + 沙箱复现 + 真因裁定；仅允许对裁定为「脆弱」的套件既有断言做字节级加固，产品码零改动。
-> 计划真源：`docs/plan-relay-next19.md`（C22 四环设计 · 环 4）· 上环产物：`docs/relay/stage-3-inventory.md`
-> 同名归档：C21 的 `stage-4-inventory.md`（22394 B）已先 `Copy-Item` 为 `docs/relay/stage-4-c21-inventory.md`（**复制，原件未删**）⇒ C21 四环归档集 `stage-{1,2,3,4}-c21-inventory.md` 就此补齐。
-> 本环性质：**收官总账 + 台账终态（一笔 patch）+ 释放锁**；**零代码改动、零 git 写、不起下一环**。
+> 链 `relay-chain-20261204-002630` · 标签 `[1204-0026]` · 环 4/5（relay-04of05）· session `cda8fc0e-7c09-4fdc-9c70-0d0aa764ccfd` · 2026-12-04 01:21–02:0x
+> 目标：C23 = 缺陷卡 A + B 产品修复链（目标句全文见 `docs/relay.json` goal / `docs/plan-relay-next20.md` §B33）。
+> 本环性质：**纯测量**——零产品码改动、零套件改动、零断言改动、零 git 写、零删除。
+> 同名归档：C22 的 `stage-4-inventory.md`（16150 B）已先 `Copy-Item` 为 `docs/relay/stage-4-c22-inventory.md`（**复制，原件未删**）⇒ C22 四环归档集 `stage-{1,2,3,4}-c22-inventory.md` 就此补齐。
+> 上环产物：`docs/relay/stage-3-inventory.md`（卡 B 实施）· 计划真源：`docs/plan-relay-next20.md`
 
 ---
 
@@ -12,146 +12,98 @@
 
 | # | 结论 | 性质 |
 |---|---|---|
-| C1 | **8 个基线 FAIL 全部裁定**：3 条「套件脆弱断言」（poll-subscribe P1/P2/P3，已字节级加固）、4 条「产品真缺陷疑似」（whitelist，缺陷卡 B）、1 条「产品真缺陷」（phase3r 上限口径，缺陷卡 A） | 已实测（环 1 取证 + 环 2 实施 + 环 3 对拍） |
-| C2 | **C17 五条红点定位并裁定**：`agent-guard-e2e` cardSeen 族，环境时序瞬时；C18 已证伪陈旧夹具归因；本链 4 个独立观测点全绿；无可加固对象，登记观察项 | 已实测（环 1 §2 + 环 3 复跑 7/0） |
-| C3 | **套件加固生效**：poll-subscribe 从 4/3 → 6/1（P1/P2 自愈，L1 全量实测）；3 轮沙箱终版全绿（stage-2 R2/R3/R4 = 7/0） | 已实测（环 2 §3 + 环 3 §4） |
-| C4 | **新基线实测**：全量 L1 **3196 PASS / 6 FAIL / 4 SKIP（107 套）**；扣除仓外夹具缺失（7 套 ENV_MISS，−70 PASS）后可比口径 **≈3266 / 6 / 4** | 已实测（环 3 §4） |
-| C5 | **红线零越界**：产品码 / 跑批器 / 差分器 / `.ps1` 零改动；套件仅环 2 声明的 `poll-subscribe-e2e.cjs`；MCP 恒 27；零新增依赖；**全链零 git 写** | 已核（环 1–3 §7 + 本环 §9） |
-| C6 | **未闭合项如实登记**：P3 满负载复红 1 条（套件锚点脆弱，非产品泄漏，后续链候选）；7 套 ENV_MISS 需仓外夹具；缺陷卡 A/B 需人工批产品写集 | 见 §6 |
+| C1 | **全量 L1 新基线实测：3200 PASS / 1 FAIL / 5 SKIP（107 套，1 红套件）**；C22 基线 3196/6/4 ⇒ FAIL 6→1，5 条产品红全部转绿（phase3r C2 ×1 + whitelist ×4），与环 3 预告逐字一致 | 已实测 |
+| C2 | **差分器 vs C22 基线（run191 血统，`c22-stage3c/l1`）：新增红 0**；healed = phase3r 30/1→31/0 + whitelist 1/4→5/0；lost 仅 phase96 60/0→59/0（PASS+SKIP 恒 61，已知持续环境态，非回归）；mustRecheck=[]、needsHuman=[]、newSuites=[] | 已实测 |
+| C3 | **唯一余红 = poll-subscribe P3「watch_stop 后不再产出新事件 · 残留 10 条，null=false」**——C22 已裁定为套件排干锚点脆弱（非产品泄漏），满负载复红与 C22 §6.1 机理一致 ⇒ **环 5 写集范围，本环如实记录不处置** | 已实测 + 引 C22 裁定 |
+| C4 | 门禁与编译取证：跑批器自测 142/0、差分器自测 72/0（C22 口径逐字不变）；`pnpm typecheck` RC0、`pnpm build` RC0（196ms，renderer 1434.11 kB 与环 3 一致） | 已实测 |
+| C5 | **红线复核全绿**：MCP 恒 27（静态计数 + phase3r A1 活证）；`package.json`/`pnpm-lock.yaml` 零改动（零新依赖）；`tools/**` 与 `.ps1` 零改动（零断言放宽、零新套件、门禁阈值未触）；跟踪修改 = 环 2 两文件 + 环 3 五文件 + 三份链文档，**无环 4 产品/套件改动** | 已核 |
+| C6 | **事故如实登记**：本环开工时误以 `--help` 参数后台起了一次真跑批（跑批器不识别该参数、按全量起跑），~3 分钟后发现并 TaskStop；遗留 4 个孤儿 electron（ph127 实例 @9236，父链已死）已 taskkill 清理；`C:/Temp/ecclaw-verify` 根目录留有半程日志（gui-phase100~106 + fixture-generation.json，01:23–01:25）**未删除**（红线），不影响本次 L1（日志目录独立 `c23-stage4/l1/`）。详见 §6.1 | 已实测 + 已清理孤儿 |
 
 ---
 
-## 1. 四环总账
+## 1. 测量总表（全部真跑，非推演）
 
-| 环 | link | 性质 | 交付 | 判定 |
-|---|---|---|---|---|
-| 1 | relay-01of04 | 取证与裁定（零改动） | run191 8 个 FAIL 精确清单（**实测修正计划口径**：跨 3 套件，非单一 poll-subscribe 族）；C17 五条定位到 `stage-3-c17-inventory.md` §7.1；3 轮沙箱复现 + 6 观测点稳定性矩阵；逐红点三选一裁定 + 写集归属；产品侧读码锚点（`host-server.mjs` / `host-bridge.ts` / `host-service.ts`） | pass |
-| 2 | relay-02of04 | 按裁定实施 | `poll-subscribe-e2e.cjs` 三处字节级加固（P1 有界跳过取样 · P2 `data-testid="act-host"` + 有界轮询替换盲点+sleep · P3 在飞事件感知排干，预算 5→10），7 条断言名与语义零改动；**一处实测纠偏**：`next_event` 无 `kinds` 参数（环 1 误读 schema 行段），按裁定意图在套件内等价实现；缺陷卡 A/B 全文；沙箱终版 R2/R3/R4 = 7/0 ×3 | pass |
-| 3 | relay-03of04 | 实测对拍 | 门禁重跑 142/0、72/0；`pnpm typecheck` RC0、`pnpm build` RC0（214ms）；全量 L1 3196/6/4（107 套）；差分器 vs run191：新增红 0、poll-subscribe 4/3→6/1（2 红自愈）、phase3r 30/1 与 whitelist 1/4 不变、7 项 ENV_MISS 全归因；红线复核全绿；**零改动纯测量环** | pass |
-| 4 | relay-04of04 | 收尾交接 | 本文件（收官总账）+ C21 同名归档 + 台账终态（`stage_done=4` + `set_status=done` + `next_session_id` 清空，`bump_current_stage`）+ 锁释放；**零代码改动、零 git 写、不起下一环** | 本环 |
-
-### 1.1 链运行史（如实记录，不影响验收）
-
-- 环 2 首个 link（`9b4e7c2a`）被操作者 TaskStop 误杀（零半截写入）→ 以 `24e50a32` 重起。
-- 环 3 首个 link（`aa6bdc7d`）全量 L1 跑到 phase93-r2 时死亡，半程结果不可复用 → 以 `35fb0fb2` 重起，182s 后遭真 429（`API Error: 429 已达到 Token Plan 用量上限 (2056)`，零工具调用）；用户 22:59 明示「已换模型，继续」= 按 QUOTA RULING 放行 → 以 `6e40f767` 重起并全量重跑成功。
-- 三次死亡均有台账 notes 存证；最终交付全部由存活环重新实测，无引用死环半程结果。
-
----
-
-## 2. 目标闭合判据核对（对照 C22 目标句逐条）
-
-| 目标句分句 | 闭合 | 证据 |
-|---|---|---|
-| 「对 L1 的 8 个既存 FAIL……做清单化」 | ✅ | 环 1 §1 精确清单（8/8，原文断言 + run191 现场） |
-| 「与 C17 那 5 条红点做清单化」 | ✅ | 环 1 §2（定义出处 `stage-3-c17-inventory.md` §7.1 + 现状） |
-| 「沙箱复现」 | ✅ | 环 1 §3 三轮 + 6 观测点矩阵；环 2 §3 四轮沙箱 |
-| 「真因裁定（三选一，不预设结论）」 | ✅ | 环 1 §4/§5；8 条 + C17 五条全部标注（§3 汇总表） |
-| 「仅允许对裁定为『脆弱』的套件既有断言做字节级加固（不放宽、不新建套件）」 | ✅ | 环 2：仅 `poll-subscribe-e2e.cjs`，7 条断言名/语义零改动，未新建套件，无任何放宽 |
-| 「产品码零改动（发现真缺陷出缺陷卡交人工）」 | ✅ | 全链 `electron/** src/** resources/**` 零触碰；缺陷卡 A/B 全文在 `stage-2-inventory.md` §4/§5 |
-| 「改过套件则跑全量 L1 立新基线」 | ✅ | 环 3 全量 L1：3196/6/4 实测（§5） |
-
----
-
-## 3. 全部红点最终裁定表
-
-| # | 红点（run191 原文断言） | 稳定性 | 裁定 | 处置 / 现状 |
-|---|---|---|---|---|
-| 1 | phase3r-e2e `C2 summary kinds=[approval] total 与单类条数一致` | 稳定红，且随 profile 增长（2029→2234→2306） | **产品真缺陷**（上限口径不一致） | 缺陷卡 A → 人工；断言未动（改 `min(total,2000)` = 放宽，禁止）；环 3 仍红 30/1 |
-| 2 | poll-subscribe `next_event#1 取到 observe 事件` | 稳定红 6/6 | **套件脆弱断言**（顺序假设：open_page 的 page 事件先入全局流） | 环 2 加固（有界跳过取样）→ 环 3 绿 |
-| 3 | poll-subscribe `宿主事件页出现 observe 事件` | 间歇红 5/6 | **套件脆弱断言**（真身是 `data-testid="act-host"` 图标按钮，textContent 永不匹配；历史绿靠视图恢复运气） | 环 2 加固（testid 精确命中 + `data-view=host` 有界轮询）→ 环 3 绿 |
-| 4 | poll-subscribe `watch_stop 后不再产出新事件` | 间歇红 3/6 | **套件脆弱断言**（全局流无 kinds 过滤，其它事件源持续入流；watch_stop 语义只承诺该 watch 自身 observe 停止） | 环 2 加固（在飞事件感知排干，预算 5→10，`nullSeen` 判据不变）→ 套件级绿 3/3；**满负载全量 L1 下复红 1 条，见 §6.1** |
-| 5–8 | whitelist `票据终态 executed 且计数 +1` / `白名单已落盘` / `二次点击放行` / `二次点击计数 +1` | 稳定红 3/3 观测轮（run191 / C17 单跑 / C22 R1 新夹具） | **产品真缺陷疑似**（票据终态推进 + 白名单落盘链路断） | 缺陷卡 B → 人工；断言如实反映产品状态，**未加固未放宽**；环 3 仍 1/4 |
-| C17-1..5 | agent-guard-e2e `确认卡片出现 · cardSeen=null` 族 | 不可复现（run191 / C18 A/B ×2 / C22 R1 / 环 3 均绿） | **环境时序（瞬时）** | 无可加固对象；C18 已证伪陈旧夹具归因；登记观察项（再现时按 C18 建议 n 次重复取证） |
-
----
-
-## 4. 缺陷卡 A / B（摘要，全文指针）
-
-> 全文（复现步骤 / 根因 / 修复建议 / 影响面）见 `docs/relay/stage-2-inventory.md` §4 与 §5，原样带给人工。
-
-### 缺陷卡 A —— phase3r-e2e C2「summary total vs 回放单类 2000 上限」口径不一致（产品真缺陷）
-- **现象**：`event_summary` 的 `total` 不设上限且随真实 profile 累积（2029→2234→2306），`event_replay` 单类上限 2000 ⇒ >2000 后两口径永不相等，稳定红。
-- **修复建议（产品侧裁量，人工批写集）**：统一对账口径（summary 同截断 / 回放分页取满 / 明确 total 语义后对齐断言）。**禁止**链内放宽断言。
-- **影响面**：所有 >2000 事件的 profile 上事件汇总/回放对账永久红；L1 常驻 1 红。候选 #8 同族。
-
-### 缺陷卡 B —— whitelist-e2e 票据终态推进/白名单落盘链路断（产品真缺陷疑似）
-- **现象**：稳定 1/4——票据停 `pending`、`final=undefined`、计数冻结（128→128 / 1→1）、白名单落盘 `[]`、二次点击仍 pending；与夹具新旧无关，单跑可复现。
-- **佐证**：同族 `agent-guard-e2e` 绿（7/0）⇒ 非卡片全局失效；疑点集中在 whitelist 路径票据终态与白名单持久化。未行级定性（链内产品码零改动授权边界）。
-- **修复建议**：人工下钻 `electron/main` 票据状态机终态推进与 whitelist 持久化写点；修后单跑应 5/0。候选 #9 同族。
-- **影响面**：写操作白名单对真实 profile 不可用（放行不生效、审计断链）；L1 常驻 4 红。
-
----
-
-## 5. 实测对拍结论（环 3 复跑，本环引用不重跑）
-
-| 项 | 实测 | 期望 | 判定 |
+| 项 | 实测 | 期望（环 3 hint） | 判定 |
 |---|---|---|---|
-| 跑批器自测 | 142 PASS / 0 FAIL | 142/0 | ✅ 逐字不变 |
-| 差分器自测 | 72 PASS / 0 FAIL | 72/0 | ✅ 逐字不变 |
-| `pnpm typecheck` | RC 0 | 0 | ✅ |
-| `pnpm build` | RC 0（214ms） | 0 | ✅ 套件 `.cjs` 不入编译面 |
-| 全量 L1 | **3196 / 6 / 4**（107 套，3 红套件） | 实测为准 | ✅ 已立新基线 |
-| 差分器 vs run191（3263/8/5） | 新增红 **0**；自愈 poll-subscribe 4/3→6/1；phase3r 30/1、whitelist 1/4 不变；7 项 mustRecheck 全 ENV_MISS | 无新增红 | ✅ |
-| 产品码零改动 | `git status` 跟踪修改仅 `tools/suites/poll-subscribe-e2e.cjs`（环 2 写集）+ `docs/relay/stage-{1,2,3}-inventory.md` | 零产品码 | ✅ |
-| MCP 工具数 | 27 | 27 | ✅ |
-| 新增依赖 | 0（`package.json` / `pnpm-lock.yaml` 无改动） | 0 | ✅ |
+| 跑批器自测 `run-gui-suites-selftest.cjs` | **142 PASS / 0 FAIL** | 142/0 | ✅ 逐字不变 |
+| 差分器自测 `regress-diff-selftest.cjs` | **72 PASS / 0 FAIL** | 72/0 | ✅ 逐字不变 |
+| `pnpm typecheck` | RC 0（双 tsconfig） | 0 | ✅ |
+| `pnpm build` | RC 0（196ms；renderer 1434.11 kB） | 0 | ✅ |
+| 全量 L1 | **3200 / 1 / 5**（107 套，1 红套件；ENV_MISS 豁免 10 套与 C22 完全一致） | FAIL 6→1 | ✅ 命中 |
+| phase3r-e2e（卡 A 验证） | **31/0**；C2 原文：`total=2377 vs 回放单类=2377` | 30/1→31/0 | ✅（语料 2330→2377 自然增长，仍 <<50000 上限） |
+| whitelist-e2e（卡 B 验证） | **5/0**（全量负载下与单跑一致） | 1/4→5/0 | ✅ |
+| scope-e2e（双通道隔离验证） | **15/0**（p1 6/0 + p2 4/0 + p3 5/0） | 不染红 | ✅ L273 对象条目断言满负载下仍绿 |
+| agent-guard-e2e | **7/0** | 不染红 | ✅ |
+| poll-subscribe-e2e | **6/1**（P3 红，原文见 §3） | 复红则如实记录，环 5 范围 | ✅ 按裁定不处置 |
+| 差分器 vs `c22-stage3c/l1` | added=[] · healed=phase3r+whitelist · lost=phase96(非回归) · mustRecheck=[] | 新增红必须 0 | ✅ |
+| MCP 工具数 | **27**（host-server.mjs 静态 `name: 'ecclaw_*'` 计数 = 27；phase3r A1 活断言绿） | 恒 27 | ✅ |
+| 新增依赖 | 0（`package.json`/`pnpm-lock.yaml` 不在 git status） | 0 | ✅ |
+| 套件/跑批器/差分器/`.ps1` 改动 | 0（`tools/**`、`docs/relay/*.ps1` 均不在 git status） | 0 | ✅ |
 
-### 5.1 基线口径（实测，不虚报）
+### 1.1 基线口径（实测，不虚报）
 
-- 本机本轮全量：**3196 / 6 / 4**（107 套，含 10 套 ENV_MISS 豁免）。
-- 扣除仓外夹具缺失的可比口径：**≈3266 / 6 / 4**（7 套 phase57/58/60/61/62/63/67 因 `F:\soft\v0.4-话术质检报告-2026-07-06.docx` 与 `F:\soft\02office\rime\weasel\...\Inside Spirit X3.pptx` 缺失少 70 PASS；FAIL 未增）。
-- 产品既存红 5 条（phase3r 1 + whitelist 4）不变；poll-subscribe 3 红 → 1 红（P1/P2 消除，P3 满负载下锚点脆弱复红）。
-
----
-
-## 6. 诚实清单（明确未闭合，不粉饰）
-
-1. **poll-subscribe P3 满负载复红 1 条（套件锚点脆弱，非产品泄漏）**：全量 L1 中 e1/e2/e3 取到陈旧积压（seq 910005–7，23:18:16–18），而 UI 尾部已经到 #910035–910038（23:29:08–09）——`afterSeq=0` 从全局流最旧保留事件起取样；排干从 `e3.seq` 起、预算 10 条，在到达 stop 时刻尾部前即被 10 条停机前积压事件（9 条在飞 observe + 1 条其它）耗尽，`nullSeen=false` 不包含任何「停后仍产出」的信息。C19 与 stage-2 R2/R3/R4 三轮绿证明 `watch_stop` 无泄漏。**后续链候选**：排干锚点改为 stop 时刻活尾 / 增大有界预算（须另立写集）。
-2. **7 套 ENV_MISS 需仓外夹具**：补齐上述两个外部文件后复跑这 7 套，可恢复与 run191 的可比断言数；本链未把少跑断言算作通过，也未采购/移动外部文件。
-3. **缺陷卡 A / B 需人工产品写集**：链内产品码零改动授权，根因未下钻到行级；修复与验证属下一人工批准的产品链。
-4. **C17 五条红点真因仅到「环境时序瞬时」**：4 个独立观测点全绿、C18 证伪陈旧夹具，但 LLM/工具侧细分瞬时机理**无法进一步定性**，如实登记为观察项。
-5. **`docs/relay/relay-watch.ps1` / `.watch-state.json` / `.relay-watch.lock`** 为激活会话在本链期间新增的看门狗装置，**不属于本链产物、不在本环写集**，本环未改动未删除；是否入库由人工裁决。
-6. **环 1 `next_event kinds` 锚点误读**：已在 `stage-2-inventory.md` §1 实测纠偏并按裁定意图等价实现；环 1 文档保留原文不追改（链环禁改上游产物），以 stage-2 §1 为准。
+- 本机本轮全量：**3200 PASS / 1 FAIL / 5 SKIP**（107 套；含 10 套 ENV_MISS 豁免，其中 7 套因两个仓外夹具缺失少 ~70 PASS，与 C22 完全同口径，differ mustRecheck=[] 佐证两侧一致）。
+- 扣除仓外夹具缺失的可比口径：**≈3270 / 1 / 5**。
+- SKIP 4→5 的 +1：出现在本轮汇总（差分器未列为 lost/added，套件级红绿无变化；phase96 SKIP=2 恒定）；poll-subscribe P1 有界跳过取样机制在满负载下计入 SKIP 属环 2 加固的既定语义，非新增跳过面。
+- **新基线句（交人工口径）**：C23 环 4 后，产品既存红 5 条（phase3r C2 ×1 + whitelist ×4）**全部转绿**；唯一常驻红 = poll-subscribe P3（套件排干锚点脆弱，环 5 加固范围）；全量 L1 **3200/1/5（107 套）**，可比口径 ≈3270/1/5；门禁 142/0、72/0；MCP 27；零新增依赖。**不要**再沿用「3196/6/4」旧基线句。
 
 ---
 
-## 7. 基线句（交人工口径，勿沿用旧说法）
+## 2. 卡 A / 卡 B 满负载对拍结论
 
-> C22 后：产品既存红 5 条（phase3r 1 + whitelist 4）不变；poll-subscribe 3 红 → 1 红（P1/P2 已消除，P3 仅在满负载/积压条件下因取样锚点脆弱复红，非产品泄漏）。本机当前状态实测全量 **3196 PASS / 6 FAIL / 4 SKIP（107 套）**；补齐仓外夹具后可比口径 **≈3266 / 6 / 4**。**不要**再写「3263/8/5 未变」，**也不要**写「poll-subscribe 全绿」。门禁 142/0、72/0；MCP 27；零新增依赖。
-
----
-
-## 8. 下一批候选指针（未取用项，供后续链）
-
-| # | 候选 | 写集风险 | 备注 |
-|---|---|---|---|
-| 新 | poll-subscribe P3 排干锚点加固（stop 时刻活尾 / 有界预算调优） | 低（套件） | 本链 §6.1 直接产出 |
-| 2 | 差分器 `--scope=` 显式路径负例 | 低 | 可独立成链 |
-| 3 | 世代清单加 `previousState` | 低–中 | C18 已铺判据 |
-| 1+4 | 跑批器按轮分子目录 + 自测/在位夹具秩序 | 中 | 强耦合，须同链 |
-| 7 | `agent-two-stage` 超时归因 | 低 | 涉产品码，需确认写集 |
-| 13 | 仓内其它 PS 捕获点普查 | 中 | C20 字节级方法论 |
-| 8/9/10 | 产品侧候选（缺陷卡 A/B 修复、C12 留项） | **高** | 需人工批写集 |
+- **卡 A（回放取满对账）**：C2 断言在全量 L1 下绿——`event_summary` total=2377（全量语义未动）与 `event_replay` 单类取满 2377 相等；B3 并集公式在 cap 未命中分支下自洽（环 2 单跑已证，本轮全量再证）。上限 50000 余量 ~21x（2377/50000），边界（单类 >50000 复红）沿用环 2 登记，未触发。
+- **卡 B（票据终态 + 白名单落盘）**：whitelist-e2e 四条缺陷断言（票据 executed + 计数 +1、白名单落盘含 `127.0.0.1` 字符串、二次点击放行 + 计数 +1）在全量负载下全绿，与环 3 单跑 5/0 一致 ⇒ 非「单跑才绿」的时序侥幸。scope-e2e 15/0 证明对象格式通道未被字符串通道污染（双格式隔离满负载成立）；agent-guard-e2e 7/0 证明精确匹配「允许」未被新按钮文案碰撞。
+- 跑批器隔离：REAL 族快照/还原机制照常工作（9238 自起自停，本环结束时 9238/9223 均 down）。
 
 ---
 
-## 9. 越界与纪律核对
+## 3. poll-subscribe P3 余红原文（环 5 输入，逐字）
 
-- **本环仓内改动**：仅 `docs/relay/stage-4-inventory.md`（本产物）+ `docs/relay/stage-4-c21-inventory.md`（C21 原件归档副本，复制不删）+ 台账 patch `docs/relay/c22-stage4-*.json`。**不触碰任何代码/套件/跑批器/差分器/`.ps1`**。
-- **全链产品码零改动**：`electron/** src/** resources/**` 未触一字节（环 1–3 的产品侧读码均为只读取证）。
-- **套件改动唯一**：仅环 2 声明的 `tools/suites/poll-subscribe-e2e.cjs`（7 条断言名/语义零改动、零删除、零放宽、零新建套件）。
-- **无 git 写**：全链未执行 commit / push / tag / stash / checkout。
-- **未删任何文件**；C21 四环同名产物全部为「复制后归档」。
-- **锁**：本环开工时 `LOCK_STATE LIVE holder=01a23c8a... stage=3`（spawn 驱动 -AdoptLock 已转交），收尾按终态释放。
-- **跑批纪律**：自测先于夹具；GUI 回归一律走跑批器 preflight 沙箱；9223 全程未触碰；端口判定用 TCP connect。
-- **证据路径**：`C:/Temp/ecclaw-verify/c22-stage1/`、`c22-stage2/`、`c22-stage3c/`（含 `l1/` 107 套日志、`regress-diff.json`、门禁/编译日志）；基线原件 `C:/Temp/ecclaw-verify/c13-stage3-logs/`。
+```
+[*] FAIL · watch_stop 后不再产出新事件 · 残留 10 条，null=false
+断言合计：6 PASS / 1 FAIL / 0 SKIP
+```
+
+- 与 C22 §6.1 机理一致：满负载/积压条件下 `afterSeq=0` 从全局流最旧保留事件取样，排干预算 10 条在到达 stop 时刻活尾前被停机前积压耗尽 ⇒ `nullSeen=false` 不含「停后仍产出」信息。**非产品泄漏**（C19 与 C22 三轮沙箱绿为证）。
+- 环 5 修法（计划 §环5 逐字）：排干锚点改为 **stop 时刻活尾**（而非 `afterSeq=0` 最旧保留事件）或增大有界预算；**断言名与判定语义零改动、不放宽、不删、不新建套件文件**；三证核对：满负载全量 L1 下 P3 转绿。
 
 ---
 
-## 10. 交人工（链外动作，本环不做）
+## 4. 红线与纪律核对（本环）
 
-1. **git commit + push**：本链产物 `docs/relay/stage-{1,2,3,4}-inventory.md` + `stage-{1,2,3,4}-c21-inventory.md` + `tools/suites/poll-subscribe-e2e.cjs`（环 2 加固）+ `docs/plan-relay-next19.md`；**禁 `git add -A`**，链前遗留的 5 个 untracked 文件保持原样。
-2. **活台账腾位**：`docs/relay.json` move 为归档副本（如 `docs/relay/ledger-moved-2026-12-03-phase167c22chain.json`），否则下一链 `start-relay.ps1` 会 exit 3。
-3. **README §5.172 + §8 / task.md 第一百六十七阶段**：按 C19–C21 惯例登记本链。
-4. **缺陷卡 A/B**：按 `stage-2-inventory.md` §4/§5 评估产品侧修复链（需人工批准写集）。
-5. **观察项**：`relay-watch.ps1` 等看门狗装置是否入库；ENV_MISS 两个外部夹具是否补入；poll-subscribe P3 锚点加固是否立新链。
+- **本环仓内改动**：仅 `docs/relay/stage-4-inventory.md`（本产物）+ `docs/relay/stage-4-c22-inventory.md`（C22 原件归档副本，复制不删）+ 台账 patch `docs/relay/c23-stage4-*.json`。**零产品码、零套件、零跑批器/差分器、零 `.ps1` 改动。**
+- **无 git 写**：未执行 commit/push/tag/stash/checkout（人工检查点）。
+- **未删任何文件**（含事故半程日志，见 §6.1）；归档 = 复制。
+- **锁**：开工 `LOCK_RENEWED holder=cda8fc0e…`，L1 长跑期间每 ~8 分钟续心跳一次（01:22/01:30/01:38/01:46/01:54/02:00），无超时窗口。
+- **夹具**：8897/8898 由本次 L1 preflight 自起（起批时二者已 down——环 3 遗留夹具随误跑批停止而亡，见 §6.1，**非本环主动杀**）；跑批结束后 8897/8898 保持 alive、**保留不动**；9238 runner 自起自停；9223 全程未触碰。
+- **提问数**：0（链环禁提问）。
+- 证据路径：`C:/Temp/ecclaw-verify/c23-stage4/l1/`（107 套日志 + gui-summary.txt + fixture-generation.json）、`C:/Temp/ecclaw-verify/c23-stage4/regress-diff.json`、`l1-runner-console.log`。
+
+---
+
+## 5. 环 5 交接（末环：P3 加固 + 收官 + 台账终态）
+
+1. **写集**：`tools/suites/poll-subscribe-e2e.cjs`（唯一产品外代码写集）+ `docs/relay/stage-5-inventory.md` + `docs/relay/c23-stage5-*.json`。卡 A/B 产品文件与其余套件**不许触碰**。
+2. **加固**：按 §3 修法改 P3 排干锚点（stop 时刻活尾 / 有界预算调优），断言名与判定语义零改动。
+3. **验收三证**：① 沙箱单跑 poll-subscribe 多轮绿（建议 ≥3 轮，含高负载前置）；② **改过套件 ⇒ 必须重跑全量 L1 立终版基线**（家规），期望 320x/0/5 量级、新增红 0（差分 vs 本环 `c23-stage4/l1`）；③ 门禁自测 142/0、72/0 复跑。
+4. **收官总账** `stage-5-inventory.md`：五环总账 + 目标句逐条闭合核对 + 全链红线复核（产品 7 文件写集引用环 1 §2.4 授权论证，留人工复核）+ 基线句 + 交人工清单。
+5. **同名归档**：C22/C21 均为四环链，**无 `stage-5-*` 同名产物**，环 5 产物直接新建、无需归档动作（计划 §环5 的 stage-{1..5}-c22 表述中 5 为空集，如实记录）。
+6. **台账终态（一笔 patch）**：`stage_done=5` + `set_status=done`（current_stage > max_stages 为完成信号）+ `next_session_id` 清空 + `bump_current_stage`；**不起下一环**；`relay-lock.ps1 -Action release -SessionId <环5 session id>` 释放链锁。
+7. **交人工（链外，环 5 不做）**：git commit + push（**禁 `git add -A`**；产品 7 文件 = 环 2 两件 + 环 3 五件，链前遗留 untracked 保持原样）；活台账 `docs/relay.json` move 腾位；README §5.173 + §8 / task.md 第一百六十八阶段；观察项（看门狗装置入库与否、ENV_MISS 两仓外夹具、误跑批根目录半程日志是否清理——**只许人工点名删除**）。
+
+---
+
+## 6. 诚实清单（未闭合 / 事故，不粉饰）
+
+### 6.1 误跑批事故（本环自身，已闭环）
+
+- 01:22 本环以 `node tools/run-gui-suites.cjs --help` 后台探查用法——跑批器不识别 `--help`，按「无参 = 跑全部」起了一次真跑批（默认日志目录 `C:/Temp/ecclaw-verify` 根）。01:25 发现（第二次调用被并发锁拒绝 `pid=87944`）→ TaskStop 停任务（跑批 node 进程 87944 与 8897/8898 夹具进程随之终止）→ 遗留孤儿 electron 树（根 193004，ph127-userdata @9236，父 135060 已死）经核对后 `taskkill /T /F` 清理（4 进程）。
+- 残留物：根目录半程日志 `gui-phase100/102/103/105/106-e2e.log` + `fixture-generation.json`（01:23–01:25）+ 陈旧 `gui-runner.lock`（pid 已死）。**一律未删**（红线：删除只许人工点名）；正式 L1 用独立日志目录与新鲜锁，判定不受污染（phase100~106 在正式 L1 中全部重跑，见 l1/ 目录同名日志）。
+- 教训（供环 5 与后续链）：**跑批器无 `--help`，探查用法只读文件头注释，绝不用参数试跑。**
+
+### 6.2 其它
+
+1. poll-subscribe P3 满负载红 1 条 —— 环 5 写集，本环未动（§3）。
+2. 7 套 ENV_MISS 仓外夹具缺失（docx/pptx 两件）—— 与 C22 相同，未采购未移动。
+3. 卡 B 环 3 登记的边界（raw 列表已有等价对象规则时字符串不追加）本轮未触发（real profile 白名单快照/还原后为空），沿用登记。
+4. 全链产品写集越过 `electron/main`（App.tsx/preload/types）—— 环 1 §2.4 授权论证照旧，**留人工收官复核**；本环 git status 复核改动面 = 恰好 7 个产品文件，无扩散。

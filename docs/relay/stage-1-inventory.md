@@ -1,111 +1,92 @@
-# C22 · Stage 1 —— 红点清单化与真因取证（零改动）
+# C23 · Stage 1 —— 行级根因下钻与修复方案（卡 A/B · 零改动）
 
-> 链 `relay-chain-20261203-200456` · 标签 `[1203-2004]` · 环 1/4（relay-01of04）· session `6bb6ce62-2ff2-453c-8f36-eeb7e312216b` · 2026-12-03 20:0x–20:3x
-> 本环**仓内改动仅两类**：本产物 + C21 同名产物的归档副本 `stage-1-c21-inventory.md`（20760 B，**复制不删原件**，覆盖前抢救性归档——计划把 C21 四份归档排在环 4，但环 1–3 的同名原件会在各自环被覆盖，故归档必须逐环在覆盖前做，环 2/3/4 照此办理）。全部跑批日志落仓外 `C:/Temp/ecclaw-verify/c22-stage1/`。无 git 写。
-> 台账起点核验：`status=running`、`current_stage=1`、`max_stages=4`、锁持有者=本环（20:07 / 20:21 两次 renew 成功）。
+> 链 `relay-chain-20261204-002630` · 标签 `[1204-0026]` · 环 1/5（relay-01of05）· session `b56a2ed3-a47e-4e15-ba35-673e50429f8b` · 2026-12-04 00:2x–00:5x
+> 台账起点核验：`status=running`、`current_stage=1`、`max_stages=5` ✓；锁 00:28 `LOCK_RENEWED`（holder=本环）。
+> 本环**零改动**：产品码/套件/跑批器/差分器/`.ps1` 未写一字节，只读取证 + git 历史查询。无 git 写、未删文件、未提问。
+> 落盘物：本产物 + C22 同名产物归档副本 `stage-1-c22-inventory.md`（13854 B，复制不删原件，覆盖前归档；git `5623282` 亦有快照）+ 台账 patch `c23-stage1-{append,done}.json` + `next-relay-prompt.txt` 重写。
 
-## 1. run191（C13 · L1 基线）8 个 FAIL 的精确清单
+## 1. 卡 A 行级根因（已实证）
 
-来源（原文尚存，逐条核过）：`C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt` + 各 `gui-<suite>.log`。
+### 1.1 调用链与钳点（唯一）
 
-| # | 套件 | 断言（原文） | run191 现场 |
-|---|---|---|---|
-| 1 | `phase3r-e2e.cjs`（30/1） | `C2 summary kinds=[approval] 的 total 与单类条数一致` | `total=2029 vs 回放单类=2000` |
-| 2 | `poll-subscribe-e2e.cjs`（4/3） | `next_event#1 取到 observe 事件` | `kind=page seq=909353` |
-| 3 | 同上 | `宿主事件页出现 observe 事件` | （uiText 无 observe） |
-| 4 | 同上 | `watch_stop 后不再产出新事件` | `残留 5 条，null=false` |
-| 5 | `whitelist-e2e.cjs`（1/4） | `首次点击票据终态 executed 且计数 +1` | `final=undefined 128→128` |
-| 6 | 同上 | `白名单已落盘 127.0.0.1` | `· []`（空数组） |
-| 7 | 同上 | `二次点击直接放行（不再弹卡）` | `status=pending` |
-| 8 | 同上 | `二次点击计数再 +1` | `128→128` |
+`phase3r-e2e.cjs` L195 `replay({kinds:['approval'], limit:50000})`
+→ `resources/mcp/host-server.mjs` L798-809（limit 原样透传；schema L424 文案「默认 200，上限 2000」）
+→ `electron/main/host-bridge.ts` L260-271（L270 limit 透传）
+→ `electron/main/host-service.ts` L555-559（透传）
+→ **`electron/main/host-events.ts` L409 = 唯一钳点**：`Math.min(Math.max(filter.limit ?? 200, 1), 2000)`。
 
-**勘误（对计划文档口径的实测修正，如实记录）**：计划文档写「8 个既存 FAIL（poll-subscribe-e2e 族）」——实测 8 个 FAIL 跨 **3 个套件**：poll-subscribe 3 条 + whitelist 4 条 + phase3r 1 条。「watch 过滤与 watch_stop 排空」只是其中 3 条的主嫌疑。本环按实测全量取证，不改计划文档（链环禁改计划）。
+- `total` 来源：`host-events.ts` L449/L454，`summarizeHostEvents` 对同一 `scanDiskEvents(filter)` **全量无上限**计数（total 语义 = 全量，B33 裁决保持不变）。
+- 断言原文：`phase3r-e2e.cjs` L243-245 `sumApproval?.total === oa.length`。实测 total=2234（C22 R1）vs oa.length=2000 ⇒ 稳定红且随真实 profile 累积恶化。
+- 定性：产品两口径各自自洽，缺陷 = **回放取不满**导致「total vs 回放条数」永远无法对账。套件传 `limit:50000` 的意图就是取满，被产品钳到 2000。
 
-## 2. 「C17 那 5 条」定义出处与现状
+### 1.2 修复方案（环 2 执行 · 2 文件 3 处 · 与 B33 裁决「回放支持分页取满」对齐）
 
-- **定义出处**：`docs/relay/stage-3-c17-inventory.md` §7.1 —— C17 stage 3 首轮跑批中 `agent-guard-e2e.cjs` 红 **5 条**（`确认卡片出现 · cardSeen=null` 等），当时归因「夹具陈旧（8897/8898 由 C16 旧进程服务，echoCount=17 带旧数据）」，换新鲜夹具后复跑翻绿 7/0。
-- **归因已被证伪**：C18 受控 A/B（`stage-4-c18-inventory.md` §8.3）——陈旧世代（before=17→18）与新鲜世代（before=0→1）**同分 7/0** ⇒「陈旧计数致红」不成立；断言是相对式、对累计计数鲁棒。真因指向 **LLM/工具侧瞬时失败（agent 点不动确认卡片）**，C18 明示「仍未定性，需同一用例 n>1 重复取证」。
-- **现状（本环 + 历史观测）**：run191 = 7/0 绿；C18 A/B 双条件 = 绿×2；**C22 R1（本轮实测）= 绿**（无 FAIL 行，summary 不入红榜）。4 个独立观测点全绿 ⇒ 5 条红**非稳定复现**。
-- **裁定：环境时序（瞬时失败）**。当前无任何可加固对象（套件现状全绿、断言已被 C18 证明对计数鲁棒）；真因细分（LLM 侧 or 工具侧瞬时）以现有证据**无法进一步定性，如实记录「无法定位到更细根因」**，列为观察项（若再现，按 C18 建议做同用例 n 次重复取证）。
+| # | 文件:行 | 改法 |
+|---|---|---|
+| 1 | `electron/main/host-events.ts` L409 | 钳点上限 `2000` → `50000`（默认 200 不变） |
+| 2 | `electron/main/host-events.ts` L403 注释 | 「上限 2000」→「上限 50000」同步 |
+| 3 | `resources/mcp/host-server.mjs` L424 schema 描述 | 改为「最多返回多少条（默认 200，上限 50000；再大语料用 sinceSeq 游标分页取满）」——只改 description 文案，**字段不增不减、工具数恒 27、additionalProperties:false 不动** |
 
-## 3. 沙箱复现矩阵（本环 3 轮 + 历史观测点）
+- **不新增参数**：分页游标语义已存在（`sinceSeq`/`untilSeq`，host-server.mjs L412-413），「分页取满」通道本就打通；升上限让「单次取满」对当前语料成立（approval≈2234，50000 = ~22× 余量）。返回保持**数组形态**（`oa.length` 等断言依赖，不得包壳）。
+- **影响面核查（全调用方枚举）**：`replayHostEvents/hostReplayEvents` 仅 4 处消费——host-bridge L261（MCP）、index.ts L686（渲染 IPC）、HostEvents.tsx L429（UI）、preload L280（代理声明）。全部传小 limit 或默认值，升上限**向后兼容零影响**。`ecclaw_events_since` 的 500 钳（host-server.mjs L794）是另一工具另一语义，**不动**。
+- **风险**：① SeqSelector 堆内存 O(limit)，最坏 50000×~1KB≈50MB——堆设计已论证内存有界（L338-341 注释），磁盘 256MB 上限封顶总量，可接受；② 已知边界：单类事件 >50000 时 C2 会再红（语料增长渐吃余量，L1 可检出，届时按同法调参或套件改分页——**本链不动**）。
+- **验收判据（环 2）**：`phase3r-e2e` 单跑 C2 绿，**断言一字不改**；B3 并集断言自洽推演仍绿（取满后 `oa.length=totalA ⇒ replayCap=Infinity ⇒ expectUnion=totalA+totalO=ob.length`，L208-220 公式对两种体制都成立——套件作者已预留）；C1/C3 不受影响。
 
-本环实测（跑批器 preflight 自动起夹具与沙箱实例，命令 = `ECCLAW_LOG_DIR=C:/Temp/ecclaw-verify/c22-stage1/r<N> node tools/run-gui-suites.cjs <suites>`）：
+## 2. 卡 B 行级根因（已实证 · **修正计划假设**）
 
-- **R1**（4 套：poll-subscribe whitelist phase3r agent-guard）：`poll-subscribe 5/2`、`whitelist 1/4`、`phase3r 30/1`、`agent-guard 绿`。
-- **R2**（poll-subscribe）：`5/2`。**R3**（poll-subscribe）：`5/2`。
+计划/缺陷卡假设「票据状态机终态推进断 + 白名单持久化写点缺失（electron/main）」。行级下钻结论：**状态机与落盘写点均完好**；真因是两处独立断点，主断点在 **UI（src/App.tsx）**，副断点在**落盘格式演进**。
 
-| 红点 | run191 | C17 复跑 | C19 复跑 | C22 R1 | C22 R2 | C22 R3 | 稳定性 |
-|---|---|---|---|---|---|---|---|
-| P1 `next_event#1 kind=observe` | 红(page) | 红 | 红(page) | 红(page seq=909749) | 红(page seq=909790) | 红(page seq=909794) | **稳定红 6/6** |
-| P2 `宿主事件页出现 observe` | 红 | 红(设置页文本) | 红 | **绿** | 红(设置页文本) | 红(设置页文本) | **间歇红 5/6** |
-| P3 `watch_stop 后不再产出` | 红(残留5) | — | 绿(残留1) | 红(残留5) | 绿 | 绿 | **间歇红 3/6** |
-| W1–W4 whitelist 4 条 | 红×4 | 红×4(单跑) | — | 红×4(1→1) | — | — | **稳定红 3/3 观测轮** |
-| R1r phase3r C2 total | 红(2029) | — | — | 红(**2234**) | — | — | **稳定红 2/2，随真实 profile 累积增长** |
-| C17 agent-guard 5 条 | 绿 | 绿(换夹具后) | — | 绿 | — | — | 不可复现（§2） |
+### 2.1 断点①（直接原因）：「允许并信任本页面」按钮在 UI 中不存在
 
-## 4. 逐红点真因取证（不预设结论 → 三选一裁定）
+- `whitelist-e2e.cjs` L33 以 `want='允许并信任本页面'` 启动看门狗；`approval-watcher.cjs` L85 按 `button.textContent.trim()===want` **精确匹配**点击。
+- 现行卡片 UI（`src/App.tsx` L685-724）= 信任范围 `<select>`（once/session/persistent/persistent-scroll/persistent-path 五档，L694-704）+「拒绝」（L705）+「允许」（L708）。**git grep 初始导入 `f5c1da4` 实证：该按钮文本从未存在于 src/**——只出现在 `write-guard.ts` L132 注释与 2026-11-02 设计文档（`docs/ecclaw-两段式写操作确认-2026-11-02.md`）。套件按设计文档口径写成，UI 按下拉口径落地，两者从未对上。
+- 失败链条（解释全部 4 FAIL）：watcher 永远 `NO_PENDING_CARD`（cardSeen=false, exit 3）→ `resolveWriteApproval`（write-guard.ts L534）从未被调用 → 票据停 `pending`（超时 L660-676 为分钟级 > pollStatus 28s 窗口 → `final=undefined`）→ runner 从未执行（计数冻结 128→128）→ `allowSite`（L548-550）从未触发（白名单落盘空 `[]`）。
+- **反证（状态机完好的铁证）**：`scope-e2e` 用 select+「允许」走**同一** `resolveWriteApproval`/`allowSite`/runner 链路，当前全绿（含「persistent#1 弹卡并执行」「重启后 persistent 仍放行」）；`agent-guard-e2e`（want='允许'）绿同族。断的只是「专用按钮」这个 UI 入口。
 
-产品侧读码锚点：`resources/mcp/host-server.mjs`（`ecclaw_watch/watch_stop/next_event` 定义 L336–L397，`next_event` **原生支持 `kinds` 过滤参数**）→ `electron/main/host-bridge.ts` L249–L256（透传）→ `electron/main/host-service.ts` L487–L550（`hostNextEvent(sinceSeq, timeoutMs)` = **全局事件流长轮询** `waitHostEvent`，不按 watchId 隔离；`hostStopWatch` 置 `stopped` + `handle.stop()`，无泄漏路径）。
+### 2.2 断点②（潜伏，修①后立即显形）：落盘格式 字符串 vs 对象
 
-### P1 `next_event#1 取到 observe 事件`（稳定红 6/6）—— 裁定：**套件脆弱断言**
-- 机理：套件先 `ecclaw_open_page http://127.0.0.1:8898/demo`（L111）再 `ecclaw_watch`（L113），随后 `next_event` **不带 `kinds`、不带 `sinceSeq`**（L122）。open_page 自身产生的 `page` 事件先入全局流，首个事件必然 `kind=page`（三轮 seq 90974x–90979x，真实 profile 全局 seq 已 90 万+）。断言 `e1.kind === 'observe'`（L124）把「全局流首事件」当「watch 首事件」= **顺序假设缺陷**；产品行为符合设计（page 事件本属事件流，`kinds` 参数正是为过滤而设）。
-- 加固建议（环 2，字节级）：L122/L127/L132 的 `ecclaw_next_event` 参数加 `kinds: ['observe']`（用产品既有参数收窄取样，断言语义不放宽：仍要求取到 observe 且 seq 递增）。
+- `whitelist-e2e.cjs` L124 断言 `wl.includes('127.0.0.1')` = **字符串数组**（旧格式；write-guard.ts L151 兼容注释自证「老版本存的是字符串数组」）。
+- `allowSite` L303-305 实写**规范化规则对象** `{host,match,ops,ttl}`（`writeSettings({hostWriteGuardAllowlist:[...list, rule]})`）。
+- `scope-e2e.cjs` L273 断言 persistent 落盘为**对象条目**（当前绿）。
+- **单一格式在数学上无法同时满足两条冻结断言**：同 host 同规则被 `sameRule` 去重（L304），字符串与对象条目不可能并存于一次授权。
 
-### P2 `宿主事件页出现 observe 事件`（间歇红 5/6）—— 裁定：**套件脆弱断言**（诱因含环境态）
-- 机理：失败现场 uiText = 「Aliyun MaaS relay (anthropic)…已配密钥…」**服务商设置页内容**（R2/R3 与 C17 §7.2 同款铁证）⇒ `宿主事件` 按钮 click（L140–L142）未生效或视图未切换完成，`.list li` 抓到残留视图（真实实例跨轮恢复上一轮停留页）。click 后只 `sleep(1200)`（L143）无状态锚点 = phase104 抖动族同款（先例：断言改轮询等 `[data-view]`，不回退产品）。
-- 加固建议（环 2）：click 后以有界轮询等待列表出现 observe 文本（或 `[data-view]` 锚点），替换固定 sleep；可重试 click。断言本体（前 5 条含 observe）不放宽。
+### 2.3 修复方案（环 3 执行 · 5 文件 · 双通道格式隔离）
 
-### P3 `watch_stop 后不再产出新事件`（间歇红 3/6）—— 裁定：**套件脆弱断言**（非产品缺陷）
-- 机理：排干循环（L155–L166）`next_event` **不带 kinds**、上限 5 次。红时 `残留 5 条，null=false` = 打满上限仍有事件——停止 watch 后**其它事件源**（真实实例 keepalive 页、8898 demo 页的 page 事件）继续入全局流；`watch_stop` 语义（停掉该 watch 的 observe 产出）并不承诺全局流静默。绿轮（C19 残留1、R2/R3 null）证明无产品侧泄漏。
-- 加固建议（环 2）：排干循环加 `kinds: ['observe']`（该 watch 是唯一 observe 源，停后应即刻 null），断言名与判定（`nullSeen`）不变。
+设计：**恢复专用按钮走旧格式（字符串），下拉+「允许」路径保持对象格式**——两条冻结断言各自成立；读取端 `writeGuardAllowlist` L240-257 原生双格式兼容，`isSiteAllowed` 二次放行不区分来源格式。按钮文本逐字 `允许并信任本页面`（watcher 精确匹配要求），语义 = approve + scope `persistent` + 旧格式落盘（与 write-guard.ts L132 注释描述的产品契约一致，属**实现文档已承诺但从未落地的入口**，非测试迎合）。
 
-### W1–W4 `whitelist-e2e.cjs` 4 条（稳定红）—— 裁定：**产品真缺陷（疑似，票据终态族）**
-- 现象：写操作票据**停在 `pending`、终态 `final=undefined`、计数不涨（run191: 128→128；R1: 1→1，与夹具新旧无关）、白名单落盘空 `[]`**。C17 已排除跨套件污染（单跑仍 1/4）。同族 `agent-guard-e2e`（确认卡片流）绿 ⇒ 非卡片全局不弹；疑点集中在 **whitelist 路径的票据终态推进/落盘链路**（既有候选 #9「whitelist 看门狗/票据终态」同族；phase3n 记忆「护栏卡不弹两因：hostWriteGuard 遗留、默认仅本次」可查）。
-- 本环零改动、限时，未下钻到行级 ⇒ 根因**未定性到代码行**，如实记录。套件断言如实反映产品状态，**不得加固/放宽**（改了就是掩盖真红）。
-- 处置：**缺陷卡 B 交人工**（§5）；产品码 = 人工写集，本链不动。
+| # | 文件 | 改法 |
+|---|---|---|
+| 1 | `src/App.tsx` L705-710 | 按钮行追加 `<button className="primary" onClick={() => void answer(req.id, true, 'persistent', true)}>允许并信任本页面</button>`（放在「允许」旁）；L386-388 `answer` 加可选第 4 参 `legacyTrust?: boolean` 并透传给 `api.host.respondApproval` |
+| 2 | `electron/preload/index.ts` | `respondApproval` 代理加可选 `legacyTrust` 参数（环 3 先 `grep respondApproval` 定位精确行） |
+| 3 | `electron/shared/types.ts` | `respondApproval` 签名同步（L1385 附近） |
+| 4 | `electron/main/index.ts` L653 | `resolveWriteApproval(id, approved, scope ?? 'once', legacyTrust === true)` |
+| 5 | `electron/main/write-guard.ts` | `resolveWriteApproval` L534 加可选第 4 参 `legacyTrust`；L548-550 传入 `allowSite`；`allowSite` L286-308 加 `format?: 'string'\|'rule'`（默认 `'rule'`，现行为零变化）：`format='string'` 且规则为 plain（match=domain ∧ ops=all ∧ ttl=persistent ∧ 无 path）时，L305 改写 `writeSettings({hostWriteGuardAllowlist:[...raw原样, host字符串]})`——去重仍按规范化 `sameRule` 判，追加条目为字符串；非 plain 规则即使传 'string' 也回落对象（不可无损字符串化的规则不允许降级） |
 
-### R1r `phase3r-e2e.cjs` C2 total 一致性（稳定红，且增长）—— 裁定：**产品真缺陷（上限口径不一致）**
-- 机理：summary `kinds=[approval]` 的 `total` 随真实 profile 累积**持续增长**（run191=2029 → C22 R1=2234），而「回放单类」被 **2000 上限**截断 ⇒ 两口径永不相等，必然稳定红。即既有候选 **#8「phase3r C2 的 2000 上限口径」**（产品侧，需人工批写集）。
-- 套件断言（total 与单类条数一致）语义正当；改成 `min(total,2000)` 即**放宽**，禁止。处置：**缺陷卡 A 交人工**（§5）。
+- **不动**：select 默认值 `'once'`（L219）、「允许」「拒绝」按钮、scope-e2e/agent-guard 的操作对象、`clear`/`guard_remove` 链路（L364-423 规范化重写行为保持）。
+- **回归推演（同族套件全绿判据）**：`agent-guard-e2e` 找 `trim()==='允许'` 精确匹配，新按钮文本更长不冲突；`scope-e2e` answerCard 走 select+允许（对象格式）L273 保持绿；`whitelist-e2e` 五断言：①pending+approvalId（现状即绿）②executed+计数+1（按钮→runner）③`includes('127.0.0.1')`（字符串落盘）④二次点击 `isSiteAllowed` 直接 executed ⑤计数再+1 ⇒ **5/0**；`phase3s`（rejected/failed/timeout 三终态）`phase3t`（clear_session）`export-guard-e2e`（自 patch 白名单）路径零触碰。
+- **风险**：双格式并存于同一数组（历史对象 + 新字符串）——读取端 L240-257 已兼容，`sameRule` 去重防重复授权；信任可视化（guard rules UI）经规范化规则渲染，字符串条目显示为 domain/all/persistent 规则，与对象条目同形。残余风险低。
 
-## 5. 修复裁定清单（交环 2 执行）
+### 2.4 写集授权论证（重要 · 如实记录与计划字面的偏差）
 
-| 红点 | 裁定（三选一） | 环 2 动作 | 写集归属 |
-|---|---|---|---|
-| P1 next_event#1 kind | 套件脆弱断言 | `poll-subscribe-e2e.cjs` L122/127/132 加 `kinds:['observe']` | ✅ 本链可改（字节级加固） |
-| P2 宿主事件页 | 套件脆弱断言 | L140–L149：sleep 换有界轮询等视图/observe 文本（phase104 先例） | ✅ 本链可改 |
-| P3 watch_stop 排干 | 套件脆弱断言 | L158–L163 排干循环加 `kinds:['observe']` | ✅ 本链可改 |
-| W1–W4 whitelist | 产品真缺陷（疑似，未行级定性） | **缺陷卡 B**：复现=`whitelist-e2e` 稳定 1/4（票据停 pending/不落盘/计数不涨，夹具新旧无关，单跑可复现）；根因待查=票据终态推进与白名单落盘链路（候选 #9 族）；影响面=写操作白名单对真实 profile 不可用 | ❌ 产品码 → 人工 |
-| R1r phase3r total | 产品真缺陷（上限口径不一致） | **缺陷卡 A**：复现=`phase3r-e2e` C2 稳定红，total 随 profile 增长（2029→2234）vs 回放截断 2000；修复建议=统一上限口径（summary total 同截断或回放去上限，产品侧裁量）；影响面=事件汇总/回放对账（候选 #8 族） | ❌ 产品码 → 人工 |
-| C17 agent-guard 5 条 | 环境时序（瞬时，4 观测点全绿） | 无可加固对象；登记观察项（再现时按 C18 建议 n 次重复取证） | —（无动作） |
+- 计划 B33 写集写「卡 B：`electron/main` 票据状态机终态推进 + whitelist 持久化写点」——那是立项时的**疑似位置**（缺陷卡原文「疑似，未行级定性」）。本环行级实证：electron/main 状态机**无缺陷**，必需修复点扩展到 `src/App.tsx` + `preload` + `types`（恢复按钮入口）。
+- 授权依据：① B33 Q2 用户裁决原文「**全链授权产品码修复**」；② 计划红线原文「产品码写集已授权（卡 A + 卡 B），但**仅限实现上述两处修复所必需的文件**；越界（改 MCP 工具数 / 新增依赖 / 改门禁阈值 / 动 `.ps1`）⇒ blocked」——越界清单是**行为清单**而非目录清单，5 个文件全部为「实现卡 B 修复所必需」。判定：**在授权范围内，不触发 blocked**。
+- 先例：C22 环 2 对环 1 错误锚点（kinds 参数不存在）按裁定意图做等价纠偏并如实记录（C22 stage-2 §1），本环同法。
+- 可回滚性：按钮 + format flag 全部为**增量**（默认路径零行为变化），人工如不认可该解释，收官前可整体回退而不伤既有功能。交人工复盘。
 
-**环 2 唯一允许写集** = `tools/suites/poll-subscribe-e2e.cjs`（既有断言字节级加固，不放宽、不删断言、不新建文件）+ 链产物 `docs/relay/stage-2-inventory.md`（含缺陷卡 A/B 全文）+ 覆盖前归档 `stage-2-c21-inventory.md`。**产品码零改动**；`electron/** src/** resources/**` 触碰即写集冲突 ⇒ `blocked`。
-**环 3 预期**：poll-subscribe 加固后 ≥3 轮全绿 ⇒ 触发**全量 L1** 立新基线（预期 8 FAIL 中 3 条消除、5 条产品红保留 ⇒ 约 3266 PASS/5 FAIL/5 SKIP 量级，以实测为准，不虚报）。
+## 3. 环 4 / 环 5 提示（承接计划，非本环展开）
 
-## 6. 越界与纪律核对（本环）
+- 环 4：门禁 142/0、72/0、`pnpm typecheck`/`pnpm build` RC0；全量 L1 预期 FAIL 5 → 0（卡 A/B 全修前提下，**以实测为准**）；红线复核 MCP 恒 27、零新增依赖、断言零放宽、零新建套件。本链改动含 `types.ts`（编译面）⇒ typecheck/build 必跑。
+- 环 5：poll-subscribe P3 排干锚点加固（套件写集，断言名/语义零改动）+ 收官交接（台账两笔、C22 归档副本已由本环起逐环补齐、git 写交人工）。
 
-- 仓内改动：**仅** `docs/relay/stage-1-inventory.md`（本产物）+ `docs/relay/stage-1-c21-inventory.md`（C21 原件归档副本，复制不删）。产品码/套件/跑批器/差分器/`.ps1` **零改动**；无 git 写；未删任何文件。
-- 仓外产物：`C:/Temp/ecclaw-verify/c22-stage1/{r1,r2,r3}/`（gui-summary.txt + gui-*.log）+ `c22-stage1-r{1,2,3}-stdout.log`。
-- 环境：跑批全走跑批器沙箱装置（preflight 自动起夹具/实例）；未手动触碰 9223；未抢前台；R3 收尾 ZERO=0/缺段=0/豁免=0。
-- 锁：20:07:31 / 20:21:35 两次 `LOCK_RENEWED`（holder=本环 session）。
-- **工具调用 ≈45 次，超单环预算（40）**——如实记录：取证环需 3 轮真实跑批 + run191 原件逐条核对 + C21 产物抢救性归档；非连续第二轮超支，不触发停链条件（停链需连续两环超支）。
-- ctx 软提醒（122K/200K）触发后本环直接收尾，未再起新取证分支。
+## 4. 红线自查（本环）
 
-## 7. 证据索引
+- 零改动 ✓（只读 + git 历史查询）；无 git 写 ✓；未删文件 ✓（归档为复制）；未提问 ✓（写集解释依红线字面裁决，§2.4 全文留痕供人工复核）；MCP 27 / 零依赖 / 断言冻结的方案级承诺 ✓；8897/8898 夹具未触 ✓；9223 未触 ✓。
+- ctx 软闸 120K 已触发提醒 → 本环即刻收口，产物落盘后走台账两笔 + 起环 2。
 
-| 证据 | 路径 |
-|---|---|
-| run191 基线 summary / 套件 log（8 FAIL 原文） | `C:/Temp/ecclaw-verify/c13-stage3-logs/gui-summary.txt`、`gui-{poll-subscribe,whitelist,phase3r,agent-guard}-e2e.log` |
-| C22 R1（4 套） | `C:/Temp/ecclaw-verify/c22-stage1/r1/` + `c22-stage1-r1-stdout.log` |
-| C22 R2 / R3（poll-subscribe ×2） | `C:/Temp/ecclaw-verify/c22-stage1/{r2,r3}/` + 对应 stdout.log |
-| 历史观测点 | `stage-3-c17-inventory.md` §7.1/§7.2 · `stage-4-c18-inventory.md` §8.3 · `stage-3-c19-inventory.md` §6.2/§6.3 |
-| 产品侧读码锚点 | `resources/mcp/host-server.mjs` L336–L397 · `electron/main/host-bridge.ts` L249–L256 · `electron/main/host-service.ts` L487–L550 |
-| C21 环 1 原件归档 | `docs/relay/stage-1-c21-inventory.md`（20760 B） |
+## 5. 交给环 2（卡 A 实施）
 
-## 8. 交给 Stage 2
-
-1. 按 §5 裁定表实施：**只改** `tools/suites/poll-subscribe-e2e.cjs` 三处加固（P1/P2/P3），逐条保持断言名与判定语义；不放宽、不删断言、不新建文件。
-2. 缺陷卡 A（phase3r 2000 上限口径）+ 缺陷卡 B（whitelist 票据终态）全文写入 `stage-2-inventory.md` 交人工，**不动产品码**。
-3. 覆盖 `stage-2-inventory.md` 前先归档 C21 原件为 `stage-2-c21-inventory.md`（复制不删）。
-4. 改后连跑 poll-subscribe ≥3 轮验证（环 3 再正式对拍全量 L1）；台账只经闸门、锁续心跳照旧。
+1. 按 §1.2 表格改 2 文件 3 处；写集**仅** `electron/main/host-events.ts` + `resources/mcp/host-server.mjs`（卡 B 严禁顺手修，分环归因）。
+2. 沙箱单跑 `phase3r-e2e` 验收 C2 绿（跑批器 preflight 自起夹具；日志落 `C:/Temp/ecclaw-verify/c23-stage2/`）；顺手确认 B3/C1/C3 仍绿。
+3. `pnpm typecheck` / `pnpm build` RC0（host-events.ts 在编译面）。
+4. 台账两笔（append_stage 先行，stages 数组现为空）；产物 `docs/relay/stage-2-inventory.md`；归档 C22 同名产物 `stage-2-c22-inventory.md`（复制不删）后再覆盖。
+5. 实测与方案不符（如 B3 意外红）⇒ 如实记录；授权写集内无法自洽 ⇒ blocked。

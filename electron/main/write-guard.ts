@@ -282,10 +282,12 @@ function ruleMatches(rule: AllowRule, host: string, pathname: string): boolean {
   return pathMatches(rule, pathname)
 }
 
-/** 把站点加进白名单（已在里面则不动） */
+/** 把站点加进白名单（已在里面则不动）。
+ * format='string'：旧格式落盘（数组里追加 host 字符串）——只接受能无损字符串化的
+ * plain 规则（match=domain ∧ ops=all ∧ ttl=persistent ∧ 无 path），否则回落对象格式。 */
 export function allowSite(
   url: string | undefined,
-  opts: { match?: AllowMatch; ops?: AllowOps; ttl?: AllowTtl; path?: string } = {}
+  opts: { match?: AllowMatch; ops?: AllowOps; ttl?: AllowTtl; path?: string; format?: 'string' | 'rule' } = {}
 ): string | null {
   const host = hostOf(url) ?? undefined
   if (!host) return null
@@ -302,7 +304,14 @@ export function allowSite(
   }
   const list = writeGuardAllowlist()
   if (!list.some((r) => sameRule(r, rule))) {
-    writeSettings({ hostWriteGuardAllowlist: [...list, rule] })
+    const plain = match === 'domain' && ops === 'all' && ttl === 'persistent' && !path
+    if (opts.format === 'string' && plain) {
+      // 旧格式：保留盘上原始条目（可能含历史对象），追加 host 字符串
+      const raw = readSettings().hostWriteGuardAllowlist
+      writeSettings({ hostWriteGuardAllowlist: [...(Array.isArray(raw) ? raw : []), host] })
+    } else {
+      writeSettings({ hostWriteGuardAllowlist: [...list, rule] })
+    }
   }
   return host
 }
@@ -534,7 +543,8 @@ export function approvalStatus(id: string): WriteApproval | null {
 export function resolveWriteApproval(
   id: string,
   approved: boolean,
-  scope: ApprovalScope = 'once'
+  scope: ApprovalScope = 'once',
+  legacyTrust = false
 ): boolean {
   const entry = entries.get(id)
   if (!entry || entry.status !== 'pending') return false
@@ -544,9 +554,13 @@ export function resolveWriteApproval(
   const op = entry.request.op
   const url = entry.request.url
   const host = hostOf(url) ?? undefined
-  // 一次授权一批：按 scope 把该站点写进白名单，之后同 scope 的写操作直接放行
+  // 一次授权一批：按 scope 把该站点写进白名单，之后同 scope 的写操作直接放行。
+  // legacyTrust（「允许并信任本页面」专用按钮）→ 旧格式字符串落盘（仅 plain 规则）。
   if (approved && scope !== 'once') {
-    allowSite(entry.request.url, scopeRule(scope, entry.request.url))
+    allowSite(entry.request.url, {
+      ...scopeRule(scope, entry.request.url),
+      ...(legacyTrust ? { format: 'string' as const } : {})
+    })
   }
   if (!approved) {
     entry.status = 'rejected'

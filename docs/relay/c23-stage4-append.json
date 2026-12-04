@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C23 stage-4 measurement ring (gate self-tests + typecheck/build + full L1 new baseline + differ vs C22, zero edits)",
+    "session_id": "cda8fc0e-7c09-4fdc-9c70-0d0aa764ccfd",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c22-inventory.md",
+      "docs/relay/c23-stage4-*.json"
+    ],
+    "acceptance": "measurement-only ring, zero product/suite/runner/differ/.ps1 edits: gate self-tests run-gui-suites 142/0 and regress-diff 72/0 (C22 wording verbatim); pnpm typecheck RC0 + pnpm build RC0; FULL L1 107 suites logged to C:/Temp/ecclaw-verify/c23-stage4/l1/ with FAIL 6->1 exactly as ring 3 predicted - phase3r-e2e 31/0 (C2 total=2377 vs replay single-kind=2377 green under full load), whitelist-e2e 5/0 (all four card-B defects green under full load), scope-e2e 15/0 p1p2p3 (dual-channel isolation holds), agent-guard-e2e 7/0, remaining sole red = poll-subscribe P3 (残留 10 条 null=false, C22-ruled fragile drain anchor, ring-5 scope, recorded verbatim not touched); differ vs c22-stage3c/l1 (run191 lineage): added=[] NEW REDS 0, healed phase3r 30/1->31/0 + whitelist 1/4->5/0, lost only phase96 60/0->59/0 with PASS+SKIP constant 61 (known persistent environment state, non-regression), mustRecheck=[] needsHuman=[]; ENV_MISS 10 suites identical to C22 (7 off-repo-fixture suites, -70 PASS, comparable caliber ~3270/1/5); redline re-check: MCP static count 27 + phase3r A1 live green, package.json/pnpm-lock.yaml untouched, tools/** untouched, .ps1 untouched, tracked modifications exactly ring2 2 files + ring3 5 files + 3 chain docs; new baseline sentence 3200/1/5 replaces 3196/6/4; runaway --help batch incident recorded honestly with orphan cleanup and zero deletions; C22 stage-4 artifact archived as stage-4-c22-inventory.md (copy not delete, 16150 B) before overwrite"
+  },
+  "sessions_append": [
+    "cda8fc0e-7c09-4fdc-9c70-0d0aa764ccfd"
+  ]
+}

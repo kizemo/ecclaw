@@ -649,8 +649,8 @@ function registerIpc(): void {
   ipcMain.handle('host:write-approval-status', (_e, id: string) => approvalStatus(id))
   ipcMain.handle(
     'host:write-approval-respond',
-    (_e, id: string, approved: boolean, scope?: ApprovalScope) =>
-      resolveWriteApproval(id, approved, scope ?? 'once')
+    (_e, id: string, approved: boolean, scope?: ApprovalScope, legacyTrust?: boolean) =>
+      resolveWriteApproval(id, approved, scope ?? 'once', legacyTrust === true)
   )
   ipcMain.handle('host:write-guard-allowlist', () => listGuardRules())
   ipcMain.handle('host:write-guard-allowlist-remove', (_e, rule: AllowRule) => removeGuardRule(rule))
