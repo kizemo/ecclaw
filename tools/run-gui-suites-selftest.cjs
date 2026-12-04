@@ -529,6 +529,23 @@ console.log('')
       JSON.stringify(Object.keys(abort)))
     check(g, '③ 中止标记的 fixtures 是数组',
       Array.isArray(abort.fixtures) && abort.fixtures.length === 1)
+    // C26：中止标记载荷同样带「处置前的世代分类」（previousState）
+    const abort2 = fg.buildAbortPayload('r-2', '2026-12-03T00:00:00.000Z', '理由', {
+      8898: {
+        port: 8898,
+        state: 'fresh',
+        action: 'restarted',
+        pid: 2,
+        creationDate: 'x',
+        reason: '陈旧属主被换掉',
+        previousState: 'stale'
+      }
+    })
+    check(g, '③ 中止标记带 previousState（处置前的世代分类）',
+      abort2.fixtures[0].previousState === 'stale', JSON.stringify(abort2.fixtures[0]))
+    check(g, '③ 记录缺 previousState 时序列化后省略该键（不写 null）',
+      !('previousState' in JSON.parse(JSON.stringify(abort.fixtures[0]))),
+      JSON.stringify(Object.keys(JSON.parse(JSON.stringify(abort.fixtures[0])))))
 
     // ④ 端到端：非夹具进程占住 8898 ⇒ 跑批器必须 fail-closed
     //    （exit 2 · 不写 gui-summary.txt · 写 gui-run-abort.json · **不杀**该进程）
@@ -591,6 +608,8 @@ console.log('')
             JSON.stringify(j.fixtures))
           check(g, '④ 中止标记的形态是 foreign（异主 ⇒ 不杀）',
             j.fixtures[0].state === 'foreign', JSON.stringify(j.fixtures[0]))
+          check(g, '④ 中止标记记着处置前的世代分类（previousState=foreign）',
+            j.fixtures[0].previousState === 'foreign', JSON.stringify(j.fixtures[0]))
         }
         check(g, '④ **不杀**第三方进程（守卫负例）', fg.pidAlive(decoyPid) === true)
       } finally {

@@ -4698,3 +4698,16 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **风险登记最终态**：R1 对外文案可见性（**已发生 · 仓内零影响**，待人工确认对外兼容策略）· R2 已消 · R3 已消（范围已量化）· R4 已发生且属目标句范围 · R5 已消 · R6 已消 · R7 已消（C24 四份副本齐备）· R8 `--scope` 无等号仍视作「没给」（维持现状，留人工）· R9 `relative` 语义（与环 1 字面口径一致，留人工）。
 - **交付**：`tools/regress-diff.cjs` + `tools/regress-diff-selftest.cjs`（唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C25 版，C24 版归档 `stage-{1,2,3,4}-c24-inventory.md`）· `docs/relay/c25-stage{1,2,3}-{append,done}.json` + `c25-stage4-{append,close}.json`（8 笔台账 patch）· `docs/plan-relay-next22.md` · `docs/relay/ledger-moved-2026-12-04-phase170c25chain.json`（活台账 move 归档）· README §5.175 + §8 + 目录行 · 本阶段。
 - **状态**：台账 `status=done`、`current_stage=5`（> `max_stages=4` = 完成信号）、四环全 done、`blocked_on=[]`、`next_session_id` 清空、锁已释放（`LOCK_FREE`）；活台账已 move 腾位；本阶段 commit 按清单逐文件点名（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删），push 按用户本轮明示授权执行。
+
+## 第一百七十一阶段（2026-12-04 · 接力 C26 链 Stage 1–4）：世代清单加 `previousState` 收官 ✅
+
+- **性质**：C26 链收官轮（仅 `tools/**` + 文档；**链环零 git 写**）。链：`relay-chain-20261204-213355` / tag `1204-2133`，4/4 done。目标 = `docs/plan-relay-next23.md`（B33 裁决目标候选 #3）。首环 session `102c66a4-aae6-4186-9c87-bb77af5c6843`。
+- **本链四环**：stage1 取证与口径裁定（零改动：8 分支复核表 + A1–A3 裁定 + 兼容面复核 + 零回归证据设计 + R1–R8）→ stage2 实施（`fixture-guard.cjs` +81/−6 + 自测只增 + `run-gui-suites-selftest.cjs` +19/−0 只增）→ stage3 纯实测对拍（门禁 / 正例 / B1–B9 负例 / 9×5 逐字节投影）→ stage4 收尾交接（收官总账 + C25 四份归档副本核对 + 门禁复跑 + 台账终态 + 放锁）。
+- **裁定口径 A1–A3**：A1 `previousState` = **原始**分类结果，`force` 降级**不污染**（证据面 vs 策略面；B8=`fresh`）；A2 取值域**四值** `missing`/`fresh`/`stale`/`foreign`，`failed` 是处置后终态、**永不入列**；A3 载体 = 世代清单 **与** 中止载荷**两者都带**，缺键时 `JSON.stringify` 省略（不写 `null`）。
+- **写集**：`tools/fixture-guard.cjs`（+81 / −6）+ `tools/run-gui-suites-selftest.cjs`（+19 / −0）；产品码 / 套件 / `.ps1` / 依赖零改动；零断言放宽、零删除既有断言。
+- **实测对拍（环 3 首跑 + 环 4 复跑）**：夹具守卫自测 **52/0**（既有 38 逐字保留 + 新增 ⑪ 组 14 条）· 跑批器自测 **162/0**（判据 159，环 2 恰增 3 条 ⇒ **非回归**）· 差分器自测 **185/0** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27**；零回归逐字节对拍 9 分支 × 5 项 = **45/0**，既有 13 键**逐字节未变**（唯一规范化：`started`/`restarted` 墙钟时间戳 → `'<TS>'`）；负例 B1–B9 取值 `missing/fresh/stale/foreign/stale/stale/missing/fresh/stale`，**9/9** 带 `previousState`（改前 0/9）。
+- **正例**：真实 preflight 在 8898 在位夹具上落盘 `previousState=stale` + `state=fresh` + `action=restarted`（靶心场景机器可读）；pid 变化如实登记 341100 → 238784 → 240876（收尾仍为在位夹具、`drift=false`、本环只读未处置）。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **风险登记最终态**：R1 已消（`previousState` 不与既有 13 键撞车）· R2 已消（force 语义写死 + 判读表）· R3 已消（缺键省略、不写 `null`）· R4 已消（既有 38 条逐字保留，静态差集为空）· R5 已发生且按纪律处置（属主命令行逐字核对后才处置，pid 如实登记）· R6 已消（不跑全量 L1，理由写明）· R7 已消（写集仅 `tools/` 两文件）· R8 已消（C25 四份归档副本齐备）。
+- **交付**：`tools/fixture-guard.cjs` + `tools/run-gui-suites-selftest.cjs`（唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C26 版，C25 版归档 `stage-{1,2,3,4}-c25-inventory.md`）· `docs/relay/c26-stage{1,2,3}-{append,done}.json` + `c26-stage4-{append,close}.json`（8 笔台账 patch）· `docs/plan-relay-next23.md` · `docs/relay/ledger-moved-2026-12-04-phase171c26chain.json`（活台账 move 归档）· README §5.176 + §8 + 目录行 · 本阶段。
+- **状态**：台账 `status=done`、`current_stage=5`（> `max_stages=4` = 完成信号）、四环全 done、`blocked_on=[]`、`next_session_id` 清空、锁已释放（`LOCK_FREE`）；活台账已 move 腾位；本阶段 commit 按清单逐文件点名（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删），push 按用户明示授权执行。

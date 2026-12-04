@@ -394,6 +394,10 @@ async function ensureFixture(spec, ctx) {
   const tempCopySha256 = sha256File(path.join(TEMP_FIXTURE_DIR, spec.script))
   const drift =
     tempCopySha256 !== null && repoCopySha256 !== null && tempCopySha256 !== repoCopySha256
+  const owner = await c.findOwner(spec.port)
+  // C26：留住「分类判定那一刻」的原始分类（事实面）⇒ previousState。
+  // force 降级只改处置分支（策略面），**不污染** previousState。
+  const classified = classifyOwnerState(owner, spec, c.roundStartedAtMs)
   const base = {
     port: spec.port,
     scriptPath,
@@ -404,10 +408,10 @@ async function ensureFixture(spec, ctx) {
     pid: 0,
     name: '',
     creationDate: '',
-    startedAt: ''
+    startedAt: '',
+    previousState: classified
   }
-  const owner = await c.findOwner(spec.port)
-  let state = classifyOwnerState(owner, spec, c.roundStartedAtMs)
+  let state = classified
   if (c.force && (state === 'fresh' || state === 'stale')) state = 'stale'
 
   if (state === 'missing') {
@@ -553,7 +557,10 @@ function buildAbortPayload(roundId, startedAt, reason, fixtures) {
     action: f.action,
     pid: f.pid,
     creationDate: f.creationDate,
-    reason: f.reason
+    reason: f.reason,
+    // C26：处置前的世代分类（原始分类，force 不污染）。
+    // 不做 || null / ?? '' ⇒ 记录缺该字段时值为 undefined，JSON.stringify 自动省略该键。
+    previousState: f.previousState
   }))
   return {
     round_id: roundId || '',
@@ -597,6 +604,7 @@ async function runSelftest() {
       started: [],
       findOwnerCalls: 0,
       killOk: o.killOk !== false,
+      waitReleasedOk: o.waitReleasedOk !== false,
       startMode: o.startMode || 'ok'
     }
     const deps = {
@@ -635,7 +643,9 @@ async function runSelftest() {
         w.owner = owner
         return { ok: true, pid, owner, reason: 'fake start' }
       },
-      waitReleased: async () => ({ released: true, waitedMs: 1, attempts: 1 }),
+      waitReleased: async () => (w.waitReleasedOk
+        ? { released: true, waitedMs: 1, attempts: 1 }
+        : { released: false, waitedMs: 999, attempts: 2 }),
       probe: async () => false
     }
     return { w, deps }
@@ -648,6 +658,7 @@ async function runSelftest() {
       roundStartedAt: new Date(ROUND_START).toISOString(),
       roundId: 'selftest-round',
       logDir: SELFTEST_LOG_DIR,
+      force: opts.force === true,
       deps
     })
     return { res, w }
@@ -772,7 +783,7 @@ async function runSelftest() {
     const f = m.fixtures['8897']
     check('⑨ 单夹具字段齐全',
       ['port', 'scriptPath', 'scriptSha256', 'pid', 'name', 'creationDate', 'startedAt', 'state', 'action',
-        'repoCopySha256', 'tempCopySha256', 'drift'].every((k) => k in f),
+        'repoCopySha256', 'tempCopySha256', 'drift', 'previousState'].every((k) => k in f),
       JSON.stringify(Object.keys(f || {})))
     const raw = JSON.stringify(m, null, 2)
     check('⑨ 清单不含 ^(\\S+): PASS= 形态的行（差分器正则不受影响）',
@@ -793,6 +804,70 @@ async function runSelftest() {
       JSON.stringify(Object.keys(res.manifest.fixtures)))
     const { w: w2 } = await runOne({ owner: null, port: 8897 })
     check('⑩ 需要 8897 ⇒ 探测过一次属主', w2.findOwnerCalls === 1, String(w2.findOwnerCalls))
+  }
+
+  // ⑪ previousState（C26 · 处置前的世代分类 = 分类判定那一刻的原始分类）
+  //    previousState 是**事实面**（属主在本轮起点时的世代归属）；
+  //    state 是**处置后终态**；action 是**处置动作**。三者合起来才是完整叙事。
+  {
+    const DOMAIN = ['missing', 'fresh', 'stale', 'foreign']
+    const staleOwner = () => fixtureOwner(222, new Date(ROUND_START - 60000).toISOString(), 'fixture-writer.cjs')
+    const freshOwner = () => fixtureOwner(111, new Date(ROUND_START + 1000).toISOString(), 'fixture-writer.cjs')
+    const foreignOwner = () => ({
+      pid: 999,
+      name: 'node.exe',
+      creationDate: new Date(ROUND_START - 60000).toISOString(),
+      commandLine: '"node.exe" C:\\tmp\\decoy-not-a-fixture.cjs'
+    })
+
+    const cases = []
+    const push = async (tag, expected, opts) => {
+      const { res } = await runOne(opts)
+      cases.push({ tag, expected, f: res.fixtures['8897'], m: res.manifest })
+    }
+    await push('B1 缺失⇒起', 'missing', { owner: null })
+    await push('B2 本轮新鲜⇒不动', 'fresh', { owner: freshOwner() })
+    await push('B3 陈旧⇒重起', 'stale', { owner: staleOwner() })
+    await push('B4 异主⇒fail-closed', 'foreign', { owner: foreignOwner() })
+    await push('B5 陈旧⇒停不掉', 'stale', { owner: staleOwner(), killOk: false })
+    await push('B6 陈旧⇒端口未释放', 'stale', { owner: staleOwner(), waitReleasedOk: false })
+    await push('B7 缺失⇒起不来', 'missing', { owner: null, startMode: 'fail' })
+    await push('B8 force+本轮新鲜⇒重起', 'fresh', { owner: freshOwner(), force: true })
+    await push('B9 force+陈旧⇒重起', 'stale', { owner: staleOwner(), force: true })
+
+    for (const c of cases) {
+      check('⑪ ' + c.tag + ' ⇒ previousState=' + c.expected,
+        c.f && c.f.previousState === c.expected, JSON.stringify(c.f))
+    }
+    check('⑪ previousState 取值域 ⊆ {missing,fresh,stale,foreign} 且 ≠ failed',
+      cases.every((c) => DOMAIN.includes(c.f.previousState) && c.f.previousState !== 'failed'),
+      JSON.stringify(cases.map((c) => c.f.previousState)))
+    check('⑪ 世代清单里每条夹具记录都带 previousState',
+      cases.every((c) => Object.keys(c.m.fixtures).every((p) => 'previousState' in c.m.fixtures[p])),
+      JSON.stringify(cases.map((c) => Object.keys(c.m.fixtures))))
+
+    const b3 = cases.find((c) => c.tag.indexOf('B3') === 0).f
+    const b8 = cases.find((c) => c.tag.indexOf('B8') === 0).f
+    check('⑪ B3 vs B8 可区分（previousState 不同，而 state/action 同形）',
+      b3.previousState !== b8.previousState && b3.state === b8.state && b3.action === b8.action,
+      JSON.stringify({ b3: { previousState: b3.previousState, state: b3.state, action: b3.action },
+        b8: { previousState: b8.previousState, state: b8.state, action: b8.action } }))
+
+    const b5 = cases.find((c) => c.tag.indexOf('B5') === 0).f
+    const b6 = cases.find((c) => c.tag.indexOf('B6') === 0).f
+    const b7 = cases.find((c) => c.tag.indexOf('B7') === 0).f
+    check('⑪ B5/B6/B7 虽同为 failed，但 previousState 分别 stale/stale/missing ⇒ 可区分',
+      b5.state === 'failed' && b6.state === 'failed' && b7.state === 'failed' &&
+      b5.previousState === 'stale' && b6.previousState === 'stale' && b7.previousState === 'missing',
+      JSON.stringify({ b5: b5.previousState, b6: b6.previousState, b7: b7.previousState }))
+
+    // 落盘件也要带（世代清单是本链的产物载体）
+    await runOne({ owner: null })
+    const onDisk = JSON.parse(fs.readFileSync(path.join(SELFTEST_LOG_DIR, 'fixture-generation.json'), 'utf8'))
+    check('⑪ 落盘的世代清单里带 previousState',
+      onDisk && onDisk.fixtures && onDisk.fixtures['8897'] &&
+      onDisk.fixtures['8897'].previousState === 'missing',
+      JSON.stringify(onDisk && onDisk.fixtures && onDisk.fixtures['8897']))
   }
 
   console.log('')

@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（170 个阶段） | §5.x 各小节，§5.175 为最新 |
+| 逐阶段交付流水（171 个阶段） | §5.x 各小节，§5.176 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6405,6 +6405,43 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
   `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase170c25chain.json`；`C:/Temp/c25-stage2-*`
   与 `C:/Temp/c25-stage3-*` / `c25-stage4-*` 证据日志保留不删。
 
+## 5.176 世代清单加 `previousState`（处置前的世代分类 · 第一百七十一阶段 · 接力 C26 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261204-213355` / tag `1204-2133`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next23.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C25 同名产物已归档 `stage-{1,2,3,4}-c25-inventory.md`）。
+
+- **目标**：给夹具世代清单（`tools/fixture-guard.cjs` 落的 `LOG_DIR/fixture-generation.json`）的每条夹具记录补一个
+  `previousState`，**机器可读**地记录该轮**处置之前**（分类判定那一刻）的世代分类
+  （`missing` / `fresh` / `stale` / `foreign`）。
+  红线：只改 `tools/**`；产品码 / 套件 / `.ps1` / 依赖零改动；零断言放宽；不跑全量 L1。
+- **消掉的静默**：改前清单里的 `state` 只写**处置后终态** ⇒ 一条**被重起的上一代残留**（`state=fresh` + `action=restarted`）
+  与一条**被操作者强制重起的本轮新鲜夹具**（同样 `state=fresh` + `action=restarted`）读起来**完全同形**，
+  机器看不出这轮原本是 `stale`。改后两条分别读 `previousState=stale` 与 `previousState=fresh` ⇒ **可机读区分**。
+  同理 `state=failed` 的三条（停不掉 / 端口未释放 / 本来就没有）此前同形，改后分别带 `stale` / `stale` / `missing`。
+- **取值口径（环 1 裁定 A1–A3）**：A1 `previousState` = **原始** `classifyOwnerState` 结果，`force` 降级**不污染**证据面
+  （故 B8 是 `fresh` 不是 `stale`）；A2 取值域**四值** `missing` / `fresh` / `stale` / `foreign`，
+  `failed` 是处置后终态、**永不出现在** `previousState`；A3 载体 = 世代清单 **与** 中止载荷 `gui-run-abort.json`
+  **两者都带**（缺键时 `JSON.stringify` 省略该键，不写 `null`）。
+- **实现**：`ensureFixture` 先取 `const classified = classifyOwnerState(...)` 存入 `base.previousState`，
+  各分支经 `{...base, ...}` **继承**（**不**从 `reason` 自由文本反推、**不**靠 mtime 猜）；
+  `force` 降级行**逐字保留**（只改策略面）；`state` / `action` / `reason` 的取值与文案**一字未动**。
+- **写集**：`tools/fixture-guard.cjs`（+81 / −6）+ `tools/run-gui-suites-selftest.cjs`（+19 / −0，只增断言）；
+  产品码 / 套件 / `.ps1` / 依赖零改动。
+- **实测（环 3 首跑 + 环 4 复跑）**：夹具守卫自测 **52/0**（既有 38 条逐字保留 + 新增 ⑪ 组 14 条，只增不松）·
+  跑批器自测 **162/0**（判据写 159，环 2 恰新增 3 条 ⇒ **非回归**，静态断言名差集为证）· 差分器自测 **185/0** ·
+  `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27**；
+  零回归**逐字节**对拍 9 分支 × 5 项 = **45/0**（落盘级 / 内存级 vs HEAD / 行级 vs 环 1 基线 / 键序），
+  既有 13 键**逐字节未变**（唯一规范化：`started`/`restarted` 的墙钟时间戳换成 `'<TS>'`）；
+  负例 B1–B9 **9/9** 带 `previousState`（改前 0/9），取值 `missing/fresh/stale/foreign/stale/stale/missing/fresh/stale`。
+- **正例（真机 preflight）**：8898 在位夹具（属主命令行逐字匹配仓内 `tools/fixtures/fixture-server.cjs`）处置后落盘
+  `previousState=stale` + `state=fresh` + `action=restarted` ⇒ **靶心场景机器可读**。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，
+  可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **交人工**：git commit + push（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删）；活台账
+  `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase171c26chain.json`；
+  `C:/Temp/c26-stage{1,2,3}-*` 与 `C:/Temp/c26-stage3-preflight` 证据保留不删。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6438,6 +6475,17 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-04 · C26）**：接力链 C26「世代清单加 `previousState`」四环收官（§5.176 / 第一百七十一阶段），
+夹具世代清单（`LOG_DIR/fixture-generation.json`）的每条记录现在带 `previousState` —— **机器可读**地记下该轮**处置之前**的
+世代分类（`missing` / `fresh` / `stale` / `foreign` 四值，`failed` 永不入列）：改前「被重起的上一代残留」与「被强制重起的
+本轮新鲜夹具」都是 `state=fresh` + `action=restarted`，**同形、机器分不出**；改后分别读 `stale` 与 `fresh` ⇒ **可区分**。
+`state=failed` 的三条（停不掉 / 端口未释放 / 本来就没有）此前同形，改后分别带 `stale` / `stale` / `missing`。
+`force` 降级**不污染**证据面（原始分类入账），中止载荷 `gui-run-abort.json` 同步带该键（缺键时省略、不写 `null`）。
+门禁：夹具守卫自测 **52/0**（既有 38 逐字保留 + 新增 14，只增不松）· 跑批器自测 **162/0** · 差分器自测 **185/0** ·
+`pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 零回归逐字节对拍 **45/0**（9 分支 × 5 项，既有 13 键逐字节未变）。
+**产品码 / 套件 / `.ps1` / 依赖零改动**，不跑全量 L1 ⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**
+（可比口径 ≈3272 / 0 / 4，本链未重新证明）。**C25 的成果继续在位**：
 
 **当前状态（2026-12-04 · C25）**：接力链 C25「差分器显式 `--scope=` 路径负例」四环收官（§5.175 / 第一百七十阶段），
 `regress-diff` 的显式 `--scope=` 负例全部钉成可机读断言：合法 JSON 但**顶层非对象**（7 种）不再静默、不再误报「过期」，
