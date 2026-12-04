@@ -1,0 +1,149 @@
+{
+  "goal": "C24 = 跑批器按轮分子目录 + 自测/在位夹具秩序：让每轮跑批产出可区分的独立日志目录（共享锁/世代状态仍留在稳定根），并修复自测会带走 8898 在位夹具的秩序问题；只改 tools/**，不改产品码/套件/.ps1，不新增依赖，不放宽任何既有断言，不跑全量 L1。",
+  "plan_doc": "docs\\plan-relay-next21.md",
+  "stage_titles": "1. 取证与口径裁定（零改动）; 2. 实施（按轮分目录 + 夹具秩序）; 3. 实测对拍（自测 + 真跑 + 负例）; 4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261204-095706",
+  "chain_tag": "1204-0957",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-04T09:57:06.8646807+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C24 = 跑批器按轮分子目录 + 自测/在位夹具秩序：让每轮跑批产出可区分的独立日志目录（共享锁/世代状态仍留在稳定根），并修复自测会带走 8898 在位夹具的秩序问题；只改 tools/**，不改产品码/套件/.ps1，不新增依赖，不放宽任何既有断言，不跑全量 L1。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C24 stage-1 evidence and layout adjudication (zero changes)",
+      "session_id": "4c6068ea-50b9-42d4-a793-659a3f1ddaa8",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c23-inventory.md",
+        "docs/relay/c24-stage1-*.json"
+      ],
+      "acceptance": "stage-1-inventory.md landed with: full LOG_DIR/ECCLAW_TEMP_ROOT consumption inventory (lock, fixture-generation.json, fixture err logs, summary, per-suite logs, scope, abort, diff inputs, read-run-log.ps1) each classified stable-root vs per-round with file:line evidence; directory layout ruling (ROOT = ECCLAW_LOG_ROOT || C:/Temp/ecclaw-verify; RUN_DIR = ECCLAW_LOG_DIR if set else RUN_ROOT/runs/<round_id>; ECCLAW_LOG_LAYOUT=flat escape hatch) keeping lock+generation+fixture err logs at ROOT and summary/logs/scope/abort at RUN_DIR, with ECCLAW_LOG_DIR explicit kept flat for full backward compatibility with selftest T14/T15/T17 assertions and C23 per-run usage; fixture order root cause pinned to run-gui-suites-selftest.cjs T17 item 4 L525-587 (L534-541 kills an in-place fixture-server.cjs owner to free 8898 and L546-586 never restores it) with chosen deterministic fix option 2 (restore-in-finally only when a fixture was in place, plus assertions) and explicit rejection rationale for option 1 (ports 8897/8898 hardcoded in suites, specs and detector) and option 3 (preflight missing->start self-heal already exists at fixture-guard.cjs L413-427, it only heals at next batch and cannot undo the side effect); stage-2 change list confined to tools/run-gui-suites.cjs + tools/run-gui-suites-selftest.cjs with fixture-guard.cjs expected untouched, risks and stage-3 acceptance plan (selftest >=142/0, diff selftest 72/0, typecheck/build RC0, positive real run, four negatives, no full L1), zero product/suite/.ps1/dependency changes this ring; C23 stage-1 artifact archived as stage-1-c23-inventory.md (copy not delete) before overwrite; ring-4 note: archive stage-{2,3,4}-c23-inventory.md before overwriting their namesakes",
+      "verdict": "pass",
+      "key_rulings": "C24 ring 1 zero-change adjudication complete. Consumption map (file:line): lock run-gui-suites.cjs:41/:143/:154/:158/:800; fixture-generation.json fixture-guard.cjs:362-367 fed from run-gui-suites.cjs:846; fixture-<port>.err.log fixture-guard.cjs:288-291 => all three MUST stay at stable root. Per-round: gui-summary.txt :1109/:1126, gui-<suite>.log :952/:955, gui-run-scope.json :720-729/:1142, gui-run-abort.json :863-865. Layout ruling: ROOT=ECCLAW_LOG_ROOT||C:/Temp/ecclaw-verify; RUN_DIR=ECCLAW_LOG_DIR when set (flat legacy, exact override), else ECCLAW_LOG_LAYOUT=flat ? ROOT : ROOT/runs/<round_id> (round_id already exists at :773-774). Lock and generation always at ROOT (deliberate correction: old lock followed ECCLAW_LOG_DIR, so per-run dirs silently disabled the cross-run mutex; default path unchanged). ECCLAW_LOG_DIR explicit stays flat so selftest T14/T15/T17 assertions and C23 usage stage-5-inventory.md:60 keep passing without weakening. stdout must print LOG_ROOT= and LOG_DIR= plus regress-diff --logs hint; regress-diff already consumes explicit dirs (regress-diff.cjs:60/:71-76). read-run-log.ps1 is a .ps1 (zero-byte redline) and must be given -LogDir manually; docs at human closeout. Fixture order root cause: selftest T17 item 4 (run-gui-suites-selftest.cjs:525-587); :530 owner lookup, :532 skip foreign, :534-541 kills an in-place fixture-server.cjs owner to free 8898, :546-586 decoy + fail-closed assertions then never restores => in-place fixture gone. Chosen fix = option 2 restore-in-finally: hadFixture flag; try/finally; finally restarts only if hadFixture via fg.startFixture(spec8898,{logDir:ROOT}) (repo copy guaranteed fixture-guard.cjs:274-285) and asserts owner command line matches, failure is FAIL not SKIP; if none was present assert port remains free. Rejected option 1 (ports 8897/8898 hardcoded in suites, detectFixturePorts run-gui-suites.cjs:737-761, FIXTURE_SPECS fixture-guard.cjs:72-75 => changing ports is a suite/contract change) and option 3 alone (preflight missing->start self-heal already exists fixture-guard.cjs:413-427 and stale restart :458-496; it only heals at the next batch and cannot undo the test's side effect; kept as defense-in-depth). Stage-2 write set: tools/run-gui-suites.cjs + tools/run-gui-suites-selftest.cjs, fixture-guard.cjs expected untouched. Selftest E2E cases must add ECCLAW_LOG_ROOT=<temp> to keep the new global lock isolated while preserving every existing assertion. Stage-3 gate: selftest >=142/0, regress-diff selftest 72/0, pnpm typecheck/build RC0, positive real run with summary/log/scope in RUN_DIR and lock/manifest in ROOT consumable by regress-diff --logs, negatives (RUN_DIR unwritable exit 2, lock held exit 3, stale/foreign fixture unchanged, explicit ECCLAW_LOG_DIR flat with abort there), no full L1 (baseline 3202/0/4). C23 stage-1 artifact archived as stage-1-c23-inventory.md (copy not delete) before overwrite; ring 4 must do the same for stage-{2,3,4}.",
+      "next_stage_hint": "stage 2: implement exactly stage-1-inventory.md s2 layout and s4 file list. tools/run-gui-suites.cjs: add exported resolveLogDirs(env), ROOT for lock+preflight logDir, RUN_DIR for summary/log/scope/abort, stdout LOG_ROOT=/LOG_DIR= + diff hint, --list unchanged. tools/run-gui-suites-selftest.cjs: add ECCLAW_LOG_ROOT temp root to T14/T15/T17 E2E calls; T17 item 4 restore-in-finally + 2 new assertions; add T19 group for layout (default runs/<round_id>, explicit ECCLAW_LOG_DIR flat, LAYOUT=flat, lock+generation at ROOT, abort in RUN_DIR, root has no summary in per-round mode). Do not touch suites/fixtures content, product code, .ps1, deps, or existing assertions. Verify selftest >=142/0 before ledger close.",
+      "evidence": "docs/relay/stage-1-inventory.md s1-s6; anchors run-gui-suites.cjs L40-41/L243/L720-729/L773-774/L788-800/L839-873/L952/L1109-1145; fixture-guard.cjs L56-58/L72-75/L274-291/L362-367/L413-496/L510-545; regress-diff.cjs L14-19/L60/L71-76/L97-161; read-run-log.ps1 L15-16; run-gui-suites-selftest.cjs L240-253/L305-321/L525-587; archive docs/relay/stage-1-c23-inventory.md",
+      "status": "done",
+      "finished_at": "2026-12-04T10:02:06.8349444+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C24 stage-2 implementation (per-round log dirs + fixture ordering)",
+      "session_id": "7d3a9f1c-2b64-4e8a-9c15-3f6a0b2d8e47",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/run-gui-suites.cjs",
+        "tools/run-gui-suites-selftest.cjs",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c23-inventory.md",
+        "docs/relay/c24-stage2-*.json"
+      ],
+      "acceptance": "stage-2-inventory.md landed; resolveLogDirs ROOT/RUN_DIR implemented exactly per stage-1 s2; lock+generation at ROOT, summary/log/scope/abort at RUN_DIR; selftest T17 item4 restore-in-finally (only when fixture existed) with 2 new assertions; T19 layout group added; selftest PASS 159 / FAIL 0 (>=142); tools-only write set; fixture-guard.cjs untouched",
+      "verdict": "pass",
+      "key_rulings": "C24 ring 2 implemented exactly per stage-1 s2/s4. tools/run-gui-suites.cjs: added exported pure fn resolveLogDirs(env,{roundId}) plus DEFAULT_LOG_ROOT='C:/Temp/ecclaw-verify' and LOCK_BASENAME='gui-runner.lock'; precedence = ECCLAW_LOG_DIR set -> runDir verbatim, layout='explicit' (flat legacy); else ECCLAW_LOG_LAYOUT=flat -> runDir=root, layout='flat'; else runDir=root/runs/<round_id>, layout='per-round'. acquireRunnerLock(lockFile) parameterized; main order = resolveLogDirs -> ensureLogDir(root) -> acquireRunnerLock(root/gui-runner.lock) -> ensureLogDir(runDir) -> suite filter -> fixture preflight(logDir: root) -> run. summary gui-summary.txt, per-suite gui-<suite>.log, writeRunScope(runDir), gui-run-abort.json all on runDir; lock+fixture-generation.json+fixture err logs stay at root. stdout prints LOG_ROOT=/LOG_DIR= and regress-diff --logs hint; --list still returns before any mkdir; unwritable runDir exits 2 by name. tools/run-gui-suites-selftest.cjs: T14/T15/T17 E2E now pass ECCLAW_LOG_ROOT=<temp> to isolate the global lock with every existing assertion preserved; T17 item4 wrapped in try/finally with hadFixture = owner && fg.isFixtureOwner(owner,'fixture-server.cjs'); finally kills decoy + waits for 8898 release, then restores only if hadFixture via fg.startFixture(spec8898,{logDir:t17Root}) and asserts owner command line matches, else asserts port stays free; restore failure is FAIL not SKIP; added new T19 layout group (18 assertions: pure fn default/root override/explicit/flat/empty env; source anchors lock at ROOT, preflight logDir: dirs.root, summary/log/scope/abort at RUN_DIR, stdout lines; E2E default layout creates ROOT/runs/<round_id> with no summary at ROOT and lock released; E2E flat creates no runs/). T17 item2 source anchors updated to new call shape ('acquireRunnerLock(lockFile)' / 'const sumFile =') with intent unchanged and no relaxation. fixture-guard.cjs untouched. Selftest with an in-place 8898 fixture: PASS 159 / FAIL 0 (baseline 142/0, only added); T17 item4 restore assertion PASS and post-run fixture-guard status shows 8898 owner command line = repo fixtures/fixture-server.cjs. Write set tools-only; no product/suite/.ps1/dependency change; no full L1 run.",
+      "evidence": "docs/relay/stage-2-inventory.md s1-s6; C:/Temp/c24-stage2-selftest.log tail '=== 自测结果：PASS 159 / FAIL 0'; log line 117 T17 item4 restore PASS; node tools/fixture-guard.cjs status after run (8898 stale pid=353220 cmd=repo fixture-server.cjs); git status --porcelain = only tools/run-gui-suites.cjs + tools/run-gui-suites-selftest.cjs; archive docs/relay/stage-2-c23-inventory.md",
+      "next_stage_hint": "stage 3 = measured comparison: (1) batch runner selftest >=142/0 (now 159/0), (2) regress-diff selftest 72/0, (3) pnpm typecheck and pnpm build RC0, (4) positive real run: RUN_DIR contains gui-summary.txt + gui-<suite>.log + gui-run-scope.json, ROOT contains gui-runner.lock + fixture-generation.json, regress-diff --logs=<RUN_DIR> consumes it, (5) negatives: unwritable RUN_DIR exit 2, lock held exit 3, in-place fixture stale/foreign unchanged, explicit ECCLAW_LOG_DIR stays flat with abort there. Do not run full L1 (baseline C23 3202/0/4). No product/suite/.ps1 edits; no new deps.",
+      "status": "done",
+      "finished_at": "2026-12-04T10:09:27.6853575+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C24 stage-3 measured comparison (selftest + real run + negatives)",
+      "session_id": "a1f15721-e08f-407e-943e-6f04092f8f6e",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c23-inventory.md",
+        "docs/relay/c24-stage3-*.json"
+      ],
+      "acceptance": "stage-3-inventory.md landed; batch runner selftest PASS 159 / FAIL 0 (>=142); regress-diff selftest PASS 72 / FAIL 0; pnpm typecheck RC0; pnpm build RC0; positive real runs (phase100 default per-round, phase105 with fixture generation at ROOT) keep summary/log/scope at RUN_DIR and lock/generation at ROOT, regress-diff --logs consumes RUN_DIR exit 0; negatives: unwritable RUN_DIR exit 2, lock held exit 3, foreign fixture on 8897 aborted exit 2 with the third-party process left alive, explicit ECCLAW_LOG_DIR stays flat with gui-run-abort.json there and no summary; no full L1; zero code change this ring",
+      "verdict": "pass",
+      "key_rulings": "C24 ring 3 measured comparison passed with zero code change. Gate: runner selftest PASS 159 / FAIL 0 (baseline 142/0, only added); regress-diff selftest PASS 72 / FAIL 0; pnpm typecheck RC0; pnpm build RC0. Positive real run 1 (phase100, default layout, ECCLAW_LOG_ROOT=C:/Temp/c24-stage3-root): ALL 19 PASS / 0 FAIL; RUN_DIR=root/runs/2026-12-04T02-12-06-173Z-450856 holds gui-summary.txt + gui-phase100-e2e.log + gui-run-scope.json; no summary at root. Positive run 2 (phase105, needs 8898): ALL 14 PASS / 0 FAIL; root holds fixture-generation.json + fixture-8898.err.log; gui-runner.lock observed present during the run and gone after exit; RUN_DIR holds summary/log/scope; preflight state=fresh action=restarted pid=457184 (in-place fixture refreshed, no user instance killed). regress-diff --logs=<RUN_DIR> exit 0, auto-detected gui-run-scope.json and matched the per-suite log by prefix, adjusted PASS=19 FAIL=0. Negatives: unwritable RUN_DIR (path under a regular file) exit 2 with ENOTDIR; lock held by live pid 1748 exit 3; foreign fixture on 8897 (third-party node listener) => state=foreign action=aborted, run exit 2, third-party process still alive afterwards; explicit ECCLAW_LOG_DIR flat dir got gui-run-abort.json and no gui-summary.txt while the root got only fixture-generation.json. No full L1 run (tools-only change; C23 baseline 3202/0/4 remains the reference). Working tree checked with git status --porcelain --untracked-files=all: only the two C24 tools files, docs artifacts/plan/ledger and pre-existing untracked items; no product/suite/.ps1/dependency change. C23 stage-3 artifact archived as stage-3-c23-inventory.md before overwrite.",
+      "evidence": "docs/relay/stage-3-inventory.md s1-s6; C:/Temp/c24-stage3-selftest.log (PASS 159 / FAIL 0); C:/Temp/c24-stage3-regress-diff-selftest.log (PASS 72 / FAIL 0); C:/Temp/c24-stage3-typecheck.log RC0; C:/Temp/c24-stage3-build.log RC0; C:/Temp/c24-stage3-realrun.log; C:/Temp/c24-stage3-realrun2.log; C:/Temp/c24-stage3-diff-consume.log; C:/Temp/c24-stage3-neg-unwritable.log; C:/Temp/c24-stage3-neg-lock.log; C:/Temp/c24-stage3-neg-foreign.log; archive docs/relay/stage-3-c23-inventory.md",
+      "next_stage_hint": "stage 4 (final link): archive any C23 stage-4 artifact as stage-4-c23-inventory.md before overwrite, append stage 4 in one patch, then close it with stage_done=4 + set_status=done + next_session_id empty in one patch (only when every stage is done and blocked_on is empty), write docs/relay/stage-4-inventory.md, release the chain lock, and do NOT start another link. Human closeout: git commit + push by explicit file names (never git add -A), move the live docs/relay.json out of the way, README section 5.174 + section 8 status 2026-12-04 C24 + 169 stages, task.md phase 169.",
+      "status": "done",
+      "finished_at": "2026-12-04T10:15:56.1267724+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C24 stage-4 closeout and handoff (final link)",
+      "session_id": "599f7fd1-4913-4043-b9cb-54214bd8724a",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c23-inventory.md",
+        "docs/relay/c24-stage4-*.json"
+      ],
+      "acceptance": "stage-4-inventory.md landed as chain closeout (C24 evidence rollup, write-set and redline check, terminal state, human closeout checklist); C23 stage-4 artifact archived as stage-4-c23-inventory.md by copy before overwrite; ledger append_stage id=4 then one close patch with stage_done=4 + bump_current_stage + set_status=done + next_session_id empty; every stage 1-4 done and blocked_on empty; chain lock released; no next link started; zero code change this ring",
+      "verdict": "pass",
+      "key_rulings": "C24 ring 4 closeout complete with zero code change. C23 stage-4 artifact archived by copy as docs/relay/stage-4-c23-inventory.md before overwrite. docs/relay/stage-4-inventory.md landed as the chain closeout: C1-C8 summary, stage 1-3 evidence rollup, C24 layout ruling (ROOT keeps gui-runner.lock + fixture-generation.json + fixture err logs; RUN_DIR = ECCLAW_LOG_DIR explicit flat legacy, else ECCLAW_LOG_LAYOUT=flat ? ROOT : ROOT/runs/<round_id> holds gui-summary.txt + gui-<suite>.log + gui-run-scope.json + gui-run-abort.json), fixture ordering fix (selftest T17 item4 restore-in-finally only when a fixture was already in place, T19 layout group 18 assertions), write-set/redline check (tools-only code change, no product/suite/.ps1/dependency change, no assertion relaxation, no full L1), and the human closeout checklist (explicit-name commit, move the live ledger, README section 5.174 + section 8 C24 + 169 stages, task.md phase 169). Ledger written in two gate patches: append_stage id=4, then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty. All stages 1-4 done, blocked_on empty, chain lock released, no next link started.",
+      "evidence": "docs/relay/stage-4-inventory.md s0-s7; docs/relay/stage-4-c23-inventory.md (archive copy); docs/relay/c24-stage4-append.json; docs/relay/c24-stage4-close.json; git status --porcelain --untracked-files=all (tools-only code change plus docs artifacts and pre-existing untracked files); stage 1-3 evidence in docs/relay/stage-{1,2,3}-inventory.md and C:/Temp/c24-stage3-*.log",
+      "status": "done",
+      "finished_at": "2026-12-04T10:19:14.3681733+08:00"
+    }
+  ],
+  "sessions": [
+    "4c6068ea-50b9-42d4-a793-659a3f1ddaa8",
+    "7d3a9f1c-2b64-4e8a-9c15-3f6a0b2d8e47",
+    "a1f15721-e08f-407e-943e-6f04092f8f6e",
+    "599f7fd1-4913-4043-b9cb-54214bd8724a"
+  ],
+  "notes": [
+    "C24 stage1 done: zero-change ruling. Stable ROOT keeps gui-runner.lock + fixture-generation.json + fixture err logs; RUN_DIR (default ROOT/runs/<round_id>, ECCLAW_LOG_DIR explicit = flat legacy) keeps summary/per-suite logs/scope/abort; lock no longer follows ECCLAW_LOG_DIR (deliberate mutex fix, default path identical). 8898 fixture disappearance root cause = selftest T17 item 4 kills in-place fixture at L534-541 and never restores; fix = restore in finally only if one existed, with assertions; preflight self-heal already exists and stays as defense. C23 stage-1 archived as stage-1-c23-inventory.md before overwrite.",
+    "C24 stage2 done: resolveLogDirs implemented (ROOT=ECCLAW_LOG_ROOT||C:/Temp/ecclaw-verify holding lock+generation+fixture err logs; RUN_DIR=ECCLAW_LOG_DIR explicit flat legacy, else LAYOUT=flat?ROOT:ROOT/runs/<round_id> holding summary/log/scope/abort); selftest T14/T15/T17 isolated with ECCLAW_LOG_ROOT, T17 item4 restores in-place 8898 fixture in finally only when one existed, T19 layout group added; selftest PASS 159/FAIL 0 with fixture verified restored; fixture-guard.cjs untouched; tools-only. Next link id a1f15721-e08f-407e-943e-6f04092f8f6e.",
+    "C24 stage3 done: measured comparison green with zero code change. Runner selftest 159/0 (baseline 142/0), regress-diff selftest 72/0, typecheck RC0, build RC0. Positive runs phase100 19/0 and phase105 14/0: summary/log/scope in RUN_DIR, lock+fixture-generation at ROOT (lock observed live during run, released on exit), regress-diff --logs consumed RUN_DIR exit 0. Negatives: unwritable RUN_DIR exit 2, lock held exit 3, foreign fixture on 8897 aborted exit 2 with the third-party process left alive, explicit ECCLAW_LOG_DIR flat keeps abort there and no summary. No full L1. C23 stage-3 artifact archived as stage-3-c23-inventory.md.",
+    "C24 stage4 done (final link): closeout landed. C23 stage-4 artifact archived by copy as stage-4-c23-inventory.md; stage-4-inventory.md records the C24 evidence rollup, layout ruling, fixture ordering fix, redline check and human closeout checklist. Ledger closed via two gate patches: append_stage id=4 then stage_done=4 + bump_current_stage + set_status=done + next_session_id empty. All four stages done, blocked_on empty, chain lock released, no next link started. Human closeout: explicit-name git commit + push on user authorization, move the live docs/relay.json aside, README section 5.174 + section 8 status 2026-12-04 C24 + 169 stages, task.md phase 169 completion."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-inventory.md",
+    "docs/relay/stage-1-c23-inventory.md",
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-2-c23-inventory.md",
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-3-c23-inventory.md",
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c23-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-04T10:19:14.4263609+08:00"
+}

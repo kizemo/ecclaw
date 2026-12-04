@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C24 stage-1 evidence and layout adjudication (zero changes)",
+    "session_id": "4c6068ea-50b9-42d4-a793-659a3f1ddaa8",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c23-inventory.md",
+      "docs/relay/c24-stage1-*.json"
+    ],
+    "acceptance": "stage-1-inventory.md landed with: full LOG_DIR/ECCLAW_TEMP_ROOT consumption inventory (lock, fixture-generation.json, fixture err logs, summary, per-suite logs, scope, abort, diff inputs, read-run-log.ps1) each classified stable-root vs per-round with file:line evidence; directory layout ruling (ROOT = ECCLAW_LOG_ROOT || C:/Temp/ecclaw-verify; RUN_DIR = ECCLAW_LOG_DIR if set else RUN_ROOT/runs/<round_id>; ECCLAW_LOG_LAYOUT=flat escape hatch) keeping lock+generation+fixture err logs at ROOT and summary/logs/scope/abort at RUN_DIR, with ECCLAW_LOG_DIR explicit kept flat for full backward compatibility with selftest T14/T15/T17 assertions and C23 per-run usage; fixture order root cause pinned to run-gui-suites-selftest.cjs T17 item 4 L525-587 (L534-541 kills an in-place fixture-server.cjs owner to free 8898 and L546-586 never restores it) with chosen deterministic fix option 2 (restore-in-finally only when a fixture was in place, plus assertions) and explicit rejection rationale for option 1 (ports 8897/8898 hardcoded in suites, specs and detector) and option 3 (preflight missing->start self-heal already exists at fixture-guard.cjs L413-427, it only heals at next batch and cannot undo the side effect); stage-2 change list confined to tools/run-gui-suites.cjs + tools/run-gui-suites-selftest.cjs with fixture-guard.cjs expected untouched, risks and stage-3 acceptance plan (selftest >=142/0, diff selftest 72/0, typecheck/build RC0, positive real run, four negatives, no full L1), zero product/suite/.ps1/dependency changes this ring; C23 stage-1 artifact archived as stage-1-c23-inventory.md (copy not delete) before overwrite; ring-4 note: archive stage-{2,3,4}-c23-inventory.md before overwriting their namesakes"
+  }
+}

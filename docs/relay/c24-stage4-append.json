@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C24 stage-4 closeout and handoff (final link)",
+    "session_id": "599f7fd1-4913-4043-b9cb-54214bd8724a",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c23-inventory.md",
+      "docs/relay/c24-stage4-*.json"
+    ],
+    "acceptance": "stage-4-inventory.md landed as chain closeout (C24 evidence rollup, write-set and redline check, terminal state, human closeout checklist); C23 stage-4 artifact archived as stage-4-c23-inventory.md by copy before overwrite; ledger append_stage id=4 then one close patch with stage_done=4 + bump_current_stage + set_status=done + next_session_id empty; every stage 1-4 done and blocked_on empty; chain lock released; no next link started; zero code change this ring"
+  }
+}

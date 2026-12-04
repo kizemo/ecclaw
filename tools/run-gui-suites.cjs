@@ -37,8 +37,34 @@ const { decodePsOutput, decodePsStderr } = require(path.join(LIB_DIR, 'ps-decode
 
 /** PS 捕获缓冲上限（给足但有界） */
 const PS_MAX_BUFFER = 8 * 1024 * 1024
-const LOG_DIR = process.env.ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'
-const LOCK_FILE = path.join(LOG_DIR, 'gui-runner.lock')
+
+/** 稳定根缺省值（C24：锁 / 世代清单 / 夹具 stderr 必须跨轮共享） */
+const DEFAULT_LOG_ROOT = 'C:/Temp/ecclaw-verify'
+const LOCK_BASENAME = 'gui-runner.lock'
+
+/**
+ * 目录布局解析（C24 · stage-1-inventory.md §2）。
+ *
+ *   ROOT    = ECCLAW_LOG_ROOT || 'C:/Temp/ecclaw-verify'
+ *             （跨轮共享：gui-runner.lock / fixture-generation.json / fixture-<port>.err.log）
+ *   RUN_DIR = ECCLAW_LOG_DIR 非空（显式覆盖 ⇒ 扁平旧语义，落这里）
+ *             否则 ECCLAW_LOG_LAYOUT=flat ⇒ ROOT（旧版扁平行为）
+ *             否则 ROOT/runs/<round_id>（每轮独立产物目录）
+ *
+ * 纯函数：不建目录、不读盘，供自测直接断言。
+ */
+function resolveLogDirs(env, opts) {
+  const e = env || {}
+  const o = opts || {}
+  const pick = (v) => (v === undefined || v === null ? '' : String(v))
+  const root = pick(e.ECCLAW_LOG_ROOT).trim() ? pick(e.ECCLAW_LOG_ROOT) : DEFAULT_LOG_ROOT
+  const explicitDir = pick(e.ECCLAW_LOG_DIR)
+  const layoutEnv = pick(e.ECCLAW_LOG_LAYOUT).trim().toLowerCase()
+  const roundId = pick(o.roundId).trim() ? pick(o.roundId) : 'round'
+  if (explicitDir.trim()) return { root, runDir: explicitDir, layout: 'explicit' }
+  if (layoutEnv === 'flat') return { root, runDir: root, layout: 'flat' }
+  return { root, runDir: path.join(root, 'runs', roundId), layout: 'per-round' }
+}
 const REAL_STATE = path.join(
   process.env.APPDATA || '',
   'ecclaw',
@@ -138,12 +164,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  * run168 的 REAL 族 85 套全红，run167 的收尾就是凶手）。
  * → 同一台机器上**只允许一个跑批器**；第二个直接拒绝退出（码 3）。
  */
-function acquireRunnerLock() {
+function acquireRunnerLock(lockFile) {
+  const lockPath = lockFile || path.join(DEFAULT_LOG_ROOT, LOCK_BASENAME)
   try {
-    const pid = Number(fs.readFileSync(LOCK_FILE, 'utf8').trim())
+    const pid = Number(fs.readFileSync(lockPath, 'utf8').trim())
     if (pid && pid > 0 && pidAlive(pid)) {
       console.error(
-        `!! 已有跑批器在跑（pid=${pid}，锁 ${LOCK_FILE}）→ 拒绝并发跑批。\n` +
+        `!! 已有跑批器在跑（pid=${pid}，锁 ${lockPath}）→ 拒绝并发跑批。\n` +
         `   并发会互相杀 REAL 实例（同一个调试端口）→ 整族假红。先确认那个进程是否还活着。`
       )
       process.exit(3)
@@ -151,11 +178,11 @@ function acquireRunnerLock() {
   } catch {
     /* 没有锁文件或读不出来 → 直接抢 */
   }
-  fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf8')
+  fs.writeFileSync(lockPath, String(process.pid), 'utf8')
   const release = () => {
     try {
-      if (fs.readFileSync(LOCK_FILE, 'utf8').trim() === String(process.pid)) {
-        fs.unlinkSync(LOCK_FILE)
+      if (fs.readFileSync(lockPath, 'utf8').trim() === String(process.pid)) {
+        fs.unlinkSync(lockPath)
       }
     } catch {
       /* 忽略 */
@@ -785,19 +812,36 @@ async function main() {
   const picked = args.filter((a) => !a.startsWith('--'))
   const match = (f) => !picked.length || picked.some((p) => f.includes(p))
 
-  // 日志目录自建（C16 · C15-F1）：**必须在取锁之前** —— 锁文件就写在 LOG_DIR 里，
-  // 目录不存在时 acquireRunnerLock 的 writeFileSync 抛 ENOENT ⇒ 整轮「跑批器崩溃」exit 2。
-  // 已存在 ⇒ mkdirSync 递归 no-op ⇒ 行为逐字不变。
-  const logDirState = ensureLogDir(LOG_DIR)
-  if (!logDirState.ok) {
-    console.error(`!! 无法创建日志目录：${LOG_DIR}`)
-    console.error(`   原因：${logDirState.reason}`)
-    console.error('   该目录用于放 gui-runner.lock / gui-summary.txt / gui-<suite>.log；请先修好这个路径再跑批。')
+  // C24 目录布局：ROOT（跨轮共享）先建并取锁，再建 RUN_DIR（本轮产物）。
+  // 锁恒在 ROOT ⇒ 即使用 ECCLAW_LOG_DIR 让每轮产物分目录，并发闸门仍然跨轮生效。
+  // 失败一律点名路径并 exit 2（锁由 process.on('exit') 释放）。
+  const dirs = resolveLogDirs(process.env, { roundId })
+  const lockFile = path.join(dirs.root, LOCK_BASENAME)
+
+  const rootDirState = ensureLogDir(dirs.root)
+  if (!rootDirState.ok) {
+    console.error(`!! 无法创建日志目录：${dirs.root}（稳定根：锁 / 世代清单 / 夹具 stderr）`)
+    console.error(`   原因：${rootDirState.reason}`)
+    console.error('   该目录用于放 gui-runner.lock / fixture-generation.json；请先修好这个路径再跑批。')
     process.exit(2)
   }
 
   // 互斥锁：同一台机器只允许一个跑批器（并发会互相杀 REAL 实例 → 整族假红）
-  acquireRunnerLock()
+  acquireRunnerLock(lockFile)
+
+  const runDirState = ensureLogDir(dirs.runDir)
+  if (!runDirState.ok) {
+    console.error(`!! 无法创建日志目录：${dirs.runDir}`)
+    console.error(`   原因：${runDirState.reason}`)
+    console.error('   该目录用于放 gui-summary.txt / gui-<suite>.log / gui-run-scope.json / gui-run-abort.json；请先修好这个路径再跑批。')
+    process.exit(2)
+  }
+  console.log(`LOG_ROOT=${dirs.root}`)
+  console.log(`LOG_DIR=${dirs.runDir}`)
+  console.log(
+    `    差分器：node tools/regress-diff.cjs <prev>/gui-summary.txt ` +
+    `${path.join(dirs.runDir, 'gui-summary.txt')} --logs=${dirs.runDir}`
+  )
 
   // `--only=self|isolated|real` 只跑一张表（第一百三十阶段：分表补跑时省时间）
   const onlyArg = args.find((a) => a.startsWith('--only='))
@@ -843,7 +887,8 @@ async function main() {
       ports: fixturePorts,
       roundStartedAt,
       roundId,
-      logDir: LOG_DIR
+      // 世代清单 / 夹具 stderr 必须跨轮共享 ⇒ 落稳定根，不落本轮目录
+      logDir: dirs.root
     })
     for (const [port, f] of Object.entries(pre.fixtures)) {
       console.log(
@@ -860,7 +905,7 @@ async function main() {
       const reason = pre.reasons.join(' | ')
       console.log(`!! 夹具世代 preflight 失败 ⇒ 拒绝开跑（fail-closed）：${reason}`)
       const abortPayload = fg.buildAbortPayload(roundId, roundStartedAt, reason, pre.fixtures)
-      const abortPath = path.join(LOG_DIR, 'gui-run-abort.json')
+      const abortPath = path.join(dirs.runDir, 'gui-run-abort.json')
       try {
         fs.writeFileSync(abortPath, JSON.stringify(abortPayload, null, 2) + '\n', 'utf8')
         console.log(`    已写中止标记：${abortPath}`)
@@ -949,7 +994,7 @@ async function main() {
 
     // 日志落盘：多段拼一份，末尾追加汇总行 —— 差分器的 scanLog 优先读收尾行，
     // 追加它可保证「日志口径 == summary 口径」，不会各算各的（K4：SKIP 恒写含 0）。
-    const logFile = path.join(LOG_DIR, `gui-${file.replace(/\.cjs$/, '')}.log`)
+    const logFile = path.join(dirs.runDir, `gui-${file.replace(/\.cjs$/, '')}.log`)
     const tail = buildTailLine(agg)
     try {
       fs.writeFileSync(logFile, merged.out + '\n' + tail + '\n', 'utf8')
@@ -1106,7 +1151,7 @@ async function main() {
     }
   }
 
-  const sumFile = path.join(LOG_DIR, 'gui-summary.txt')
+  const sumFile = path.join(dirs.runDir, 'gui-summary.txt')
   // summary 文件 = 每套一行（机器口径）+ 三段单列统计（人看口径）。
   // 单列段的行都缩进两格 ⇒ 差分器按 `^(\S+): PASS=` 解析时不会把它们当成套件。
   const sections = [
@@ -1139,7 +1184,7 @@ async function main() {
     selected: selectedSuites,
     ran: ranSuites
   })
-  const scopeWrite = writeRunScope(LOG_DIR, scopePayload)
+  const scopeWrite = writeRunScope(dirs.runDir, scopePayload)
   if (!scopeWrite.ok) {
     console.log(`    提示：本轮意图落盘失败（${scopeWrite.path}：${scopeWrite.reason}）⇒ 差分器将按全量口径判读`)
   }
@@ -1177,6 +1222,8 @@ module.exports = {
   buildSummaryLine,
   buildTailLine,
   ensureLogDir,
+  resolveLogDirs,
+  DEFAULT_LOG_ROOT,
   buildRunScope,
   writeRunScope,
   // C18 · 夹具世代 preflight 接入点（纯函数 / 可注入 ⇒ 自测不起 Electron）

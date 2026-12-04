@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（168 个阶段） | §5.x 各小节，§5.173 为最新 |
+| 逐阶段交付流水（169 个阶段） | §5.x 各小节，§5.174 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6342,6 +6342,39 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
   观察项：`.watch-state.json` 不入库（沿用 C22 裁决）· 两个仓外 ENV_MISS 夹具补齐可再收 ~70 PASS ·
   `C:/Temp/ecclaw-verify` 根目录半程日志**只许人工点名删除**。
 
+## 5.174 跑批器按轮分子目录 + 自测/在位夹具秩序（第一百六十九阶段 · 接力 C24 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261204-095706` / tag `1204-0957`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next21.md`（B33：用户裁决「按 #1+4 起链」）；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C23 同名产物已归档 `stage-{1,2,3,4}-c23-inventory.md`）。
+
+- **目标**：让每轮跑批产出可区分的独立日志目录（共享锁 / 世代状态仍留稳定根），并修复自测会带走 8898 在位夹具的秩序问题。
+  红线：只改 `tools/**`；产品码 / 套件 / `.ps1` / 依赖零改动；零断言放宽；不跑全量 L1。
+- **目录布局（环 1 裁定 + 环 2 落地）**：`ROOT = ECCLAW_LOG_ROOT || C:/Temp/ecclaw-verify`（稳定根），
+  `gui-runner.lock` / `fixture-generation.json` / `fixture-<port>.err.log` **恒留 ROOT**（锁不再跟随 `ECCLAW_LOG_DIR`
+  —— 旧实现下按轮分目录会静默关掉跨轮互斥；默认路径逐字不变）。
+  `RUN_DIR`：`ECCLAW_LOG_DIR` 显式 ⇒ 逐字使用（扁平旧语义，自测 T14/T15/T17 与 C23 用法零改动）；
+  否则 `ECCLAW_LOG_LAYOUT=flat` ⇒ `ROOT`；缺省 ⇒ `ROOT/runs/<round_id>`。`gui-summary.txt` / `gui-<suite>.log` /
+  `gui-run-scope.json` / `gui-run-abort.json` 落 `RUN_DIR`。stdout 打印 `LOG_ROOT=` / `LOG_DIR=` 与
+  `regress-diff --logs=<RUN_DIR>` 提示；`--list` 仍在任何 mkdir 之前返回。
+- **夹具秩序根因（环 1 钉点）**：自测 T17 ④ 为探测 8898 占用会 kill 在位 `fixture-server.cjs` 属主，之后**从不恢复**
+  （`run-gui-suites-selftest.cjs` 旧 L534-541 / L546-586）。环 2 改为 **restore-in-finally**：仅当原本就有夹具时，
+  `finally` 用仓内副本 `fg.startFixture(spec8898, …)` 重启并断言属主命令行，恢复失败记 **FAIL 不记 SKIP**；
+  原本无夹具则断言端口保持空闲。preflight 缺失自愈（`fixture-guard.cjs`）保留为纵深防御。
+- **实测（环 3）**：跑批器自测 **159/0**（基线 142/0；T19 新增 18 条布局断言 + T17④ 2 条，只增不松）·
+  差分器自测 **72/0** · `pnpm typecheck` RC0 · `pnpm build` RC0 · 正例 phase100 **19/0**、phase105 **14/0**
+  （summary/log/scope 在 `RUN_DIR`，lock + fixture-generation 在 `ROOT`，锁运行中出现、退出后释放；
+  `regress-diff --logs=<RUN_DIR>` EXIT=0）· 负例：RUN_DIR 不可写 EXIT=2、锁被占 EXIT=3、
+  8897 异主夹具 `state=foreign action=aborted` EXIT=2 且第三方进程存活、显式 `ECCLAW_LOG_DIR` 保持扁平且 abort 落该目录。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，
+  补齐 7 套仓外夹具后可比口径 **≈3272 / 0 / 4**（本链未重新证明该基线）。
+- **写集**：`tools/run-gui-suites.cjs`（`resolveLogDirs` / `DEFAULT_LOG_ROOT` / `LOCK_BASENAME`，锁与世代落 ROOT）+
+  `tools/run-gui-suites-selftest.cjs`（T14/T15/T17 以 `ECCLAW_LOG_ROOT=<temp>` 隔离全局锁；T17④ restore-in-finally；
+  T19 布局组 18 条）+ docs 产物；产品码 / 套件 / `.ps1` / 依赖零改动。
+- **交人工**：git commit + push（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删）；活台账
+  `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase169c24chain.json`；`C:/Temp/c24-stage3-*`
+  与 `C:/Temp/c24-stage4-*` 证据日志保留不删。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6375,6 +6408,16 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-04 · C24）**：接力链 C24「跑批器按轮分子目录 + 自测/在位夹具秩序」四环收官（§5.174 / 第一百六十九阶段），
+跑批器默认每轮把 `gui-summary.txt` / `gui-<suite>.log` / `gui-run-scope.json` / `gui-run-abort.json` 落
+`ROOT/runs/<round_id>`，而 `gui-runner.lock` / `fixture-generation.json` / 夹具 stderr 固定留稳定 `ROOT`
+（锁不再跟随 `ECCLAW_LOG_DIR`，跨轮互斥恒生效）；显式 `ECCLAW_LOG_DIR` 保持扁平旧语义零改动。
+自测 T17 ④ 改为 `finally` 恢复在位 8898 夹具（仅原本有夹具时），新增 T19 布局组 ⇒ 自测 **159/0**
+（基线 142/0，只增不松）· 差分器 **72/0** · `pnpm typecheck` / `pnpm build` RC0 · 正例 phase100 19/0、
+phase105 14/0 · 4 个负例全符合预期 · `regress-diff --logs=<RUN_DIR>` EXIT=0。
+**产品码 / 套件 / `.ps1` / 依赖零改动**，不跑全量 L1 ⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，
+可比口径 **≈3272 / 0 / 4**（本链未重新证明）。**C23 的成果继续在位**：
 
 **当前状态（2026-12-04 · C23）**：接力链 C23「缺陷卡 A + B 产品修复」五环收官（§5.173 / 第一百六十八阶段），
 **C22 起点 6 条红全部清零**：卡 A（`replayHostEvents` 钳点 2000 → 50000，`total` 全量语义不变）⇒ phase3r **30/1 → 31/0**；

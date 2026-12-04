@@ -306,7 +306,11 @@ console.log('')
 {
   const g = 'T14'
   const dir = path.join(ROOT, `T14-logdir-${Date.now()}`)
-  const r = runRunner(['zzz-nonexistent-suite'], { ECCLAW_LOG_DIR: dir })
+  // C24：锁恒在稳定根 ⇒ E2E 用临时 ECCLAW_LOG_ROOT 把全局锁隔离，不干扰真实跑批
+  const r = runRunner(['zzz-nonexistent-suite'], {
+    ECCLAW_LOG_DIR: dir,
+    ECCLAW_LOG_ROOT: path.join(ROOT, `T14-root-${Date.now()}`)
+  })
   check(g, '目录不存在时跑批器把它自建了', fs.existsSync(dir) === true, dir)
   check(g, '不再是「跑批器崩溃」', !r.all.includes('跑批器崩溃'), r.all.slice(0, 200))
   check(g, '走到套件匹配这一步并给出明确报错', r.all.includes('没有匹配的套件'), r.all.slice(0, 200))
@@ -318,7 +322,10 @@ console.log('')
   const g = 'T15'
   const filePath = path.join(ROOT, `T15-file-${Date.now()}`)
   fs.writeFileSync(filePath, 'not a dir', 'utf8')
-  const r = runRunner(['zzz-nonexistent-suite'], { ECCLAW_LOG_DIR: filePath })
+  const r = runRunner(['zzz-nonexistent-suite'], {
+    ECCLAW_LOG_DIR: filePath,
+    ECCLAW_LOG_ROOT: path.join(ROOT, `T15-root-${Date.now()}`)
+  })
   check(g, '退出码非 0', r.rc !== 0, 'rc=' + r.rc)
   check(g, '报错文案点名该路径', r.all.includes(filePath), r.all.slice(0, 300))
   check(g, '报错文案说清是日志目录建不出来', r.all.includes('无法创建日志目录'), r.all.slice(0, 300))
@@ -497,10 +504,11 @@ console.log('')
 
     // ② 接入顺序（源码级）
     const src = fs.readFileSync(RUNNER, 'utf8')
-    const iLock = src.indexOf('acquireRunnerLock()')
+    const iLock = src.indexOf('acquireRunnerLock(lockFile)')
     const iSel = src.indexOf('const selectedSuites')
     const iPre = src.indexOf('fg.preflight(')
-    const iSum = src.indexOf("'gui-summary.txt'")
+    // C24：summary 路径改为 path.join(dirs.runDir, 'gui-summary.txt') ⇒ 锚点跟随真实写盘点
+    const iSum = src.indexOf('const sumFile =')
     check(g, '② preflight 落在套件筛选之后', iSel > 0 && iPre > iSel, `sel=${iSel} pre=${iPre}`)
     check(g, '② preflight 落在取锁之后', iLock > 0 && iPre > iLock, `lock=${iLock} pre=${iPre}`)
     check(g, '② preflight 落在 summary 落盘之前（失败 ⇒ 走不到写 summary）',
@@ -525,11 +533,14 @@ console.log('')
     // ④ 端到端：非夹具进程占住 8898 ⇒ 跑批器必须 fail-closed
     //    （exit 2 · 不写 gui-summary.txt · 写 gui-run-abort.json · **不杀**该进程）
     const logDir = path.join(ROOT, `T17-logdir-${Date.now()}`)
+    const t17Root = path.join(ROOT, `T17-root-${Date.now()}`)
     fs.mkdirSync(logDir, { recursive: true })
-    const spec8898 = { port: 8898, basename: 'fixture-server.cjs' }
+    const spec8898 = { port: 8898, script: 'fixture-server.cjs', basename: 'fixture-server.cjs' }
     const owner = fg.findPortOwnerDetail(8898)
+    // C24：测试借用的在位夹具必须归还（只归还原本就存在的那一个）
+    const hadFixture = Boolean(owner && fg.isFixtureOwner(owner, spec8898.basename))
     let skipped = null
-    if (owner && !fg.isFixtureOwner(owner, spec8898.basename)) {
+    if (owner && !hadFixture) {
       skipped = '8898 被第三方进程占用（pid=' + owner.pid + '）⇒ 跳过端到端断言（绝不碰第三方进程）'
     } else if (owner) {
       const k = fg.killFixtureOwner(spec8898, owner)
@@ -552,39 +563,126 @@ console.log('')
       })
       decoy.unref()
       const decoyPid = decoy.pid
-      let up = false
-      for (let i = 0; i < 60; i++) {
-        const o = fg.findPortOwnerDetail(8898)
-        if (o && o.pid === decoyPid) {
-          up = true
-          break
-        }
-        await new Promise((r) => setTimeout(r, 100))
-      }
-      check(g, '④ 诱饵进程（非夹具）占住 8898', up, 'decoy pid=' + decoyPid)
-      const r = runRunner(['--only=real', 'phase3p'], { ECCLAW_LOG_DIR: logDir })
-      check(g, '④ preflight 拒跑 ⇒ 退出码 2', r.rc === 2, 'rc=' + r.rc + ' :: ' + r.all.slice(-300))
-      check(g, '④ 显著告警（!! 行）', r.all.includes('!!'), r.all.slice(-300))
-      check(g, '④ 不写 gui-summary.txt（不产出错误基线）',
-        fs.existsSync(path.join(logDir, 'gui-summary.txt')) === false)
-      const abortPath = path.join(logDir, 'gui-run-abort.json')
-      check(g, '④ 写中止标记 gui-run-abort.json', fs.existsSync(abortPath), abortPath)
-      if (fs.existsSync(abortPath)) {
-        const j = JSON.parse(fs.readFileSync(abortPath, 'utf8'))
-        check(g, '④ 中止标记里记着夹具状态（端口 8898）',
-          Array.isArray(j.fixtures) && j.fixtures.length === 1 && j.fixtures[0].port === 8898,
-          JSON.stringify(j.fixtures))
-        check(g, '④ 中止标记的形态是 foreign（异主 ⇒ 不杀）',
-          j.fixtures[0].state === 'foreign', JSON.stringify(j.fixtures[0]))
-      }
-      check(g, '④ **不杀**第三方进程（守卫负例）', fg.pidAlive(decoyPid) === true)
       try {
-        execFileSync('taskkill', ['/PID', String(decoyPid), '/F'], { windowsHide: true })
-      } catch {
-        /* 收尾尽力而为 */
+        let up = false
+        for (let i = 0; i < 60; i++) {
+          const o = fg.findPortOwnerDetail(8898)
+          if (o && o.pid === decoyPid) {
+            up = true
+            break
+          }
+          await new Promise((r) => setTimeout(r, 100))
+        }
+        check(g, '④ 诱饵进程（非夹具）占住 8898', up, 'decoy pid=' + decoyPid)
+        const r = runRunner(['--only=real', 'phase3p'], {
+          ECCLAW_LOG_DIR: logDir,
+          ECCLAW_LOG_ROOT: t17Root
+        })
+        check(g, '④ preflight 拒跑 ⇒ 退出码 2', r.rc === 2, 'rc=' + r.rc + ' :: ' + r.all.slice(-300))
+        check(g, '④ 显著告警（!! 行）', r.all.includes('!!'), r.all.slice(-300))
+        check(g, '④ 不写 gui-summary.txt（不产出错误基线）',
+          fs.existsSync(path.join(logDir, 'gui-summary.txt')) === false)
+        const abortPath = path.join(logDir, 'gui-run-abort.json')
+        check(g, '④ 写中止标记 gui-run-abort.json', fs.existsSync(abortPath), abortPath)
+        if (fs.existsSync(abortPath)) {
+          const j = JSON.parse(fs.readFileSync(abortPath, 'utf8'))
+          check(g, '④ 中止标记里记着夹具状态（端口 8898）',
+            Array.isArray(j.fixtures) && j.fixtures.length === 1 && j.fixtures[0].port === 8898,
+            JSON.stringify(j.fixtures))
+          check(g, '④ 中止标记的形态是 foreign（异主 ⇒ 不杀）',
+            j.fixtures[0].state === 'foreign', JSON.stringify(j.fixtures[0]))
+        }
+        check(g, '④ **不杀**第三方进程（守卫负例）', fg.pidAlive(decoyPid) === true)
+      } finally {
+        try {
+          execFileSync('taskkill', ['/PID', String(decoyPid), '/F'], { windowsHide: true })
+        } catch {
+          /* 收尾尽力而为 */
+        }
+        const released = await fg.waitPortReleased(8898, { timeoutMs: 15000, pollMs: 200 })
+        if (hadFixture) {
+          const restored = released.released
+            ? await fg.startFixture(spec8898, { logDir: t17Root })
+            : { ok: false, reason: '诱饵进程停掉后端口未释放，无法恢复在位夹具' }
+          const now = fg.findPortOwnerDetail(8898)
+          check(g, '④ 在位夹具已恢复（属主命令行匹配 fixture-server.cjs）',
+            Boolean(restored && restored.ok && now && fg.isFixtureOwner(now, spec8898.basename)),
+            JSON.stringify({ restored, owner: now }))
+        } else {
+          check(g, '④ 未凭空起夹具（原本无夹具 ⇒ 8898 仍空闲）',
+            fg.findPortOwnerDetail(8898) === null,
+            JSON.stringify(fg.findPortOwnerDetail(8898)))
+        }
       }
-      await fg.waitPortReleased(8898, { timeoutMs: 15000, pollMs: 200 })
     }
+  }
+
+  // ---- T19 目录布局：按轮分目录 + 稳定根（C24 · stage-1 §2）------------------------
+  // 既有断言逐字保留；本组只增不改。E2E 只走「无匹配套件」的早退路径（不起实例、不跑套件）。
+  {
+    const g = 'T19'
+    const stamp = Date.now()
+
+    const dDefault = R.resolveLogDirs({}, { roundId: 'r-1' })
+    check(g, '① 默认 ROOT = C:/Temp/ecclaw-verify',
+      dDefault.root === R.DEFAULT_LOG_ROOT, JSON.stringify(dDefault))
+    check(g, '① 默认 RUN_DIR = ROOT/runs/<round_id>',
+      dDefault.runDir === path.join(R.DEFAULT_LOG_ROOT, 'runs', 'r-1') && dDefault.layout === 'per-round',
+      JSON.stringify(dDefault))
+    const dRoot = R.resolveLogDirs({ ECCLAW_LOG_ROOT: 'C:/Temp/ecclaw-c24-test' }, { roundId: 'r-2' })
+    check(g, '② ECCLAW_LOG_ROOT 覆盖稳定根',
+      dRoot.root === 'C:/Temp/ecclaw-c24-test' &&
+      dRoot.runDir === path.join('C:/Temp/ecclaw-c24-test', 'runs', 'r-2'), JSON.stringify(dRoot))
+    const dExplicit = R.resolveLogDirs(
+      { ECCLAW_LOG_DIR: 'C:/Temp/ecclaw-flat', ECCLAW_LOG_ROOT: 'C:/Temp/x' }, { roundId: 'r-3' })
+    check(g, '③ ECCLAW_LOG_DIR 显式 ⇒ RUN_DIR 逐字等于它（扁平旧语义）',
+      dExplicit.runDir === 'C:/Temp/ecclaw-flat' && dExplicit.layout === 'explicit' && dExplicit.root === 'C:/Temp/x',
+      JSON.stringify(dExplicit))
+    const dFlat = R.resolveLogDirs({ ECCLAW_LOG_LAYOUT: 'flat' }, { roundId: 'r-4' })
+    check(g, '④ ECCLAW_LOG_LAYOUT=flat ⇒ RUN_DIR = ROOT',
+      dFlat.runDir === dFlat.root && dFlat.layout === 'flat', JSON.stringify(dFlat))
+    const dEmpty = R.resolveLogDirs({ ECCLAW_LOG_DIR: '', ECCLAW_LOG_LAYOUT: '' }, { roundId: 'r-5' })
+    check(g, '⑤ 空 env 值按未设处理（仍按轮分目录）',
+      dEmpty.layout === 'per-round' && dEmpty.runDir.endsWith(path.join('runs', 'r-5')), JSON.stringify(dEmpty))
+
+    // 源码级：锁/世代清单在 ROOT，summary/log/scope/abort 在 RUN_DIR
+    const src = fs.readFileSync(RUNNER, 'utf8')
+    check(g, '⑥ 锁落在稳定根（path.join(dirs.root, LOCK_BASENAME)）',
+      /path\.join\(dirs\.root,\s*LOCK_BASENAME\)/.test(src) && /acquireRunnerLock\(lockFile\)/.test(src))
+    check(g, '⑥ preflight 世代清单落 ROOT（logDir: dirs.root）', /logDir:\s*dirs\.root/.test(src))
+    check(g, '⑥ summary/log/scope/abort 全部落 RUN_DIR',
+      /path\.join\(dirs\.runDir, 'gui-summary\.txt'\)/.test(src) &&
+      /path\.join\(dirs\.runDir, `gui-\$\{file/.test(src) &&
+      /writeRunScope\(dirs\.runDir/.test(src) &&
+      /path\.join\(dirs\.runDir, 'gui-run-abort\.json'\)/.test(src))
+    check(g, '⑥ stdout 打印 LOG_ROOT= / LOG_DIR= 与差分器提示',
+      src.includes('LOG_ROOT=') && src.includes('LOG_DIR=') && src.includes('regress-diff.cjs'))
+
+    // E2E 默认布局：无匹配套件 ⇒ 建 ROOT 与 ROOT/runs/<round_id>，根不产 summary
+    const rootDefault = path.join(ROOT, `T19-root-default-${stamp}`)
+    const rd = runRunner(['zzz-nonexistent-suite'], {
+      ECCLAW_LOG_ROOT: rootDefault, ECCLAW_LOG_DIR: '', ECCLAW_LOG_LAYOUT: ''
+    })
+    check(g, '⑦ 默认布局 E2E 走到「没有匹配的套件」（rc=2）',
+      rd.rc === 2 && rd.all.includes('没有匹配的套件'), `rc=${rd.rc} :: ${rd.all.slice(0, 200)}`)
+    check(g, '⑦ 默认布局打印 LOG_ROOT= 与 LOG_DIR=<ROOT>/runs/…',
+      rd.all.includes(`LOG_ROOT=${rootDefault}`) && /LOG_DIR=.*[\\/]runs[\\/]/.test(rd.all),
+      rd.all.slice(0, 400))
+    let runDirs = []
+    try { runDirs = fs.readdirSync(path.join(rootDefault, 'runs')) } catch { runDirs = [] }
+    check(g, '⑦ 默认布局生成了 ROOT/runs/<round_id> 目录', runDirs.length === 1, JSON.stringify(runDirs))
+    check(g, '⑦ 默认布局根目录不产 gui-summary.txt',
+      fs.existsSync(path.join(rootDefault, 'gui-summary.txt')) === false)
+    check(g, '⑦ 默认布局退出时已释放根目录锁',
+      fs.existsSync(path.join(rootDefault, 'gui-runner.lock')) === false)
+
+    // E2E flat 回退：LAYOUT=flat ⇒ 不建 runs/ 子目录
+    const rootFlat = path.join(ROOT, `T19-root-flat-${stamp}`)
+    const rf = runRunner(['zzz-nonexistent-suite'], {
+      ECCLAW_LOG_ROOT: rootFlat, ECCLAW_LOG_DIR: '', ECCLAW_LOG_LAYOUT: 'flat'
+    })
+    check(g, '⑧ LAYOUT=flat E2E rc=2 且不建 runs/ 子目录',
+      rf.rc === 2 && !fs.existsSync(path.join(rootFlat, 'runs')), `rc=${rf.rc}`)
   }
 
   // ---- T18 PS 输出捕获解码层（C19 · Stage 1 R4 / R5 / R6）---------------------

@@ -1,0 +1,18 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "verdict": "pass",
+    "key_rulings": "C24 ring 3 measured comparison passed with zero code change. Gate: runner selftest PASS 159 / FAIL 0 (baseline 142/0, only added); regress-diff selftest PASS 72 / FAIL 0; pnpm typecheck RC0; pnpm build RC0. Positive real run 1 (phase100, default layout, ECCLAW_LOG_ROOT=C:/Temp/c24-stage3-root): ALL 19 PASS / 0 FAIL; RUN_DIR=root/runs/2026-12-04T02-12-06-173Z-450856 holds gui-summary.txt + gui-phase100-e2e.log + gui-run-scope.json; no summary at root. Positive run 2 (phase105, needs 8898): ALL 14 PASS / 0 FAIL; root holds fixture-generation.json + fixture-8898.err.log; gui-runner.lock observed present during the run and gone after exit; RUN_DIR holds summary/log/scope; preflight state=fresh action=restarted pid=457184 (in-place fixture refreshed, no user instance killed). regress-diff --logs=<RUN_DIR> exit 0, auto-detected gui-run-scope.json and matched the per-suite log by prefix, adjusted PASS=19 FAIL=0. Negatives: unwritable RUN_DIR (path under a regular file) exit 2 with ENOTDIR; lock held by live pid 1748 exit 3; foreign fixture on 8897 (third-party node listener) => state=foreign action=aborted, run exit 2, third-party process still alive afterwards; explicit ECCLAW_LOG_DIR flat dir got gui-run-abort.json and no gui-summary.txt while the root got only fixture-generation.json. No full L1 run (tools-only change; C23 baseline 3202/0/4 remains the reference). Working tree checked with git status --porcelain --untracked-files=all: only the two C24 tools files, docs artifacts/plan/ledger and pre-existing untracked items; no product/suite/.ps1/dependency change. C23 stage-3 artifact archived as stage-3-c23-inventory.md before overwrite.",
+    "evidence": "docs/relay/stage-3-inventory.md s1-s6; C:/Temp/c24-stage3-selftest.log (PASS 159 / FAIL 0); C:/Temp/c24-stage3-regress-diff-selftest.log (PASS 72 / FAIL 0); C:/Temp/c24-stage3-typecheck.log RC0; C:/Temp/c24-stage3-build.log RC0; C:/Temp/c24-stage3-realrun.log; C:/Temp/c24-stage3-realrun2.log; C:/Temp/c24-stage3-diff-consume.log; C:/Temp/c24-stage3-neg-unwritable.log; C:/Temp/c24-stage3-neg-lock.log; C:/Temp/c24-stage3-neg-foreign.log; archive docs/relay/stage-3-c23-inventory.md",
+    "next_stage_hint": "stage 4 (final link): archive any C23 stage-4 artifact as stage-4-c23-inventory.md before overwrite, append stage 4 in one patch, then close it with stage_done=4 + set_status=done + next_session_id empty in one patch (only when every stage is done and blocked_on is empty), write docs/relay/stage-4-inventory.md, release the chain lock, and do NOT start another link. Human closeout: git commit + push by explicit file names (never git add -A), move the live docs/relay.json out of the way, README section 5.174 + section 8 status 2026-12-04 C24 + 169 stages, task.md phase 169."
+  },
+  "notes_append": [
+    "C24 stage3 done: measured comparison green with zero code change. Runner selftest 159/0 (baseline 142/0), regress-diff selftest 72/0, typecheck RC0, build RC0. Positive runs phase100 19/0 and phase105 14/0: summary/log/scope in RUN_DIR, lock+fixture-generation at ROOT (lock observed live during run, released on exit), regress-diff --logs consumed RUN_DIR exit 0. Negatives: unwritable RUN_DIR exit 2, lock held exit 3, foreign fixture on 8897 aborted exit 2 with the third-party process left alive, explicit ECCLAW_LOG_DIR flat keeps abort there and no summary. No full L1. C23 stage-3 artifact archived as stage-3-c23-inventory.md."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-3-c23-inventory.md"
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "599f7fd1-4913-4043-b9cb-54214bd8724a"
+}

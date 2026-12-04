@@ -1,92 +1,115 @@
-# C23 · Stage 1 —— 行级根因下钻与修复方案（卡 A/B · 零改动）
+# C24 · Stage 1 —— 取证与口径裁定（跑批器按轮分目录 + 夹具秩序 · 零改动）
 
-> 链 `relay-chain-20261204-002630` · 标签 `[1204-0026]` · 环 1/5（relay-01of05）· session `b56a2ed3-a47e-4e15-ba35-673e50429f8b` · 2026-12-04 00:2x–00:5x
-> 台账起点核验：`status=running`、`current_stage=1`、`max_stages=5` ✓；锁 00:28 `LOCK_RENEWED`（holder=本环）。
-> 本环**零改动**：产品码/套件/跑批器/差分器/`.ps1` 未写一字节，只读取证 + git 历史查询。无 git 写、未删文件、未提问。
-> 落盘物：本产物 + C22 同名产物归档副本 `stage-1-c22-inventory.md`（13854 B，复制不删原件，覆盖前归档；git `5623282` 亦有快照）+ 台账 patch `c23-stage1-{append,done}.json` + `next-relay-prompt.txt` 重写。
+> 链 `relay-chain-20261204-095706` · 标签 `[1204-0957]` · 环 1/4（relay-01of04）· session `4c6068ea-50b9-42d4-a793-659a3f1ddaa8` · 2026-12-04 09:57–10:1x
+> 台账起点核验：`status=running`、`current_stage=1`、`max_stages=4` ✓（`docs/relay.json` 原文）。
+> 本环**零改动**：`tools/**` / 产品码 / 套件 / `.ps1` 未写一字节；只读取证与裁定，落盘仅本产物 + C23 同名归档副本。
+> 归档：C23 的 `stage-1-inventory.md`（12409 B，2026-12-04 00:47）已在覆盖前复制为 `stage-1-c23-inventory.md`（复制不删原件）。
 
-## 1. 卡 A 行级根因（已实证）
+## 1. 取证清单（当前落点 → 消费点 → 共享/每轮）
 
-### 1.1 调用链与钳点（唯一）
+| 产物 | 当前落点与证据 | 消费点 | 裁定 |
+|---|---|---|---|
+| `gui-runner.lock` | `tools/run-gui-suites.cjs:41` `LOCK_FILE = path.join(LOG_DIR,'gui-runner.lock')`；读写 `:143/:154/:158`；取锁 `:800` | 跑批器互斥（并发互杀 9238 → 整族假红） | **共享根** |
+| `fixture-generation.json` | `tools/fixture-guard.cjs:362-367`（logDir 由 `run-gui-suites.cjs:846` 传入）；载荷 `:535-543` | 夹具世代清单 / 漂移与新鲜度取证 | **共享根**（计划环 1 明写「世代状态留在稳定根」） |
+| `fixture-<port>.err.log` | `tools/fixture-guard.cjs:288-291`（startFixture 的 stderr 追加） | 夹具生命周期排障；夹具可跨轮存活 | **共享根** |
+| `gui-summary.txt` | `run-gui-suites.cjs:1109` / 写 `:1126` | `regress-diff.cjs` 的 summary 输入；`read-run-log.ps1:16` 缺省读它 | **每轮** |
+| `gui-<suite>.log` | `run-gui-suites.cjs:952` / 写 `:955` | `regress-diff.cjs:14/97-161` 的 `--logs` / `--prev-logs` 扫描 | **每轮** |
+| `gui-run-scope.json` | `run-gui-suites.cjs:720-729` / 写 `:1142` | `regress-diff.cjs:18-19/71-76` 在 `--logs` 目录内自动探测 | **每轮** |
+| `gui-run-abort.json` | `run-gui-suites.cjs:863-865`（preflight fail-closed 时） | 人 / 工具判读「本轮未产出基线」 | **每轮** |
+| `l1-isolated-userdata` | `run-gui-suites.cjs:243`，根是 `ECCLAW_TEMP_ROOT || 'C:/Temp/ecclaw-verify'` | L1 隔离实例 userData | **不属本轮产物**，语义不动 |
 
-`phase3r-e2e.cjs` L195 `replay({kinds:['approval'], limit:50000})`
-→ `resources/mcp/host-server.mjs` L798-809（limit 原样透传；schema L424 文案「默认 200，上限 2000」）
-→ `electron/main/host-bridge.ts` L260-271（L270 limit 透传）
-→ `electron/main/host-service.ts` L555-559（透传）
-→ **`electron/main/host-events.ts` L409 = 唯一钳点**：`Math.min(Math.max(filter.limit ?? 200, 1), 2000)`。
+外部消费（无需改码即可配合）：`tools/regress-diff.cjs:60` 用法 = 显式 `--logs=<dir>` / `--prev-logs=<dir>`；
+`tools/read-run-log.ps1:15` 缺省 `$LogDir = ECCLAW_LOG_DIR || 'C:/Temp/ecclaw-verify'`（`.ps1` 零字节红线 ⇒ 不修改，改由使用者显式 `-LogDir`）；
+`tools/lib/suite-paths.cjs:33`（TMP）与 `tools/lib/launch-sandbox-instance.cjs:29`（TEMP_ROOT）是套件/沙箱的运行期根，**不参与本轮日志布局**。
 
-- `total` 来源：`host-events.ts` L449/L454，`summarizeHostEvents` 对同一 `scanDiskEvents(filter)` **全量无上限**计数（total 语义 = 全量，B33 裁决保持不变）。
-- 断言原文：`phase3r-e2e.cjs` L243-245 `sumApproval?.total === oa.length`。实测 total=2234（C22 R1）vs oa.length=2000 ⇒ 稳定红且随真实 profile 累积恶化。
-- 定性：产品两口径各自自洽，缺陷 = **回放取不满**导致「total vs 回放条数」永远无法对账。套件传 `limit:50000` 的意图就是取满，被产品钳到 2000。
+## 2. 目录布局裁定（环 2 实现口径）
 
-### 1.2 修复方案（环 2 执行 · 2 文件 3 处 · 与 B33 裁决「回放支持分页取满」对齐）
+**稳定根 `ROOT`**（跨轮共享，锁与世代状态唯一居所）：
+`ROOT = process.env.ECCLAW_LOG_ROOT || 'C:/Temp/ecclaw-verify'`。
+新增 `ECCLAW_LOG_ROOT` 只为把互斥/世代与「本轮产物」解耦，缺省值与旧行为同路径。
 
-| # | 文件:行 | 改法 |
+**本轮产物目录 `RUN_DIR`**（解析优先级写死）：
+1. `ECCLAW_LOG_DIR` 非空 ⇒ **就用它**（扁平布局 = 旧语义逐字保留；显式给目录 = 精确落这里）。
+2. 否则 `ECCLAW_LOG_LAYOUT=flat` ⇒ `ROOT`（旧版扁平行为，供回退）。
+3. 否则 **默认** ⇒ `ROOT/runs/<round_id>/`；`round_id` 沿用 `run-gui-suites.cjs:773-774` 的
+   `${ISO 把 [:. ]→-}-${pid}`（文件系统安全、天然可区分、同毫秒靠 pid 去重）。
+
+落点分配：
+- `ROOT`：`gui-runner.lock`、`fixture-generation.json`、`fixture-<port>.err.log`（三个都必须跨轮）。
+- `RUN_DIR`：`gui-summary.txt`、`gui-<suite>.log`、`gui-run-scope.json`、`gui-run-abort.json`。
+- 取锁顺序：`ensureLogDir(ROOT)` → `acquireRunnerLock()` → 算 `round_id` → `ensureLogDir(RUN_DIR)` → `preflight(logDir: ROOT)` → 开跑。
+  `RUN_DIR` 建不出来 ⇒ 与今日 `ensureLogDir` 失败同口径：点名路径、`exit 2`（锁由 `process.on('exit')` 释放）。
+- `--list` 保持零副作用（仍在任何建目录之前返回，`run-gui-suites.cjs:775-783`）。
+
+**为什么 `ECCLAW_LOG_DIR` 显式时走扁平**：自测既有断言 `run-gui-suites-selftest.cjs:565-579`
+（T17④ 以 `ECCLAW_LOG_DIR=临时目录` 断言 `gui-run-abort.json` 就在该目录）与 T14/T15（`:309/:321`）
+必须原样继续通过（计划红线：不得放宽既有断言）；C23 文档也已在用 `ECCLAW_LOG_DIR=…/r1` 的显式子目录用法
+（`stage-5-inventory.md:60`）。显式覆盖因此语义不变。
+
+**共享根与旧行为的一处有意识纠正**：旧代码锁随 `LOG_DIR` 走；一旦用每轮 `ECCLAW_LOG_DIR`，锁就落在每轮目录里 ⇒ 并发闸门失效。
+C24 起锁恒在 `ROOT`。默认路径（无 env）仍等于旧路径，T11 的 before/after 锁断言不动。
+自测 E2E 用例（T14/T15/T17）应同时传 `ECCLAW_LOG_ROOT=<临时根>` 把锁隔离在临时目录，避免与真实跑批互相拒绝。
+
+**兼容与可见性**：
+- 旧文件一律不删、不迁移；新默认只是「不再往根写 summary」，根下旧 summary 原样保留（差分器需显式路径，不会误吃）。
+- stdout 必须打印两行机器可读：`LOG_ROOT=<ROOT>`、`LOG_DIR=<RUN_DIR>`，并给差分器提示
+  `node tools/regress-diff.cjs <prev>/gui-summary.txt <cur>/gui-summary.txt --logs=<RUN_DIR>`。
+- `read-run-log.ps1` 不改：使用者传 `-LogDir <RUN_DIR>`；文档在人工收尾时补。
+
+## 3. 自测带走 8898 在位夹具：确切调用点与裁定
+
+**确切调用点**：`tools/run-gui-suites-selftest.cjs` T17④（`:525-587`）。
+- `:530` 取 8898 属主；`:532` 非夹具属主才 SKIP（不碰第三方，正确）；
+- `:534-541` **若是夹具属主 ⇒ 直接 `fg.killFixtureOwner(spec8898, owner)` 并等端口释放**；
+- `:546-586` 起 decoy 占 8898 → 跑 `runRunner(['--only=real','phase3p'], ECCLAW_LOG_DIR=logDir)` 断言 fail-closed →
+  杀 decoy → `waitPortReleased(8898)` 结束。
+- **全程没有恢复步骤** ⇒ 自测结束后 8898 由「在位的 fixture-server.cjs」变成「无属主」。
+- 判据（可机器复核）：自测前 `fg.isFixtureOwner(fg.findPortOwnerDetail(8898), 'fixture-server.cjs') === true`，
+  自测后 `findPortOwnerDetail(8898) === null` ⇒ 在位夹具被测试带走。
+
+**裁定：三选一取「自测后自动重启夹具」（方案 2），实现为 finally 恢复，且只恢复原本就存在的那一个。**
+1. 破坏前记 `hadFixture = owner && fg.isFixtureOwner(owner, spec8898.basename)`。
+2. 破坏性段落包进 `try/finally`；`finally` 内先确保 decoy 已停、端口已释放，再：
+   `hadFixture === true` ⇒ `await fg.startFixture(spec8898, { logDir: ROOT })`，并新增断言
+   「夹具已恢复（属主命令行匹配 fixture-server.cjs）」；恢复失败记 **FAIL**（测试不得留下破坏，不是 SKIP）。
+   `hadFixture === false` ⇒ 新增断言「未凭空起夹具（8898 仍空闲）」。
+3. 恢复必须走仓内副本（`fixture-guard.cjs:274-285` 已保证 startFixture 用 `tools/fixtures`），
+   恢复后的夹具对新一轮而言是 stale ⇒ 下一轮 preflight 仍按世代矩阵精确重起（`:458-496`），不冲突。
+
+**为什么不选另两条**：
+- **自测改端口**：`detectFixturePorts`（`run-gui-suites.cjs:737-761`）与 `FIXTURE_SPECS`（`fixture-guard.cjs:72-75`）
+  只认 8897/8898，套件源码也硬编码这两个端口；换端口等于改套件/夹具契约（越界），且只是把破坏换个端口发生。
+- **跑批 preflight 强制世代校验与自愈**：这条**已经存在**——`fixture-guard.cjs:413-427` 对 `missing` 就是起夹具，
+  stale 是精确重起（`:458-496`）。它只能在「下一次跑批」时补救，无法消除「自测本身破坏了在位夹具」；
+  测试借用的状态必须由测试归还。preflight 保留为纵深防线，环 2 用断言把两层都钉住。
+
+## 4. 环 2 改动清单（只改 `tools/**`）
+
+| 文件 | 改什么 | 风险 |
 |---|---|---|
-| 1 | `electron/main/host-events.ts` L409 | 钳点上限 `2000` → `50000`（默认 200 不变） |
-| 2 | `electron/main/host-events.ts` L403 注释 | 「上限 2000」→「上限 50000」同步 |
-| 3 | `resources/mcp/host-server.mjs` L424 schema 描述 | 改为「最多返回多少条（默认 200，上限 50000；再大语料用 sinceSeq 游标分页取满）」——只改 description 文案，**字段不增不减、工具数恒 27、additionalProperties:false 不动** |
+| `tools/run-gui-suites.cjs` | 新增纯函数 `resolveLogDirs(env)`（ROOT/RUN_DIR 解析，导出供自测）；用 `ROOT` 建锁与 preflight `logDir`；用 `RUN_DIR` 写 summary/log/scope/abort；stdout 打印 `LOG_ROOT=`/`LOG_DIR=` + 差分器提示；`--list` 不变 | 锁位置对显式 `ECCLAW_LOG_DIR` 用法是行为纠正（并发闸门变真）；旧扁平目录不再自动更新 summary（可 `--logs` 显式消费） |
+| `tools/run-gui-suites-selftest.cjs` | T14/T15/T17 的 E2E 调用补 `ECCLAW_LOG_ROOT=<临时根>` 隔离锁；T17④ 加 finally 恢复 + 两条新断言；新增 T19 组断言新布局（默认 `runs/<round_id>`、`ECCLAW_LOG_DIR` 扁平、`LAYOUT=flat`、锁/世代在 ROOT、abort 在 RUN_DIR、无 env 时根不产 summary） | 仅增断言，不改既有断言；T19 仍只跑 `--only=real phase3p` 的 fail-closed 短路径，不跑套件 |
+| `tools/fixture-guard.cjs` | **预计零改动**（`preflight` 已接受 `logDir`，由跑批器传 ROOT）；仅当恢复路径需要导出才动，且仍在 `tools/**` | 若动须保证 T17 六形态矩阵与 fixture-guard 自测不回归 |
 
-- **不新增参数**：分页游标语义已存在（`sinceSeq`/`untilSeq`，host-server.mjs L412-413），「分页取满」通道本就打通；升上限让「单次取满」对当前语料成立（approval≈2234，50000 = ~22× 余量）。返回保持**数组形态**（`oa.length` 等断言依赖，不得包壳）。
-- **影响面核查（全调用方枚举）**：`replayHostEvents/hostReplayEvents` 仅 4 处消费——host-bridge L261（MCP）、index.ts L686（渲染 IPC）、HostEvents.tsx L429（UI）、preload L280（代理声明）。全部传小 limit 或默认值，升上限**向后兼容零影响**。`ecclaw_events_since` 的 500 钳（host-server.mjs L794）是另一工具另一语义，**不动**。
-- **风险**：① SeqSelector 堆内存 O(limit)，最坏 50000×~1KB≈50MB——堆设计已论证内存有界（L338-341 注释），磁盘 256MB 上限封顶总量，可接受；② 已知边界：单类事件 >50000 时 C2 会再红（语料增长渐吃余量，L1 可检出，届时按同法调参或套件改分页——**本链不动**）。
-- **验收判据（环 2）**：`phase3r-e2e` 单跑 C2 绿，**断言一字不改**；B3 并集断言自洽推演仍绿（取满后 `oa.length=totalA ⇒ replayCap=Infinity ⇒ expectUnion=totalA+totalO=ob.length`，L208-220 公式对两种体制都成立——套件作者已预留）；C1/C3 不受影响。
+红线复述：不碰 `tools/suites/**`、`tools/fixtures/**` 内容、`electron/**`、`src/**`、`resources/**`、任何 `.ps1`；
+零新增依赖；MCP 恒 27；不放宽任何既有断言；不跑全量 L1。
 
-## 2. 卡 B 行级根因（已实证 · **修正计划假设**）
+## 5. 验收判据与环 3 对拍计划
 
-计划/缺陷卡假设「票据状态机终态推进断 + 白名单持久化写点缺失（electron/main）」。行级下钻结论：**状态机与落盘写点均完好**；真因是两处独立断点，主断点在 **UI（src/App.tsx）**，副断点在**落盘格式演进**。
+- 环 2：跑批器自测 **≥ 142 PASS / 0 FAIL**（只增不减）；新增断言覆盖「布局解析 + 锁/世代在 ROOT + 产物在 RUN_DIR + 夹具恢复」。
+- 环 3：跑批器自测 ≥142/0；差分器自测 **72/0**；`pnpm typecheck` / `pnpm build` RC0。
+  正例：真跑一轮（选最小可跑的 REAL 或 SELF 套件）⇒ `RUN_DIR` 内 `gui-summary.txt` + `gui-<suite>.log` +
+  `gui-run-scope.json` 齐全；`ROOT` 内锁与 `fixture-generation.json`；`regress-diff --logs=<RUN_DIR>` 可直接消费。
+  负例：`RUN_DIR` 不可写（路径被文件占）⇒ 点名路径并 `exit 2`；锁被占 ⇒ `exit 3`；在位夹具 stale/foreign 行为不变；
+  `ECCLAW_LOG_DIR` 显式覆盖 ⇒ 扁平且 abort 落该目录。
+  **不跑全量 L1**；L1 基线沿用 C23 的 3202/0/4。
+- 环 4：`stage-{2,3,4}-inventory.md` 覆盖前，先各自复制 C23 同名产物为 `stage-{2,3,4}-c23-inventory.md`
+  （stage-1 已在本环完成），再收官台账与人工清单。
 
-### 2.1 断点①（直接原因）：「允许并信任本页面」按钮在 UI 中不存在
+## 6. 本环结论
 
-- `whitelist-e2e.cjs` L33 以 `want='允许并信任本页面'` 启动看门狗；`approval-watcher.cjs` L85 按 `button.textContent.trim()===want` **精确匹配**点击。
-- 现行卡片 UI（`src/App.tsx` L685-724）= 信任范围 `<select>`（once/session/persistent/persistent-scroll/persistent-path 五档，L694-704）+「拒绝」（L705）+「允许」（L708）。**git grep 初始导入 `f5c1da4` 实证：该按钮文本从未存在于 src/**——只出现在 `write-guard.ts` L132 注释与 2026-11-02 设计文档（`docs/ecclaw-两段式写操作确认-2026-11-02.md`）。套件按设计文档口径写成，UI 按下拉口径落地，两者从未对上。
-- 失败链条（解释全部 4 FAIL）：watcher 永远 `NO_PENDING_CARD`（cardSeen=false, exit 3）→ `resolveWriteApproval`（write-guard.ts L534）从未被调用 → 票据停 `pending`（超时 L660-676 为分钟级 > pollStatus 28s 窗口 → `final=undefined`）→ runner 从未执行（计数冻结 128→128）→ `allowSite`（L548-550）从未触发（白名单落盘空 `[]`）。
-- **反证（状态机完好的铁证）**：`scope-e2e` 用 select+「允许」走**同一** `resolveWriteApproval`/`allowSite`/runner 链路，当前全绿（含「persistent#1 弹卡并执行」「重启后 persistent 仍放行」）；`agent-guard-e2e`（want='允许'）绿同族。断的只是「专用按钮」这个 UI 入口。
-
-### 2.2 断点②（潜伏，修①后立即显形）：落盘格式 字符串 vs 对象
-
-- `whitelist-e2e.cjs` L124 断言 `wl.includes('127.0.0.1')` = **字符串数组**（旧格式；write-guard.ts L151 兼容注释自证「老版本存的是字符串数组」）。
-- `allowSite` L303-305 实写**规范化规则对象** `{host,match,ops,ttl}`（`writeSettings({hostWriteGuardAllowlist:[...list, rule]})`）。
-- `scope-e2e.cjs` L273 断言 persistent 落盘为**对象条目**（当前绿）。
-- **单一格式在数学上无法同时满足两条冻结断言**：同 host 同规则被 `sameRule` 去重（L304），字符串与对象条目不可能并存于一次授权。
-
-### 2.3 修复方案（环 3 执行 · 5 文件 · 双通道格式隔离）
-
-设计：**恢复专用按钮走旧格式（字符串），下拉+「允许」路径保持对象格式**——两条冻结断言各自成立；读取端 `writeGuardAllowlist` L240-257 原生双格式兼容，`isSiteAllowed` 二次放行不区分来源格式。按钮文本逐字 `允许并信任本页面`（watcher 精确匹配要求），语义 = approve + scope `persistent` + 旧格式落盘（与 write-guard.ts L132 注释描述的产品契约一致，属**实现文档已承诺但从未落地的入口**，非测试迎合）。
-
-| # | 文件 | 改法 |
-|---|---|---|
-| 1 | `src/App.tsx` L705-710 | 按钮行追加 `<button className="primary" onClick={() => void answer(req.id, true, 'persistent', true)}>允许并信任本页面</button>`（放在「允许」旁）；L386-388 `answer` 加可选第 4 参 `legacyTrust?: boolean` 并透传给 `api.host.respondApproval` |
-| 2 | `electron/preload/index.ts` | `respondApproval` 代理加可选 `legacyTrust` 参数（环 3 先 `grep respondApproval` 定位精确行） |
-| 3 | `electron/shared/types.ts` | `respondApproval` 签名同步（L1385 附近） |
-| 4 | `electron/main/index.ts` L653 | `resolveWriteApproval(id, approved, scope ?? 'once', legacyTrust === true)` |
-| 5 | `electron/main/write-guard.ts` | `resolveWriteApproval` L534 加可选第 4 参 `legacyTrust`；L548-550 传入 `allowSite`；`allowSite` L286-308 加 `format?: 'string'\|'rule'`（默认 `'rule'`，现行为零变化）：`format='string'` 且规则为 plain（match=domain ∧ ops=all ∧ ttl=persistent ∧ 无 path）时，L305 改写 `writeSettings({hostWriteGuardAllowlist:[...raw原样, host字符串]})`——去重仍按规范化 `sameRule` 判，追加条目为字符串；非 plain 规则即使传 'string' 也回落对象（不可无损字符串化的规则不允许降级） |
-
-- **不动**：select 默认值 `'once'`（L219）、「允许」「拒绝」按钮、scope-e2e/agent-guard 的操作对象、`clear`/`guard_remove` 链路（L364-423 规范化重写行为保持）。
-- **回归推演（同族套件全绿判据）**：`agent-guard-e2e` 找 `trim()==='允许'` 精确匹配，新按钮文本更长不冲突；`scope-e2e` answerCard 走 select+允许（对象格式）L273 保持绿；`whitelist-e2e` 五断言：①pending+approvalId（现状即绿）②executed+计数+1（按钮→runner）③`includes('127.0.0.1')`（字符串落盘）④二次点击 `isSiteAllowed` 直接 executed ⑤计数再+1 ⇒ **5/0**；`phase3s`（rejected/failed/timeout 三终态）`phase3t`（clear_session）`export-guard-e2e`（自 patch 白名单）路径零触碰。
-- **风险**：双格式并存于同一数组（历史对象 + 新字符串）——读取端 L240-257 已兼容，`sameRule` 去重防重复授权；信任可视化（guard rules UI）经规范化规则渲染，字符串条目显示为 domain/all/persistent 规则，与对象条目同形。残余风险低。
-
-### 2.4 写集授权论证（重要 · 如实记录与计划字面的偏差）
-
-- 计划 B33 写集写「卡 B：`electron/main` 票据状态机终态推进 + whitelist 持久化写点」——那是立项时的**疑似位置**（缺陷卡原文「疑似，未行级定性」）。本环行级实证：electron/main 状态机**无缺陷**，必需修复点扩展到 `src/App.tsx` + `preload` + `types`（恢复按钮入口）。
-- 授权依据：① B33 Q2 用户裁决原文「**全链授权产品码修复**」；② 计划红线原文「产品码写集已授权（卡 A + 卡 B），但**仅限实现上述两处修复所必需的文件**；越界（改 MCP 工具数 / 新增依赖 / 改门禁阈值 / 动 `.ps1`）⇒ blocked」——越界清单是**行为清单**而非目录清单，5 个文件全部为「实现卡 B 修复所必需」。判定：**在授权范围内，不触发 blocked**。
-- 先例：C22 环 2 对环 1 错误锚点（kinds 参数不存在）按裁定意图做等价纠偏并如实记录（C22 stage-2 §1），本环同法。
-- 可回滚性：按钮 + format flag 全部为**增量**（默认路径零行为变化），人工如不认可该解释，收官前可整体回退而不伤既有功能。交人工复盘。
-
-## 3. 环 4 / 环 5 提示（承接计划，非本环展开）
-
-- 环 4：门禁 142/0、72/0、`pnpm typecheck`/`pnpm build` RC0；全量 L1 预期 FAIL 5 → 0（卡 A/B 全修前提下，**以实测为准**）；红线复核 MCP 恒 27、零新增依赖、断言零放宽、零新建套件。本链改动含 `types.ts`（编译面）⇒ typecheck/build 必跑。
-- 环 5：poll-subscribe P3 排干锚点加固（套件写集，断言名/语义零改动）+ 收官交接（台账两笔、C22 归档副本已由本环起逐环补齐、git 写交人工）。
-
-## 4. 红线自查（本环）
-
-- 零改动 ✓（只读 + git 历史查询）；无 git 写 ✓；未删文件 ✓（归档为复制）；未提问 ✓（写集解释依红线字面裁决，§2.4 全文留痕供人工复核）；MCP 27 / 零依赖 / 断言冻结的方案级承诺 ✓；8897/8898 夹具未触 ✓；9223 未触 ✓。
-- ctx 软闸 120K 已触发提醒 → 本环即刻收口，产物落盘后走台账两笔 + 起环 2。
-
-## 5. 交给环 2（卡 A 实施）
-
-1. 按 §1.2 表格改 2 文件 3 处；写集**仅** `electron/main/host-events.ts` + `resources/mcp/host-server.mjs`（卡 B 严禁顺手修，分环归因）。
-2. 沙箱单跑 `phase3r-e2e` 验收 C2 绿（跑批器 preflight 自起夹具；日志落 `C:/Temp/ecclaw-verify/c23-stage2/`）；顺手确认 B3/C1/C3 仍绿。
-3. `pnpm typecheck` / `pnpm build` RC0（host-events.ts 在编译面）。
-4. 台账两笔（append_stage 先行，stages 数组现为空）；产物 `docs/relay/stage-2-inventory.md`；归档 C22 同名产物 `stage-2-c22-inventory.md`（复制不删）后再覆盖。
-5. 实测与方案不符（如 B3 意外红）⇒ 如实记录；授权写集内无法自洽 ⇒ blocked。
+1. 共享 vs 每轮的分界已经可执行：锁 + 世代清单 + 夹具 stderr 留 `ROOT`；summary/log/scope/abort 进 `RUN_DIR`；
+   默认 `ROOT/runs/<round_id>`，`ECCLAW_LOG_DIR` 显式覆盖保持扁平旧语义。
+2. 8898 在位夹具消失的根因是自测 T17④ 的「只腾不还」（`:534-541` 杀、`:546-586` 无恢复），
+   裁定用 finally 恢复原夹具，并以断言钉死；preflight 自愈保留为第二层。
+3. 写集 `tools/**` 足以完成，无越界；环 2 可直接按本文件 §4 实施。

@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C24 stage-2 implementation (per-round log dirs + fixture ordering)",
+    "session_id": "7d3a9f1c-2b64-4e8a-9c15-3f6a0b2d8e47",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/run-gui-suites.cjs",
+      "tools/run-gui-suites-selftest.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c23-inventory.md",
+      "docs/relay/c24-stage2-*.json"
+    ],
+    "acceptance": "stage-2-inventory.md landed; resolveLogDirs ROOT/RUN_DIR implemented exactly per stage-1 s2; lock+generation at ROOT, summary/log/scope/abort at RUN_DIR; selftest T17 item4 restore-in-finally (only when fixture existed) with 2 new assertions; T19 layout group added; selftest PASS 159 / FAIL 0 (>=142); tools-only write set; fixture-guard.cjs untouched"
+  }
+}

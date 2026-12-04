@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C24 stage-3 measured comparison (selftest + real run + negatives)",
+    "session_id": "a1f15721-e08f-407e-943e-6f04092f8f6e",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c23-inventory.md",
+      "docs/relay/c24-stage3-*.json"
+    ],
+    "acceptance": "stage-3-inventory.md landed; batch runner selftest PASS 159 / FAIL 0 (>=142); regress-diff selftest PASS 72 / FAIL 0; pnpm typecheck RC0; pnpm build RC0; positive real runs (phase100 default per-round, phase105 with fixture generation at ROOT) keep summary/log/scope at RUN_DIR and lock/generation at ROOT, regress-diff --logs consumes RUN_DIR exit 0; negatives: unwritable RUN_DIR exit 2, lock held exit 3, foreign fixture on 8897 aborted exit 2 with the third-party process left alive, explicit ECCLAW_LOG_DIR stays flat with gui-run-abort.json there and no summary; no full L1; zero code change this ring"
+  }
+}
