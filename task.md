@@ -4710,4 +4710,17 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
 - **风险登记最终态**：R1 已消（`previousState` 不与既有 13 键撞车）· R2 已消（force 语义写死 + 判读表）· R3 已消（缺键省略、不写 `null`）· R4 已消（既有 38 条逐字保留，静态差集为空）· R5 已发生且按纪律处置（属主命令行逐字核对后才处置，pid 如实登记）· R6 已消（不跑全量 L1，理由写明）· R7 已消（写集仅 `tools/` 两文件）· R8 已消（C25 四份归档副本齐备）。
 - **交付**：`tools/fixture-guard.cjs` + `tools/run-gui-suites-selftest.cjs`（唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C26 版，C25 版归档 `stage-{1,2,3,4}-c25-inventory.md`）· `docs/relay/c26-stage{1,2,3}-{append,done}.json` + `c26-stage4-{append,close}.json`（8 笔台账 patch）· `docs/plan-relay-next23.md` · `docs/relay/ledger-moved-2026-12-04-phase171c26chain.json`（活台账 move 归档）· README §5.176 + §8 + 目录行 · 本阶段。
+
+## 第一百七十二阶段（2026-12-05 · 接力 C27 链 Stage 1–4）：仓内 PS 捕获点普查 · 字节级回解判定收官 ✅
+
+- **性质**：C27 链收官轮（仅 `tools/**` + 文档；**链环零 git 写**）。链：`relay-chain-20261205-001108` / tag `1205-0011`，4/4 done。目标 = `docs/plan-relay-next24.md`（B33 裁决候选 #13）。首环 session `cebf8fe7-7ad8-4d4b-87e3-43490fdeb9f4`。
+- **本链四环**：stage1 取证与口径裁定（零改动：12 处工具侧 + 14 处套件侧捕获点普查 · 双轴判定口径 · 修复集裁定为 1 处）→ stage2 实施（`tools/fixture-guard.cjs` +14/−5 + 新增只增断言文件 34 条）→ stage3 纯实测对拍（门禁 / 正例 A/B / 负例 34 条 / 逐字节零回归）→ stage4 收尾交接（收官总账 + C26 四份归档副本核对 + 门禁复跑 + 台账终态 + 放锁）。
+- **判定口径（双轴）**：轴 1 = 捕获形态是否把 PS 字节变成**不可逆**的 U+FFFD；轴 2 = 实际输出是否承载非 ASCII 进入判定；**修复集 = 轴 1 命中且捕获内容可能合法含非 ASCII** ⇒ **恰好 1 处**（T1 `tools/fixture-guard.cjs` `findPortOwnerDetail()`）。
+- **写集**：`tools/fixture-guard.cjs`（+14 / −5，`encoding:'utf8'` ⇒ `encoding:'buffer'` + 既有 `decodePsOutput`）+ **新文件** `tools/ps-decode-selftest.cjs`（34 条，只增）；产品码 / 套件 / `.ps1` / 依赖零改动；`tools/lib/ps-decode.cjs` 语义**一字未改**。
+- **实测对拍（环 3 首跑 + 环 4 复跑）**：新增自测 **34/0** · 夹具守卫自测 **52/0** · 跑批器自测 **162/0** · 差分器自测 **185/0** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27**；正例 A/B：旧形态 U+FFFD×10 且中文丢失，新形态 U+FFFD=0 且原中文在位；ASCII 路径**整对象 JSON 逐字节相同**；既有 5 个承载文件工作树 blob id == HEAD blob id ⇒ 零回归是**构造性**证明，断言名静态差集 = 空集。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **诚实清单**：全量 L1 未跑 · 缺陷卡 A（`tools/suites/phase89-e2e.cjs:219`，套件红线）**未修**（形状复制件实测：utf8 硬解 U+FFFD×6 vs buffer+解码层 0）· `docs/PS-ENCODING-SOP.md` **零改动**（不在写集）· 环 1 §8 **双轴口径风险未消解**（等人工裁决）· 环 4 **不复跑跑批器自测**（T17④ 会停并重起在位 8898 夹具 ⇒ 改为只读核对，pid 未再变化）。
+- **8898 在位夹具**：pid 轨迹 500984 → 241944 → 415512（环 4 收尾仍为 415512，属主命令行逐字匹配仓内 `tools/fixtures/fixture-server.cjs`，drift=false，**本环未发出任何 kill**）；8897 全程 EMPTY；9223 / 9231 / 9238 / 9239 收尾复核均无监听。
+- **交付**：`tools/fixture-guard.cjs` + `tools/ps-decode-selftest.cjs`（唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C27 版，C26 版归档 `stage-{1,2,3,4}-c26-inventory.md`）· `docs/relay/c27-stage{1,2,3}-{append,done}.json` + `c27-stage4-{append,close}.json`（8 笔台账 patch）· `docs/plan-relay-next24.md` · `docs/relay/ledger-moved-2026-12-05-phase172c27chain.json`（活台账 move 归档）· README §5.177 + §8 + 目录行 · 本阶段。
+- **状态**：台账 `status=done`、`current_stage=5`（> `max_stages=4` = 完成信号）、四环全 done、`blocked_on=[]`、`next_session_id` 清空、锁已释放（`LOCK_FREE`）；活台账已由链内 move 腾位并归档入库；本阶段 commit 按清单逐文件点名（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删），push 按用户明示授权执行。
 - **状态**：台账 `status=done`、`current_stage=5`（> `max_stages=4` = 完成信号）、四环全 done、`blocked_on=[]`、`next_session_id` 清空、锁已释放（`LOCK_FREE`）；活台账已 move 腾位；本阶段 commit 按清单逐文件点名（**禁 `git add -A`** —— 5 个链前遗留未跟踪文件不提交也不删），push 按用户明示授权执行。

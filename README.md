@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（171 个阶段） | §5.x 各小节，§5.176 为最新 |
+| 逐阶段交付流水（172 个阶段） | §5.x 各小节，§5.177 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6442,6 +6442,32 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
   `docs/relay.json` **move** 为 `docs/relay/ledger-moved-2026-12-04-phase171c26chain.json`；
   `C:/Temp/c26-stage{1,2,3}-*` 与 `C:/Temp/c26-stage3-preflight` 证据保留不删。
 
+## 5.177 仓内 PS 捕获点普查 · 字节级回解判定（第一百七十二阶段 · 接力 C27 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261205-001108` / tag `1205-0011`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next24.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C26 同名产物已归档 `stage-{1,2,3,4}-c26-inventory.md`）。
+
+- **目标**：把仓内所有「Node 侧调用 PowerShell 并捕获其输出」的代码点**逐个做字节级回解判定**，
+  把**会毁字节**的捕获点（GBK/cp936 字节被按 UTF-8 硬解 ⇒ U+FFFD ⇒ 原字节不可恢复）改成
+  Buffer 捕获 + 既有解码层 `tools/lib/ps-decode.cjs`（utf8-first + gbk 回退），并为该判定加**可机读只增断言**。
+- **普查结论**：工具侧 12 处捕获点（T1–T12）+ 套件侧 14 处（S1–S5）；其中 **PowerShell 捕获点 8 处**（3 个登记文件）。
+  按**双轴**口径（轴 1 = 捕获形态是否把 PS 字节变成不可逆 U+FFFD；轴 2 = 实际输出是否承载非 ASCII 进入判定），
+  **修复集恰好 1 处** = `tools/fixture-guard.cjs` 的 `findPortOwnerDetail()`（`encoding:'utf8'` ⇒ 毁字节）。
+- **改法**：`tools/fixture-guard.cjs` **+14 / −5** —— `encoding:'utf8'` ⇒ `encoding:'buffer'` + `decodePsOutput(...)`；
+  PS 脚本本体 / `|` 分隔符 / 字段顺序 `pid|name|creationDate|commandLine` / 默认 stdio / `catch⇒null` **逐字未变**；
+  `tools/lib/ps-decode.cjs` 的**解码语义一字未改**。
+- **断言（只增）**：新文件 `tools/ps-decode-selftest.cjs`，7 组 **34 条**（GBK 负例回解原中文且零 U+FFFD ·
+  utf8 硬解对照必须含 U+FFFD 以证明非恒真 · 真机 cp936 正例 · ASCII 逐字节零回归 · 端到端经被修捕获点 ·
+  静态源级守卫 · 字段分隔与顺序不变量）；**既有三个自测文件一字未动** ⇒ 断言名静态差集 = 空集。
+- **实测（环 3 首跑 + 环 4 复跑）**：新增自测 **34/0** · 夹具守卫自测 **52/0** · 跑批器自测 **162/0** ·
+  差分器自测 **185/0** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27**；
+  正例 A/B：旧形态 **U+FFFD×10** 且中文丢失，新形态 **U+FFFD=0** 且原中文在位；ASCII 路径**整对象逐字节相同**。
+- **基线**：不跑全量 L1（仅 `tools/**` 改动）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，
+  可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **留人工**：缺陷卡 A（`tools/suites/phase89-e2e.cjs:219`，套件红线，**未修**）·
+  `docs/PS-ENCODING-SOP.md` 追加 C27 结论（**零改动**）· 环 1 §8 双轴口径风险（**未消解**）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6475,6 +6501,21 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-05 · C27）**：接力链 C27「仓内 PS 捕获点普查 · 字节级回解判定」四环收官（§5.177 / 第一百七十二阶段），
+仓内「Node 侧调 PowerShell 并捕获其输出」的代码点已**逐个做字节级回解判定**：工具侧 12 处 + 套件侧 14 处，
+其中 PowerShell 捕获点 8 处；按双轴口径（轴 1 毁字节机制 × 轴 2 非 ASCII 暴露面）**修复集恰好 1 处** ——
+`tools/fixture-guard.cjs` 的 `findPortOwnerDetail()` 原用 `encoding:'utf8'`，把 PS5.1 的 cp936 字节按 UTF-8 硬解
+⇒ U+FFFD ⇒ **原字节不可恢复**；改后为 **Buffer 捕获 + 既有解码层** `tools/lib/ps-decode.cjs`（utf8-first + gbk 回退），
+PS 脚本 / `|` 分隔符 / 字段顺序 / 默认 stdio / 失败语义**逐字未变**，`ps-decode.cjs` 解码语义**一字未改**。
+新增只增断言文件 `tools/ps-decode-selftest.cjs`（7 组 34 条）：GBK 字节**必须回解为原中文且不得出现 U+FFFD**
+（负例）+ utf8 硬解对照**必须**含 U+FFFD（证明前条非恒真）+ 真机 cp936 正例 + ASCII 逐字节零回归 +
+端到端经被修捕获点 + 静态源级守卫 + 字段分隔与顺序不变量。
+门禁：新增自测 **34/0** · 夹具守卫自测 **52/0** · 跑批器自测 **162/0** · 差分器自测 **185/0** ·
+`pnpm typecheck` / `pnpm build` RC0 · MCP **27**；正例 A/B：旧形态 U+FFFD×10 且中文丢失，新形态 U+FFFD=0 且原中文在位；
+ASCII 路径整对象**逐字节相同**。**产品码 / 套件 / `.ps1` / 依赖零改动**，不跑全量 L1 ⇒
+**L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**（可比口径 ≈3272 / 0 / 4，本链未重新证明）。
+**C26 的成果继续在位**：
 
 **当前状态（2026-12-04 · C26）**：接力链 C26「世代清单加 `previousState`」四环收官（§5.176 / 第一百七十一阶段），
 夹具世代清单（`LOG_DIR/fixture-generation.json`）的每条记录现在带 `previousState` —— **机器可读**地记下该轮**处置之前**的

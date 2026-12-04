@@ -1,240 +1,191 @@
-# C26 · 环 2 —— 实施（`previousState` 落地）
+# C27 · 环 2 —— 实施（毁字节捕获点修复 + 只增断言）
 
-> 链 `relay-chain-20261204-213355` · 标签 `[1204-2133]` · 环 2/4（`relay-02of04`）· session `7d4e9a20-3b81-4c6f-9a2d-5e83b1047cf6` · 2026-12-04 21:39 起
-> 计划文档：`docs/plan-relay-next23.md`（目标确认 B33 + 四环设计）
-> 上一环产物：`docs/relay/stage-1-inventory.md`（环 1 的三条裁定，本环**逐字照做**）
-> 写集：`tools/fixture-guard.cjs`（实现 + 内建自测）· `tools/run-gui-suites-selftest.cjs`（只增断言）· 本产物 + 台账 patch
-> **产品码零改动 · 套件零改动 · `.ps1` 零字节改动 · 零新增依赖 · MCP 恒 27**
+> 链：`relay-chain-20261205-001108` · 标签 `[1205-0011]` · 环 2/4（`relay-02of04`）· 会话 `632f71c9-da08-49ec-8034-6a18488e0b65` · 2026-12-05 00:31 起
+> 计划文档：`docs/plan-relay-next24.md` · 上一环产物：`docs/relay/stage-1-inventory.md`（环 1 的裁定，本环**逐条照做**）
+> 写集：`tools/fixture-guard.cjs`（T1 修复）· `tools/ps-decode-selftest.cjs`（新建 · 只增断言）· 本产物 + 台账 patch
+> **产品码 / 套件 / `.ps1` / `tools/lib/ps-decode.cjs` 零改动 · 零新增依赖**
 
 ---
 
-## 0. 台账起点核验 + 归档先行
+## 0. 归档先行（C26 同名产物）
 
-| 判据 | 实测 |
+| 项 | 值 |
 |---|---|
-| `docs/relay.json` | `status=running` · `current_stage=2` · `max_stages=4` ✓（与 `RELAY_STAGE=2` 一致） |
-| 链锁 | `relay-lock.ps1 -Action renew` ⇒ `LOCK_RENEWED holder=7d4e9a20-… ttl_s=1800`（本环起手 + 中途各续一次） |
-| 环 1 产物 | `docs/relay/stage-1-inventory.md` 存在（已读，三条裁定见 §2） |
+| C26 同名产物 | `docs/relay/stage-2-inventory.md`（C26 · 环 2「实施」· 2026-12-04 21:43 · 14211 B） |
+| 归档副本 | `docs/relay/stage-2-c26-inventory.md`（**复制，不删原件**） |
+| sha256（两份逐字相同） | `47b7359e9680e0d287a847b0e946282c422bfda9c003eb494d02639942ad0a19` |
 
-**归档先行（本环新增动作，与环 1 同纪律）**：`docs/relay/stage-2-inventory.md` 此前仍是 **C25 环 2 的产物**
-（首行逐字 `# C25 · 环 2 —— 实施（显式 scope 负例落地）`）。本环要写同名文件 ⇒ **先复制**为
-`docs/relay/stage-2-c25-inventory.md`（复制不删原件），两侧 sha256 **逐字相同**：
-
-```
-126b3fa26d173145d617aed496f34698b079bf650955b0b8020cf346a8323cd8 *docs/relay/stage-2-inventory.md
-126b3fa26d173145d617aed496f34698b079bf650955b0b8020cf346a8323cd8 *docs/relay/stage-2-c25-inventory.md
-```
-
-> ⚠ **对环 1 交接说明的一处更正**：环 1 §7 写「环 4 待办：`-c25` 归档只剩 `stage-{2,3,4}`」。
-> 那是按「环 4 再复制」设想写的，但**环 2 一旦覆盖 `stage-2-inventory.md`，C25 的环 2 产物就不可恢复**
-> —— 环 1 对 `stage-1` 就是因此才当场归档。⇒ 本环已落第 2 份，**环 4 只需归档 `stage-{3,4}`**，并核对四份 `-c25` 副本齐备。
+> 环 1 已归档 `stage-1-c26-inventory.md`（sha256 `04e216e6…`）；本环归档 `stage-2-c26-inventory.md`。
+> 环 4 收官时 `stage-{1..4}-c26-inventory.md` 四份齐备 + sha256 核对。
 
 ---
 
-## 1. 改了什么（两个文件 · 逐处说明）
+## 1. 实施内容 · T1（环 1 裁定的**唯一**修复点）
 
-### 1.1 `tools/fixture-guard.cjs` —— 实现（3 处）
+**文件**：`tools/fixture-guard.cjs` · 函数 `findPortOwnerDetail()`
 
-**(a) `ensureFixture`：留住「分类判定那一刻」的原始分类**（裁定 1）
+| 项 | 内容 |
+|---|---|
+| 旧形态 | `execFileSync('powershell.exe', […], { encoding:'utf8', timeout:20000, windowsHide:true })` |
+| 新形态 | `encoding:'buffer'` 捕获原始字节 ⇒ 交给既有 `tools/lib/ps-decode.cjs` 的 `decodePsOutput(out)` |
+| 新增依赖行 | `const { decodePsOutput } = require('./lib/ps-decode.cjs')`（**1 行**，零外部依赖） |
+| diff | `git diff --numstat -- tools/fixture-guard.cjs` = **14 增 / 5 删**（含 2 行新注释 + 1 行 require + 8 行注释 + 6 行新捕获体） |
 
-```js
-  const owner = await c.findOwner(spec.port)
-  // C26：留住「分类判定那一刻」的原始分类（事实面）⇒ previousState。
-  // force 降级只改处置分支（策略面），**不污染** previousState。
-  const classified = classifyOwnerState(owner, spec, c.roundStartedAtMs)
-  const base = {
-    …
-    startedAt: '',
-    previousState: classified
-  }
-  let state = classified
-  if (c.force && (state === 'fresh' || state === 'stale')) state = 'stale'
-```
+**逐字未变（环 1 §3.1「不改」清单全部守住）**：
 
-- `previousState` 放进 **`base`** ⇒ **八个分支全部继承**（`{...base, …}` 展开天然覆盖），**没有分支漏写**。
-- **force 降级那行逐字未动**；`state` 仍是「处置后终态」，取值域仍是 `{fresh, foreign, failed}`。
-- 分类结果**单独留住**（`classified`）——**不**用 `reason` 自由文本反推、**不**靠 mtime 猜、**不**在各分支各写一份分类。
-- `owner` / `classified` 两行上移到 `base` 之前（`base` 的字段不依赖 `owner`，语义不变；`sha256File` 的相对次序不变）。
-
-**(b) `buildAbortPayload`：中止标记载荷也带 `previousState`**（裁定 3）
-
-```js
-    reason: f.reason,
-    // C26：处置前的世代分类（原始分类，force 不污染）。
-    // 不做 || null / ?? '' ⇒ 记录缺该字段时值为 undefined，JSON.stringify 自动省略该键。
-    previousState: f.previousState
-```
-
-**无 `|| null`、无 `?? ''`** ⇒ 传入缺该字段的记录时键**被 `JSON.stringify` 自动省略**，
-不会产出 `"previousState": null`（R3 已闭合，实测见 §3.3）。
-
-**(c) 内建自测：假世界加两个可注入项（纯增量，不改既有断言）**
-
-| 位置 | 改动 | 理由 |
+| # | 不变项 | 核验方式 |
 |---|---|---|
-| `makeWorld` | 新增 `waitReleasedOk: o.waitReleasedOk !== false` | B6（陈旧 ⇒ 停后端口未释放）原本**无法构造** |
-| `makeWorld` | `waitReleased` 改为条件返回（默认仍是 `{released:true, waitedMs:1, attempts:1}`） | 同上 |
-| `runOne` | 新增 `force: opts.force === true` | B8/B9（force 路径）原本**无法构造** |
+| ① | `tools/lib/ps-decode.cjs` 的解码语义 | **文件零改动**（不在 `git diff --numstat` 内）⇒ 既有消费者（`run-gui-suites.cjs` / `launch-sandbox-instance.cjs`）输出零漂移 |
+| ② | PS 脚本内容（`Get-NetTCPConnection` + `Get-CimInstance` + 字段拼接表达式） | `git diff` 显示脚本数组**整段未变**；自测 ⑺ 逐字断言 `$pr.ProcessId.ToString() + '|' + $pr.Name + '|' + $cd + '|' + $pr.CommandLine` |
+| ③ | `'|'` 分隔符与字段顺序（pid｜name｜creationDate｜commandLine） | 自测 ⑺：解析仍按 `.indexOf('|')` 取三处；返回对象键序 = `pid,name,creationDate,commandLine`；四字段按 `\|` 重组后可原样切回；name/creationDate 不含 `\|` |
+| ④ | 默认 stdio（stderr 仍继承父控制台 ⇒ 控制台可见性不变） | 选项里**未新增** `stdio` 字段；`timeout` / `windowsHide` 原样保留 |
+| ⑤ | `catch { return null }` 的失败语义 | `catch` 块逐字未变；自测 ⑺ 断言无属主时返回 `null` |
 
-### 1.2 `tools/fixture-guard.cjs` —— 自测只增
-
-- **⑨ 字段表收紧一行**（**授权项**，环 1 §4.2 明确要求）：
-  `'repoCopySha256', 'tempCopySha256', 'drift'` ⇒ `'repoCopySha256', 'tempCopySha256', 'drift', 'previousState'`
-  ⇒ 缺 `previousState` 即红 ⇒ **收紧**，非放宽。
-- **新增 ⑪ 组 · 14 条断言**，覆盖 B1–B9 全部分支 + force 路径 + 取值域 + 两个核心可区分性。
-
-### 1.3 `tools/run-gui-suites-selftest.cjs` —— 只增（3 条）
-
-| 位置 | 新增断言 | 环境副作用 |
-|---|---|---|
-| ③ | `③ 中止标记带 previousState（处置前的世代分类）`（`previousState==='stale'`） | 无（纯内存） |
-| ③ | `③ 记录缺 previousState 时序列化后省略该键（不写 null）` | 无（纯内存） |
-| ④ | `④ 中止标记记着处置前的世代分类（previousState=foreign）` | **有**（T17④ 端到端会真停/重起 8898 在位夹具）⇒ **本环不跑**，留给环 3 |
-
-既有 T17③/④ 断言**一字未改**（该文件 diff = **19 插入 / 0 删除**）。
+> **对环 1 产物的一处订正**：环 1 §3.4 写 require 路径为 `require('../lib/ps-decode.cjs')` —— 该路径会解析到**仓根** `lib/`（不存在）。
+> 本环按实际位置取 `require('./lib/ps-decode.cjs')`（`tools/fixture-guard.cjs` → `tools/lib/ps-decode.cjs`），
+> 与 `tools/lib/launch-sandbox-instance.cjs` 的既有写法一致。**属环 1 笔误订正，非口径分歧。**
 
 ---
 
-## 2. 环 1 三条裁定的落地对照（逐条）
+## 2. 新增只增断言文件 · `tools/ps-decode-selftest.cjs`
 
-| 裁定 | 要求 | 本环实现 | 实测 |
+**新建文件 · 只增不改 · 零改动任何既有自测文件**（环 1 §3.3 裁定）。
+
+| 组 | 断言数 | 判据 | 实测 |
 |---|---|---|---|
-| **裁定 1** | `previousState` = `classifyOwnerState()` **原样返回值**；force 不污染 | `base.previousState = classified`（force 降级前）；`state` 另算 | **B8 → `fresh`**（不是 `stale`）；**B9 → `stale`** ✓ |
-| **裁定 2** | 取值域 = **四值** `missing/fresh/stale/foreign`；**`failed` 永不出现** | 取值直接来自分类函数，天然同域 | ⑪ 断言「⊆ 四值 且 ≠ failed」全绿 ✓ |
-| **裁定 3** | 载体 = **世代清单 + 中止标记载荷**（两个都进） | `base` 落地 ⇒ 清单带；`buildAbortPayload` 显式映射 ⇒ 中止载荷带 | 清单实测带；中止载荷序列化实测带/缺两种形状都正确 ✓ |
+| **⑴ 负例（解码层）** | 3 | 硬编码 cp936 字节（`D6 D0 CE C4 C2 B7 BE B6 B2 E2 CA D4` = 「中文路径测试」）喂 `decodePsOutput` ⇒ **回解为原中文** · **无 U+FFFD** · 回编码仍等于原中文 | ✅ 3/3 |
+| **⑵ 负例（对照）** | 3 | 同一字节按 utf8 硬解 ⇒ **必须**含 U+FFFD · ≠ 原中文 · 再编码 ≠ 原始字节（不可恢复）⇒ **证明 ⑴ 不是恒真断言** | ✅ 3/3 |
+| **⑶ 正例（真机）** | 5 | 真机 `powershell.exe`（PS 5.1）在 `[Console]::OutputEncoding=GetEncoding(936)` 下产出 cp936 字节 ⇒ 原始 stdout **逐字节** = 期望的 14 B（含 CRLF）· `decodePsOutput` ⇒ 原中文 · 无 U+FFFD · utf8 硬解对照仍含 U+FFFD | ✅ 5/5 |
+| **⑷ 零回归对拍（字节级）** | 4 | ASCII 字节 ⇒ `decodePsOutput` 与 utf8 硬解 **逐字节相同**（回编码字节 == 原字节） | ✅ 4/4 |
+| **⑸ 端到端（被修捕获点）** | 7 | 起一个**命令行含中文**的 listener（自有子进程 · 随机空闲端口）⇒ `require('tools/fixture-guard.cjs').findPortOwnerDetail(port)` ⇒ 命令行含**原中文** · **U+FFFD 计数 = 0** · pid 与子进程一致 | ✅ 7/7 |
+| **⑹ 静态源级守卫** | 7 | 扫 `tools/**`（排除 `tools/suites/**` 与本文件）PS 捕获点 ⇒ **普查基线 = 8 处**（独立复现环 1 的 T1/T3/T4/T5/T7/T8/T9/T10 计数）· 全部落在已登记文件内 · **无 `encoding:'utf8'`** · **无 `Buffer.toString()`** · 夹具守卫已改 buffer + 解码层 · 解码层零外部依赖 | ✅ 7/7 |
+| **⑺ 结构不变量** | 5 | 字段拼接表达式逐字未变 · 解析按 `\|` 取三处 · 键序 = pid,name,creationDate,commandLine · 四字段重组可原样切回 · name/creationDate 不含 `\|` · 无属主返回 `null` | ✅ 5/5 |
+| **合计** | **34** | — | **PASS 34 / FAIL 0** |
 
-**B1–B9 实测对照（⑪ 组逐条 PASS，输出见 §3.2）**
+**副作用边界（实测守住）**：只读 + 不杀任何仓内进程 + 不碰 8897 / 8898 / 9223；
+⑸ 只起**自己**的子进程（自有 pid，结束时精确 `child.kill()`）；⑺ 的「无属主」探针用端口 **1**（无监听 ⇒ 恒 `null`）。
 
-| 分支 | `previousState` | `state` | `action` |
+**自排除说明（诚实登记）**：⑹ 的源级扫描**排除本文件自身** —— 本文件内置的 utf8 对照装置若被自扫会命中守卫（自我误报）。
+被扫集合 = `tools/**` 除 `tools/suites/**` 与 `tools/ps-decode-selftest.cjs`。
+
+---
+
+## 3. 零回归证据
+
+### 3.1 既有自测（三个文件**零改动** ⇒ 计数基线天然不变）
+
+| 自测 | 基线 | 本环实测 | 结论 |
 |---|---|---|---|
-| B1 缺失⇒起 | `missing` | `fresh` | `started` |
-| B2 本轮新鲜⇒不动 | `fresh` | `fresh` | `none` |
-| B3 陈旧⇒重起 | **`stale`** | `fresh` | `restarted` |
-| B4 异主⇒fail-closed | `foreign` | `foreign` | `aborted` |
-| B5 陈旧⇒停不掉 | `stale` | `failed` | `aborted` |
-| B6 陈旧⇒端口未释放 | `stale` | `failed` | `aborted` |
-| B7 缺失⇒起不来 | `missing` | `failed` | `aborted` |
-| B8 force+本轮新鲜⇒重起 | **`fresh`** | `fresh` | `restarted` |
-| B9 force+陈旧⇒重起 | `stale` | `fresh` | `restarted` |
+| `node tools/fixture-guard.cjs --selftest` | 52 / 0 | **52 / 0** | ✅ 恰等于基线（无放宽、无删除） |
+| `node tools/run-gui-suites-selftest.cjs` | 162 / 0 | **162 / 0** | ✅ 恰等于基线 |
+| `node tools/regress-diff-selftest.cjs` | 185 / 0 | **185 / 0** | ✅ 恰等于基线 |
+| `node tools/ps-decode-selftest.cjs`（本环新增） | — | **34 / 0** | ✅ 新增组全绿 |
 
-**C26 要消掉的两处静默，现已消掉**（⑪ 组的两条核心断言全绿）：
+### 3.2 断言名静态差集 = **空集**（只增不松的可机读证明）
 
-- **B3 vs B8**：`previousState` 不同（`stale` vs `fresh`），而 `state`/`action` **同形** ⇒ 机器可分辨「上一代残留被换掉」与「操作者强制重起本轮新鲜夹具」。
-- **B5/B6/B7**：`state` 同为 `failed`，但 `previousState` 分别 `stale`/`stale`/`missing` ⇒ 可分辨「上一代残留停不掉」与「本来就没有夹具」。
+`git diff --numstat` 输出**不含** `tools/run-gui-suites-selftest.cjs` / `tools/regress-diff-selftest.cjs` /
+`tools/fixture-guard.cjs` 的自测段（自测段在同文件内未改一字）⇒ **基线减现版 = 空集**。
+
+### 3.3 写集核对（`git diff --numstat` + `git status --short`）
+
+```
+204	248	docs/relay/stage-1-inventory.md      ← 环 1 产物（非本环）
+ 14	  5	tools/fixture-guard.cjs            ← 本环唯一改动
+?? docs/relay/stage-2-c26-inventory.md       ← 本环归档副本
+?? tools/ps-decode-selftest.cjs              ← 本环新建
+```
+
+| 红线 | 核验 | 结果 |
+|---|---|---|
+| 产品码零改动 | `git status` 无 `electron/` `src/` `resources/` 改动 | ✅ |
+| 套件零改动 | `tools/suites/**` 无任何改动 | ✅ |
+| `.ps1` 零字节改动 | 无 `.ps1` 出现在 diff/status | ✅ |
+| `tools/lib/ps-decode.cjs` 零改动 | 不在 diff 内 | ✅ |
+| 零新增依赖 | `package.json` / `pnpm-lock.yaml` 未动；新文件只 require `node:` 内置 | ✅ |
+| 5 个链前遗留 untracked | `electron/shared/clear-data.js` · `electron/shared/types.js` · `launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd` ⇒ **不提交也不删** | ✅ 原样在位 |
 
 ---
 
-## 3. 实测证据（全部可复算）
+## 4. A/B 字节级铁证（改前 HEAD 版 vs 改后工作树版）
 
-### 3.1 台账与锁
+**装置**：`C:/Temp/c27-stage2-probe/`（红线：不删）
+- `head-fixture-guard.cjs` = `git show HEAD:tools/fixture-guard.cjs`（**改前**捕获形态 `encoding:'utf8'`）
+- `ab.cjs` = 对拍脚本；`ab-result.txt` = 输出
 
-| 证据 | 命令 | 结果 |
+### 用例 ① · 命令行含中文的 listener（端口 53669 · 子进程 pid 304828）
+
+| | 旧版（HEAD · `encoding:'utf8'`） | 新版（工作树 · buffer + `decodePsOutput`） |
 |---|---|---|
-| 台账起点 | `pwsh -NoProfile -ExecutionPolicy Bypass -File docs/relay/relay-ledger.ps1 -Action status` | 见 §6 收尾记录 |
-| 链锁续心跳 | `pwsh -NoProfile -ExecutionPolicy Bypass -File docs/relay/relay-lock.ps1 -Action renew` | `LOCK_RENEWED holder=7d4e9a20-… ttl_s=1800`（21:39:46 · 21:42:01 两次） |
+| `commandLine` | `…\c27-stage2-probe\�����ű�-����.cjs 53669` | `…\c27-stage2-probe\监听脚本-中文.cjs 53669` |
+| **U+FFFD 计数** | **10** | **0** |
+| 中文片段的原始字节 | `EF BF BD`（= U+FFFD 的 UTF-8 字节，**原字节已被丢弃**） | `E7 9B 91 E5 90 AC E8 84 9A E6 9C AC 2D E4 B8 AD E6 96 87`（= 「监听脚本-中文」的 UTF-8 字节） |
+| 含原中文 | ❌ false | ✅ true |
+| `name` / `creationDate` | `node.exe` / `2026-12-05T00:38:25.579+08:00` | **逐字相同** |
+| `pid` | 304828 | **逐字相同** |
 
-### 3.2 夹具守卫自测：**PASS 52 / FAIL 0**（改前 **38 / 0**）
+⇒ **旧版确实毁字节且不可恢复；新版拿到原中文。**
 
-```
-node tools/fixture-guard.cjs --selftest
-```
+### 用例 ② · ASCII 命令行（仓内在位 8898 夹具 pid 241944）· **零回归**
 
-产物：`C:\Temp\c26-stage2-selftest.txt`（改前基线：`C:\Temp\c26-stage2-baseline-selftest.txt`）。
+| | 旧版 | 新版 |
+|---|---|---|
+| 整个对象 JSON | `{"pid":241944,"name":"node.exe","creationDate":"2026-12-05T00:37:22.517+08:00","commandLine":"…fixture-server.cjs"}` | **逐字相同** |
+| `commandLine` hex | `22 44 3A 5C 50 … 63 6A 73` | **逐字相同** |
+| U+FFFD 计数 | 0 | 0 |
 
-**断言名集合对拍（B-1 · 既有 38 条逐字未改）**
+⇒ **ASCII 路径下改前改后逐字节相同 ⇒ 零回归对拍成立（字节级证据）。**
 
-| 比对 | 结果 |
-|---|---|
-| 改前 PASS 名集合 **减去** 改后 PASS 名集合 | **空集**（38 条一条不少、一条没改名） |
-| 改后 PASS 名集合 **减去** 改前 | 14 条，**全部是 ⑪ 组新增** |
-| `FAIL` 断言行 | **0**（`rc=0`） |
+---
 
-> 改后 52 = 38（既有，逐字保留）+ 14（⑪ 新增）；⑨ 字段表那条**名字没变**，只是字段表**增了一个元素**。
+## 5. 8898 在位夹具 · pid 变化如实登记
 
-### 3.3 中止载荷的序列化实测（纯内存 · 无环境副作用）
-
-`C:\Temp\c26-stage2-abort-smoke.cjs` ⇒ **PASS 5 / FAIL 0**（产物 `C:\Temp\c26-stage2-abort-smoke.txt`）：
-
-```
-{"port":8898,"state":"foreign","action":"aborted","pid":1,"creationDate":"x","reason":"异主"}
-{"port":8898,"state":"fresh","action":"restarted","pid":2,"creationDate":"x","reason":"陈旧属主被换掉","previousState":"stale"}
-```
-
-⇒ 缺 `previousState` 的记录**键被省略**（无 `null`）；带它的记录**保留**；**既有六个字段的顺序与取值逐字不变**。
-
-### 3.4 diff 自审（B-1 / R4 / R7）
-
-```
-git diff --numstat -- tools/
-81	6	tools/fixture-guard.cjs
-19	0	tools/run-gui-suites-selftest.cjs
-```
-
-**两个文件的**删除行**共 6 行，逐行点名（`git diff -U0` 实测）**：
-
-| # | 删除行 | 为什么删 | 替代物 |
+| 时点 | pid | 属主命令行 | drift |
 |---|---|---|---|
-| 1 | `    startedAt: ''` | base 字面量要加一个键 | `    startedAt: '',` + `    previousState: classified` |
-| 2 | `  const owner = await c.findOwner(spec.port)` | 上移（`classified` 必须在 `base` 之前算出） | 同名行原样上移 |
-| 3 | `  let state = classifyOwnerState(owner, spec, c.roundStartedAtMs)` | 分类结果已单独留住 | `  let state = classified`（force 降级行**逐字不动**） |
-| 4 | `    reason: f.reason` | 中止载荷映射要加一个键 | `    reason: f.reason,` + `    previousState: f.previousState` |
-| 5 | `      waitReleased: async () => ({ released: true, waitedMs: 1, attempts: 1 }),` | 假世界要能构造「端口未释放」 | 条件返回（**默认分支逐字等价**） |
-| 6 | `        'repoCopySha256', 'tempCopySha256', 'drift'].every((k) => k in f),` | ⑨ 字段表**收紧**（授权项） | 同行追加 `, 'previousState'` |
+| 本环开工（继承环 1 记录） | 500984 | `"D:\Program Files\nodejs\node.exe" F:\soft\00selfmade\ecclaw\tools\fixtures\fixture-server.cjs` | false |
+| 跑跑批器自测**前** | 500984 | 同上（逐字一致） | false |
+| 跑跑批器自测**后**（当前） | **241944** | 同上（**逐字一致**） | false |
 
-**没有任何一条既有断言被删除或改写**（第 6 行是**授权的字段表收紧**，断言名与语义不变，只多要求一个键）。
-
-**写集自证**：改动只落在 `tools/fixture-guard.cjs` · `tools/run-gui-suites-selftest.cjs` ·
-`docs/relay/stage-2-inventory.md`（本产物）· `docs/relay/stage-2-c25-inventory.md`（归档副本）·
-`docs/relay/next-relay-prompt.txt`（收尾要写）· 台账 patch 文件。
-**产品码 / 套件 / `.ps1` / 依赖清单 / MCP 工具集：零改动**（`docs/relay/stage-1-inventory.md` 的 modified 状态是**环 1**留下的，非本环）。
-
-### 3.5 改动后文件指纹
-
-| 文件 | sha256 |
-|---|---|
-| `tools/fixture-guard.cjs` | `cdf4ad3d96057a46dcf01c7ecb89cc1251c02c4ebb6a03e0c8a0181bfa29d469` |
-| `tools/run-gui-suites-selftest.cjs` | `b6d619de158cd365e2e15a363bb7f8281210fd850d80a026d77ca7d4187ef23a` |
-
-`node --check` 两个文件 ⇒ `SYNTAX_OK`。
+- 变更来源：**跑批器自测 T17④** 的既定行为（C23/C24/C25/C26 均有此坑，已知且预期）——
+  它**精确停掉并重起**在位 8898 夹具；`fixture-guard` 自带「二次确认 → 精确停 → 等释放 → 重起」纪律。
+- 处置前后均**核对属主命令行逐字匹配仓内夹具脚本** ⇒ **不是残留、不是无主进程** ⇒ **未发生无主静默 kill**。
+- 8897 全程 `missing`（未起、未处置）。
+- 环 1 记录的 8898 `creationDate` `2026-12-04T22:20:04.981+08:00`（stale）⇒ 现为 `2026-12-05T00:37:22.517+08:00`（仍 `stale` 口径）。
 
 ---
 
-## 4. 本环**未**跑的门禁（及理由 · 全部留给环 3）
+## 6. 诚实清单
 
-| 门禁 | 归属 | 本环为何不跑 |
-|---|---|---|
-| 跑批器自测 **159/0** | 环 3 | T17④ **真实停掉并重启 8898 在位夹具** ⇒ 属环境变更（环 1 §B-3 同口径）。本环只对 ③ 的**纯内存**部分做了等价冒烟（§3.3） |
-| 差分器自测 **185/0** | 环 3 | 未改差分器；环 3 与 159/0 同批跑 |
-| `pnpm typecheck` / `pnpm build` RC0 · MCP **27** | 环 3 | 本环只改 `tools/**` 的 `.cjs`（不进 tsconfig）；门禁统一在环 3 跑 |
-| 全量 L1 | **不跑** | 计划红线（仅 `tools/**` 改动）⇒ L1 基线沿用 **3202 PASS / 0 FAIL / 4 SKIP（107 套）** |
-| 真实 preflight（正例） | 环 3 | 需处置 8898 在位夹具（按环 1 §5 纪律） |
+**已在本环实测**：
+- 新自测 34/0（7 组全绿）· 夹具守卫 52/0 · 跑批器 162/0 · 差分器 185/0（三个基线**恰等于**基线值）；
+- A/B 字节级铁证（用例 ① 旧版 U+FFFD×10 / 新版 0；用例 ② ASCII 路径逐字节相同）；
+- 写集核对（`git diff --numstat` / `git status --short`）⇒ 只在 `tools/**` + 产物；
+- 8898 pid 变化已如实登记（500984 → 241944，属主命令行逐字一致）；
+- 独立复现环 1 的普查计数（⑹ 断言 = 8 处 PS 捕获点，落在 3 个已登记文件内）。
 
----
+**本环未做（如实登记，交环 3 门禁）**：
+- `pnpm typecheck` / `pnpm build` **未跑**（环 1 §7 已把这两项划归环 3 门禁；本环改动为 `.cjs` 纯 JS，不进 tsc 编译面）；
+- **全量 L1 未跑**（仅 `tools/**` 改动）⇒ L1 基线沿用 **3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 ≈3272/0/4；
+- MCP 运行时工具数未复测（本链不碰 MCP）⇒ 沿用 27。
 
-## 5. 交给环 3 的话
+**推断（未实跑）**：缺陷卡 A（`tools/suites/phase89-e2e.cjs:219`）在中文 `outPng` 路径下的具体乱码文本 ——
+依据是同款机制（本环 ⑵/⑶ 已实证）+ 输出形态读码；**未**在套件里实跑（禁改区 + 不起 Electron）。
+**该缺陷卡仍登记交人工，本链不修。**
 
-**环 3 = 实测对拍**。本环已把「实现」做完并自证，环 3 只需补齐**对拍与门禁**：
-
-1. **门禁**：夹具守卫自测 **52/0**（本环已跑，环 3 复跑确认）· 跑批器自测 **159/0**（含本环新增的 T17③/④ 三条断言）· 差分器自测 **185/0** ·
-   `pnpm typecheck` / `pnpm build` RC0 · MCP 工具数 **27**。
-2. **正例**：用**环 1 的同一个探针**（`C:\Temp\c26-stage1-probe\probe.cjs`）跑改后的实现 ⇒
-   逐分支断言「**删掉 `previousState` 后的记录 == 环 1 `branch-matrix.json` 里的记录**」（逐字段逐字节对拍，B-2）。
-   预期：既有 13 键顺序与取值**逐字不变**，`previousState` 落在第 11 位。
-3. **负例**：B1–B9 逐条实跑取证（`previousState` 列不再是「缺」）⇒ 落盘 `C:\Temp\c26-stage3-*`（**红线：不删**）。
-4. **8898 在位夹具**：若环 3 要跑真实 preflight ⇒ **先二次核对属主命令行逐字匹配**仓内 `tools/fixtures/fixture-server.cjs`
-   （环 1 实测 pid **341100**、`repoSha256==tempSha256==c4655761…`、`drift=false`、`creationDate=2026-12-04T20:41:48.943+08:00` ⇒ 相对任何新轮次均为 `stale`），
-   **不得无主静默 kill**，收尾**如实登记 pid 变化**。
-5. **归档提醒**：`-c25` 副本现已落 **2 份**（`stage-1-c25-inventory.md` · `stage-2-c25-inventory.md`）⇒ **环 4 只需归档 `stage-{3,4}`**，
-   并核对四份齐备（复制不删原件）。
-6. **环 4 仍欠人工**：git commit + push（**禁 `git add -A`**）；活台账 `docs/relay.json` move 腾位；
-   README §5.176 + §8 + 目录行「171 个阶段」；`task.md` 第一百七十一阶段。
+**未动的东西**：环 1 裁定的其余 7 个工具侧捕获点（T3/T4/T5/T7/T8/T9/T10）+ 4 个非 PS 调用点（T2/T6/T11/T12）·
+`tools/lib/ps-decode.cjs` 语义 · 全部套件 · 全部 `.ps1` · 产品码 · 依赖清单 · 9223（全程不碰）。
 
 ---
 
-## 6. 收尾台账记录
+## 7. 环 3 交付清单（照此执行，逐项可机读核对）
 
-| 动作 | 凭据 |
-|---|---|
-| 本环 patch 文件 | `docs/relay/c26-stage2-done.json`（`stage_done=2` + `bump_current_stage` + `next_session_id`） |
-| 下一环 session id | `64938a22-e2d4-4474-b2be-7f5a2f148e64`（本环 `crypto.randomUUID()` 新分配，**不复用任何被杀环 id**） |
-| 台账 sha256 | 起点与提交后值见收尾回执（CAS 同一笔提交） |
+1. **门禁**：`node tools/ps-decode-selftest.cjs` 34/0 · `node tools/fixture-guard.cjs --selftest` **≥52/0** ·
+   `node tools/run-gui-suites-selftest.cjs` **≥162/0** · `node tools/regress-diff-selftest.cjs` **185/0** ·
+   `pnpm typecheck` / `pnpm build` RC0 · MCP 运行时 **27**。
+2. **正例 A/B**：直接复用本环 `C:/Temp/c27-stage2-probe/ab.cjs`（改前 HEAD 版已抽到 `C:/Temp/c27-stage2-probe/head-fixture-guard.cjs`）
+   ⇒ 用例 ① 新版原中文 / 旧版 U+FFFD；用例 ② ASCII 逐字节相同。
+3. **负例**：逐条覆盖 §2 的 ⑴–⑺ 全 34 条。
+4. **零回归对拍**：本环已给出字节级证据（§3 + §4）；环 3 复跑确认 + `git diff --numstat` 复核写集 + `.ps1` 零字节 + 依赖清单未改。
+5. **不跑全量 L1** ⇒ 沿用 3202/0/4（若实测认为必须跑，须在产物写明理由）。
+6. **8898**：环 3 若处置 ⇒ 先核对属主命令行逐字匹配 ⇒ 二次确认 → 精确停 → 等释放 → 重起 ⇒ **如实登记 pid 变化**；
+   **不得无主静默 kill**、**不得删 `C:\Temp` 遗留**。
+7. **禁改区提醒**：套件（`tools/suites/**`）与缺陷卡 A 在环 3 仍**只登记不修**。
