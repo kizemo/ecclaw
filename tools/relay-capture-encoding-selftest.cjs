@@ -308,6 +308,40 @@ function main() {
       '')
   }
 
+  // ---- E9: cc-haha dry-run coverage (C32, only add) --------------------------
+  // 环 1 取证：两份自测的所有实跑/干跑用例都固定 -Runtime claude-code，真链运行
+  // 时 cc-haha 的 launcher 解析与命令形状从未被跑过。E9 只增地钉住三件事：
+  //   1. PS 侧确实新增了 H1-H6 组，且用 CC_HAHA_CLI + claude-haha.cmd 夹具驱动；
+  //   2. 驱动仍按三源顺序解析 launcher，并如实回显 source=claude-haha.cmd；
+  //   3. 命令形状仍是「前缀在全部旗标之前、prompt 最后」，且干跑在落盘/取锁前停止。
+  {
+    const g = 'E9'
+    const psSelf = fs.readFileSync(PS_SELF_PATH, 'utf8')
+    const driverPath = path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1')
+    const driver = fs.readFileSync(driverPath, 'utf8')
+    const groups = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6']
+    check(g, 'PS 自测新增了 cc-haha 干跑组（H1..H6）',
+      groups.every((k) => psSelf.includes("Check '" + k + "'")), '')
+    check(g, '该组用 CC_HAHA_CLI + 临时 claude-haha.cmd 夹具驱动',
+      psSelf.includes('CC_HAHA_CLI') && psSelf.includes('claude-haha.cmd'), '')
+    check(g, '该组断言 SPAWN_CC_HAHA_CLI 机读行',
+      psSelf.includes('SPAWN_CC_HAHA_CLI'), '')
+    check(g, '驱动仍按三源解析 cc-haha launcher（env / profile launcher / install root）',
+      driver.includes('CC_HAHA_CLI')
+        && driver.includes('.local\\bin\\claude-haha.cmd')
+        && driver.includes('claude-sidecar*.exe'), '')
+    check(g, '驱动把命中的 launcher 来源回显为 source=claude-haha.cmd',
+      driver.includes("$result.Source = 'claude-haha.cmd'"), '')
+    const iPrefix = driver.indexOf('$cmdArgs += $cliPrefix')
+    const iFormat = driver.indexOf("@('--output-format', 'json'")
+    const iPrompt = driver.indexOf("$cmdArgs += @('-p', $promptText)")
+    check(g, '驱动把 cc-haha 前缀放在全部 Claude 旗标之前、prompt 放在最后',
+      iPrefix >= 0 && iFormat > iPrefix && iPrompt > iFormat,
+      'prefix=' + iPrefix + ' format=' + iFormat + ' prompt=' + iPrompt)
+    check(g, '驱动干跑在落盘 / 取锁之前停止',
+      driver.includes("Say 'SPAWN_EXECUTE=false"), '')
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

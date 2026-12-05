@@ -376,6 +376,204 @@ Check 'G2' 'an empty ledger falls back to the session id of the prompt (source=p
 Check 'G2' 'the dry run exits 0 and starts no chain' (($runC.Exit -eq 0) -and (-not (@($runC.Output | Where-Object { $_ -like '*RELAY_SPAWN_OK*' }).Count -gt 0))) ('exit=' + $runC.Exit + ' :: ' + ($runC.Output -join ' | '))
 Check 'G2' 'the dry run never touches the chain lock (no permit, no adopt)' (-not (@($runC.Output | Where-Object { $_ -like '*SPAWN_LOCK*' }).Count -gt 0)) ($runC.Output -join ' | ')
 
+# --- H1-H6: the cc-haha dry-run branch (C32 stage 2, only add) -----------------
+# Until C32 the driver was only ever dry-run with -Runtime claude-code. The real
+# chain runs cc-haha, whose launcher, prefix and config-dir hand-over were never
+# exercised. These cases pin that branch with a controllable fixture: CC_HAHA_CLI
+# points at a temporary claude-haha.cmd that declares a compiled stand-in sidecar,
+# and the sidecar prints CONFIG_DIR / ARGS / a sentinel session id. The fixture
+# lives under C:/Temp only; every case restores CC_HAHA_CLI.
+$hRoot = 'C:/Temp/c32-stage2-selftest'
+$hBin = Join-Path $hRoot 'bin'
+$hLauncher = Join-Path $hRoot 'claude-haha.cmd'
+$hSidecar = Join-Path $hBin 'claude-sidecar-fake.exe'
+$hAppRoot = Join-Path $hRoot 'app-root'
+$hConfig = Join-Path $hRoot 'config'
+foreach ($hDir in @($hBin, $hAppRoot, $hConfig)) {
+  if (-not (Test-Path -LiteralPath $hDir)) { New-Item -ItemType Directory -Path $hDir -Force | Out-Null }
+}
+$hSidecarWin = $hSidecar -replace '/', '\'
+$hAppRootWin = $hAppRoot -replace '/', '\'
+$hConfigWin = $hConfig -replace '/', '\'
+$savedCcHahaCli = [string]$env:CC_HAHA_CLI
+$savedClaudeConfigDir = [string]$env:CLAUDE_CONFIG_DIR
+
+$hCsFile = Join-Path $hRoot 'fake-sidecar.cs'
+$hCsSrc = @'
+using System;
+using System.Text;
+using System.IO;
+
+public static class FakeSidecar
+{
+    private static void WriteRaw(string text)
+    {
+        byte[] bytes = new UTF8Encoding(false).GetBytes(text);
+        Stream stdout = Console.OpenStandardOutput();
+        stdout.Write(bytes, 0, bytes.Length);
+        stdout.Flush();
+    }
+
+    public static int Main(string[] args)
+    {
+        string cfg = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        if (cfg == null) { cfg = ""; }
+        WriteRaw("CONFIG_DIR=" + cfg + "\n");
+        WriteRaw("ARGS=" + string.Join("|", args) + "\n");
+        WriteRaw("{\"session_id\":\"66666666-6666-6666-6666-666666666666\",\"result\":\"ok\"}\n");
+        return 0;
+    }
+}
+'@
+[IO.File]::WriteAllText($hCsFile, $hCsSrc, [Text.Encoding]::ASCII)
+
+$hCsc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $hCsc)) { $hCsc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+$hCscOut = @()
+$hCscExit = -1
+$hCscOk = (Test-Path -LiteralPath $hCsc)
+if ($hCscOk) {
+  $prevEapH = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $hCscOut = @(& $hCsc /nologo /target:exe ('/out:' + $hSidecarWin) ($hCsFile -replace '/', '\') 2>&1 | ForEach-Object { [string]$_ })
+    $hCscExit = $LASTEXITCODE
+  } catch {
+    $hCscOut = @('exception=' + $_.Exception.Message)
+  } finally {
+    $ErrorActionPreference = $prevEapH
+  }
+  if ($hCscExit -ne 0) { $hCscOk = $false }
+}
+Check 'H1' 'the cc-haha stand-in sidecar compiles into a real program image' (($hCscOk) -and (Test-Path -LiteralPath $hSidecar)) ('cscExit=' + $hCscExit + ' :: ' + ($hCscOut -join ' | '))
+
+$hLauncherText = (@(
+  '@echo off',
+  ('set "SIDECAR=' + $hSidecarWin + '"'),
+  ('set "APP_ROOT=' + $hAppRootWin + '"'),
+  ('set "CLAUDE_CONFIG_DIR=' + $hConfigWin + '"')
+) -join "`r`n") + "`r`n"
+[IO.File]::WriteAllText($hLauncher, $hLauncherText, [Text.Encoding]::ASCII)
+
+$hSidPrompt = '55555555-5555-5555-5555-555555555555'
+$hSidParam = '33333333-3333-3333-3333-333333333333'
+$hSidLedger = '11111111-1111-1111-1111-111111111111'
+$hPrompt = Join-Path $hRoot 'prompt-selftest.txt'
+# One line, no trailing newline: the prompt becomes the last argv entry of the
+# sidecar and an embedded newline would split the captured ARGS line in two.
+[IO.File]::WriteAllText($hPrompt, ('RELAY_SESSION_ID=' + $hSidPrompt), [Text.Encoding]::ASCII)
+
+function Invoke-DriverCcHaha {
+  param([string]$Ws, [string]$PromptFile, [string]$Sid, [switch]$Execute)
+  if (-not (Test-Path -LiteralPath $Ws)) { New-Item -ItemType Directory -Path $Ws -Force | Out-Null }
+  $hArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $driverPath, '-Runtime', 'cc-haha', '-PromptFile', $PromptFile, '-WorkspaceDir', $Ws)
+  if (-not [string]::IsNullOrWhiteSpace($Sid)) { $hArgs += @('-SessionId', $Sid) }
+  if ($Execute) { $hArgs += '-Execute' }
+  $prevEapR = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $hCfgBefore = [string]$env:CLAUDE_CONFIG_DIR
+  $hOut = @()
+  $hCode = -1
+  try {
+    $env:CC_HAHA_CLI = $hLauncher
+    $hOut = @(& (Get-Process -Id $PID).Path @hArgs 2>&1 | ForEach-Object { [string]$_ })
+    $hCode = $LASTEXITCODE
+  } catch {
+    $hOut = @('exception=' + $_.Exception.Message)
+  } finally {
+    $hCfgAfter = [string]$env:CLAUDE_CONFIG_DIR
+    $env:CC_HAHA_CLI = $savedCcHahaCli
+    $ErrorActionPreference = $prevEapR
+  }
+  return @{ Output = $hOut; Exit = $hCode; ConfigBefore = $hCfgBefore; ConfigAfter = $hCfgAfter }
+}
+
+function Get-SpawnLine {
+  param([string[]]$Lines, [string]$Tag)
+  return (@($Lines | Where-Object { $_ -like ($Tag + ' *') }) -join "`n")
+}
+
+# --- H1: a fixture hit prints the exact cc-haha machine line, dry run only -----
+$hWsDry = Join-Path $hRoot 'ws-dry'
+$hRun1 = Invoke-DriverCcHaha -Ws $hWsDry -PromptFile $hPrompt -Sid ''
+$hExpectCli = 'SPAWN_CC_HAHA_CLI exe=' + $hSidecarWin + ' prefix=cli --app-root ' + $hAppRootWin + ' config_dir=' + $hConfigWin + ' source=claude-haha.cmd'
+$hCliLine = Get-SpawnLine -Lines $hRun1.Output -Tag 'SPAWN_CC_HAHA_CLI'
+Check 'H1' 'the cc-haha dry run exits 0' ($hRun1.Exit -eq 0) ('exit=' + $hRun1.Exit + ' :: ' + ($hRun1.Output -join ' | '))
+Check 'H1' 'the launcher hit prints the exact SPAWN_CC_HAHA_CLI line (exe/prefix/config_dir/source)' ($hCliLine -eq $hExpectCli) ('got=' + $hCliLine)
+Check 'H1' 'the cc-haha runtime is named on the SPAWN_RUNTIME line' ((Get-SpawnLine -Lines $hRun1.Output -Tag 'SPAWN_RUNTIME') -eq 'SPAWN_RUNTIME runtime=cc-haha') ''
+Check 'H1' 'the dry run prints SPAWN_EXECUTE=false' (@($hRun1.Output | Where-Object { $_ -eq 'SPAWN_EXECUTE=false (add -Execute to run the command above)' }).Count -gt 0) ($hRun1.Output -join ' | ')
+Check 'H1' 'the dry run leaves the workspace empty (no settings, no output file)' (@(Get-ChildItem -LiteralPath $hWsDry -Force -Recurse).Count -eq 0) ([string]@(Get-ChildItem -LiteralPath $hWsDry -Force -Recurse).Count)
+Check 'H1' 'the cc-haha dry run never touches the chain lock (no SPAWN_LOCK line)' (-not (@($hRun1.Output | Where-Object { $_ -like '*SPAWN_LOCK*' }).Count -gt 0)) ($hRun1.Output -join ' | ')
+Check 'H1' 'the cc-haha dry run starts no chain (no RELAY_SPAWN_OK)' (-not (@($hRun1.Output | Where-Object { $_ -like '*RELAY_SPAWN_OK*' }).Count -gt 0)) ($hRun1.Output -join ' | ')
+
+# --- H2: the command shape: prefix first, every flag before the prompt ----------
+$hCmdLine = Get-SpawnLine -Lines $hRun1.Output -Tag 'SPAWN_COMMAND'
+$hCmd = ''
+if ($hCmdLine.StartsWith('SPAWN_COMMAND ')) { $hCmd = $hCmdLine.Substring('SPAWN_COMMAND '.Length) }
+$iCli = $hCmd.IndexOf(' cli --app-root ')
+$iOut = $hCmd.IndexOf(' --output-format json')
+$iSid = $hCmd.IndexOf(' --session-id ')
+$iAdd = $hCmd.IndexOf(' --add-dir ')
+$iPerm = $hCmd.IndexOf(' --permission-mode ')
+$iTools = $hCmd.IndexOf(' --allowedTools ')
+$iSettings = $hCmd.IndexOf(' --settings ')
+$iPrompt = $hCmd.IndexOf(' -p <prompt from file>')
+Check 'H2' 'the printed command starts with the fixture sidecar and the cli --app-root prefix' ($hCmd.StartsWith($hSidecarWin + ' cli --app-root ' + $hAppRootWin)) $hCmd
+Check 'H2' 'the cc-haha prefix sits before every Claude flag (--output-format)' (($iCli -ge 0) -and ($iOut -gt $iCli)) ('cli=' + $iCli + ' format=' + $iOut)
+Check 'H2' 'the Claude flags keep their order: output-format, session-id, add-dir, permission-mode, allowedTools, settings' (($iOut -ge 0) -and ($iSid -gt $iOut) -and ($iAdd -gt $iSid) -and ($iPerm -gt $iAdd) -and ($iTools -gt $iPerm) -and ($iSettings -gt $iTools)) ('out=' + $iOut + ' sid=' + $iSid + ' add=' + $iAdd + ' perm=' + $iPerm + ' tools=' + $iTools + ' settings=' + $iSettings)
+Check 'H2' 'the prompt is the last argument (-p <prompt from file> at the end, only once)' (($iPrompt -gt $iSettings) -and $hCmd.EndsWith(' -p <prompt from file>') -and ($hCmd.LastIndexOf(' -p ') -eq $iPrompt)) ('prompt=' + $iPrompt + ' lastP=' + $hCmd.LastIndexOf(' -p '))
+
+# --- H3: the session id source is decidable for cc-haha too ---------------------
+$hLineSid = Get-SpawnLine -Lines $hRun1.Output -Tag 'SPAWN_SESSION_ID'
+Check 'H3' 'a cc-haha dry run reads the session id out of the prompt (source=prompt)' (($hLineSid -like ('*id=' + $hSidPrompt + '*')) -and ($hLineSid -like '*source=prompt*')) $hLineSid
+$hWsParam = Join-Path $hRoot 'ws-param'
+$hRunParam = Invoke-DriverCcHaha -Ws $hWsParam -PromptFile $hPrompt -Sid $hSidParam
+$hLineParam = Get-SpawnLine -Lines $hRunParam.Output -Tag 'SPAWN_SESSION_ID'
+Check 'H3' 'an explicit parameter wins for cc-haha (source=parameter)' (($hLineParam -like ('*id=' + $hSidParam + '*')) -and ($hLineParam -like '*source=parameter*')) $hLineParam
+$hWsLedger = Join-Path $hRoot 'ws-ledger'
+$hLedgerDir = Join-Path $hWsLedger 'docs'
+if (-not (Test-Path -LiteralPath $hLedgerDir)) { New-Item -ItemType Directory -Path $hLedgerDir -Force | Out-Null }
+[IO.File]::WriteAllText((Join-Path $hLedgerDir 'relay.json'), ('{"status":"running","current_stage":2,"max_stages":4,"next_session_id":"' + $hSidLedger + '"}'), [Text.Encoding]::ASCII)
+$hRunLedger = Invoke-DriverCcHaha -Ws $hWsLedger -PromptFile $hPrompt -Sid ''
+$hLineLedger = Get-SpawnLine -Lines $hRunLedger.Output -Tag 'SPAWN_SESSION_ID'
+Check 'H3' 'a running ledger wins over the prompt for cc-haha (source=ledger)' (($hLineLedger -like ('*id=' + $hSidLedger + '*')) -and ($hLineLedger -like '*source=ledger*')) $hLineLedger
+
+# --- H4: the config dir really reaches the sidecar (-Execute, fake image) -------
+$hWsExec = Join-Path $hRoot 'ws-exec'
+$hRunExec = Invoke-DriverCcHaha -Ws $hWsExec -PromptFile $hPrompt -Sid '' -Execute
+$hOkLine = Get-SpawnLine -Lines $hRunExec.Output -Tag 'RELAY_SPAWN_OK'
+Check 'H4' 'the cc-haha execute run against the fake sidecar exits 0 and reports RELAY_SPAWN_OK' (($hRunExec.Exit -eq 0) -and ($hOkLine -like '*runtime=cc-haha*') -and ($hOkLine -like '*session_id=66666666-6666-6666-6666-666666666666*')) ('exit=' + $hRunExec.Exit + ' :: ' + $hOkLine + ' :: ' + ($hRunExec.Output -join ' | '))
+$hOutFile = Join-Path $hWsExec ('docs\relay\relay-spawn-output\' + $hSidPrompt + '.txt')
+$hOutExists = Test-Path -LiteralPath $hOutFile
+Check 'H4' 'the cc-haha execute run writes the runtime output file' $hOutExists $hOutFile
+if ($hOutExists) {
+  $hOutLines = @([IO.File]::ReadAllLines($hOutFile, [Text.Encoding]::UTF8))
+  Check 'H4' 'CLAUDE_CONFIG_DIR reaches the child process verbatim (CONFIG_DIR first line)' ((@($hOutLines).Count -ge 1) -and ($hOutLines[0] -eq ('CONFIG_DIR=' + $hConfigWin))) (@($hOutLines) -join ' | ')
+  Check 'H4' 'the real argv keeps the prefix and the flags before the prompt' ((@($hOutLines).Count -ge 2) -and ($hOutLines[1].StartsWith(('ARGS=cli|--app-root|' + $hAppRootWin + '|--output-format|json|--session-id|' + $hSidPrompt + '|--add-dir|')))) (@($hOutLines) -join ' | ')
+}
+Check 'H4' 'the execute run does not leak CLAUDE_CONFIG_DIR into the calling process' ($hRunExec.ConfigAfter -eq $hRunExec.ConfigBefore) ('before=' + $hRunExec.ConfigBefore + ' after=' + $hRunExec.ConfigAfter)
+Check 'H4' 'the cc-haha execute run without -AdoptLock takes no chain lock' (-not (@($hRunExec.Output | Where-Object { $_ -like '*SPAWN_LOCK*' }).Count -gt 0)) ($hRunExec.Output -join ' | ')
+
+# --- H5: the negative cases stay red with their exact literals ------------------
+$hWsNeg = Join-Path $hRoot 'ws-neg'
+$hMissingPrompt = Join-Path $hRoot 'no-such-prompt.txt'
+$hRunMissing = Invoke-DriverCcHaha -Ws $hWsNeg -PromptFile $hMissingPrompt -Sid ''
+Check 'H5' 'a missing prompt file fails cc-haha with exit 2 and its literal' (($hRunMissing.Exit -eq 2) -and (@($hRunMissing.Output | Where-Object { $_ -like 'FAIL reason=prompt_file_missing path=*' }).Count -gt 0)) ('exit=' + $hRunMissing.Exit + ' :: ' + ($hRunMissing.Output -join ' | '))
+$hLargePrompt = Join-Path $hRoot 'prompt-large.txt'
+[IO.File]::WriteAllText($hLargePrompt, (('a' * 60001)), [Text.Encoding]::ASCII)
+$hRunLarge = Invoke-DriverCcHaha -Ws $hWsNeg -PromptFile $hLargePrompt -Sid ''
+Check 'H5' 'a 60001 char prompt fails cc-haha with exit 2 and its literal' (($hRunLarge.Exit -eq 2) -and (@($hRunLarge.Output | Where-Object { $_ -eq 'FAIL reason=prompt_too_large chars=60001 limit=60000' }).Count -gt 0)) ('exit=' + $hRunLarge.Exit + ' :: ' + ($hRunLarge.Output -join ' | '))
+$hWsUuid = Join-Path $hRoot 'ws-bad-uuid'
+$hRunUuid = Invoke-DriverCcHaha -Ws $hWsUuid -PromptFile $hPrompt -Sid 'not-a-uuid'
+Check 'H5' 'a non UUID session id fails cc-haha with exit 2 and its literal' (($hRunUuid.Exit -eq 2) -and (@($hRunUuid.Output | Where-Object { $_ -eq 'FAIL reason=session_id_not_uuid value=not-a-uuid' }).Count -gt 0)) ('exit=' + $hRunUuid.Exit + ' :: ' + ($hRunUuid.Output -join ' | '))
+
+# --- H6: fixture hygiene: the caller environment is restored --------------------
+Check 'H6' 'CC_HAHA_CLI is restored to its pre-test value' ([string]$env:CC_HAHA_CLI -eq $savedCcHahaCli) ('before=' + $savedCcHahaCli + ' after=' + [string]$env:CC_HAHA_CLI)
+Check 'H6' 'CLAUDE_CONFIG_DIR is left untouched by the fixture runs' ([string]$env:CLAUDE_CONFIG_DIR -eq $savedClaudeConfigDir) ('before=' + $savedClaudeConfigDir + ' after=' + [string]$env:CLAUDE_CONFIG_DIR)
+$hAllowed = @('bin', 'config', 'app-root', 'claude-haha.cmd', 'fake-sidecar.cs', 'prompt-selftest.txt', 'prompt-large.txt', 'ws-dry', 'ws-param', 'ws-ledger', 'ws-exec', 'ws-neg', 'ws-bad-uuid')
+$hExtra = @(Get-ChildItem -LiteralPath $hRoot -Force | Where-Object { $hAllowed -notcontains $_.Name })
+Check 'H6' 'the fixture root holds only the expected entries' ($hExtra.Count -eq 0) (($hExtra | ForEach-Object { $_.Name }) -join ' | ')
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }
