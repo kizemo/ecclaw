@@ -1,0 +1,130 @@
+{
+  "goal": "C32 = 接力驱动干跑覆盖 cc-haha 分支：① 取证现有 dry-run 自测只走 `-Runtime claude-code`，而真链运行时是 cc-haha，其 launcher/env/install_root 三源解析、`cli --app-root` 前缀、`CLAUDE_CONFIG_DIR` 传递与 WARN 回退从未被干跑覆盖；② 在既有自测里只增断言、不新建重叠套件、不改既有断言语义，用可控夹具（`CC_HAHA_CLI` + 临时 `claude-haha.cmd` + 假 SIDECAR exe）验证 cc-haha 干跑的机器可读输出与命令形状（前缀顺序、prompt 最后、session id 来源、零锁零链、exit 0）及负例，环境不可控路径如实裁定为不测或 SKIP；③ 不改产品码、不改 `relay-spawn.ps1` 与锁/台账门禁语义、零新增依赖、MCP 恒 27、不跑全量 L1（基线沿用 3202 PASS / 0 FAIL / 4 SKIP）；④ 环 3 门禁全绿，环 4 收尾交接（C30 四产物归档双核 + 台账两笔 + 放锁）；只改 `tools/relay-capture-encoding-selftest.{ps1,cjs}` + `docs/relay/**` + 台账 patch。",
+  "plan_doc": "docs\\plan-relay-next28.md",
+  "stage_titles": "1. 取证与口径裁定（零改动：覆盖矩阵 + cc-haha 分支面 + 夹具策略）; 2. 实施（既有自测只增断言 + 可控夹具）; 3. 实测对拍（正负例 + 门禁全绿）; 4. 收尾交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261205-230245",
+  "chain_tag": "1205-2302",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-05T23:02:46.2243772+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C32 = 接力驱动干跑覆盖 cc-haha 分支：① 取证现有 dry-run 自测只走 `-Runtime claude-code`，而真链运行时是 cc-haha，其 launcher/env/install_root 三源解析、`cli --app-root` 前缀、`CLAUDE_CONFIG_DIR` 传递与 WARN 回退从未被干跑覆盖；② 在既有自测里只增断言、不新建重叠套件、不改既有断言语义，用可控夹具（`CC_HAHA_CLI` + 临时 `claude-haha.cmd` + 假 SIDECAR exe）验证 cc-haha 干跑的机器可读输出与命令形状（前缀顺序、prompt 最后、session id 来源、零锁零链、exit 0）及负例，环境不可控路径如实裁定为不测或 SKIP；③ 不改产品码、不改 `relay-spawn.ps1` 与锁/台账门禁语义、零新增依赖、MCP 恒 27、不跑全量 L1（基线沿用 3202 PASS / 0 FAIL / 4 SKIP）；④ 环 3 门禁全绿，环 4 收尾交接（C30 四产物归档双核 + 台账两笔 + 放锁）；只改 `tools/relay-capture-encoding-selftest.{ps1,cjs}` + `docs/relay/**` + 台账 patch。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "notes": [],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C32 ring 1: inventory and rulings, zero change (cc-haha dry-run coverage gap + branch surface + fixture strategy)",
+      "session_id": "1c27411c-1687-42c7-a311-96b9da9f72dc",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c30-inventory.md",
+        "docs/relay/c32-stage1-append.json",
+        "docs/relay/c32-stage1-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "stage-1-inventory.md landed with zero product/tool/driver/lock/dependency change and contains three rulings: (1) coverage matrix of both selftests shows every executed or dry-run case pins -Runtime claude-code and grep for cc-haha/CC_HAHA/haha in tools/relay-capture-encoding-selftest.* returns zero, so the real chain runtime cc-haha was never covered; (2) cc-haha branch surface of docs/relay/relay-spawn.ps1 mapped to decidable assertions: Resolve-ClaudeHahaCli three sources, SPAWN_CC_HAHA_CLI line fields, cli --app-root prefix before all flags, -p prompt last, SPAWN_SESSION_ID source, dry-run stop before disk/lock, chain gate, session id extraction; environment-uncontrollable paths (source=env, source=install_root, WARN cc_haha_cli_not_found, real sidecar end-to-end, -AdoptLock) ruled not tested with reasons measured on this host (real profile launcher and D: sidecar exist; ApplicationData profile not env-overridable; chain lock must not be touched); (3) fixture strategy fixed under C:/Temp/c32-stage2-selftest with CC_HAHA_CLI + temp claude-haha.cmd (SIDECAR/APP_ROOT/CLAUDE_CONFIG_DIR) + csc-compiled fake sidecar printing CONFIG_DIR/ARGS/session_id JSON, injection and restore per case, assertion list H1-H6 (PS) and E9 (Node). Evidence measured this ring: PS selftest 53/0, Node selftest 47/0, cc-haha dry run exit 0 with exact SPAWN_CC_HAHA_CLI and SPAWN_COMMAND lines and empty workspace, fake-sidecar -Execute exit 0 with CONFIG_DIR=C:\\Temp\\c32-stage1\\config and RELAY_SPAWN_OK, negatives exit 2/2/2 and blocked-ledger dry run exit 0 / -Execute exit 3. C30 same-name artifact copied to docs/relay/stage-1-c30-inventory.md (sha256 DD27771AF40472B910972C57AC449A7682FFF3527B0BAAB622B2BCFACF944F77 both). Honest list: no full L1 (baseline 3202/0/4 unchanged), no git write, no chain started, no lock taken, fixtures only C:/Temp/c32-stage1.",
+      "status": "done",
+      "finished_at": "2026-12-05T23:06:57.4757968+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C32 ring 2: implement cc-haha dry-run coverage in the existing selftests (only-add assertions + controllable fixture)",
+      "session_id": "4791f72a-cbe2-418b-bf48-23cf3f26eb66",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/relay-capture-encoding-selftest.ps1",
+        "tools/relay-capture-encoding-selftest.cjs",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c30-inventory.md",
+        "docs/relay/c32-stage2-append.json",
+        "docs/relay/c32-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "stage-2-inventory.md landed; tools/relay-capture-encoding-selftest.ps1 gained group H1-H6 (+27 assertions, 53/0 -> 80/0) and tools/relay-capture-encoding-selftest.cjs gained group E9 (+7 assertions, 47/0 -> 54/0), both measured this ring. Fixture under C:/Temp/c32-stage2-selftest: csc-compiled fake sidecar printing CONFIG_DIR/ARGS/session_id JSON, temporary claude-haha.cmd declaring SIDECAR/APP_ROOT/CLAUDE_CONFIG_DIR, CC_HAHA_CLI injection restored per case. H1 pins exact SPAWN_CC_HAHA_CLI fields (exe/prefix cli --app-root/config_dir/source=claude-haha.cmd), SPAWN_RUNTIME runtime=cc-haha, SPAWN_EXECUTE=false, empty workspace, zero SPAWN_LOCK, zero RELAY_SPAWN_OK, exit 0. H2 pins the prefix before every Claude flag and -p <prompt from file> last. H3 pins source=prompt/parameter/ledger. H4 pins CONFIG_DIR pass-through in the fake sidecar argv and unchanged parent CLAUDE_CONFIG_DIR. H5 pins three negatives exit 2 with exact literals. H6 pins env restore and a clean fixture root. Existing A-G and E1-E8 assertions untouched; no product code, no driver/lock/ledger/start-relay change, zero new dependencies, no full L1 (baseline 3202/0/4 unchanged), no git write, no chain started beyond this link, no lock taken beyond the existing one. C30 same-name artifact copied to docs/relay/stage-2-c30-inventory.md (sha256 52ACEA2BE0405B5E6DE54BCF683BEEC235EA076CC54C20E89EDBC4E1F4424622 both). Byte discipline: ps1 34726 bytes no BOM no CR ascii; cjs 19718 bytes no BOM no CR.",
+      "status": "done",
+      "finished_at": "2026-12-05T23:11:53.5674311+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C32 ring 3: measured replay of the cc-haha dry-run groups and the full gate family",
+      "session_id": "6149894b-f63e-4c9a-a190-c24605c7bbbd",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "tools/relay-capture-encoding-selftest.ps1",
+        "tools/relay-capture-encoding-selftest.cjs",
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c30-inventory.md",
+        "docs/relay/c32-stage3-append.json",
+        "docs/relay/c32-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "docs/relay/stage-3-inventory.md landed with measured evidence produced in this ring: (1) the existing selftests were re-run and the new cc-haha groups are green and really bite - relay-capture-encoding-selftest.ps1 PASS 80 / FAIL 0 (H1-H6), relay-capture-encoding-selftest.cjs PASS 54 / FAIL 0 (E9); (2) the three H5 negative cases inside the selftest passed, each asserting exit 2 together with its exact literal line (FAIL reason=prompt_file_missing path=*, FAIL reason=prompt_too_large chars=60001 limit=60000, FAIL reason=session_id_not_uuid value=not-a-uuid); no separate out-of-suite replay was used, so the evidence is the H5 assertions and their green run, not a hand-run transcript; (3) fixture hygiene measured: CC_HAHA_CLI and CLAUDE_CONFIG_DIR restored to their pre-test values, the fixture root C:/Temp/c32-stage2-selftest holds only the expected entries, both selftest files stay BOM-free and CR-free (ps1 34726 bytes, cjs 19718 bytes); (4) the whole gate family is green with zero failures: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 80/0, relay-capture-encoding-selftest.cjs 54/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, pnpm typecheck RC0, pnpm build RC0, MCP unique ecclaw_* tool count 27, ports 8898/9223 listeners=0; (5) no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), no product code change, no change to relay-spawn/lock/ledger/start-relay, zero new dependencies, no real second chain, no lock taken beyond the existing one, 9223 untouched, no git write, the five pre-chain untracked files neither committed nor deleted, and the C30 same-name artifact copied to docs/relay/stage-3-c30-inventory.md before overwrite (sha256 99EB95080215AD96E24ECE1F7086FEC77186AC06D10A23E87C1921E50D83560F both).",
+      "status": "done",
+      "finished_at": "2026-12-05T23:20:23.4181044+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C32 ring 4: closeout handoff (C30 four-artifact archive double-check, re-run both selftests, two ledger patches, lock release, stop)",
+      "session_id": "4edbbf80-8359-416e-bcf2-b683fb15699b",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c30-inventory.md",
+        "docs/relay/c32-stage4-append.json",
+        "docs/relay/c32-stage4-done.json"
+      ],
+      "acceptance": "docs/relay/stage-4-inventory.md landed as the closeout handoff and measured this ring: (1) the four C30 same-name artifacts are archived as docs/relay/stage-{1,2,3,4}-c30-inventory.md before overwrite, and each copy's git hash-object equals HEAD:docs/relay/stage-N-inventory.md byte for byte (blobs 5d3ac4ba..., 8d83bc0f..., 5cf2f69e..., d9b7912c...; sha256 DD27771A..., 52ACEA2B..., 99EB9508..., 554E426F...); (2) both C32 selftests were re-run this ring and stay green with unchanged counts: relay-capture-encoding-selftest.ps1 PASS 80 / FAIL 0 (H1-H6) and relay-capture-encoding-selftest.cjs PASS 54 / FAIL 0 (E9), so the ring-3 gate family numbers are carried forward because this ring changed no code or gate input; (3) the ledger got exactly two gate-only patches - append_stage 4, then stage_done=4 plus bump_current_stage plus set_status=done plus next_session_id cleared - so the chain ends done with current_stage 5 over max_stages 4 and every stage done; (4) the chain lock is released with -Action release -SessionId 4edbbf80-8359-416e-bcf2-b683fb15699b and no fifth link is started, next-relay-prompt.txt is not written, max_stages stays 4; (5) no git write, no product code change, no change to relay-spawn/lock/ledger/start-relay, zero new dependencies, MCP stays 27, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), 9223 untouched, the five pre-chain untracked files neither committed nor deleted, the C27-C31 evidence under C:/Temp preserved. Human follow-ups recorded but not performed: git commit/push without git add -A, moving the live ledger before the next chain, README 5.181 and task.md phase 176.",
+      "status": "done",
+      "finished_at": "2026-12-05T23:23:31.4036194+08:00"
+    }
+  ],
+  "sessions": [
+    "1c27411c-1687-42c7-a311-96b9da9f72dc",
+    "4791f72a-cbe2-418b-bf48-23cf3f26eb66",
+    "6149894b-f63e-4c9a-a190-c24605c7bbbd",
+    "4edbbf80-8359-416e-bcf2-b683fb15699b"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-05T23:23:31.4385943+08:00"
+}

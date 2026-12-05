@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C32 ring 3: measured replay of the cc-haha dry-run groups and the full gate family",
+    "session_id": "6149894b-f63e-4c9a-a190-c24605c7bbbd",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "tools/relay-capture-encoding-selftest.ps1",
+      "tools/relay-capture-encoding-selftest.cjs",
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c30-inventory.md",
+      "docs/relay/c32-stage3-append.json",
+      "docs/relay/c32-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "docs/relay/stage-3-inventory.md landed with measured evidence produced in this ring: (1) the existing selftests were re-run and the new cc-haha groups are green and really bite - relay-capture-encoding-selftest.ps1 PASS 80 / FAIL 0 (H1-H6), relay-capture-encoding-selftest.cjs PASS 54 / FAIL 0 (E9); (2) the three H5 negative cases inside the selftest passed, each asserting exit 2 together with its exact literal line (FAIL reason=prompt_file_missing path=*, FAIL reason=prompt_too_large chars=60001 limit=60000, FAIL reason=session_id_not_uuid value=not-a-uuid); no separate out-of-suite replay was used, so the evidence is the H5 assertions and their green run, not a hand-run transcript; (3) fixture hygiene measured: CC_HAHA_CLI and CLAUDE_CONFIG_DIR restored to their pre-test values, the fixture root C:/Temp/c32-stage2-selftest holds only the expected entries, both selftest files stay BOM-free and CR-free (ps1 34726 bytes, cjs 19718 bytes); (4) the whole gate family is green with zero failures: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 80/0, relay-capture-encoding-selftest.cjs 54/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, pnpm typecheck RC0, pnpm build RC0, MCP unique ecclaw_* tool count 27, ports 8898/9223 listeners=0; (5) no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), no product code change, no change to relay-spawn/lock/ledger/start-relay, zero new dependencies, no real second chain, no lock taken beyond the existing one, 9223 untouched, no git write, the five pre-chain untracked files neither committed nor deleted, and the C30 same-name artifact copied to docs/relay/stage-3-c30-inventory.md before overwrite (sha256 99EB95080215AD96E24ECE1F7086FEC77186AC06D10A23E87C1921E50D83560F both)."
+  }
+}

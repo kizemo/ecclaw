@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C32 ring 2: implement cc-haha dry-run coverage in the existing selftests (only-add assertions + controllable fixture)",
+    "session_id": "4791f72a-cbe2-418b-bf48-23cf3f26eb66",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/relay-capture-encoding-selftest.ps1",
+      "tools/relay-capture-encoding-selftest.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c30-inventory.md",
+      "docs/relay/c32-stage2-append.json",
+      "docs/relay/c32-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "stage-2-inventory.md landed; tools/relay-capture-encoding-selftest.ps1 gained group H1-H6 (+27 assertions, 53/0 -> 80/0) and tools/relay-capture-encoding-selftest.cjs gained group E9 (+7 assertions, 47/0 -> 54/0), both measured this ring. Fixture under C:/Temp/c32-stage2-selftest: csc-compiled fake sidecar printing CONFIG_DIR/ARGS/session_id JSON, temporary claude-haha.cmd declaring SIDECAR/APP_ROOT/CLAUDE_CONFIG_DIR, CC_HAHA_CLI injection restored per case. H1 pins exact SPAWN_CC_HAHA_CLI fields (exe/prefix cli --app-root/config_dir/source=claude-haha.cmd), SPAWN_RUNTIME runtime=cc-haha, SPAWN_EXECUTE=false, empty workspace, zero SPAWN_LOCK, zero RELAY_SPAWN_OK, exit 0. H2 pins the prefix before every Claude flag and -p <prompt from file> last. H3 pins source=prompt/parameter/ledger. H4 pins CONFIG_DIR pass-through in the fake sidecar argv and unchanged parent CLAUDE_CONFIG_DIR. H5 pins three negatives exit 2 with exact literals. H6 pins env restore and a clean fixture root. Existing A-G and E1-E8 assertions untouched; no product code, no driver/lock/ledger/start-relay change, zero new dependencies, no full L1 (baseline 3202/0/4 unchanged), no git write, no chain started beyond this link, no lock taken beyond the existing one. C30 same-name artifact copied to docs/relay/stage-2-c30-inventory.md (sha256 52ACEA2BE0405B5E6DE54BCF683BEEC235EA076CC54C20E89EDBC4E1F4424622 both). Byte discipline: ps1 34726 bytes no BOM no CR ascii; cjs 19718 bytes no BOM no CR."
+  }
+}

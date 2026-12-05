@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C32 ring 4: closeout handoff (C30 four-artifact archive double-check, re-run both selftests, two ledger patches, lock release, stop)",
+    "session_id": "4edbbf80-8359-416e-bcf2-b683fb15699b",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c30-inventory.md",
+      "docs/relay/c32-stage4-append.json",
+      "docs/relay/c32-stage4-done.json"
+    ],
+    "acceptance": "docs/relay/stage-4-inventory.md landed as the closeout handoff and measured this ring: (1) the four C30 same-name artifacts are archived as docs/relay/stage-{1,2,3,4}-c30-inventory.md before overwrite, and each copy's git hash-object equals HEAD:docs/relay/stage-N-inventory.md byte for byte (blobs 5d3ac4ba..., 8d83bc0f..., 5cf2f69e..., d9b7912c...; sha256 DD27771A..., 52ACEA2B..., 99EB9508..., 554E426F...); (2) both C32 selftests were re-run this ring and stay green with unchanged counts: relay-capture-encoding-selftest.ps1 PASS 80 / FAIL 0 (H1-H6) and relay-capture-encoding-selftest.cjs PASS 54 / FAIL 0 (E9), so the ring-3 gate family numbers are carried forward because this ring changed no code or gate input; (3) the ledger got exactly two gate-only patches - append_stage 4, then stage_done=4 plus bump_current_stage plus set_status=done plus next_session_id cleared - so the chain ends done with current_stage 5 over max_stages 4 and every stage done; (4) the chain lock is released with -Action release -SessionId 4edbbf80-8359-416e-bcf2-b683fb15699b and no fifth link is started, next-relay-prompt.txt is not written, max_stages stays 4; (5) no git write, no product code change, no change to relay-spawn/lock/ledger/start-relay, zero new dependencies, MCP stays 27, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), 9223 untouched, the five pre-chain untracked files neither committed nor deleted, the C27-C31 evidence under C:/Temp preserved. Human follow-ups recorded but not performed: git commit/push without git add -A, moving the live ledger before the next chain, README 5.181 and task.md phase 176."
+  }
+}

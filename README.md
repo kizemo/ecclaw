@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（175 个阶段） | §5.x 各小节，§5.180 为最新 |
+| 逐阶段交付流水（176 个阶段） | §5.x 各小节，§5.181 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6570,6 +6570,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：装置**只在本轮作为环末 / 收官门禁**使用，不改协议硬语义，是否在前序环内自动调用未擅自扩大 · **禁止按码点黑名单实现**（会把合法组标签判红）· `task.md` 的 4 个历史 U+FFFD 属 phase74 证据，**不在默认校验目标内** · **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链环**零 git 写**（commit / push 属人工验收点）。
 - **交付**：`tools/relay-chain-guard.cjs`（唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C30 版，C29 版归档 `stage-{1,2,3,4}-c29-inventory.md`）· `docs/relay/c30-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next27.md` · `docs/relay/ledger-moved-2026-12-05-phase175c30chain.json`（活台账 move 归档）· README §5.180 + §8 + 目录行 · 本阶段。
 
+## 5.181 接力驱动干跑覆盖 cc-haha 分支（第一百七十六阶段 · 接力 C32 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261205-230245` / tag `1205-2302`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next28.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C30 同名产物已归档 `stage-{1,2,3,4}-c30-inventory.md`，sha256 + `git hash-object` 双核逐字相等）。
+
+- **目标**：接力链的每一条链环都由 `relay-spawn.ps1 -Runtime cc-haha` 起，而驱动自测里**所有干跑用例走的都是 `-Runtime claude-code`** —— cc-haha 的 launcher 解析、`cli --app-root` 前缀、`CLAUDE_CONFIG_DIR` 传递此前**从未被干跑验证过**。本轮只把这块盲区补上：断言全部加在**既有自测**里，不新建重叠套件，**驱动与门禁脚本一个字节都不改**。
+- **取证（环 1 · 零改动）**：逐条比对 `tools/relay-capture-encoding-selftest.{ps1,cjs}` 的现有 dry-run 覆盖矩阵，确认 cc-haha 分支覆盖为零；把 `Resolve-ClaudeHahaCli` 的三源解析（`CC_HAHA_CLI` → `%USERPROFILE%\.local\bin\claude-haha.cmd` → 安装根 `claude-sidecar*.exe`）与可观察输出（`SPAWN_CC_HAHA_CLI source=…` / `WARN reason=cc_haha_cli_not_found` / `SPAWN_COMMAND` 旗标顺序 / `SPAWN_SETTINGS_JSON`）逐条映射成可判定断言；环境不可控路径（`source=env` / `source=install_root` / 找不到 CLI 的 WARN 回退 / 真 sidecar 端到端 / `-AdoptLock`）如实裁定**不测**并写明理由。
+- **实施（环 2 · 只增断言）**：`tools/relay-capture-encoding-selftest.ps1` 新增 **H1–H6** 组（+27 条，53/0 → **80/0**）—— H1 夹具命中时 `SPAWN_CC_HAHA_CLI` 四字段逐字 + exit 0 + 零 `SPAWN_LOCK*` + 零 `RELAY_SPAWN_OK`；H2 命令形状（`cli --app-root` 前缀在全部 Claude 旗标之前、旗标顺序 output-format < session-id < add-dir < permission-mode < allowedTools < settings、`-p <prompt>` 末位且只出现一次）；H3 session id 来源三路（prompt / parameter / ledger）；H4 假 sidecar `-Execute` 证明 `CLAUDE_CONFIG_DIR` 逐字透传且真实 argv 形状对拍、父进程环境不被污染；H5 负例真红（缺 prompt / 60001 字符 prompt / 非 UUID session id 三条，**exit 2 + 精确字面量**）；H6 夹具卫生（`CC_HAHA_CLI` / `CLAUDE_CONFIG_DIR` 还原、夹具根无游离产物）。`tools/relay-capture-encoding-selftest.cjs` 同步新增 **E9** 组（+7 条，47/0 → **54/0**）钉住源码不变量。既有 A–G 与 E1–E8 断言语义**一条未动、未放宽**。
+- **实测（环 3 干跑 + 环 4 复跑，逐项对拍一致）**：`relay-capture-encoding-selftest.ps1` **80/0** · 同名 `.cjs` **54/0**。门禁全绿：`ps-decode-selftest` **35/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 8898 / 9223 listeners=0。
+- **诚实清单**：负例证据是**断言级**（H5 逐条断言退出码与字面量 + 绿跑结果），不是自测之外的独立转录 · 环境不可控路径**不测**，不是漏测 · **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链环**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖**、`relay-spawn.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `start-relay.ps1` 未改 · `9223` 全程未碰。
+- **交付**：`tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C32 版，C30 版归档 `stage-{1,2,3,4}-c30-inventory.md`）· `docs/relay/c32-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next28.md` · README §5.181 + §8 + 目录行 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6603,6 +6616,13 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-06 · C32）**：接力链 C32「接力驱动干跑覆盖 cc-haha 分支」四环收官（§5.181 / 第一百七十六阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+此前驱动自测的所有干跑用例都走 `-Runtime claude-code`，而真链运行时是 `cc-haha` —— launcher 三源解析、`cli --app-root` 前缀、`CLAUDE_CONFIG_DIR` 传递是长期盲区。
+本轮在**既有自测**里只增断言（不新建重叠套件、不改驱动与门禁语义）：`tools/relay-capture-encoding-selftest.ps1` 新增 H1–H6（53/0 → **80/0**）、同名 `.cjs` 新增 E9（47/0 → **54/0**）；
+门禁 **35/0 · 52/0 · 162/0 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 8898 / 9223 listeners=0。
+**如实登记**：负例是断言级证据，非自测外独立转录；环境不可控路径（`source=env` / `source=install_root` / 找不到 CLI 的回退）裁定**不测**；**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；**产品码零改动、零新增依赖**。
 
 **当前状态（2026-12-05 · C30）**：接力链 C30「链环写集白名单机检 + 链环产物字符级校验」四环收官（§5.180 / 第一百七十五阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。

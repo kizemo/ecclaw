@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": "1",
+    "title": "C32 ring 1: inventory and rulings, zero change (cc-haha dry-run coverage gap + branch surface + fixture strategy)",
+    "session_id": "1c27411c-1687-42c7-a311-96b9da9f72dc",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c30-inventory.md",
+      "docs/relay/c32-stage1-append.json",
+      "docs/relay/c32-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "stage-1-inventory.md landed with zero product/tool/driver/lock/dependency change and contains three rulings: (1) coverage matrix of both selftests shows every executed or dry-run case pins -Runtime claude-code and grep for cc-haha/CC_HAHA/haha in tools/relay-capture-encoding-selftest.* returns zero, so the real chain runtime cc-haha was never covered; (2) cc-haha branch surface of docs/relay/relay-spawn.ps1 mapped to decidable assertions: Resolve-ClaudeHahaCli three sources, SPAWN_CC_HAHA_CLI line fields, cli --app-root prefix before all flags, -p prompt last, SPAWN_SESSION_ID source, dry-run stop before disk/lock, chain gate, session id extraction; environment-uncontrollable paths (source=env, source=install_root, WARN cc_haha_cli_not_found, real sidecar end-to-end, -AdoptLock) ruled not tested with reasons measured on this host (real profile launcher and D: sidecar exist; ApplicationData profile not env-overridable; chain lock must not be touched); (3) fixture strategy fixed under C:/Temp/c32-stage2-selftest with CC_HAHA_CLI + temp claude-haha.cmd (SIDECAR/APP_ROOT/CLAUDE_CONFIG_DIR) + csc-compiled fake sidecar printing CONFIG_DIR/ARGS/session_id JSON, injection and restore per case, assertion list H1-H6 (PS) and E9 (Node). Evidence measured this ring: PS selftest 53/0, Node selftest 47/0, cc-haha dry run exit 0 with exact SPAWN_CC_HAHA_CLI and SPAWN_COMMAND lines and empty workspace, fake-sidecar -Execute exit 0 with CONFIG_DIR=C:\\Temp\\c32-stage1\\config and RELAY_SPAWN_OK, negatives exit 2/2/2 and blocked-ledger dry run exit 0 / -Execute exit 3. C30 same-name artifact copied to docs/relay/stage-1-c30-inventory.md (sha256 DD27771AF40472B910972C57AC449A7682FFF3527B0BAAB622B2BCFACF944F77 both). Honest list: no full L1 (baseline 3202/0/4 unchanged), no git write, no chain started, no lock taken, fixtures only C:/Temp/c32-stage1."
+  }
+}
