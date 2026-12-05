@@ -238,3 +238,79 @@ CLI 子进程出的是 **UTF-8** 字节，PS 父进程按**自己的**控制台�
 
 跑法：`pwsh -NoProfile -ExecutionPolicy Bypass -File tools/relay-capture-encoding-selftest.ps1`
 与 `node tools/relay-capture-encoding-selftest.cjs`（退出码 0 = 全过）。
+
+---
+
+## 8. C29 追加：重跑自愈口径 + 潜在捕获点登记 + 历史产物处置策略（append-only · 既有行一字未改）
+
+> 本节是 C29 链（`relay-chain-20261205-154927`）对本文的**追加**：§1–§7 的既有行**一字未改**。
+> 链证据：`docs/relay/stage-1-inventory.md`（取证与三条裁定）· `docs/relay/stage-2-inventory.md`（落地）。
+
+### 8.1 下一环 session id 的优先级（坑 A）
+
+| 级 | 来源 | 何时生效 | `source=` 取值 |
+|---|---|---|---|
+| 1 | 显式 `-SessionId <uuid>` | 总是 | `parameter` |
+| 2 | 台账 `docs/relay.json` 的 `next_session_id` | 非空且是合法 uuid | `ledger` |
+| 3 | **prompt 文件里的 `RELAY_SESSION_ID=`**（行首锚定 + uuid 形状复核） | 台账 id 为空/非法时 | `prompt` |
+| 4 | 新生成的 uuid | 以上皆无 | `generated` |
+
+- 落点：`docs/relay/relay-spawn.ps1`（prompt 文本早已读入 ⇒ 零额外 IO）；**显式参数分支与台账分支一字未改**。
+- **操作口径（易踩）**：台账 `next_session_id` **高于** prompt ⇒ **只改 prompt 里的 `RELAY_SESSION_ID=`
+  不足以换 id**。重跑被杀环要换新 id，只能 ① 显式传 `-SessionId <新 id>`，或 ② 用台账闸门
+  （`docs/relay/relay-ledger.ps1`）把 `next_session_id` 改成新 id（看门狗的自动重跑走的就是 ②）。
+  **被杀环的 session id 永不复用。**
+
+### 8.2 prespawn 的身份与 `SPAWN_HINT`（坑 B）
+
+- **判据（必须写死）**：prespawn 校验的是「请求者 == 锁内 holder」⇒ **传给 prespawn 的 id 必须是当前锁持有者**，
+  **绝不能是下一环的 id**（传下一环 id 会得到 `lock_not_mine` / exit 5 ⇒ 打断正常链）。
+- 驱动读锁文件（`<驱动目录>/.relay.lock`）取 `holder`：**非空 ⇒ 显式传 `-SessionId <holder>`**
+  （与锁脚本的内部回落等价 ⇒ 正常链行为逐字不变，只是把身份从「内部回落」变成「驱动显式给出」）。
+- **锁 FREE（无锁文件 / holder 为空）**：驱动**不编造身份、不自行 acquire 锁**（会改变锁语义）⇒
+  锁脚本保持 `SPAWN_REFUSED reason=missing_session` **exit 6** 原语义；驱动额外打印**一行**
+  `SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>`
+  ⇒ 正解由人 / 看门狗完成（看门狗路径自带 acquire ⇒ 正常自动重跑不受本坑影响）。
+- **锁脚本不改**：`docs/relay/relay-lock.ps1` 的 `prespawn` **本来就接受 `-SessionId`**（全局参数）⇒ 本链**零改锁语义**。
+
+### 8.3 静态普查组的登记口径
+
+- `tools/ps-decode-selftest.cjs` 的普查组（代码内组标签为 **⑹**，计划文里称「⑨ 组」是编号漂移，功能目标唯一）
+  扫 `tools/**/*.{cjs,mjs,js}`（排除 `tools/suites/**` 与自身）中「**首参是字符串字面量** 的 `powershell`/`pwsh`」调用。
+- **基线常量保持 `8`**：`tools/relay-capture-encoding-selftest.cjs` 在**运行时**解析 PS 可执行名（变量传参）
+  ⇒ 对该普查的贡献 = **0** ⇒ 「登记」**不可能**把基线顶到 9；强行顶到 9 必须写一个字面量 PS 调用，
+  而那会让该文件自带的 **E6** 断言翻红（＝放宽既有断言，违反红线）。
+- ⇒ **登记的形态 = 白名单条目 + 1 条新增只增断言**（结果 35/0）；**若日后要让该文件进入计数，
+  必须先撤掉 E6** —— 那是另一次授权，不在 C29 授权范围内。
+
+### 8.4 CP-06 / CP-07 / CP-11：潜在捕获点登记（**只登记，不是现存缺陷**）
+
+| 编号 | 位置 | 形态 | 结论 |
+|---|---|---|---|
+| CP-06 | `docs/relay/relay-watch.ps1:226` → abort 分支 `:229` | `& pwsh … 2>&1`（经控制台代码页 936 解码） | 🟡 **潜在**：当前闸门载荷是 ASCII；一旦回显**含中文的路径**即成第二类 mojibake 源 |
+| CP-07 | `docs/relay/relay-watch.ps1:232` → abort 分支 `:234` | 同上 | 🟡 同 CP-06 |
+| CP-11 | `docs/relay/start-relay.ps1:543` → `:546-549` → `:564+` WARN 回显 | 同上 | 🟡 同 CP-06 |
+
+- 三处**同形态**（与 C28 已修的 CP-01/02/03 属同一类），但**触发条件是载荷面变了才成立**，当前**不是缺陷**。
+- **本链不收敛这三处**（改 `relay-watch.ps1` / `start-relay.ps1` 的捕获块需另一次授权）。
+- 仓内**已字节保真的参照形态 = CP-09**（`relay-watch.ps1:254-255` 的 `Start-Process … -RedirectStandardOutput`，
+  字节直落盘）⇒ 若日后收敛 CP-06/07/11，**照 CP-09 抄**。
+
+### 8.5 历史 mojibake 产物的处置策略（三条，**只写策略，不修历史文件**）
+
+1. **方向 D 唯一判据 = 能否反演还原原中文**（往返相等）。**禁用**「含 U+FFFD」——mojibake 的 U+FFFD 计数**恒为 0**，
+   没有鉴别力；「文件是合法 UTF-8」同样不能证明内容正确。
+2. **历史产物只冻结不修**：`docs/relay/relay-spawn-output/*.txt` 的既有 mojibake **不可逆**（GBK 反演仍留问号，
+   字节已在历史链路中丢失）⇒ **不修、不重跑、不声称已修**；它们是**证据**，不是可读日志。
+3. **新写路径必须字节保真**：捕获一律走 Buffer / 字节直落盘（CP-09 形态），**不得回退**到 `& … 2>&1` 的 936 解码。
+
+
+### 8.6 环 3 实测补记：历史产物的可逆性分档（2026-12-05 · **只登记，策略不变**）
+
+- 实测口径：`docs/relay/relay-spawn-output/*.txt` 共 **91** 件 —— 纯 ASCII **4** 件、带非 ASCII **87** 件；
+  全库 **U+FFFD 计数 = 0**（再次实测确认「含 U+FFFD」判据**零鉴别力**）。
+- 按「能否反演还原原中文」分档：**41** 件的字节是合法 UTF-8 且**不含 `?`**（原文仍在文件里；抽样 3 件中 2 件确认是原始中文）；
+  **46** 件含 `?`（合计 **1096** 个）⇒ 捕获当时即已**丢字节**，**不可逆**。
+- **GBK 反演必然再丢**：抽样 3 件把 cp936 视图反演回 UTF-8，U+FFFD 分别 **2 / 54 / 63**、`?` **2 / 54 / 83** ⇒ 反演救不回。
+- **策略不变**：历史产物**只冻结不修**；那 41 件「原文仍在」的可读件**同样不批量改写** —— 它们是**证据**，
+  改写历史产物属**人工验收点**；新写路径继续走字节保真（CP-09 形态）。

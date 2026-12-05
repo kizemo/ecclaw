@@ -319,10 +319,22 @@ async function main() {
     }
     check(g, 'tools/** 的 PS 捕获点已全部扫到（普查基线 = 8 处）', psCalls.length === 8,
       'psCalls=' + psCalls.length + ' :: ' + psCalls.map((c) => c.file).join(','))
+    const registeredPsFiles = ['fixture-guard.cjs', 'lib/launch-sandbox-instance.cjs',
+      'run-gui-suites.cjs', 'relay-capture-encoding-selftest.cjs']
     check(g, 'tools/** 的 PS 捕获点全部落在已登记文件内',
-      psCalls.every((c) => ['fixture-guard.cjs', 'lib/launch-sandbox-instance.cjs',
-        'run-gui-suites.cjs'].includes(c.file)),
+      psCalls.every((c) => registeredPsFiles.includes(c.file)),
       psCalls.map((c) => c.file).join(','))
+    // C29: the relay capture selftest is registered in this group. It resolves
+    // the ps executable at run time, so it contributes zero literal capture
+    // points: the census baseline stays at 8 and no existing assertion of the
+    // group had to be relaxed to make room for the registration.
+    const relayCaptureSrc = fs.readFileSync(path.join(TOOLS_DIR, 'relay-capture-encoding-selftest.cjs'), 'utf8')
+    const relayCaptureLiteralPs = scanCalls(relayCaptureSrc).filter((call) =>
+      CHILD_PROCESS_NAMES.has(call.name) &&
+      /^\(\s*['"](powershell(\.exe)?|pwsh(\.exe)?)['"]/i.test(call.text)).length
+    check(g, '已登记文件 relay-capture-encoding-selftest.cjs 的字面量 PS 捕获点数 = 0（运行时解析可执行名 ⇒ 普查基线保持 8）',
+      registeredPsFiles.includes('relay-capture-encoding-selftest.cjs') && relayCaptureLiteralPs === 0,
+      'literal=' + relayCaptureLiteralPs)
     const hardUtf8 = psCalls.filter((c) => /encoding\s*:\s*['"]utf8['"]/.test(c.call.text))
     check(g, '无 PS 捕获点用 encoding:utf8 硬解（不毁字节）', hardUtf8.length === 0,
       hardUtf8.map((c) => c.file).join(','))

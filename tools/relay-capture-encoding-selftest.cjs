@@ -278,6 +278,36 @@ function main() {
       legacyReads === 1, 'count=' + legacyReads)
   }
 
+  // ---- E8: 驱动的重跑自愈（C29，只增） ----------------------------------------
+  // 坑 A：下一环的 session id 在台账为空时可以来自 prompt 文件；优先级固定为
+  //   显式参数 > 台账 > prompt > 新 UUID。
+  // 坑 B：prespawn 的身份必须是**当前锁持有者**，绝不是下一环的 id；锁 FREE 时
+  //   驱动不编造身份，打印一行 SPAWN_HINT，锁侧的 exit 6 语义保持不变。
+  {
+    const g = 'E8'
+    const driverPath = path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1')
+    const driver = fs.readFileSync(driverPath, 'utf8')
+    const idx = (needle) => driver.indexOf(needle)
+    const pParam = idx("$sessionIdSource = 'parameter'")
+    const pLedger = idx("$sessionIdSource = 'ledger'")
+    const pPrompt = idx("$sessionIdSource = 'prompt'")
+    const pGenerated = idx("$sessionIdSource = 'generated'")
+    check(g, '驱动按 parameter > ledger > prompt > generated 的顺序解析 session id',
+      pParam >= 0 && pLedger > pParam && pPrompt > pLedger && pGenerated > pPrompt,
+      'parameter=' + pParam + ' ledger=' + pLedger + ' prompt=' + pPrompt + ' generated=' + pGenerated)
+    check(g, '驱动从 prompt 文件里读 RELAY_SESSION_ID=', driver.includes('RELAY_SESSION_ID='), '')
+    check(g, '驱动把已知的锁持有者传给 prespawn',
+      driver.includes("$prespawnArgs += @('-SessionId', $chainLockHolder)"), '')
+    check(g, '驱动绝不把下一环的 id 传给 prespawn（否则打断正常链）',
+      !driver.includes("$prespawnArgs += @('-SessionId', $requestedSessionId)"), '')
+    check(g, '驱动在锁 FREE 时打印一行 SPAWN_HINT',
+      driver.includes('SPAWN_HINT reason=chain_lock_absent'), '')
+    check(g, '驱动不自行获取链锁（不改变锁语义）', !driver.includes("'acquire'"), '')
+    check(g, '驱动的 permit nonce 正则与退出码契约未变',
+      driver.includes('SPAWN_PERMIT ok nonce=(\\w+)') && driver.includes('FAIL reason=lock_prespawn_failed exit='),
+      '')
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

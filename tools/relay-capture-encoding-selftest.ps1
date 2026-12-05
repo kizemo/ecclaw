@@ -289,6 +289,93 @@ $runFail = Invoke-DriverRun $wsFail $sidFail 'ascii' '7'
 Check 'F2' 'a failing runtime makes the driver fail with its own exit code 3' ($runFail.Exit -eq 3) ('exit=' + $runFail.Exit)
 Check 'F2' 'the driver names the runtime exit code (7) in the failure line' (@($runFail.Output | Where-Object { $_ -like '*FAIL reason=runtime_run_failed exe=claude exit=7*' }).Count -gt 0) (($runFail.Output -join ' | '))
 
+# --- G1: the re-run self healing of the driver (C29, static guards) -------------
+# Pitfall A: the session id of the next link may come from the prompt file when
+# the ledger has none. The order is fixed: parameter > ledger > prompt >
+# generated. Pitfall B: the permit of the lock script needs the identity of the
+# current lock holder, and never the id of the next link.
+$idSrcParameter = $driverText.IndexOf('$sessionIdSource = ''parameter''')
+$idSrcLedger = $driverText.IndexOf('$sessionIdSource = ''ledger''')
+$idSrcPrompt = $driverText.IndexOf('$sessionIdSource = ''prompt''')
+$idSrcGenerated = $driverText.IndexOf('$sessionIdSource = ''generated''')
+Check 'G1' 'the driver resolves the session id in the order parameter > ledger > prompt > generated' (($idSrcParameter -ge 0) -and ($idSrcLedger -gt $idSrcParameter) -and ($idSrcPrompt -gt $idSrcLedger) -and ($idSrcGenerated -gt $idSrcPrompt)) ("parameter=" + $idSrcParameter + " ledger=" + $idSrcLedger + " prompt=" + $idSrcPrompt + " generated=" + $idSrcGenerated)
+Check 'G1' 'the driver reads the session id out of the prompt file' ($driverText.Contains('RELAY_SESSION_ID=')) ''
+Check 'G1' 'the driver hands the known lock holder to the prespawn of the lock script' ($driverText.Contains('$prespawnArgs += @(''-SessionId'', $chainLockHolder)')) ''
+Check 'G1' 'the driver never hands the id of the next link to the prespawn' (-not $driverText.Contains('$prespawnArgs += @(''-SessionId'', $requestedSessionId)')) ''
+Check 'G1' 'the driver prints one SPAWN_HINT line when no holder is known' ($driverText.Contains('SPAWN_HINT reason=chain_lock_absent')) ''
+Check 'G1' 'the driver never takes the chain lock itself' (-not $driverText.Contains('''acquire''')) ''
+
+# --- G2: the three session id scenarios of a re-run (C29, dry run only) ---------
+# The dry run stops before the lock hand over: no chain is started and no lock
+# is taken. Only the resolved session id is read out of the printed line.
+$dryRoot = 'C:/Temp/c29-stage2-selftest'
+if (-not (Test-Path -LiteralPath $dryRoot)) { New-Item -ItemType Directory -Path $dryRoot -Force | Out-Null }
+
+function New-DryLedger {
+  param([string]$Ws, [string]$NextId)
+  $dir = Join-Path $Ws 'docs'
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  $ledger = '{"status":"running","current_stage":2,"max_stages":4,"next_session_id":"' + $NextId + '"}'
+  [IO.File]::WriteAllText((Join-Path $dir 'relay.json'), $ledger, [Text.Encoding]::ASCII)
+}
+
+function New-DryPrompt {
+  param([string]$Path, [string]$SessionId, [bool]$LfOnly)
+  $eol = "`r`n"
+  if ($LfOnly) { $eol = "`n" }
+  [IO.File]::WriteAllText($Path, ('RELAY_SESSION_ID=' + $SessionId + $eol), [Text.Encoding]::ASCII)
+}
+
+function Invoke-DriverDryRun {
+  param([string]$Ws, [string]$PromptFile, [string]$Sid)
+  $driverArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $driverPath, '-Runtime', 'claude-code', '-PromptFile', $PromptFile, '-WorkspaceDir', $Ws)
+  if (-not [string]::IsNullOrWhiteSpace($Sid)) { $driverArgs += @('-SessionId', $Sid) }
+  $prevEap3 = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $out = @()
+  $code = -1
+  try {
+    $out = @(& (Get-Process -Id $PID).Path @driverArgs 2>&1 | ForEach-Object { [string]$_ })
+    $code = $LASTEXITCODE
+  } catch {
+    $out = @('exception=' + $_.Exception.Message)
+  } finally {
+    $ErrorActionPreference = $prevEap3
+  }
+  return @{ Output = $out; Exit = $code }
+}
+
+$sidLedger = '11111111-1111-1111-1111-111111111111'
+$sidPrompt = '22222222-2222-2222-2222-222222222222'
+$sidParam = '33333333-3333-3333-3333-333333333333'
+$sidOnlyPrompt = '44444444-4444-4444-4444-444444444444'
+
+$wsA = Join-Path $dryRoot 'ws-ledger'
+$promptA = Join-Path $dryRoot 'prompt-ledger.txt'
+New-DryLedger -Ws $wsA -NextId $sidLedger
+New-DryPrompt -Path $promptA -SessionId $sidPrompt -LfOnly $false
+$runA = Invoke-DriverDryRun -Ws $wsA -PromptFile $promptA -Sid ''
+$lineA = (@($runA.Output | Where-Object { $_ -like '*SPAWN_SESSION_ID*' }) -join ' ')
+Check 'G2' 'a ledger session id wins over the one in the prompt (source=ledger)' (($lineA -like ('*id=' + $sidLedger + '*')) -and ($lineA -like '*source=ledger*')) $lineA
+
+$wsB = Join-Path $dryRoot 'ws-parameter'
+$promptB = Join-Path $dryRoot 'prompt-parameter.txt'
+New-DryLedger -Ws $wsB -NextId $sidLedger
+New-DryPrompt -Path $promptB -SessionId $sidPrompt -LfOnly $false
+$runB = Invoke-DriverDryRun -Ws $wsB -PromptFile $promptB -Sid $sidParam
+$lineB = (@($runB.Output | Where-Object { $_ -like '*SPAWN_SESSION_ID*' }) -join ' ')
+Check 'G2' 'an explicit parameter wins over the ledger and over the prompt (source=parameter)' (($lineB -like ('*id=' + $sidParam + '*')) -and ($lineB -like '*source=parameter*')) $lineB
+
+$wsC = Join-Path $dryRoot 'ws-prompt'
+$promptC = Join-Path $dryRoot 'prompt-only.txt'
+New-DryLedger -Ws $wsC -NextId ''
+New-DryPrompt -Path $promptC -SessionId $sidOnlyPrompt -LfOnly $true
+$runC = Invoke-DriverDryRun -Ws $wsC -PromptFile $promptC -Sid ''
+$lineC = (@($runC.Output | Where-Object { $_ -like '*SPAWN_SESSION_ID*' }) -join ' ')
+Check 'G2' 'an empty ledger falls back to the session id of the prompt (source=prompt)' (($lineC -like ('*id=' + $sidOnlyPrompt + '*')) -and ($lineC -like '*source=prompt*')) $lineC
+Check 'G2' 'the dry run exits 0 and starts no chain' (($runC.Exit -eq 0) -and (-not (@($runC.Output | Where-Object { $_ -like '*RELAY_SPAWN_OK*' }).Count -gt 0))) ('exit=' + $runC.Exit + ' :: ' + ($runC.Output -join ' | '))
+Check 'G2' 'the dry run never touches the chain lock (no permit, no adopt)' (-not (@($runC.Output | Where-Object { $_ -like '*SPAWN_LOCK*' }).Count -gt 0)) ($runC.Output -join ' | ')
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

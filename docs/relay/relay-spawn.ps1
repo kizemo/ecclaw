@@ -419,8 +419,25 @@ if ($isClaudeCli) {
       $requestedSessionId = $parsedLedger.ToString()
       $sessionIdSource = 'ledger'
     } else {
-      $requestedSessionId = [guid]::NewGuid().ToString()
-      $sessionIdSource = 'generated'
+      # C29: the prompt may name the link it starts. It is read only when the
+      # ledger has no id, so an explicit parameter and a ledger id always win.
+      # The prompt text is already in memory (read near the top of this
+      # script), so this costs no extra IO.
+      $promptSessionId = ''
+      $promptIdMatch = [regex]::Match($promptText, '(?m)^RELAY_SESSION_ID=([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})[ \t]*\r?$')
+      if ($promptIdMatch.Success) {
+        $parsedPrompt = [guid]::Empty
+        if ([guid]::TryParse($promptIdMatch.Groups[1].Value, [ref]$parsedPrompt)) {
+          $promptSessionId = $parsedPrompt.ToString()
+        }
+      }
+      if ($promptSessionId -ne '') {
+        $requestedSessionId = $promptSessionId
+        $sessionIdSource = 'prompt'
+      } else {
+        $requestedSessionId = [guid]::NewGuid().ToString()
+        $sessionIdSource = 'generated'
+      }
     }
   }
 }
@@ -622,15 +639,41 @@ if ($AdoptLock) {
   # driver takes a permit as the current holder and hands it over together with
   # its nonce, so a second driver cannot take the lock away from the chain.
   $permitNonce = ''
+  # C29: the permit needs the identity of the CURRENT lock holder. The lock
+  # script falls back to the recorded holder when no id is given, but a chain
+  # that is re-run after its link was killed can be left without a holder: the
+  # prespawn then answers missing_session and the chain cannot start. The
+  # holder is read from the lock file of the very directory the lock script
+  # uses, and it is the holder and never the id of the next link: prespawn
+  # refuses a requester that is not the holder (lock_not_mine).
+  $chainLockHolder = ''
+  $chainLockFile = Join-Path $PSScriptRoot '.relay.lock'
+  if (Test-Path -LiteralPath $chainLockFile -PathType Leaf) {
+    try {
+      $chainLockObj = Get-Content -LiteralPath $chainLockFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($null -ne $chainLockObj) { $chainLockHolder = ([string]$chainLockObj.holder).Trim() }
+    } catch {
+      $chainLockHolder = ''
+    }
+  }
+  $prespawnArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lockScript, '-Action', 'prespawn', '-Stage', '0')
+  if ($chainLockHolder -ne '') {
+    $prespawnArgs += @('-SessionId', $chainLockHolder)
+  } else {
+    # No holder and no lock file: the driver never invents an identity and
+    # never takes the lock itself. The refusal of the lock script keeps its
+    # exit 6 semantics; the hint names the single step that fixes it.
+    Say ("SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>")
+  }
   # C28: the permit is read byte faithfully and its exit code comes from the
   # capture, because the byte route does not set $LASTEXITCODE. The old capture
   # form stays as the fallback; the nonce regex below is unchanged.
-  $permitCapture = Invoke-CapturedProcess -FilePath (Get-Process -Id $PID).Path -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lockScript, '-Action', 'prespawn', '-Stage', '0')
+  $permitCapture = Invoke-CapturedProcess -FilePath (Get-Process -Id $PID).Path -Arguments $prespawnArgs
   if ($permitCapture.Ok) {
     $permitOut = $permitCapture.Lines
     $permitExit = $permitCapture.ExitCode
   } else {
-    $permitOut = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action prespawn -Stage 0 | ForEach-Object { [string]$_ })
+    $permitOut = @(& (Get-Process -Id $PID).Path @prespawnArgs | ForEach-Object { [string]$_ })
     $permitExit = $LASTEXITCODE
   }
   foreach ($permitLine in $permitOut) {
