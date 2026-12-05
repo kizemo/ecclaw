@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（173 个阶段） | §5.x 各小节，§5.178 为最新 |
+| 逐阶段交付流水（174 个阶段） | §5.x 各小节，§5.179 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6482,6 +6482,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **基线**：不跑全量 L1（改动仅 `docs/relay/**` + `tools/**` + 1 个套件）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
 - **留人工**：历史 `docs/relay/relay-spawn-output/*.txt` 的 mojibake **不可逆、未修复**（GBK 反演仍留 49/48 个 `?`，判据只向前看）；缺陷卡 A 的 U+FFFD **未复现**（夹具稳态 stdout 纯 ASCII），由真中文往返 + 源级守卫钉住；新 `.cjs` 正式登记进 C27 ⑨ 组白名单需人工裁决。
 
+## 5.179 接力驱动重跑自愈 + 编码边界残余收口（第一百七十四阶段 · 接力 C29 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261205-154927` / tag `1205-1549`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next26.md`（B33 代裁决）；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C28 同名产物已归档 `stage-{1,2,3,4}-c28-inventory.md`）。
+
+- **目标**：把接力驱动「被中途杀掉后重跑」的断点补上，并收口 C27 遗留的编码边界残余（⑨ 组白名单登记 + 潜在捕获点登记 + 历史 mojibake 处置策略）。**产品码零改动、零新增依赖、既有断言只增不放宽**。
+- **取证（环 1 · 零改动，假工作区）**：坑 A = `relay-spawn.ps1` 的 session id 优先级只有「显式 `-SessionId` > 台账 `next_session_id` > 新 UUID」，**不读 prompt 里的 `RELAY_SESSION_ID=`** ⇒ 重跑被杀环只改 prompt 无效（实测 `SPAWN_SESSION_ID source=ledger id=<死 id>`）。坑 B = 驱动调 `relay-lock.ps1 -Action prespawn` **不传 `-SessionId`**，锁 FREE（holder 空）时 ⇒ `SPAWN_REFUSED reason=missing_session` + `FAIL reason=lock_prespawn_failed exit=6`；正常链流程锁由上一环持有故从不触发，**只有重跑被杀环才撞到**。另证 `relay-lock.ps1` 的 prespawn 分支**早已消费全局 `-SessionId`** ⇒ **锁脚本零改动**（改它会触碰锁语义）。
+- **实施（环 2 · 5 个文件）**：`docs/relay/relay-spawn.ps1`（+47/−4）session id 优先级改为 **parameter > ledger > prompt > generated**（新增 `source=prompt`；prompt 文本已在内存 ⇒ 零额外 IO），prespawn 改传**当前锁 holder**（**绝不**传下一环 id，否则 `lock_not_mine` exit 5 会打断健康链），锁 FREE 时打印**一行 `SPAWN_HINT`**（不编造身份、不自行 acquire）；锁侧 `missing_session` / **exit 6** 语义原样保留，驱动仍 exit 3。`tools/ps-decode-selftest.cjs`（+14/−2）⑨ 组白名单加一条 + 一条**只增**断言。`tools/relay-capture-encoding-selftest.ps1`（+87/−0，G1×6 + G2×5）+ 同名 `.cjs`（+30/−0，E8×7）。`docs/PS-ENCODING-SOP.md`（+76/−0，append-only §8）。字节纪律：`relay-spawn.ps1` **CRLF=0 / nonASCII=0 / BOM=false / 41037 B**，SOP **CRLF=0 / BOM=false**。
+- **实测（环 3 干跑 + 环 4 复跑，逐项对拍一致）**：假工作区 prespawn —— holder 在位 ⇒ `SPAWN_PERMIT` ⇒ `SPAWN_LOCK_PRE_ADOPTED` ⇒ `RELAY_SPAWN_OK`（exit 0）；锁 FREE ⇒ `SPAWN_HINT` ⇒ `FAIL reason=lock_prespawn_failed exit=6`（`SPAWN_REFUSED reason=missing_session`）⇒ 驱动 exit 3。干跑三场景 `source=ledger / parameter / prompt` 全绿。门禁：**35/0 · 53/0 · 47/0 · 52/0 · 162/0 · 185/0** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 8898/9223 listeners=0。
+- **两处偏离（如实登记）**：① 计划文「⑨ 组普查基线 8→9」**未执行** —— 该文件的 PS 调用全为**运行时解析**、对普查的字面量贡献**恒为 0**，抬基线会让其自带 **E6** 断言翻红（＝放宽既有断言），违反「只增不放宽」红线；改为「白名单条目 + 1 条只增断言」，实测 **35/0**，与环 3 门禁「34 + 1 = 35/0」逐字吻合。② `relay-lock.ps1` **零改动**（环 1 已证参数面足够）。
+- **诚实清单**：prespawn / 干跑证据来自**假工作区**（非真链），干跑走 `-Runtime claude-code` 分支、**非 `cc-haha` 分支** · `SPAWN_HINT` 仍只有一行文本、**无机器可读出口** · `task.md` 条目由**链环 2 越界写入**（环 4 未再改，收尾时已改终态）· **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· **未做任何 git 写**（commit / push 属人工验收点）· 历史 `docs/relay/relay-spawn-output/*.txt` 的 mojibake **不可逆、未修复、也不声称修复**（91 件中 41 件原文仍在、46 件含 1096 个 `?`）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6515,6 +6528,21 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-05 · C29）**：接力链 C29「接力驱动重跑自愈 + 编码边界残余收口」四环收官（§5.179 / 第一百七十四阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+两个重跑坑已补：session id 优先级由「显式 `-SessionId` > 台账 `next_session_id` > 新 UUID」改为
+**parameter > ledger > prompt > generated**（prompt 里的 `RELAY_SESSION_ID=` 现在生效，实测 `source=prompt`）；
+prespawn 改传**当前锁 holder**（绝不传下一环 id，否则 `lock_not_mine` exit 5 会打断健康链），
+锁 FREE 时驱动打印**一行 `SPAWN_HINT`**（不编造身份、不自行 acquire），锁侧 `missing_session` / **exit 6** 语义原样保留。
+`relay-lock.ps1` **零改动**（环 1 已证其 prespawn 早已消费全局 `-SessionId`，参数面无需扩展 ⇒ 锁语义一字未动）。
+编码边界残余已收口：`tools/ps-decode-selftest.cjs` ⑨ 组白名单加一条 + 一条只增断言（实测 **35/0**），
+`tools/relay-capture-encoding-selftest.ps1` **53/0** + 同名 `.cjs` **47/0**（只增），
+`docs/PS-ENCODING-SOP.md` append-only 新增 §8（+76/−0，删除行计数 0 ⇒ 既有行一字未改）。
+门禁：**35/0 · 53/0 · 47/0 · 52/0 · 162/0 · 185/0** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 8898/9223 listeners=0。
+**如实登记**：计划文要求的「⑨ 组普查基线 8→9」**未执行**（该文件 PS 调用全为运行时解析、字面量贡献恒为 0，抬基线会放宽既有断言）；
+prespawn / 干跑证据来自**假工作区**且走 `claude-code` 分支（非 `cc-haha` 分支）· `SPAWN_HINT` 无机器可读出口 ·
+**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 历史 `relay-spawn-output/*.txt` 的 mojibake **不可逆、未修复**。
 
 **当前状态（2026-12-05 · C28）**：接力链 C28「PS/Node 编码边界全域收口」四环收官（§5.178 / 第一百七十三阶段），
 驱动层 `docs/relay/*.ps1` 的 12 处捕获点已穷举判定，**唯一真毁信息点** `relay-spawn.ps1:560`（runtime 输出按控制台码页 936 解码后重写成 UTF-8 ⇒ `relay-spawn-output/<sessionId>.txt` 中文 mojibake）已改为
