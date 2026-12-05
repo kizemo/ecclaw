@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/hero.png" alt="ecclaw —— 盯竞品、拆报价、出日报，一气呵成；内嵌浏览器 + 无限画布 + 淘宝 / 1688 / 抖音技能包" width="100%">
+  <img src="docs/hero-v2.png" alt="ecclaw —— 盯竞品、拆报价、出日报，一气呵成；内嵌浏览器 + 无限画布 + 淘宝 / 1688 / 抖音技能包" width="100%">
 </p>
 
 # ecclaw
