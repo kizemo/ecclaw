@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C30 ring 4: closeout hand-off (C29 four-artifact archive double-check, final ledger done, lock release)",
+    "session_id": "5c1e8a42-7d63-4b0f-9e21-3f84c2a6d915",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c29-inventory.md",
+      "docs/relay/c30-stage4-append.json",
+      "docs/relay/c30-stage4-done.json"
+    ],
+    "acceptance": "docs/relay/stage-4-inventory.md landed as the C30 closeout ledger with real evidence and no fabricated claims: (1) all four C29 same-name artifacts are archived as docs/relay/stage-{1,2,3,4}-c29-inventory.md by copy-before-overwrite, verified twice: sha256 of the stage-4 original equals its archive copy (fad0c2f07a3866d10005e1d92a1f941766a72aa09bf376493ea591da0634b74b) and every archive copy's git blob hash equals git rev-parse HEAD:docs/relay/stage-N-inventory.md (af8c5e5b/0891f70b/684274e3/32db76ca); (2) the closeout ledger records pointer-level evidence for rings 1-3, the ring-1 circled-9/circled-6 ruling (no character corruption, no codepoint-only blacklist, legal group label is circled-6), the tool surfaces and selftest counts, and the real-worktree writeset result for stage 4; (3) the final ledger state is stage 4 done, current_stage bumped to 5, status=done, next_session_id empty, and the chain lock is released; (4) no git write (commit/push/tag/stash/checkout), no product code change, zero new dependencies, MCP stays 27, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), the five pre-chain untracked files neither committed nor deleted, no real second chain, 9223 untouched; human closeout actions (git commit/push without git add -A, live-ledger move, README directory line plus section 5.180 plus section 8, task.md phase 175) are listed for the human but not performed."
+  }
+}

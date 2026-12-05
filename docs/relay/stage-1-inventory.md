@@ -1,212 +1,170 @@
-# C29 环 1 · 取证与口径裁定（零改动）
+# C30 · 环 1 取证与口径裁定（零改动）
 
-- 链：`relay-chain-20261205-154927` · 环 `relay-01of04` · 会话 `0bbc6474-b427-4efe-adf5-f7f7b793ec5d`
-- 计划真源：`docs/plan-relay-next26.md`（C29 四环设计 §「C29 四环设计」环 1）
-- 本环**零改动**：仓库内只新增了 `docs/relay/stage-1-c28-inventory.md`（C28 同名产物归档副本，**复制不删原件**，sha256 逐字相同）；
-  其余全部证据落在 `C:/Temp/c29-stage1-probe/`（红线：不删）。
-- 假工作区：`C:/Temp/c29-stage1-probe/fake-repo/`（`relay-spawn.ps1` / `relay-lock.ps1` / `relay-runtime.json` 的**副本** +
-  假台账 + 假 prompt）。**真锁未被占用，真链未被启动**（全程只用无 `-Execute` 的干跑 + 直接调 `relay-lock.ps1 -Action prespawn`）。
+> 链 `relay-chain-20261205-192204` · 环 1 / 4 · 计划 `docs/plan-relay-next27.md` · 本环零产品码、零工具码、零 git 写、零锁竞争。
+> 本文件是 C30 环 2/3 的唯一口径真源；C29 同名产物已先复制为 `docs/relay/stage-1-c29-inventory.md`（复制不删原件）。
 
----
+## 0. 开工校验（本环亲核）
 
-## 0. 结论摘要（三条裁定）
-
-| # | 主题 | 裁定 |
-|---|---|---|
-| A | 坑 A · session id 优先级 | **按计划原样实现**：显式 `-SessionId` > 台账 `next_session_id` > **prompt `RELAY_SESSION_ID=`** > 新 UUID。改动点 = `relay-spawn.ps1:388-425` 段内**新增第 3 优先级**（只加分支，不改既有分支）。**不得**覆盖显式参数或非空台账 id。 |
-| B | 坑 B · prespawn 身份 | `relay-lock.ps1` **已经支持** `prespawn -SessionId`（**参数面无需扩展 ⇒ 不改锁脚本**）；但**必须传"当前锁持有者"的 id**，传"下一环的 id"会打断正常链（实测 S5 = `lock_not_mine`/exit 5）。锁 FREE（无锁文件）时**无身份可传** ⇒ 走 `SPAWN_HINT` + **保持 exit 6 语义**。 |
-| ② | ⑨ 组基线 | **"基线 8→9" 与代码现状互斥，本环裁定：基线常量保持 8**，改为「白名单登记 + 新增 1 条只增断言」⇒ 结果正是计划环 3 门禁要求的 **35/0**。理由见 §3。 |
-
----
-
-## 1. 坑 A 取证（session id 优先级）
-
-**证据**（`C:/Temp/c29-stage1-probe/probe-output.txt`，假工作区干跑，无 `-Execute`）：
-
-| 场景 | 输入 | 实测输出 | 判读 |
-|---|---|---|---|
-| D1 | 假台账 `next_session_id=1111…`（死 id）+ 假 prompt `RELAY_SESSION_ID=2222…` | `SPAWN_SESSION_ID id=11111111-… source=ledger` | **prompt 的 id 被忽略** ⇒ 坑 A 复现 ✔ |
-| D2 | 显式 `-SessionId 3333…` | `SPAWN_SESSION_ID id=33333333-… source=parameter` | 显式参数优先级最高 ✔ |
-| D3 | 台账 `next_session_id=""` | `SPAWN_SESSION_ID id=4cfeb459-… source=generated` | 台账为空 ⇒ **落到随机新 UUID**（prompt 的 id 仍被忽略）⇒ 这正是新增第 3 优先级要补的洞 |
-
-**源码定位**：`docs/relay/relay-spawn.ps1:388-425`。现有分支：`parameter`（`:391-400`）→ `ledger`（`:401-425`，`:418-424` 落 `ledger` 或 `generated`）。
-**prompt 文本已在 `:305` 读入**（`$promptText`），**零额外 IO** ⇒ 环 2 只需在 `:417` 之后、`:421` 之前插入一个分支。
-
-**环 2 实现规格（字节级插入，注释 ASCII）**：
-
-1. 解析：从 `$promptText` 取 `RELAY_SESSION_ID=<uuid>`（锚定行首 `(?m)^RELAY_SESSION_ID=([0-9a-fA-F-]{36})\s*$`，
-   再用 `[guid]::TryParse` 复核；**只认第一处命中**，避免多行歧义）。
-2. 优先级插在**台账分支之后、`generated` 之前**：台账 id **为空/非法**时才读 prompt。
-3. `source=` 取值新增 `prompt`（与 `parameter` / `ledger` / `generated` 同族，便于环 3 断言）。
-4. **不得**改动 `:391-400`（显式参数）与 `:401-420`（台账）任何一行；台账 id 非空时 prompt 永远不生效。
-
-**必须写进 SOP 的一条口径**（否则操作者会踩坑）：
-> 计划规定的优先级里台账 `next_session_id` **高于** prompt ⇒ **只改 prompt 里的 `RELAY_SESSION_ID=` 不足以换 id**。
-> 重跑被杀环要换新 id，只能 ① 显式传 `-SessionId <新 id>`，或 ② 用台账闸门把 `next_session_id` 改成新 id
-> （watcher 的自动重跑就是走 ②：`relay-watch.ps1:217` 写 patch + `:242` 取锁）。**被杀环的 session id 永不复用。**
-
----
-
-## 2. 坑 B 取证与裁定（prespawn 身份）
-
-### 2.1 参数面：**锁脚本已支持 `-SessionId`，本链不改 `relay-lock.ps1`**
-
-- `relay-lock.ps1:74` 已有全局参数 `[string]$SessionId`；`:373-382` 的 `prespawn` 分支**显式消费**它
-  （注释原文：缺省时回落为锁内 holder，"An explicit id still wins"）。
-- ⇒ 计划里"若锁脚本不支持则最小扩展"这一分支**不触发**：**环 2 不改 `relay-lock.ps1`**（写集里的 `relay-lock.ps1` 授权不使用）。
-- 兼容面核对：`acquire` / `renew` / `release` / `adopt` / `verify` 的语义、锁文件格式、TTL 心跳**一律不动**。
-
-### 2.2 语义面：实测 7 个场景（假锁目录，真脚本副本）
-
-| # | 锁盘面 | 调用 | 实测 | 判读 |
-|---|---|---|---|---|
-| S1 | **无锁文件** | 不传 id | `SPAWN_REFUSED reason=missing_session`，**exit 6** | ← **坑 B 复现**（C28 观察到的现象） |
-| S2 | 无锁文件 | `-SessionId H` | `SPAWN_REFUSED reason=lock_missing`，**exit 3** | 传参**改变不了** FREE 局面（无锁可认） |
-| S3 | holder=H | 不传 id | `SPAWN_PERMIT ok nonce=… owner=H`，exit 0 | 现行内部回落（holder 当身份） |
-| S4 | holder=H | `-SessionId H` | `SPAWN_PERMIT ok nonce=… owner=H`，exit 0 | **显式传 holder 与内部回落等价** ✔ |
-| S5 | holder=H | `-SessionId N`（N≠H，即"下一环的 id"） | `SPAWN_REFUSED reason=lock_not_mine holder=H requester=N`，**exit 5** | ⚠ **把"下一环 id"传给 prespawn 会打断正常链** |
-| S6 | holder="" | 不传 id | `missing_session`，exit 6 | 空 holder 等价于 FREE |
-| S7 | holder="" | `-SessionId H` | `lock_not_mine holder= requester=H`，exit 5 | 传参把 6 变成 5，仍失败 |
-
-### 2.3 裁定与环 2 实现规格
-
-**核心判据（必须写死，否则下一环起不来）**：
-> prespawn 校验的是 `existing.holder -eq $SessionId`（`relay-lock.ps1:392-395`）⇒ **传给 prespawn 的 id 必须是"当前锁持有者"**。
-> 正常链流程里当前持有者 = **本环**（H），而驱动解析出的 `$requestedSessionId` = **下一环**（N）⇒ **两者不同**。
-> 所以"把已知 session id 传给 prespawn"这句话里的"已知 id"只能取 **holder**，**绝不能取 `$requestedSessionId`**（S5 是反证）。
-
-**环 2 实现规格**：
-
-1. 驱动读锁文件（`<workspace>/docs/relay/.relay.lock`）取 `holder`；
-   **holder 非空 ⇒ 用它调 prespawn**（`-SessionId <holder>`；与 S4 等价 ⇒ 正常流程行为**逐字不变**，
-   只是把身份从"锁脚本内部回落"变成"驱动显式给出"⇒ 幂等、无回归）。
-2. **holder 为空 / 锁文件缺失 / 锁文件读不出** ⇒ **不编造身份**（不传 `-SessionId`）⇒ 锁脚本保持
-   `missing_session` / **exit 6** 原语义；驱动额外打印一行
-   `SPAWN_HINT reason=chain_lock_absent holder=<空> action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>`
-   然后按**现行退出码语义**退出（驱动自身 = exit 3「锁转交失败」；回显行 `FAIL reason=lock_prespawn_failed exit=6` **原样保留**，
-   即"保持 exit 6 语义"= 锁侧的 6 不被改写、不被掩盖）。
-3. **不得**让驱动自动 `acquire` 锁（B33 裁决 3 已否决：会改变锁语义）。FREE 局面的正解由**人/看门狗**完成：
-   看门狗路径已经自带这一步（`relay-watch.ps1:242` acquire → `:251` 起驱动）⇒ **正常自动重跑路径不受本坑影响**。
-4. `-Stage 0` 硬编码保持不动（`:628`）；nonce 正则 `SPAWN_PERMIT ok nonce=(\w+)` 保持不动。
-
-**环 3 必须断言**（否则等于没修）：S1/S6 仍 exit 6 + 出现 `SPAWN_HINT`；S3/S4 仍 `SPAWN_PERMIT ok`；
-**S5 形态禁止出现**（驱动不得把"下一环 id"当身份传）；正常链实跑不得出现 `lock_not_mine`。
-
----
-
-## 3. ② ⑨ 组登记：裁定 = **基线常量保持 8**（"8→9" 与代码现状互斥）
-
-### 3.1 实测现状（本环亲跑，`node tools/ps-decode-selftest.cjs`）
-
-`=== 自测结果：PASS 34 / FAIL 0`，其中 `PASS ⑹ · tools/** 的 PS 捕获点已全部扫到（普查基线 = 8 处）` ✔
-⇒ **当前基线仍是 8，34/0 全绿**（C28 之后没人跑过，但结果未漂）。
-
-### 3.2 互斥点（为什么"8→9"做不到）
-
-| 事实 | 证据 |
+| 项 | 实测 |
 |---|---|
-| ⑨ 组在代码里的组标签是 **`⑹`**（`tools/ps-decode-selftest.cjs:307`；文件头注释 `:20` 也写 ⑹）——**计划里的"⑨ 组"是编号漂移**，功能目标唯一（"普查基线 = 8 处"那条断言 + 其白名单），无歧义。 | `:307` `:320` |
-| 扫描范围 = `tools/**/*.{cjs,mjs,js}`，排除 `tools/suites/**` 与本文件（`:142-165`）；**`.ps1` 不在范围内**。 | `:158-159` |
-| 命中判据 = 首参是**字符串字面量** `'powershell'/'pwsh'`（`:316`）。 | `:316` |
-| `tools/relay-capture-encoding-selftest.cjs` 的 PS 调用**全部是运行时解析的变量**（`spawnSync(SH_EXE…)` / `spawnSync(PS51_EXE…)` / `spawnSync(c…)`），**零字面量** ⇒ 它对 `psCalls` 的贡献 = **0** ⇒ 基线**不可能**因"登记"而变 9。 | `tools/relay-capture-encoding-selftest.cjs:90/125/179` |
-| 该文件**自带**一条既有断言 **E6**：「本文件不硬写 PS 可执行名字面量（避免顶高 C27 ⑨ 组普查基线）」⇒ 要让它贡献 1 个捕获点就必须写一个字面量 PS 调用 ⇒ **E6 必然翻红** ⇒ 违反红线「既有断言一条不放宽、一条不删」。 | `:260-262` |
-| C28 交付时**就是刻意**这样设计的（文件头注释 `:24-26` 明写"新文件若用字面量调 powershell，会把该普查基线从 8 顶到 9"）⇒ C29 若强行顶到 9，等于**推翻 C28 的既定决策**。 | `tools/relay-capture-encoding-selftest.cjs:24-26` |
+| 台账 `docs/relay.json` | `status=running` · `current_stage=1` · `max_stages=4` · `stages=0` · `next_session_id=dd9df73b-a838-44ef-9480-caa6da257943` |
+| 台账 sha256（开工时） | `6C9F4B6E8B24B51F24F44814151A1825B3C2B66965D95FFD442B601C96A0961F` |
+| 链锁 | `LOCK_STATE state=LIVE holder=dd9df73b-… stage=1`；本环 `renew` 成功（heartbeat 19:25:15，ttl 1800s） |
+| git 基线 | `HEAD == origin/main == 9c338ac18250d2d6a29009b6c582e4a428c263a4` |
+| 工作树 | 7 条 untracked = 链前遗留 5 个 + 链自举 2 个（`docs/relay.json`、`docs/plan-relay-next27.md`）；无已跟踪文件改动 |
 
-### 3.3 裁定与环 2 实现规格
+## 1. 越界实例复核（C29 真证据）
 
-**裁定**：B33 给的授权是"**仅此一处**允许改既有断言常量"（**许可**，不是**义务**）。在本链唯一能同时满足
-「登记」「不放宽既有断言」「环 3 门禁 35/0」三条的形态是：
+### 1.1 声明写集 vs 实际改动
 
-1. **白名单登记**：把 `'relay-capture-encoding-selftest.cjs'` 加进 `:323-324` 的已登记文件数组
-   （语义不变：仍是"每个被扫到的 PS 捕获点都必须落在已登记文件内"；因该文件贡献 0 个捕获点，
-   **实际判定结果不变**，属**登记**而非放宽）。
-2. **新增 1 条只增断言**（写在同组内）：「已登记文件 `relay-capture-encoding-selftest.cjs` 已纳入 ⑹ 组白名单，
-   且其**字面量** PS 捕获点数 = 0（运行时解析可执行名 ⇒ 刻意不顶高普查基线）」。
-   （合成 1 条最稳 ⇒ 结果正好 35/0。）
-3. **基线常量 `8` 保持不动** ⇒ 不需要动用授权。
-4. ⇒ `tools/ps-decode-selftest.cjs` 结果 = **34 + 1 = 35 PASS / 0 FAIL**，与计划环 3 门禁
-   「ps-decode（34 + 新条目 = 35/0）」**逐字吻合**。
+C29 台账终态快照 `docs/relay/ledger-moved-2026-12-05-phase174c29chain.json` 的四环 `write_set` 逐条：
 
-**必须写进 SOP 的一条口径**：
-> 计划文中"⑨ 组 / 普查基线 8→9"的表述，以本环裁定为准：**组标签 = ⑹**；**扫描计数基线保持 8**；
-> 登记体现为「白名单条目 + 1 条新断言」；**若日后要让该文件进入计数，必须先撤掉它自带的 E6 断言**——
-> 那是另一次授权（改既有断言），**不在 C29 授权范围内**。
-
----
-
-## 4. ③ CP-06 / CP-07 / CP-11 复核（**只登记，非现存缺陷**）
-
-| 编号 | 位置（本轮复核行号） | 捕获形态 | 当前载荷 | 结论 |
-|---|---|---|---|---|
-| CP-06 | `docs/relay/relay-watch.ps1:226`（`commit -DryRun`）→ abort 分支 `:229` 把 `detail=$((@($dry) -join ' | '))` 写进 watch 日志 | `& pwsh … 2>&1`，**经控制台代码页 936 解码** | 闸门输出为 ASCII（`LEDGER_*` 键值行） | 🟡 **潜在**：一旦闸门回显**含中文的路径**（台账/补丁路径落中文目录），此处成为第二类 mojibake 源。**当前不是缺陷**。 |
-| CP-07 | `docs/relay/relay-watch.ps1:232`（`commit`）→ abort 分支 `:234` 同形态 | 同上 | 同上 | 🟡 同 CP-06 |
-| CP-11 | `docs/relay/start-relay.ps1:543`（`commit`）→ `:546-549` 取 `^LEDGER_FAIL ` 行 → 抛错 → `:564+` WARN 回显 | 同上 | 同上 | 🟡 同 CP-06 |
-
-**登记口径**（环 2 报告里**不得**写成"已损坏"）：
-
-- 三处都是**同形态**（`& pwsh … 2>&1` + 936 代码页解码），与 C28 已修的 CP-01/02/03 属同一类。
-- 触发条件是**载荷面**变了才成立（闸门开始回显中文路径），不是当前就成立 ⇒ **只登记、不修**。
-- 仓内**已字节保真的参照形态** = CP-09（`relay-watch.ps1:254-255` 的 `Start-Process … -RedirectStandardOutput`，字节直落盘）⇒
-  若日后要收敛 CP-06/07/11，**照 CP-09 抄**。
-- **本链不收敛这三处**（环 2 写集不含 `relay-watch.ps1` / `start-relay.ps1` 的捕获块；改它们要另一次授权）。
-
-### 4.1 历史 mojibake 产物处置策略（**只写策略，不修历史文件**）
-
-本轮新鲜扫描（`docs/relay/relay-spawn-output/` 与 `docs/relay/relay-watch.log`）：
-
-| 产物 | 现状 | 处置 |
+| 环 | write_set 条数 | 关键条目 |
 |---|---|---|
-| `docs/relay/relay-spawn-output/*.txt`（**91 个文件**） | 抽样 3 个：`U+FFFD=0`、`nonAscii=40 / 435 / 291` ⇒ **典型方向 D mojibake**（GBK 字节被 936 解读后再落盘，无 U+FFFD 但信息已错） | **不可逆**：GBK 反演后仍留 `?`（沿用 C28 证据 E2：`invertible=False`）⇒ **不修、不重跑、不声称已修**。策略：① 冻结（只增不改）；② 在 SOP 登记"历史产物 = 证据，不是可读日志"；③ 新写产物一律走字节保真路径（CP-09 形态）。 |
-| `docs/relay/relay-watch.log`（62 592 B） | `U+FFFD=0`、`nonAscii=0` ⇒ **纯 ASCII**，无 mojibake | ✅ 不需处置；它同时是"闸门载荷当前是 ASCII"的实测支撑（与 C28 E11 同一结论） |
+| 1 | 5 | `stage-1-inventory.md` · `stage-1-c28-inventory.md` · `c29-stage1-{append,done}.json` · `next-relay-prompt.txt` |
+| 2 | 10 | `relay-spawn.ps1` · `stage-2-inventory.md` · `stage-2-c28-inventory.md` · `c29-stage2-{append,done}.json` · `next-relay-prompt.txt` · `PS-ENCODING-SOP.md` · `ps-decode-selftest.cjs` · `relay-capture-encoding-selftest.{ps1,cjs}` |
+| 3 | 6 | `stage-3-inventory.md` · `stage-3-c28-inventory.md` · `c29-stage3-{append,done}.json` · `next-relay-prompt.txt` · `PS-ENCODING-SOP.md` |
+| 4 | 4 | `stage-4-inventory.md` · `stage-4-c28-inventory.md` · `c29-stage4-{append,done}.json` |
 
-**策略三条（写进 SOP）**：
-1. **方向 D 唯一判据 = 能否反演还原原中文**（不是 U+FFFD 计数；U+FFFD 恒 0 无鉴别力）；
-2. **历史产物只冻结不修**：mojibake 不可逆 ⇒ 任何"已修复历史文件"的说法都是假的；
-3. **新写路径必须字节保真**：捕获一律走 Buffer/字节直落盘（CP-09 形态），不得回退到 `& … 2>&1` 的 936 解码。
+**环 2 声明写集不含 `task.md`**。C29 环 4 产物 §五/§六第 3 条已如实登记：环 2 向 `task.md` 写入 +11 行（第一百七十四阶段条目），属写集越界。收官 commit `9c338ac` 的 `git show -- task.md` 显示该条目 + 人工终态更正共 **+15/−0**，越界事实可复算。
 
----
+### 1.2 全量改动集对拍（`git diff --numstat 1076503..9c338ac`，26 条）
 
-## 5. 环 2 实施清单（本环交付给下一环的施工单）
+- **在四环 write_set 并集内**：`PS-ENCODING-SOP.md` · `relay-spawn.ps1` · `stage-{1,2,3,4}-inventory.md` · `stage-{1,2,3,4}-c28-inventory.md` · `c29-stage{1,2,3,4}-{append,done}.json` · `ps-decode-selftest.cjs` · `relay-capture-encoding-selftest.{ps1,cjs}`。
+- **越界（链环写入）**：`task.md`（环 2，+11 行）。
+- **越界（人工收尾写入，非链环）**：`README.md` · `docs/plan-relay-next26.md` · `docs/relay/ledger-moved-2026-12-05-phase174c29chain.json`。这三条是 C29 收官后人工 commit 时写入的，不属于链环工作树改动；复算时必须与链环越界区分，否则会把人工验收点误报成越界。
 
-**写集（严格限定，越界即停）**：
+**结论**：C29 的唯一链环越界样本 = `task.md`。它是环 3 干跑的**正例库唯一真实样本**；负例库另造（写集外已跟踪文件、写集外未跟踪新文件）。
 
-| 文件 | 改什么 | 不得碰 |
+## 2. 「⑨/⑹ 字符损坏」裁定（前提复核，关键）
+
+### 2.1 实测计数（UTF-8 严格解码后逐字符计数）
+
+| 文件 | U+2468（⑨） | U+2479（⑹） | U+FFFD | BOM | CR |
+|---|---|---|---|---|---|
+| `tools/ps-decode-selftest.cjs` | 0 | 4 | 0 | false | 0 |
+| `docs/PS-ENCODING-SOP.md` | 1 | 1 | 0 | false | 0 |
+| `docs/relay/stage-2-inventory.md` | 1 | 6 | 0 | false | 0 |
+| `task.md` | 7 | 2 | **4** | false | 0 |
+| `docs/relay/stage-1-inventory.md`（C29 版） | 6 | 8 | 0 | false | 0 |
+
+### 2.2 逐处上下文核对
+
+`stage-2-inventory.md` 的 6 个 `⑹` 全部落在**代码组标签引用**语义位：
+
+- 行 8：「…⑹ 组 / CP 点…」——指上游普查分组；
+- 行 22：「**⑹ 组登记口径**：代码里的组标签是 **⑹**（计划文的"⑨ 组"是编号漂移）」——**同一行同时保留 ⑨ 与 ⑹**，且明确写出二者关系；
+- 行 33：「⑹ 组白名单抽成 `registeredPsFiles`…」；
+- 行 36：「§8.3 ⑹ 组登记口径」；
+- 行 95：「⑹ 组白名单现在有 4 个条目」。
+
+`task.md` 的 2 个 `⑹`（行 4743、4748）同样是「⑹ 组登记口径 / ⑹ 组白名单」引用。
+
+**反证**：若发生「⑨→⑹ 的整词替换」，行 22 引号内的 `⑨ 组` 与 `task.md` 的 7 个 `⑨` 不可能原样保留。现有证据是**语义正确的混用**，不是字符损坏。
+
+### 2.3 代码与规程的既有口径
+
+- 组标签在代码里就是 **`⑹`**：`tools/ps-decode-selftest.cjs:20`（文件头注释）、`:103`（源级扫描节）、`:305`（静态源级守卫）、`:307`（`const g = '⑹'`）。
+- `docs/PS-ENCODING-SOP.md:278` 已明文：「代码内组标签为 **⑹**，计划文里称「⑨ 组」是编号漂移，功能目标唯一」。
+
+### 2.4 裁定
+
+1. **C29 handoff §8 第 8 条所称「task.md 2 处 + stage-2-inventory.md 6 处 ⑨ 组被写成 ⑹」不成立**：这 8 处全部是合法的代码组标签 `⑹` 引用，不是损坏。该条属**误报**，不得据此立项「按码点黑名单修字符」。
+2. **不存在只按码点可判别的「⑨/⑹ 损坏」判据**：二者均为合法字符，合法性由语义位决定（代码组标签 = ⑹；计划/语义名 = ⑨ 组，且文档已登记编号漂移）。**禁止**把任一码点列为损坏。
+3. **C30 环 2 的 charcheck 范围据此收窄**（不造伪需求）：只做**可证实的编码完整性校验** + **未知组标签守卫**；不实现「⑨/⑹ 互斥」规则。
+4. **U+FFFD 规则的边界**：`task.md` 现有 4 个 U+FFFD（行 369、1718），是历史取证文本（phase74 的缺陷复现记录），**不是 C29 链写入**。因此 U+FFFD 零容忍只能**按文件/按链产物**施加，不得做全库规则，也不得把 `task.md` 纳入默认校验目标。
+
+## 3. 检查器输入面与输出协议（环 2 实现契约）
+
+### 3.1 `writeset` 子命令（只读）
+
+**输入**
+- `--ledger <path>`：默认 `docs/relay.json`；只读解析，不写台账。
+- `--stage <id>`：默认台账 `current_stage`；按 `id` 匹配阶段记录，兼容旧键 `stage`（与 `relay-ledger.ps1` 的 B32 兼容口径一致；新旧同号以 `id` 为准）。
+- 白名单来源：阶段记录的 `write_set` 数组（字符串、repo 相对、正斜杠）。
+- **模式**
+  - `--mode cumulative`（默认）：白名单 = 台账中**所有已登记阶段**（`id <= --stage`）`write_set` 的并集。理由：链环全程不做 git 写，前序环改动会累积在工作树里，只用当前环写集会大面积误报。
+  - `--mode current`：只用当前环 `write_set`；调用方必须另给 `--baseline-manifest`（链前路径清单）排除前序改动。
+- 改动来源（默认）：`git -C <root> status --porcelain=v1 -z --untracked-files=all`，拆 NUL 分隔；`R` 重命名同时检查新旧两路径。
+- `--paths-from <file>`：跳过 git，直接读 newline 分隔的相对路径清单（供 C29 历史复算 / 临时仓库对拍）。
+- `--root <dir>`：git 仓库根，默认 `git rev-parse --show-toplevel`。
+- `--exempt <path>`（可重复）/ `--exempt-file <file>`：显式豁免（逐行，`#` 注释）。
+- **自动豁免**：台账文件本身、台账 `plan_doc`、`docs/relay/next-relay-prompt*.txt`（已 gitignore）、`.relay.lock*`、`.ledger.lock`、`.spawn-permit.json`、`.jobs.json`、`docs/relay/p*.json`、`docs/relay/relay-spawn-output/**`。
+- `.gitignore` 命中项：`git status` 默认不输出被忽略文件（不加 `--ignored`）⇒ 天然排除；`--paths-from` 模式不做 ignore 推断，调用方自行保证。
+- **本仓链前遗留 5 个 untracked 必须由 `--exempt-file` 显式传入**（不写死进工具，避免换仓库时误豁免）：`electron/shared/clear-data.js`、`electron/shared/types.js`、`launch-ecclaw.vbs`、`resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`。外加链自举 `docs/relay.json`、`docs/plan-relay-next27.md`（前者自动豁免，后者需显式传）。
+- 路径匹配：逐字精确；条目以 `/` 结尾 = 目录前缀；条目以 `/**` 结尾 = 递归前缀；不做大小写折叠。
+
+**输出（机器可读，每行一条）**
+- `WRITESET_OK mode=<cumulative|current> stage=<id> checked=<n> exempt=<n> ignored=<n>`
+- `WRITESET_OUT_OF_SET path=<repo-relative> git=<M|A|D|R|??> source=<tracked|untracked>`
+- `WRITESET_LEDGER_ERROR reason=<...>`（台账缺失 / 阶段不存在 / write_set 非数组）
+- `WRITESET_INPUT_ERROR reason=<...>`（参数、路径清单不可读）
+- 退出码：`0` 全绿；`1` 存在越界；`2` 输入/台账不可用。
+
+### 3.2 `charcheck` 子命令（只读）
+
+**输入**：一个或多个文件路径；`--rules <csv>` 默认 `utf8,fffd,bom,cr,control,group_label`；`--allow-fffd` 可关闭 FFFD 规则；`--max-fffd <n>` 默认 0。
+
+**规则（全部可证实，零码点黑名单）**
+- `utf8`：严格 UTF-8 解码（`TextDecoder('utf-8',{fatal:true})`）成功，且重编码字节与原文逐字相等。
+- `fffd`：U+FFFD 计数 ≤ `--max-fffd`（默认 0）。**只对显式传入的链产物施加**；不得做全库。
+- `bom`：文件不以 `EF BB BF` 开头。
+- `cr`：不含 CR（新链产物 LF-only）。
+- `control`：不含 NUL 与 C0 控制字符（`\t`、`\n` 除外）。
+- `group_label`：形如「<圈号> 组」的引用中，圈号只允许 **⑨（U+2468）或 ⑹（U+2479）**；其他圈号（U+2460–U+2473）⇒ `CHAR_GROUP_LABEL_UNKNOWN`。**⑨ 与 ⑹ 本身永不判红**。
+
+**输出**
+- `CHAR_OK file=<path> bytes=<n> rules=<csv>`
+- `CHAR_VIOLATION file=<path> rule=<utf8|fffd|bom|cr|control|group_label> line=<n> col=<n> detail=<...>`
+- `CHAR_INPUT_ERROR file=<path> reason=<...>`
+- 退出码：`0` 全绿；`1` 有违规；`2` 输入不可读。
+
+### 3.3 非目标（红线）
+
+检查器不得修改工作树、不得写锁、不得起会话、不得联网、不得读进程树；零新增依赖；不改 `relay-ledger.ps1` / `relay-lock.ps1` / `relay-spawn.ps1` 门禁语义；不改产品码。
+
+## 4. 正负例库（环 2 自测与环 3 干跑共用）
+
+| 编号 | 场景 | 期望 |
 |---|---|---|
-| `docs/relay/relay-spawn.ps1` | ① session id 优先级新增 `prompt` 第 3 级（`:417` 与 `:421` 之间）；② prespawn 调参：holder 非空 ⇒ 显式传 `-SessionId <holder>`；holder 缺失 ⇒ 不传 + 打 `SPAWN_HINT` | `:391-400`（显式参数）、`:401-420`（台账）、`:628` 的 `-Stage 0`、nonce 正则、退出码契约（2/3/4/0）、C28 捕获助手块 |
-| `docs/relay/relay-lock.ps1` | **不改**（参数面已支持 ⇒ §2.1 裁定） | — |
-| `tools/ps-decode-selftest.cjs` | ⑹ 组：白名单数组 +1 条 `'relay-capture-encoding-selftest.cjs'`；**新增 1 条只增断言**；**基线常量 8 不动** | 其余断言一条不改；`tools/lib/ps-decode.cjs` 一字不改 |
-| `tools/relay-capture-encoding-selftest.cjs` / `.ps1` | **只增**断言组（优先级顺序 / prompt 回退 / prespawn 传参 / SPAWN_HINT / 白名单登记） | 既有断言一条不放宽；E6 不得删改 |
-| `docs/PS-ENCODING-SOP.md` | **append-only** 追加（C29 重跑自愈口径 + §4.1 三条策略） | 既有行一字不改 |
+| P1 | 临时仓库，只改 write_set 内已跟踪文件 | `WRITESET_OK` + exit 0 |
+| P2 | 临时仓库，write_set 内新增未跟踪文件 | 计入白名单，exit 0 |
+| P3 | 累积模式，前序环 write_set 内文件改动 | exit 0（不误报） |
+| N1 | write_set 外已跟踪文件改动 | `WRITESET_OUT_OF_SET` + exit 1 |
+| N2 | write_set 外**未跟踪**新文件 | `WRITESET_OUT_OF_SET` + exit 1（未跟踪必须检查） |
+| N3 | 被 `.gitignore` 命中的写集外文件 | 不报告（git status 天然排除） |
+| N4 | 显式 `--exempt` 的写集外文件 | 不报告 |
+| N5 | 当前环模式 + 前序改动 | 报告（文档化行为，非 bug） |
+| H1 | C29 历史复算：archive 台账四环 write_set 并集 + 链环改动路径清单 | 仅 `task.md` 越界；README/plan/ledger archive 不列入链环清单 |
+| C1 | 正常 UTF-8 链产物 | `CHAR_OK` |
+| C2 | 含合法 ⑨ 组 / ⑹ 组混用（如 stage-2-inventory.md 行 22） | `CHAR_OK`（**不得判红**） |
+| C3 | 构造「⑧ 组」未知组标签 | `CHAR_GROUP_LABEL_UNKNOWN` + exit 1 |
+| C4 | 构造 U+FFFD | `CHAR_VIOLATION rule=fffd` + exit 1 |
+| C5 | 构造 BOM / CRLF / NUL | 对应规则判红 |
+| C6 | 非法 UTF-8 字节序列 | `rule=utf8` 判红 |
+| C7 | task.md 作为目标（4 个历史 FFFD） | 仅当显式传入且未 `--allow-fffd` 时判红；默认目标不含它 |
 
-**字节纪律**：`.ps1` 字节级插入 · CRLF 计数 = 0 · 非 ASCII = 0 · 无 BOM · 源码注释 **ASCII**；
-改前留 `C:\Temp\c29-stage2-rollback\`（本环已把两份脚本副本留在 `C:\Temp\c29-stage1-probe\fake-repo\docs\relay\`，环 2 另存正式回滚副本）。
+## 5. 本环验收判据（逐条已成立）
 
-**环 3 验收清单（干跑，假工作区）**：
+| 判据 | 证据 |
+|---|---|
+| 越界实例复核完成 | §1：task.md 越界可复算；与人工收尾三类文件区分 |
+| ⑨/⑹ 判据裁定完成 | §2：逐处上下文 + 行 22 反证 + 代码/SOP 既有口径；裁定「无真实损坏」 |
+| 装置输入面裁定完成 | §3：输入、白名单展开、豁免、输出协议、退出码 |
+| 正负例库就绪 | §4：P1–P3 / N1–N5 / H1 / C1–C7 |
+| 零改动 | 本环只写 `docs/relay/stage-1-inventory.md` + 复制件 + 两笔台账 patch；产品码 / 工具码 / 锁脚本零改动 |
 
-- 三场景 session id：① 显式 `-SessionId` ⇒ `source=parameter`；② 台账非空 ⇒ `source=ledger`；③ 台账空 + prompt 有 id ⇒ `source=prompt`（**新能力**）。
-- 锁 FREE：holder 缺失 ⇒ `SPAWN_REFUSED reason=missing_session` **exit 6** + 出现 `SPAWN_HINT`；
-  holder 存在 ⇒ `SPAWN_PERMIT ok`（**不得**出现 `lock_not_mine`）。
-- 零回归：既有 `session_id`/`thread_id` 正则、`SPAWN_OUTPUT` 尾 20 行、退出码 2/3/4/0、permit nonce 逐字不变、
-  `SPAWN_LEDGER` 行不变。
-- 门禁：relay-capture `.ps1`/`.cjs` 只增后 **≥42 / ≥40**；ps-decode **35/0**；fixture-guard 52/0；run-gui-suites 162/0；
-  regress-diff 185/0；typecheck/build RC0；MCP 27；8898/9223 监听 0。
-- **不得真起第二条链、不得占真锁**；9223 全程不碰；8898 在位夹具不得无主静默 kill；不跑全量 L1（基线沿用 3202/0/4）。
+## 6. 如实清单
 
----
-
-## 6. 证据清单
-
-| # | 证据 | 位置 |
-|---|---|---|
-| E1 | 假工作区探针脚本 + 原始输出（7 个锁场景 + 3 个驱动场景） | `C:/Temp/c29-stage1-probe/probe.ps1`、`probe-output.txt` |
-| E2 | 假工作区（脚本副本 + 假台账 + 假 prompt） | `C:/Temp/c29-stage1-probe/fake-repo/` |
-| E3 | ⑹ 组现状实测（34/0，基线 8） | 本环 `node tools/ps-decode-selftest.cjs` 输出（终端） |
-| E4 | 历史产物扫描（91 个 spawn-output 抽样 + watch.log 纯 ASCII） | 本环 `node -e` 扫描（终端） |
-| E5 | C28 同名产物归档副本（sha256 与 C28 原件逐字相同） | `docs/relay/stage-1-c28-inventory.md`（C28 原件已完整留在该副本；C29 版本写回 `docs/relay/stage-1-inventory.md`） |
-| E6 | 源码复核点 | `relay-spawn.ps1:305/388-425/628`；`relay-lock.ps1:74/373-382/392-395`；`relay-watch.ps1:226/229/232/234`；`start-relay.ps1:543/546-549`；`ps-decode-selftest.cjs:142-165/307/316/320/322-325`；`relay-capture-encoding-selftest.cjs:24-26/90/125/179/260-262` |
-
-**已验证**：锁参数面与 7 场景语义（S1–S7）、驱动优先级 3 场景（D1–D3）、⑹ 组基线与 34/0、
-历史产物编码面、C28 副本 sha256。
-**推断（未实跑）**：环 2 改完后的 D1/D2/D3 新输出、prespawn 传 holder 后的 permit 行为、SPAWN_HINT 文案 ——
-**留给环 3 干跑实测**。
-**未验证**：全量 L1（本链不跑，沿用 3202/0/4）；环 2/3 的实现（下一环交付）。
+1. **C29 handoff §8.8 的「字符损坏」结论被推翻**：8 处均为合法 `⑹` 组标签；C30 不实现 ⑨/⑹ 互斥校验。
+2. **charcheck 不含 mojibake 反向判据**：C28 已在驱动捕获路径实现方向 D 判据；C30 目标只要求链产物字符级校验，编码完整性规则已覆盖可证实项。若环 2 发现可低成本复用的既有 `tools/lib/ps-decode.cjs` 能力，可作为**只增**规则追加，但不得重复实现或放宽既有断言。
+3. **U+FFFD 全库计数不为 0**：`task.md` 有 4 个历史取证用 U+FFFD（行 369、1718），故 FFFD 规则按文件施加。
+4. **本环未跑任何套件、未跑 L1**（零代码改动）⇒ 基线沿用 3202 PASS / 0 FAIL / 4 SKIP；环 3 只跑计划列出的门禁族，不跑全量 L1。
+5. **本环未做 git 写**（commit / add / push / tag / stash / checkout 全属人工验收点）。
+6. **本环未起第二条链、未占第二把锁**：只 `renew` 一次。
+7. **C29 台账 patch 归档与 5 个链前 untracked 未改动**；`C:\Temp\c29-*`、`c27-*`、`c28-*` 证据不删。
+8. **额度裁决四行（逐字传递）**：
+   - You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
+   - Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
+   - If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
+   - This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.

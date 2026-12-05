@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C30 ring 3: dry-run replay (temp-repo positive/negative cases, C29 overflow replay, gate green)",
+    "session_id": "8f3c2a6e-5d41-4b90-a7c2-6e9d1f4b3a58",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "tools/relay-chain-guard.cjs",
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c29-inventory.md",
+      "docs/relay/c30-stage3-append.json",
+      "docs/relay/c30-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "docs/relay/stage-3-inventory.md landed with real dry-run evidence produced by tools/relay-chain-guard.cjs (no fabricated output): (1) a temporary git repository outside the real repo shows the positive case, changing only a file inside the declared write_set returns WRITESET_OK and exit 0; (2) three negative groups are truly red with machine-readable lines and non-zero exit: a tracked file outside the write set gives WRITESET_OUT_OF_SET and exit 1, an untracked new file outside the write set gives WRITESET_OUT_OF_SET source=untracked and exit 1, and charcheck negatives (unknown circled group label, U+FFFD, BOM, CR, NUL, invalid UTF-8) give CHAR_VIOLATION and exit 1 while a legal mixed circled-9/circled-6 file stays CHAR_OK and exit 0; (3) the C29 overflow instance is replayed against the archived ledger docs/relay/ledger-moved-2026-12-05-phase174c29chain.json with the 22 chain-write paths taken from git diff 1076503..9c338ac (README.md, docs/plan-relay-next26.md and the ledger archive excluded as human closeout writes) and exactly task.md is reported WRITESET_OUT_OF_SET with exit 1; (4) gate re-run green: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 53/0, relay-capture-encoding-selftest.cjs 47/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard selftest 46/46, typecheck RC0, build RC0, MCP tool count 27, ports 8898/9223 listeners=0; no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged); no product code change, zero new dependencies, no real second chain and no second lock, 9223 untouched, the five pre-chain untracked files neither committed nor deleted, the C29 same-name artifact copied to stage-3-c29-inventory.md before overwrite, no git write, and the tool fixes (if any) stay inside tools/relay-chain-guard.cjs with assertions only added."
+  }
+}

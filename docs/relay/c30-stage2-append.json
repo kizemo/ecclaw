@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C30 ring 2: implementation (read-only relay-chain-guard writeset + charcheck + fixed-count selftest)",
+    "session_id": "37cd667b-bb67-4485-ab58-af048837a122",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/relay-chain-guard.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c29-inventory.md",
+      "docs/relay/c30-stage2-append.json",
+      "docs/relay/c30-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "tools/relay-chain-guard.cjs landed as a zero-dependency read-only Node tool with three surfaces fixed by docs/relay/stage-1-inventory.md section 3: (1) writeset subcommand reads the ledger read-only, defaults to cumulative mode over every recorded stage with numeric id <= target, supports current mode, computes changes from git status --porcelain=v1 -z --untracked-files=all (untracked included, ignored naturally absent, rename old and new paths both checked), supports --paths-from for deterministic replay and --exempt/--exempt-file/--baseline-manifest, auto-exempts the ledger file, plan_doc, next-relay-prompt*.txt, lock/permit/job files, docs/relay/p*.json and relay-spawn-output/**, and emits WRITESET_OK / WRITESET_OUT_OF_SET / WRITESET_LEDGER_ERROR / WRITESET_INPUT_ERROR with exit 0/1/2; (2) charcheck implements only verifiable encoding integrity plus the unknown-group-label guard adjudicated in ring 1: strict UTF-8 decode with byte-level roundtrip, per-file U+FFFD with --allow-fffd and --max-fffd, BOM, CR, C0 controls, and a group_label rule that flags only circled digits other than U+2468 circled-9 and U+2479 circled-6 adjacent to the group word; neither circled-9 nor circled-6 is blacklisted and no codepoint-only corruption rule exists; emits CHAR_OK / CHAR_VIOLATION / CHAR_INPUT_ERROR with exit 0/1/2; (3) --selftest is fixed at 46 checks and covers P1-P4, N1-N5, H1 (C29 historical replay flags only task.md) and C1-C8, passing 46/46; the tool never writes the worktree, takes no lock, starts no session and uses no network; the C29 same-name artifact was copied to docs/relay/stage-2-c29-inventory.md before overwrite; a writeset run over the real worktree with the five pre-chain untracked files exempted returns WRITESET_OK and charcheck over the new tool is clean; product code unchanged, zero new dependencies, MCP stays 27, existing assertions not relaxed, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), no git write, no second chain, no real lock taken by the replay."
+  }
+}

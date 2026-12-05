@@ -1,0 +1,128 @@
+{
+  "goal": "C30 = 链环写集白名单机检 + 链环产物字符级校验：① 新建只读机检装置，以台账当前环声明的 write_set 为白名单，对链环工作树改动（含未跟踪新文件，排除 .gitignore 命中项与链前遗留 5 个 untracked）做越界检测，越界输出机器可读行并非零退出；② 先以 C29 真证据裁定「⑨/⑹ 字符损坏」的可判别判据（注意 `tools/ps-decode-selftest.cjs` 的合法组标签本就是 ⑹，禁止仅按码点黑名单误报），再实现字符级校验；③ 检查装置自带只增自测（正例真绿、负例真红），不改产品码、零新增依赖、MCP 恒 27、既有断言只增不放宽、不跑全量 L1（基线沿用 3202 PASS / 0 FAIL / 4 SKIP）；④ 环 3 在临时仓库/假工作区干跑并复算 C29 越界实例，环 4 收尾交接；只改 tools/** + docs/relay/** + 台账 patch。",
+  "plan_doc": "docs\\plan-relay-next27.md",
+  "stage_titles": "1. 取证与口径裁定（零改动：越界实例复核 + ⑨/⑹ 判据 + 装置输入面）; 2. 实施（只读检查器 + 只增自测）; 3. 干跑对拍（临时仓库正负例 + C29 历史复算 + 门禁全绿）; 4. 收尾交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261205-192204",
+  "chain_tag": "1205-1922",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-05T19:22:04.48904+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C30 = 链环写集白名单机检 + 链环产物字符级校验：① 新建只读机检装置，以台账当前环声明的 write_set 为白名单，对链环工作树改动（含未跟踪新文件，排除 .gitignore 命中项与链前遗留 5 个 untracked）做越界检测，越界输出机器可读行并非零退出；② 先以 C29 真证据裁定「⑨/⑹ 字符损坏」的可判别判据（注意 `tools/ps-decode-selftest.cjs` 的合法组标签本就是 ⑹，禁止仅按码点黑名单误报），再实现字符级校验；③ 检查装置自带只增自测（正例真绿、负例真红），不改产品码、零新增依赖、MCP 恒 27、既有断言只增不放宽、不跑全量 L1（基线沿用 3202 PASS / 0 FAIL / 4 SKIP）；④ 环 3 在临时仓库/假工作区干跑并复算 C29 越界实例，环 4 收尾交接；只改 tools/** + docs/relay/** + 台账 patch。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "notes": [],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C30 ring 1: forensics and adjudication, zero change (C29 overflow replay, circled 9/6 adjudication, guard input surface)",
+      "session_id": "dd9df73b-a838-44ef-9480-caa6da257943",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c29-inventory.md",
+        "docs/relay/c30-stage1-append.json",
+        "docs/relay/c30-stage1-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "stage-1-inventory.md landed with zero product / tool / lock-script / dependency change and contains three rulings: (1) C29 overflow replay: ring 2 declared 10 write_set entries and task.md is not among them; archive ledger docs/relay/ledger-moved-2026-12-05-phase174c29chain.json plus git diff 1076503..9c338ac show task.md +15/-0 (ring 2 wrote +11 lines, human closeout corrected to final state); the other three out-of-set paths in that commit (README.md, docs/plan-relay-next26.md, docs/relay/ledger-moved-2026-12-05-phase174c29chain.json) are human closeout writes, not chain writes, and must be excluded from the chain replay corpus; (2) circled 9/6 adjudication: the C29 handoff claim that 8 occurrences (6 in stage-2-inventory.md, 2 in task.md) are corrupted 9th-group labels written as circled-6 is FALSE; UTF-8 counts are stage-2-inventory.md U+2468=1 U+2479=6, task.md U+2468=7 U+2479=2, and every circled-6 sits in a code-group-label reference; stage-2-inventory.md line 22 preserves the circled-9 inside the quoted plan-name explanation on the same line, which a systematic replacement could not do; the code group label is circled-6 at tools/ps-decode-selftest.cjs:20/103/305/307 and docs/PS-ENCODING-SOP.md:278 already records the numbering drift; ruling: no character corruption exists, no codepoint-only discriminator exists, neither circled-9 nor circled-6 may be blacklisted, and charcheck is scoped to verifiable encoding integrity (strict UTF-8 roundtrip, per-file U+FFFD, BOM, CR, C0 controls) plus an unknown-group-label guard that only flags circled digits other than 9/6 adjacent to the group word; also noted: task.md has 4 historical U+FFFD (lines 369 and 1718, phase74 evidence, not chain writes), so the FFFD rule is per-file only; (3) guard input surface: writeset subcommand reads the ledger read-only, defaults to cumulative mode (union of all recorded stages with id <= target, because chain rings never git-commit and prior-ring changes persist in the worktree), supports current mode with a baseline manifest, computes changes from git status --porcelain=v1 -z --untracked-files=all (ignored files naturally excluded), supports --paths-from for deterministic replay, --exempt/--exempt-file for the five pre-chain untracked files plus docs/plan-relay-next27.md (ledger file and plan_doc auto-exempt), emits WRITESET_OK / WRITESET_OUT_OF_SET / WRITESET_LEDGER_ERROR / WRITESET_INPUT_ERROR lines with exit 0/1/2, and never writes the worktree or takes a lock; charcheck emits CHAR_OK / CHAR_VIOLATION / CHAR_INPUT_ERROR with exit 0/1/2; the positive/negative corpus P1-P3, N1-N5, H1 and C1-C7 is fixed in the artifact; the C29 same-name artifact was copied to docs/relay/stage-1-c29-inventory.md before overwrite; honest list: no suites or L1 were run (baseline 3202/0/4 unchanged), no git write, only one lock renew, no second chain, C29 evidence dirs kept.",
+      "status": "done",
+      "finished_at": "2026-12-05T19:26:38.7159542+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C30 ring 2: implementation (read-only relay-chain-guard writeset + charcheck + fixed-count selftest)",
+      "session_id": "37cd667b-bb67-4485-ab58-af048837a122",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/relay-chain-guard.cjs",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c29-inventory.md",
+        "docs/relay/c30-stage2-append.json",
+        "docs/relay/c30-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "tools/relay-chain-guard.cjs landed as a zero-dependency read-only Node tool with three surfaces fixed by docs/relay/stage-1-inventory.md section 3: (1) writeset subcommand reads the ledger read-only, defaults to cumulative mode over every recorded stage with numeric id <= target, supports current mode, computes changes from git status --porcelain=v1 -z --untracked-files=all (untracked included, ignored naturally absent, rename old and new paths both checked), supports --paths-from for deterministic replay and --exempt/--exempt-file/--baseline-manifest, auto-exempts the ledger file, plan_doc, next-relay-prompt*.txt, lock/permit/job files, docs/relay/p*.json and relay-spawn-output/**, and emits WRITESET_OK / WRITESET_OUT_OF_SET / WRITESET_LEDGER_ERROR / WRITESET_INPUT_ERROR with exit 0/1/2; (2) charcheck implements only verifiable encoding integrity plus the unknown-group-label guard adjudicated in ring 1: strict UTF-8 decode with byte-level roundtrip, per-file U+FFFD with --allow-fffd and --max-fffd, BOM, CR, C0 controls, and a group_label rule that flags only circled digits other than U+2468 circled-9 and U+2479 circled-6 adjacent to the group word; neither circled-9 nor circled-6 is blacklisted and no codepoint-only corruption rule exists; emits CHAR_OK / CHAR_VIOLATION / CHAR_INPUT_ERROR with exit 0/1/2; (3) --selftest is fixed at 46 checks and covers P1-P4, N1-N5, H1 (C29 historical replay flags only task.md) and C1-C8, passing 46/46; the tool never writes the worktree, takes no lock, starts no session and uses no network; the C29 same-name artifact was copied to docs/relay/stage-2-c29-inventory.md before overwrite; a writeset run over the real worktree with the five pre-chain untracked files exempted returns WRITESET_OK and charcheck over the new tool is clean; product code unchanged, zero new dependencies, MCP stays 27, existing assertions not relaxed, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), no git write, no second chain, no real lock taken by the replay.",
+      "status": "done",
+      "finished_at": "2026-12-05T19:32:08.3785821+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C30 ring 3: dry-run replay (temp-repo positive/negative cases, C29 overflow replay, gate green)",
+      "session_id": "8f3c2a6e-5d41-4b90-a7c2-6e9d1f4b3a58",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "tools/relay-chain-guard.cjs",
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c29-inventory.md",
+        "docs/relay/c30-stage3-append.json",
+        "docs/relay/c30-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "docs/relay/stage-3-inventory.md landed with real dry-run evidence produced by tools/relay-chain-guard.cjs (no fabricated output): (1) a temporary git repository outside the real repo shows the positive case, changing only a file inside the declared write_set returns WRITESET_OK and exit 0; (2) three negative groups are truly red with machine-readable lines and non-zero exit: a tracked file outside the write set gives WRITESET_OUT_OF_SET and exit 1, an untracked new file outside the write set gives WRITESET_OUT_OF_SET source=untracked and exit 1, and charcheck negatives (unknown circled group label, U+FFFD, BOM, CR, NUL, invalid UTF-8) give CHAR_VIOLATION and exit 1 while a legal mixed circled-9/circled-6 file stays CHAR_OK and exit 0; (3) the C29 overflow instance is replayed against the archived ledger docs/relay/ledger-moved-2026-12-05-phase174c29chain.json with the 22 chain-write paths taken from git diff 1076503..9c338ac (README.md, docs/plan-relay-next26.md and the ledger archive excluded as human closeout writes) and exactly task.md is reported WRITESET_OUT_OF_SET with exit 1; (4) gate re-run green: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 53/0, relay-capture-encoding-selftest.cjs 47/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard selftest 46/46, typecheck RC0, build RC0, MCP tool count 27, ports 8898/9223 listeners=0; no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged); no product code change, zero new dependencies, no real second chain and no second lock, 9223 untouched, the five pre-chain untracked files neither committed nor deleted, the C29 same-name artifact copied to stage-3-c29-inventory.md before overwrite, no git write, and the tool fixes (if any) stay inside tools/relay-chain-guard.cjs with assertions only added.",
+      "status": "done",
+      "finished_at": "2026-12-05T19:37:44.1639497+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C30 ring 4: closeout hand-off (C29 four-artifact archive double-check, final ledger done, lock release)",
+      "session_id": "5c1e8a42-7d63-4b0f-9e21-3f84c2a6d915",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c29-inventory.md",
+        "docs/relay/c30-stage4-append.json",
+        "docs/relay/c30-stage4-done.json"
+      ],
+      "acceptance": "docs/relay/stage-4-inventory.md landed as the C30 closeout ledger with real evidence and no fabricated claims: (1) all four C29 same-name artifacts are archived as docs/relay/stage-{1,2,3,4}-c29-inventory.md by copy-before-overwrite, verified twice: sha256 of the stage-4 original equals its archive copy (fad0c2f07a3866d10005e1d92a1f941766a72aa09bf376493ea591da0634b74b) and every archive copy's git blob hash equals git rev-parse HEAD:docs/relay/stage-N-inventory.md (af8c5e5b/0891f70b/684274e3/32db76ca); (2) the closeout ledger records pointer-level evidence for rings 1-3, the ring-1 circled-9/circled-6 ruling (no character corruption, no codepoint-only blacklist, legal group label is circled-6), the tool surfaces and selftest counts, and the real-worktree writeset result for stage 4; (3) the final ledger state is stage 4 done, current_stage bumped to 5, status=done, next_session_id empty, and the chain lock is released; (4) no git write (commit/push/tag/stash/checkout), no product code change, zero new dependencies, MCP stays 27, no full L1 run (baseline 3202 PASS / 0 FAIL / 4 SKIP unchanged), the five pre-chain untracked files neither committed nor deleted, no real second chain, 9223 untouched; human closeout actions (git commit/push without git add -A, live-ledger move, README directory line plus section 5.180 plus section 8, task.md phase 175) are listed for the human but not performed.",
+      "status": "done",
+      "finished_at": "2026-12-05T19:40:43.0021178+08:00"
+    }
+  ],
+  "sessions": [
+    "dd9df73b-a838-44ef-9480-caa6da257943",
+    "37cd667b-bb67-4485-ab58-af048837a122",
+    "8f3c2a6e-5d41-4b90-a7c2-6e9d1f4b3a58",
+    "5c1e8a42-7d63-4b0f-9e21-3f84c2a6d915"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-05T19:40:43.0254540+08:00"
+}
