@@ -203,7 +203,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（172 个阶段） | §5.x 各小节，§5.177 为最新 |
+| 逐阶段交付流水（173 个阶段） | §5.x 各小节，§5.178 为最新 |
 
 ### 0.7 打包与发布说明（给要自己出包的人）
 
@@ -6468,6 +6468,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **留人工**：缺陷卡 A（`tools/suites/phase89-e2e.cjs:219`，套件红线，**未修**）·
   `docs/PS-ENCODING-SOP.md` 追加 C27 结论（**零改动**）· 环 1 §8 双轴口径风险（**未消解**）。
 
+## 5.178 PS/Node 编码边界全域收口（第一百七十三阶段 · 接力 C28 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261205-090159` / tag `1205-0901`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next25.md`（B33 代裁决）；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C27 同名产物已归档 `stage-{1,2,3,4}-c27-inventory.md`）。
+
+- **目标**：收口 PS/Node 编码边界的两个方向 —— 方向 A（PS→Node 按 UTF-8 硬解 ⇒ U+FFFD，C27 已修）与方向 D（CLI→PS 按控制台码页 936 解码 ⇒ mojibake）。本链修驱动层自身捕获点、修缺陷卡 A、把双轴口径升为 SOP 常驻判据，并用只增自测钉住。
+- **取证结论（环 1）**：驱动层 `docs/relay/*.ps1` 穷举 **12 处捕获点（CP-01..CP-12）**；**唯一真毁信息点 = `relay-spawn.ps1:560`**（runtime 输出按 936 解码后重写成 UTF-8 ⇒ `relay-spawn-output/<sessionId>.txt` 中文 mojibake）；`:377` 同形态但载荷纯 ASCII，一并收敛；`relay-watch.ps1:254-255` 的 `Start-Process -RedirectStandardOutput/Error` 已是字节保真形态，作为参考不动。**方向 D 下 U+FFFD 计数恒为 0**（历史产物 4521 B、合法 UTF-8、零替换字符、全文 mojibake）⇒ 唯一判据 = 反演回原字节再按 UTF-8 解码后**逐字等于原文**。
+- **改法（环 2）**：`docs/relay/relay-spawn.ps1` 新增 **C28 捕获助手块**（`Decode-CapturedBytes` / `New-CapturedLine` / `Add-CapturedChunk` / `Invoke-CapturedProcess`：.NET Process + 双流 `BaseStream` 原始字节 + 到达序归并 + UTF-8 优先/936 回退解码，永不抛），CP-01/02/03 改**字节保真捕获**并保留 R-C 回退；`tools/suites/phase89-e2e.cjs` **缺陷卡 A**：`encoding:'utf8'` ⇒ Buffer 捕获 + 既有 `decodePsOutput` / `decodePsStderr`，其余断言语义不动；`docs/PS-ENCODING-SOP.md` **append-only 新增 §7**（双轴常驻判据 + D 轴禁用「含 U+FFFD」当判据 + R-A/R-C/R-B 裁定），既有 §1–§6 一字未改。
+- **断言（只增）**：新文件 `tools/relay-capture-encoding-selftest.ps1`（**42 条**，从驱动中取出真实助手块求值，不复制第二份逻辑）+ `tools/relay-capture-encoding-selftest.cjs`（**40 条**）；含正例、对照负例（显式设回 936 后旧形态必 mojibake 且 U+FFFD=0）、兼容面 16 条字面量、真机 cp936 stdout/stderr 往返、中文输出目录夹具。
+- **实测（环 3 首跑 + 环 4 复跑）**：A/B 铁证 —— 936 宿主下新驱动中文逐字还原（129 B / sha `0703E4FF…` / U+FFFD=0），C27 旧驱动 mojibake（144 B / `FE0AA124…` / U+FFFD=0）；ASCII 载荷新旧输出逐字节相同（`8DFBA6E7…`）= 零漂移。**抓到并修复环 2 引入的退出码回归**：尾部陈旧 `$runExit = $LASTEXITCODE` 覆盖捕获退出码（成功被判 FAIL、失败码丢失），改为判据只取 `$runtimeCapture.ExitCode`，`$LASTEXITCODE` 仅留在回退分支（字面量仍只出现一次）。门禁：**42/0 · 40/0 · 34/0 · 52/0 · 185/0 · 162/0** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 8898/9223 监听 0。
+- **基线**：不跑全量 L1（改动仅 `docs/relay/**` + `tools/**` + 1 个套件）⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**，可比口径 **≈3272 / 0 / 4**（本链未重新证明）。
+- **留人工**：历史 `docs/relay/relay-spawn-output/*.txt` 的 mojibake **不可逆、未修复**（GBK 反演仍留 49/48 个 `?`，判据只向前看）；缺陷卡 A 的 U+FFFD **未复现**（夹具稳态 stdout 纯 ASCII），由真中文往返 + 源级守卫钉住；新 `.cjs` 正式登记进 C27 ⑨ 组白名单需人工裁决。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6501,6 +6515,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-05 · C28）**：接力链 C28「PS/Node 编码边界全域收口」四环收官（§5.178 / 第一百七十三阶段），
+驱动层 `docs/relay/*.ps1` 的 12 处捕获点已穷举判定，**唯一真毁信息点** `relay-spawn.ps1:560`（runtime 输出按控制台码页 936 解码后重写成 UTF-8 ⇒ `relay-spawn-output/<sessionId>.txt` 中文 mojibake）已改为
+**.NET Process 字节保真捕获 + 逐行 UTF-8 优先/936 回退解码**（`Decode-CapturedBytes` / `New-CapturedLine` / `Add-CapturedChunk` / `Invoke-CapturedProcess`），
+同形态的 `--max-turns` 探针一并收敛，`session_id` / `thread_id` 正则、`SPAWN_OUTPUT` 尾 20 行、锁 permit、退出码 2/3/4/0 **逐字未变**。
+缺陷卡 A（`tools/suites/phase89-e2e.cjs:219` 的 `encoding:'utf8'` 硬解）已改为 **Buffer 捕获 + 既有 `decodePsOutput` / `decodePsStderr`**，该套件其余断言语义不动。
+`docs/PS-ENCODING-SOP.md` **append-only 新增 §7**：方向 A（PS→Node 出 U+FFFD）与方向 D（CLI→PS 出 mojibake）升为常驻判据，
+并写死「D 轴禁用『含 U+FFFD』当判据，唯一判据 = 能否还原原中文」；既有 §1–§6 一字未改。
+新增只增断言 `tools/relay-capture-encoding-selftest.ps1`（42 条，从驱动取真实助手块求值）+ 同名 `.cjs`（40 条）。
+A/B 铁证：936 宿主下新驱动中文逐字还原（U+FFFD=0），C27 旧驱动 mojibake（U+FFFD 也是 0 ⇒ contains-U+FFFD 无鉴别力）；ASCII 载荷新旧输出逐字节相同。
+环 3 另抓到并修复环 2 引入的**退出码回归**（陈旧 `$LASTEXITCODE` 覆盖捕获退出码）。
+门禁：**42/0 · 40/0 · 34/0 · 52/0 · 185/0 · 162/0** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27**。
+**产品码零改动**、零新增依赖，不跑全量 L1 ⇒ **L1 基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**（可比口径 ≈3272 / 0 / 4，本链未重新证明）。
+**C27 的成果继续在位**：
 
 **当前状态（2026-12-05 · C27）**：接力链 C27「仓内 PS 捕获点普查 · 字节级回解判定」四环收官（§5.177 / 第一百七十二阶段），
 仓内「Node 侧调 PowerShell 并捕获其输出」的代码点已**逐个做字节级回解判定**：工具侧 12 处 + 套件侧 14 处，

@@ -87,6 +87,162 @@ $ErrorActionPreference = 'Stop'
 
 function Say([string]$Text) { Write-Host $Text }
 
+# --- C28 capture helpers (begin) ----------------------------------------------
+# The runtime output is UTF-8. The old capture form read the bytes of a child
+# process through the console code page of this host (936 on this machine), so
+# every CJK character of the output was turned into mojibake before it reached
+# docs\relay\relay-spawn-output\<sessionId>.txt. The helpers below read the
+# raw bytes of the child instead and decode them with the same caliber as
+# tools\read-run-log.ps1: UTF-8 first, codepage 936 only as a fallback, and
+# never throwing.
+#
+# The driver is the lifeline of the chain, so every helper here fails soft: the
+# caller keeps the old capture form as a fallback and keeps the old exit codes.
+function Decode-CapturedBytes {
+  param([byte[]]$Bytes)
+  if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return '' }
+  $utf8 = ''
+  try { $utf8 = [Text.UTF8Encoding]::new($false, $false).GetString($Bytes) } catch { return '' }
+  if (-not $utf8.Contains([string][char]0xFFFD)) { return $utf8 }
+  try {
+    $gbk = [Text.Encoding]::GetEncoding(936).GetString($Bytes)
+    if (-not $gbk.Contains([string][char]0xFFFD)) { return $gbk }
+  } catch { }
+  return $utf8
+}
+
+# One line of a captured stream, decoded on its own. Neither UTF-8 nor GBK
+# lets a multi byte sequence cross a line feed, so a line never needs bytes
+# of the next line. The trailing carriage return is dropped: the old capture
+# form dropped it too, so the bytes of the output file stay the same.
+function New-CapturedLine {
+  param([byte[]]$Bytes, $Counter)
+  $text = Decode-CapturedBytes -Bytes $Bytes
+  if ($text.EndsWith([string][char]13)) { $text = $text.Substring(0, $text.Length - 1) }
+  $line = [pscustomobject]@{ seq = [int]$Counter.n; text = $text }
+  $Counter.n = [int]$Counter.n + 1
+  return $line
+}
+
+# One chunk of one stream becomes zero or more complete lines. Bytes after the
+# last line feed of the chunk stay in the pending buffer of that stream.
+function Add-CapturedChunk {
+  param(
+    [byte[]]$Chunk,
+    [int]$Count,
+    [System.IO.MemoryStream]$Pending,
+    [System.Collections.ArrayList]$Sink,
+    $Counter
+  )
+  $start = 0
+  while ($start -lt $Count) {
+    $idx = [Array]::IndexOf($Chunk, [byte]10, $start, ($Count - $start))
+    if ($idx -lt 0) {
+      $Pending.Write($Chunk, $start, ($Count - $start))
+      break
+    }
+    if ($idx -gt $start) { $Pending.Write($Chunk, $start, ($idx - $start)) }
+    $lineBytes = $Pending.ToArray()
+    $Pending.SetLength(0)
+    [void]$Sink.Add((New-CapturedLine -Bytes $lineBytes -Counter $Counter))
+    $start = $idx + 1
+  }
+}
+
+# Runs a child process and captures stdout and stderr byte faithfully. The two
+# streams are read in parallel and merged in arrival order, which is what the
+# old "2>&1" pipe did. The result carries the exit code of the child, so the
+# caller does not depend on $LASTEXITCODE any more.
+function Invoke-CapturedProcess {
+  param(
+    [string]$FilePath,
+    [string[]]$Arguments,
+    [string]$WorkingDirectory = ''
+  )
+  $result = [pscustomobject]@{ Ok = $false; Lines = @(); ExitCode = 0; Error = '' }
+  if ([string]::IsNullOrWhiteSpace($FilePath)) { $result.Error = 'file_path_empty'; return $result }
+  $leaf = [IO.Path]::GetExtension($FilePath).ToLowerInvariant()
+  if ($leaf -eq '.cmd' -or $leaf -eq '.bat') {
+    # A command shim is not a program image: the byte route cannot start it,
+    # so the caller keeps the old capture form.
+    $result.Error = 'command_shim_is_not_a_program_image'
+    return $result
+  }
+  $proc = New-Object System.Diagnostics.Process
+  try {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) { $psi.WorkingDirectory = $WorkingDirectory }
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    if (-not (($psi.PSObject.Properties.Name) -contains 'ArgumentList')) {
+      $result.Error = 'argument_list_not_supported_by_this_host'
+      return $result
+    }
+    foreach ($a in @($Arguments)) { [void]$psi.ArgumentList.Add([string]$a) }
+    $proc.StartInfo = $psi
+    [void]$proc.Start()
+  } catch {
+    $result.Error = $_.Exception.Message
+    try { $proc.Dispose() } catch { }
+    return $result
+  }
+
+  $sink = New-Object System.Collections.ArrayList
+  $counter = @{ n = 0 }
+  $outPending = New-Object System.IO.MemoryStream
+  $errPending = New-Object System.IO.MemoryStream
+  $outBuf = New-Object byte[] 8192
+  $errBuf = New-Object byte[] 8192
+  $outTask = $null
+  $errTask = $null
+  $outDone = $false
+  $errDone = $false
+  try {
+    $outTask = $proc.StandardOutput.BaseStream.ReadAsync($outBuf, 0, $outBuf.Length)
+    $errTask = $proc.StandardError.BaseStream.ReadAsync($errBuf, 0, $errBuf.Length)
+    while (-not ($outDone -and $errDone)) {
+      if (-not $outDone -and $outTask.IsCompleted) {
+        $n = [int]$outTask.Result
+        $outTask = $null
+        if ($n -gt 0) {
+          Add-CapturedChunk -Chunk $outBuf -Count $n -Pending $outPending -Sink $sink -Counter $counter
+          $outTask = $proc.StandardOutput.BaseStream.ReadAsync($outBuf, 0, $outBuf.Length)
+        } else { $outDone = $true }
+      }
+      if (-not $errDone -and $errTask.IsCompleted) {
+        $n = [int]$errTask.Result
+        $errTask = $null
+        if ($n -gt 0) {
+          Add-CapturedChunk -Chunk $errBuf -Count $n -Pending $errPending -Sink $sink -Counter $counter
+          $errTask = $proc.StandardError.BaseStream.ReadAsync($errBuf, 0, $errBuf.Length)
+        } else { $errDone = $true }
+      }
+      if (-not ($outDone -and $errDone)) { Start-Sleep -Milliseconds 5 }
+    }
+    if ($outPending.Length -gt 0) {
+      [void]$sink.Add((New-CapturedLine -Bytes $outPending.ToArray() -Counter $counter))
+      $outPending.SetLength(0)
+    }
+    if ($errPending.Length -gt 0) {
+      [void]$sink.Add((New-CapturedLine -Bytes $errPending.ToArray() -Counter $counter))
+      $errPending.SetLength(0)
+    }
+    $proc.WaitForExit()
+    $result.Ok = $true
+    $result.ExitCode = [int]$proc.ExitCode
+    $result.Lines = @(@($sink | Sort-Object -Property seq) | ForEach-Object { [string]$_.text })
+  } catch {
+    $result.Ok = $false
+    $result.Error = $_.Exception.Message
+  } finally {
+    try { $proc.Dispose() } catch { }
+  }
+  return $result
+}
+# --- C28 capture helpers (end) ------------------------------------------------
+
 # Claude Code stores every session under a directory that is named after the
 # working directory of the session, and the desktop client renders exactly that
 # directory as its project list. The name is the path with every character that
@@ -374,7 +530,15 @@ if ($isClaudeCli) {
         $probeArgs = @()
         if ($cliPrefix.Count -gt 0) { $probeArgs += $cliPrefix }
         $probeArgs += '--help'
-        foreach ($h in @(& $exeProbe.Source @probeArgs 2>&1 | ForEach-Object { [string]$_ })) {
+        # C28: the help text of the build is read byte faithfully; the old
+        # capture form stays as the fallback for a host that cannot.
+        $probeCapture = Invoke-CapturedProcess -FilePath $exeProbe.Source -Arguments $probeArgs
+        if ($probeCapture.Ok) {
+          $probeLines = $probeCapture.Lines
+        } else {
+          $probeLines = @(& $exeProbe.Source @probeArgs 2>&1 | ForEach-Object { [string]$_ })
+        }
+        foreach ($h in @($probeLines)) {
           if ($h -match '--max-turns') { $turnsFlagKnown = $true; break }
         }
       } catch {
@@ -458,8 +622,17 @@ if ($AdoptLock) {
   # driver takes a permit as the current holder and hands it over together with
   # its nonce, so a second driver cannot take the lock away from the chain.
   $permitNonce = ''
-  $permitOut = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action prespawn -Stage 0 | ForEach-Object { [string]$_ })
-  $permitExit = $LASTEXITCODE
+  # C28: the permit is read byte faithfully and its exit code comes from the
+  # capture, because the byte route does not set $LASTEXITCODE. The old capture
+  # form stays as the fallback; the nonce regex below is unchanged.
+  $permitCapture = Invoke-CapturedProcess -FilePath (Get-Process -Id $PID).Path -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lockScript, '-Action', 'prespawn', '-Stage', '0')
+  if ($permitCapture.Ok) {
+    $permitOut = $permitCapture.Lines
+    $permitExit = $permitCapture.ExitCode
+  } else {
+    $permitOut = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action prespawn -Stage 0 | ForEach-Object { [string]$_ })
+    $permitExit = $LASTEXITCODE
+  }
   foreach ($permitLine in $permitOut) {
     if ($permitLine -match 'SPAWN_PERMIT ok nonce=(\w+)') { $permitNonce = $matches[1] }
   }
@@ -550,6 +723,7 @@ if (-not $exeCmd) {
   exit 3
 }
 $outLines = @()
+$runExit = 0
 # The runtime must run INSIDE the chain workspace: a headless CLI takes its
 # working directory from the process, and --add-dir only widens the permission
 # scope. A link that starts in the wrong directory reads the wrong repo, writes
@@ -557,7 +731,26 @@ $outLines = @()
 $prevCwd = (Get-Location).Path
 try {
   Set-Location -LiteralPath $WorkspaceDir
-  $outLines = & $exeCmd.Source @cmdArgs 2>&1 | ForEach-Object { [string]$_ }
+  # C28: the output is captured byte faithfully. The old form read the child
+  # bytes through the console code page of this host (936), which turned every
+  # CJK character into mojibake before it reached the output file.
+  $runtimeCapture = Invoke-CapturedProcess -FilePath $exeCmd.Source -Arguments $cmdArgs -WorkingDirectory $WorkspaceDir
+  if ($runtimeCapture.Ok) {
+    $outLines = $runtimeCapture.Lines
+    $runExit = $runtimeCapture.ExitCode
+  } else {
+    # Fallback: the byte route cannot start this executable (a command shim, a
+    # host without ArgumentList). The console encoding is switched to UTF-8 for
+    # the capture, so the child bytes are decoded as UTF-8 there.
+    $prevConsoleEncoding = [Console]::OutputEncoding
+    try {
+      [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+      $outLines = @(& $exeCmd.Source @cmdArgs 2>&1 | ForEach-Object { [string]$_ })
+    } finally {
+      [Console]::OutputEncoding = $prevConsoleEncoding
+    }
+    $runExit = $LASTEXITCODE
+  }
 } catch {
   Release-PreAdoptedLock
   Clear-EphemeralProject
@@ -566,7 +759,9 @@ try {
 } finally {
   Set-Location -LiteralPath $prevCwd
 }
-$runExit = $LASTEXITCODE
+# C28: the exit code of the runtime comes from the capture above. The old read
+# of $LASTEXITCODE stays inside the fallback branch only: the byte route does
+# not set $LASTEXITCODE, so a stale value here would hide a failed run.
 Clear-EphemeralProject
 $outText = ($outLines -join "`n")
 
