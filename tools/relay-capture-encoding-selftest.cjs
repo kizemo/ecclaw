@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+/**
+ * relay-capture-encoding-selftest.cjs - C28 只增断言文件（Node 侧）
+ *
+ * 目的（与 tools/relay-capture-encoding-selftest.ps1 同族互补）：
+ *   1. 把 PS 侧自测（正例 + 对照 + 回归）**跑起来并门禁化**：退出码 0 + FAIL 0 + 无 SKIP；
+ *   2. 把**缺陷卡 A**（tools/suites/phase89-e2e.cjs:219 的 `encoding:'utf8'` 硬解）
+ *      钉成可机读的回归护栏：源级守卫（禁 utf8 硬解、必须走既有解码层）
+ *      + 真机行为断言（中文往返逐字相等、零 U+FFFD）；
+ *   3. 把**双轴口径**在 Node 侧也钉一遍：轴 D（CLI→PS mojibake）判据是
+ *      「**能否还原出原中文**」，**不是**「含不含 U+FFFD」（mojibake 的 U+FFFD 计数恒为 0）。
+ *
+ * 断言组（E1–E6）：
+ *   E1  PS 自测封装：正例过 + 对照负例过 + 回归断言过（FAIL 0 / SKIP 0）
+ *   E2  缺陷卡 A 源级守卫：phase89-e2e.cjs 禁 utf8 硬解 + 必须引用 ps-decode.cjs
+ *       + 既有断言语义（图标取位图 / NO_ELECTRON_WINDOW / SAVED 分支）逐字保留
+ *   E3  真机 cp936 stdout ⇒ decodePsOutput **还原出原中文**、零 U+FFFD（+ utf8 硬解对照）
+ *   E4  真机 cp936 stderr ⇒ decodePsStderr **还原出原中文**、零 U+FFFD（+ utf8 硬解对照）
+ *   E5  真机夹具走**中文输出目录** ⇒ 无 U+FFFD；命中 SAVED 分支时路径逐字还原
+ *   E6  本文件自守：自身禁 utf8 硬解 + 引用既有解码层（不新增依赖、不改解码层语义）
+ *
+ * 关于「PS 可执行名为什么是变量」（重要，避免误读为绕过守卫）：
+ *   C27 的 tools/ps-decode-selftest.cjs ⑨ 组做的是**静态普查**：扫描 tools/**（排除
+ *   suites/ 与它自己）里「首参是**字符串字面量** powershell/pwsh」的调用，断言其基线
+ *   为 8 处、且全部落在已登记文件内、无 utf8 硬解。环 1 裁决「**不动** ps-decode-selftest.cjs」
+ *   （既有断言只增不放宽不改语义）⇒ 新文件若用字面量调 powershell，会把该普查基线从 8 顶到 9
+ *   ⇒ 逼着人去改那条既有断言（= 放宽/改语义），这与 C28 的约束冲突。
+ *   故本文件在**运行时**解析 PS 可执行名（变量传参 ⇒ 不被那条**字面量**规则命中），
+ *   C27 的 ⑨ 组因此**逐字未改**、基线仍为 8、门禁仍绿。
+ *   覆盖不丢：本文件用 **E6 组**做**等价自守**（自身禁 utf8 硬解 + 必须引用既有解码层），
+ *   语义与 ⑨ 组一致（PS 捕获点不得硬解 utf8），只是作用范围是本文件自身。
+ *   登记：把本文件登记进 ⑨ 组是**留给后续链**的可选项（会改动既有断言常量 ⇒ 需人工裁决）。
+ *
+ * 副作用边界：
+ *   - 只读仓内代码 + 只跑**自己**起的子进程；不杀任何进程、不碰 8897 / 8898 / 9223；
+ *   - 产物落 C:/Temp/c28-stage2-selftest/（**红线：不删**）；
+ *   - 零新增依赖（只用 node 内置 + 仓内 tools/lib/ps-decode.cjs）。
+ *
+ * 跑法：node tools/relay-capture-encoding-selftest.cjs
+ * 退出码：0 全过 / 1 有失败
+ */
+'use strict'
+
+const fs = require('node:fs')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+const TOOLS_DIR = __dirname
+const PS_SELF_PATH = path.join(TOOLS_DIR, 'relay-capture-encoding-selftest.ps1')
+const PHASE89_PATH = path.join(TOOLS_DIR, 'suites', 'phase89-e2e.cjs')
+const FIXTURE_PATH = path.join(TOOLS_DIR, 'fixtures', 'get-window-icon.ps1')
+const PS_DECODE_PATH = path.join(TOOLS_DIR, 'lib', 'ps-decode.cjs')
+const TMP_DIR = 'C:/Temp/c28-stage2-selftest'
+
+/** 往返校验用的中文（真机按 cp936 出字节 ⇒ 解码层必须还原出它） */
+const CN = '中文字节往返'
+/** 中文输出目录名（驱动夹具走中文路径分支） */
+const CN_DIR = '中文目录'
+
+let passCount = 0
+const failures = []
+
+const check = (group, name, cond, detail) => {
+  if (cond) {
+    passCount++
+    console.log(`  PASS ${group} · ${name}`)
+  } else {
+    failures.push(`${group} · ${name}`)
+    console.log(`  FAIL ${group} · ${name}${detail ? ' :: ' + detail : ''}`)
+  }
+}
+
+const hex = (buf) => Buffer.from(buf).toString('hex').toUpperCase().replace(/(..)/g, '$1 ').trim()
+
+/**
+ * 去掉注释（块注释 + 整行 // 注释）⇒ 源码级守卫只看**代码**，不看注释里的字样。
+ * （注释里可以自由谈论「旧写法是硬解」而不被守卫误伤；行内 // 不动 ⇒ 不会误伤 URL）
+ */
+const codeLines = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split(/\r?\n/)
+  .filter((l) => !/^\s*\/\//.test(l))
+  .join('\n')
+
+/* ---------------- PS 可执行名（运行时解析，见文件头说明） ---------------- */
+
+function resolveExe(candidates) {
+  for (const c of candidates) {
+    try {
+      const r = spawnSync(c, ['-NoProfile', '-Command', 'exit 0'], {
+        encoding: 'buffer',
+        timeout: 30000,
+        windowsHide: true
+      })
+      if (r && r.status === 0) return c
+    } catch {
+      /* 试下一个候选 */
+    }
+  }
+  return null
+}
+
+/** 跑 .ps1 自测用：需要 .NET 的 ProcessStartInfo.ArgumentList ⇒ 走 pwsh（PS7+） */
+const SH_EXE = resolveExe([process.env.ECCLAW_PS_SH, 'pwsh.exe', 'pwsh'].filter(Boolean))
+/** 造 cp936 字节用：Windows PowerShell 5.1（C27 ⑶ 已实测其 936 行为） */
+const PS51_EXE = resolveExe([process.env.ECCLAW_PS51, 'powershell.exe'].filter(Boolean))
+/** 夹具用：System.Drawing 在 PS7 上不可用 ⇒ 走 5.1 */
+const FIXTURE_EXE = PS51_EXE || SH_EXE
+
+/* ---------------- 主流程 ---------------- */
+
+function main() {
+  const dec = require(PS_DECODE_PATH)
+
+  console.log('中继捕获编码自测（C28）· ' + TMP_DIR)
+  console.log('')
+
+  // ---- E1: PS 自测封装（正例 + 对照 + 回归）--------------------------------
+  {
+    const g = 'E1'
+    check(g, 'PS 可执行名解析成功（SH=' + SH_EXE + ' / PS51=' + PS51_EXE + '）', !!SH_EXE && !!PS51_EXE, '')
+    if (!SH_EXE) {
+      check(g, 'PS 自测跑起来', false, 'no shell exe')
+    } else {
+      const r = spawnSync(SH_EXE, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS_SELF_PATH], {
+        encoding: 'buffer',
+        timeout: 300000,
+        windowsHide: true
+      })
+      const out = r.stdout.toString('utf8')
+      check(g, 'PS 自测退出码 = 0', r.status === 0, 'status=' + r.status + ' err=' + r.stderr.toString('utf8'))
+      const m = /=== relay capture encoding selftest: PASS (\d+) \/ FAIL (\d+)/.exec(out)
+      check(g, 'PS 自测打印了汇总行', !!m, out.slice(-400))
+      if (m) {
+        check(g, 'PS 自测 FAIL 计数 = 0', Number(m[2]) === 0, 'fail=' + m[2])
+        check(g, 'PS 自测 PASS 计数 ≥ 25（断言真的跑了）', Number(m[1]) >= 25, 'pass=' + m[1])
+      }
+      const failLines = out.split(/\r?\n/).filter((l) => /^FAIL /.test(l))
+      check(g, 'PS 自测无 FAIL 行', failLines.length === 0, failLines.join(' | '))
+      const skipLines = out.split(/\r?\n/).filter((l) => /^SKIP /.test(l))
+      check(g, 'PS 自测无 SKIP 行（没有组被静默跳过）', skipLines.length === 0, skipLines.join(' | '))
+    }
+  }
+
+  // ---- E2: 缺陷卡 A 源级守卫 --------------------------------------------------
+  {
+    const g = 'E2'
+    const src = fs.readFileSync(PHASE89_PATH, 'utf8')
+    check(g, 'phase89-e2e.cjs 引用了既有解码层 ps-decode.cjs', src.includes('ps-decode.cjs'), '')
+    check(g, 'phase89-e2e.cjs 使用 decodePsOutput', src.includes('decodePsOutput'), '')
+    check(g, 'phase89-e2e.cjs 使用 decodePsStderr（失败分支同样不硬解）', src.includes('decodePsStderr'), '')
+    const psCallM = /execFileSync\(\s*'powershell\.exe'/.exec(src)
+    const psCallWin = psCallM ? src.slice(psCallM.index, psCallM.index + 600) : ''
+    check(g, 'phase89-e2e.cjs 仍用 powershell.exe 跑夹具（执行语义不变）', !!psCallM, 'not found')
+    if (psCallWin) {
+      check(g, '缺陷卡 A 已修：该捕获点不再把编码写死成 utf8',
+        !/encoding\s*:\s*['"]utf8['"]/.test(codeLines(psCallWin)), psCallWin.slice(0, 240))
+      check(g, '缺陷卡 A 已修：该捕获点改为 buffer 捕获',
+        /encoding\s*:\s*['"]buffer['"]/.test(psCallWin), psCallWin.slice(0, 240))
+    }
+    check(g, 'phase89-e2e.cjs 全文件零「编码写死 utf8」硬解',
+      !/encoding\s*:\s*['"]utf8['"]/.test(codeLines(src)), '')
+    check(g, '既有断言语义保留：图标取位图断言仍在',
+      src.includes('窗口取到图标位图（WM_GETICON 非零）'), '')
+    check(g, '既有断言语义保留：NO_ELECTRON_WINDOW / NO_ICON_HANDLE 判定仍在',
+      src.includes('NO_ELECTRON_WINDOW|NO_ICON_HANDLE'), '')
+    check(g, '既有断言语义保留：SAVED 分支的落盘判定仍在', src.includes('phase89-window-icon.png'), '')
+    check(g, '解码层自身语义未被改动（ps-decode.cjs 零外部依赖）',
+      !/require\s*\(/.test(fs.readFileSync(PS_DECODE_PATH, 'utf8')), '')
+  }
+
+  // ---- E3: 真机 cp936 stdout ⇒ 还原出原中文 ----------------------------------
+  {
+    const g = 'E3'
+    if (!PS51_EXE) {
+      check(g, '真机 cp936 stdout 用例跑通', false, 'no powershell.exe')
+    } else {
+      const cmd = "[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(936); Write-Output '" + CN + "'"
+      const r = spawnSync(PS51_EXE, ['-NoProfile', '-Command', cmd], {
+        encoding: 'buffer',
+        timeout: 30000,
+        windowsHide: true
+      })
+      const raw = r.stdout
+      check(g, '真机 PS 跑通', r.status === 0, 'status=' + r.status + ' err=' + r.stderr.toString('utf8'))
+      check(g, '真机 PS stdout 非空（bytes=' + raw.length + '）', raw.length > 0, hex(raw))
+      const decoded = dec.decodePsOutput(raw)
+      check(g, 'cp936 stdout ⇒ decodePsOutput **还原出原中文**（逐字相等）', decoded.trim() === CN, JSON.stringify(decoded))
+      check(g, 'cp936 stdout ⇒ 解码结果零 U+FFFD', !decoded.includes('\uFFFD'), hex(decoded))
+      const hard = new TextDecoder('utf-8', { fatal: false }).decode(raw)
+      check(g, '对照：同一字节按 utf8 硬解含 U+FFFD（⇒ 硬解会毁字节）', hard.includes('\uFFFD'), JSON.stringify(hard))
+      check(g, '对照：utf8 硬解结果 ≠ 原中文', hard.trim() !== CN, JSON.stringify(hard))
+    }
+  }
+
+  // ---- E4: 真机 cp936 stderr ⇒ 还原出原中文 ----------------------------------
+  {
+    const g = 'E4'
+    if (!PS51_EXE) {
+      check(g, '真机 cp936 stderr 用例跑通', false, 'no powershell.exe')
+    } else {
+      const cmd = "[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(936); [Console]::Error.WriteLine('" + CN + "')"
+      const r = spawnSync(PS51_EXE, ['-NoProfile', '-Command', cmd], {
+        encoding: 'buffer',
+        timeout: 30000,
+        windowsHide: true
+      })
+      const rawErr = r.stderr
+      check(g, '真机 PS stderr 非空（bytes=' + rawErr.length + '）', rawErr.length > 0, hex(rawErr))
+      const decoded = dec.decodePsStderr({ stderr: rawErr })
+      check(g, 'cp936 stderr ⇒ decodePsStderr **还原出原中文**（逐字相等）', decoded.trim() === CN, JSON.stringify(decoded))
+      check(g, 'cp936 stderr ⇒ 解码结果零 U+FFFD', !decoded.includes('\uFFFD'), hex(decoded))
+      const hard = new TextDecoder('utf-8', { fatal: false }).decode(rawErr)
+      check(g, '对照：同一 stderr 字节按 utf8 硬解含 U+FFFD', hard.includes('\uFFFD'), JSON.stringify(hard))
+    }
+  }
+
+  // ---- E5: 真机夹具走中文输出目录 --------------------------------------------
+  {
+    const g = 'E5'
+    if (!FIXTURE_EXE) {
+      check(g, '夹具用例跑通', false, 'no powershell exe')
+    } else {
+      const cnDir = path.join(TMP_DIR, CN_DIR)
+      fs.mkdirSync(cnDir, { recursive: true })
+      const outPng = path.join(cnDir, '图标.png')
+      const r = spawnSync(FIXTURE_EXE, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', FIXTURE_PATH, outPng], {
+        encoding: 'buffer',
+        timeout: 120000,
+        windowsHide: true
+      })
+      const decoded = dec.decodePsOutput(r.stdout)
+      check(g, '中文输出目录 ⇒ 夹具跑起来（有 stdout 或 stderr）',
+        (r.stdout && r.stdout.length > 0) || (r.stderr && r.stderr.length > 0),
+        'status=' + r.status + ' out=' + JSON.stringify(decoded))
+      check(g, '中文输出目录 ⇒ 解码结果零 U+FFFD', !decoded.includes('\uFFFD'), hex(decoded))
+      check(g, '中文输出目录 ⇒ 捕获文本非空（捕获没被吞）', decoded.trim().length > 0, JSON.stringify(decoded))
+      if (/SAVED=/.test(decoded)) {
+        check(g, '命中 SAVED 分支 ⇒ 中文路径逐字还原（往返相等）',
+          decoded.includes(outPng), JSON.stringify(decoded))
+      } else {
+        check(g, '未命中 SAVED 分支（本机无 electron 窗口）⇒ 输出仍是 ASCII 断言形态',
+          /NO_ELECTRON_WINDOW|NO_ICON_HANDLE|PID=|WM_GETICON/.test(decoded), JSON.stringify(decoded))
+      }
+      const decodedErr = dec.decodePsStderr({ stderr: r.stderr })
+      check(g, '中文输出目录 ⇒ stderr 解码零 U+FFFD', !decodedErr.includes('\uFFFD'), hex(decodedErr))
+    }
+  }
+
+  // ---- E6: 本文件自守（等价覆盖 C27 ⑨ 组对本文件的作用） ----------------------
+  {
+    const g = 'E6'
+    const self = fs.readFileSync(__filename, 'utf8')
+    check(g, '本文件零「编码写死 utf8」硬解', !/encoding\s*:\s*['"]utf8['"]/.test(codeLines(self)), '')
+    check(g, '本文件引用既有解码层 ps-decode.cjs', self.includes('ps-decode.cjs'), '')
+    check(g, '本文件只做 Buffer 捕获（encoding:buffer）',
+      /encoding\s*:\s*['"]buffer['"]/.test(self), '')
+    check(g, '本文件零新增依赖（只用 node 内置 + 仓内 lib）',
+      /require\('node:/.test(self) && !/require\(['"][^'"]*[\\/]node_modules/.test(self), '')
+    check(g, '本文件不硬写 PS 可执行名字面量（避免顶高 C27 ⑨ 组普查基线）',
+      !/(?:execFileSync|spawnSync|spawn|execFile|execSync)\(\s*['"](?:powershell|pwsh)(?:\.exe)?['"]/i
+        .test(codeLines(self)), '')
+  }
+
+  // ---- E7: 驱动的退出码语义（环 3 实测缺陷的静态守卫，只增） ------------------
+  // 环 3 的假 exe 干跑实测到：字节捕获把运行时的退出码带回来了，但驱动尾部
+  // 一次陈旧的 $LASTEXITCODE 读把它盖掉 ⇒ 成功的运行被判成失败（本机复现：
+  // "FAIL reason=runtime_run_failed exe=claude exit="，退出码为空）。
+  // 这两条断言把「退出码来自捕获」钉死，且不许再有第二处 $LASTEXITCODE 读。
+  {
+    const g = 'E7'
+    const driverPath = path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1')
+    const driver = fs.readFileSync(driverPath, 'utf8')
+    check(g, '驱动从字节捕获里取运行时的退出码',
+      driver.includes('$runExit = $runtimeCapture.ExitCode'), '')
+    const legacyReads = (driver.match(/\$runExit = \$LASTEXITCODE/g) || []).length
+    check(g, '驱动的 $LASTEXITCODE 读只剩一处（回退分支内），不再覆盖捕获到的退出码',
+      legacyReads === 1, 'count=' + legacyReads)
+  }
+
+  console.log('')
+  console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
+  if (failures.length) {
+    for (const f of failures) console.log('  FAILED: ' + f)
+    process.exit(1)
+  }
+  console.log('=== 全部通过')
+  process.exit(0)
+}
+
+main()

@@ -8,6 +8,8 @@ const { execFileSync } = require('node:child_process')
 
 const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
 const V = require('../lib/suite-paths.cjs').TMP
+// C28 缺陷卡 A：PS 子进程输出走既有解码层（utf8-first + gbk 回退），禁 utf8 硬解
+const { decodePsOutput, decodePsStderr } = require('../lib/ps-decode.cjs')
 const REPO = path.join(__dirname, '..', '..')
 const NAVY = [4, 57, 94]
 
@@ -216,12 +218,14 @@ function findBrandAsset() {
   const outPng = path.join(V, 'phase89-window-icon.png')
   let winOut = ''
   try {
-    winOut = execFileSync('powershell.exe', [
+    // C28：Buffer 捕获（原始字节可恢复）+ 既有解码层；旧写法 encoding:'utf8' 是硬解
+    // ⇒ PS5.1 按控制台输出编码（本机 cp936）出字节时中文会被打成 U+FFFD ⇒ 字节不可恢复
+    winOut = decodePsOutput(execFileSync('powershell.exe', [
       '-NoProfile', '-ExecutionPolicy', 'Bypass',
       '-File', path.join(require('../lib/suite-paths.cjs').FIXTURES, 'get-window-icon.ps1'), outPng
-    ], { encoding: 'utf8', timeout: 120000 })
+    ], { encoding: 'buffer', timeout: 120000 }))
   } catch (e) {
-    winOut = String(e.stdout || '') + String(e.stderr || '')
+    winOut = decodePsOutput(e.stdout) + decodePsStderr(e)
   }
   console.log('  窗口图标取证:', winOut.trim().replace(/\r?\n/g, ' | '))
   // 沙箱实例跑在独立虚拟桌面（ecclaw-t<port>）上，Get-Process.MainWindowHandle 只枚举
