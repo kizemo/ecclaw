@@ -1,8 +1,8 @@
-# C33 环 2 产物：实施（驱动追加一行 SPAWN_HINT_V1 + 既有自测只增断言）
+# C34 环 2 产物：实施（新增唯一新文件 tools/relay-lock-recover.cjs + 既有两套自测只增断言）
 
-> 链 `relay-chain-20261206-002206` · 环 2 / 4 · session `71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab` · tag `[1206-0022]`
-> 承接 `docs/relay/stage-1-inventory.md`（环 1 裁定，authoritative）。本环只做环 1 §5 交底里已裁定的实施动作，不新增裁定。
-> C32 同名产物已先复制为 `docs/relay/stage-2-c32-inventory.md`（复制不删原件）。
+> 链 `relay-chain-20261206-133009` · 环 2 / 4 · session `01a249d8-5ee4-7cea-8537-c2f7d4a13e7a` · tag `[1206-1330]`
+> 承接 `docs/relay/stage-1-inventory.md`（环 1 裁定，authoritative）。本环只做环 1 §5 交底里已裁定的实施动作，不新增裁定；两处与环 1 文字口径的冲突按环 1 §3 已记的两条裁定执行（见 §3）。
+> C33 同名产物已先复制为 `docs/relay/stage-2-c33-inventory.md`（复制不删原件；sha256 与原件逐字相同）。
 
 ---
 
@@ -11,217 +11,152 @@
 | 项 | 实测值 |
 |---|---|
 | `docs/relay.json` status | `running`，`current_stage=2`，`max_stages=4` |
-| 台账 sha256（append_stage 提交前） | `5304198D…`（截断显示） |
-| 台账 sha256（append_stage 提交后） | `F1A189B302407B27502453711D94B87D7CDB162BD9D9DC1FE267068B9AE7E842` |
-| append_stage 提交回执 | `LEDGER_COMMITED before=5304198D… after=F1A189B3… stages=1->2` |
-| 链锁 | `docs/relay/.relay.lock` LIVE，持有者 = 本环 session；起环时已 renew 一次 |
-| 自测基线（本环开工时） | `relay-capture-encoding-selftest.ps1` = **80 PASS / 0 FAIL**；同名 `.cjs` = **54 PASS / 0 FAIL** |
-| 驱动基线（环 1 取证） | `relay-spawn.ps1` sha256 `c9d5be314a4dd9901723c56f9116c867e9e3ec4c609f90531ec54eab8ba54e76`，ASCII text（无 BOM、无 CR、LF） |
+| 台账 sha256（append_stage 提交前） | `5E6F006AFBBC9B797A55521AB9FCFBFFCD577950DCF2ADA547B59B568310A183` |
+| 链锁 | `docs/relay/.relay.lock` LIVE，持有者 = 本环 session；起环后已 renew 一次（`LOCK_RENEWED … ttl_s=1800`） |
+| 自测基线（环 1 取证） | `relay-capture-encoding-selftest.ps1` = **109 PASS / 0 FAIL**；同名 `.cjs` = **73 PASS / 0 FAIL** |
+| 驱动 sha256（环 1 取证，只读） | `EBA96A80882B23F5703A2D8DD339BD3A3781E4225DFBD6487F31B21225523507` |
+| 锁脚本 sha256（环 1 取证，只读） | `E6720164D93E2027E96A6441466547F330986D8D9C7E815F51F0EC0318EE77F4` |
 
-本环写集（已通过 `relay-ledger.ps1 -Action append_stage` 登记进台账 stage 2）：
+本环写集（环 1 §3 登记行 2）：
 
 ```
-docs/relay/relay-spawn.ps1
+tools/relay-lock-recover.cjs
 tools/relay-capture-encoding-selftest.ps1
 tools/relay-capture-encoding-selftest.cjs
 docs/relay/stage-2-inventory.md
-docs/relay/stage-2-c32-inventory.md
-docs/relay/c33-stage2-append.json
-docs/relay/c33-stage2-done.json
+docs/relay/stage-2-c33-inventory.md
+docs/relay/c34-stage2-append.json
+docs/relay/c34-stage2-done.json
 docs/relay/next-relay-prompt.txt
 ```
 
 `ledger_docs_append` = `docs\relay\stage-2-inventory.md`。
 
----
-
-## 1. 驱动改动（唯一豁免文件，只加一行）
-
-`docs/relay/relay-spawn.ps1` 在 `:666` 既有自由文本行**之后**追加**恰好一行**：
-
-```
-    Say ("SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>")
-```
-
-`git diff` 实测（收尾时复读）：
-
-```
-diff --git a/docs/relay/relay-spawn.ps1 b/docs/relay/relay-spawn.ps1
-@@ -664,6 +664,7 @@ if ($AdoptLock) {
-     Say ("SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>")
-+    Say ("SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>")
-   }
-```
-
-- 既有自由文本行**逐字保留未改**（diff 只显示 1 行插入，无删除、无修改）。
-- 文件改动后 sha256 = `EBA96A80882B23F5703A2D8DD339BD3A3781E4225DFBD6487F31B21225523507`，仍为 ASCII text（无 BOM、无 CR、LF）。
-- 落点仍在 `AdoptLock` 的**锁 FREE 分支**（`chainLockHolder` 为空的 else 分支），锁 / permit / 台账 / 退出码语义零改动。
-- 豁免依据：`docs/RELAY-ADAPTATION.md` §10（环 1 登记：唯一豁免文件、唯一允许动作 = 追加一行 `SPAWN_HINT_V1`）。**未越界**：除该行外驱动零改动。
+本环写集里**唯一新增的产品外文件**是 `tools/relay-lock-recover.cjs`；其余两套自测**只增断言**，既有断言一行未改、一条未放宽。
 
 ---
 
-## 2. canonical 行与环 1 R1–R8 的落实对照
+## 1. 新增 `tools/relay-lock-recover.cjs`（链锁缺失恢复器 · 消费方）
 
-canonical（环 1 §3.1 裁定，本环逐字落地）：
+### 1.1 定位
 
-```
-SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>
-```
+C33 在 `docs/relay/relay-spawn.ps1` 留了一行机器可读出口 `SPAWN_HINT_V1 …`（环 1 取证：截至 C33 收官，**零消费方**）。本工具是它的**第一个真实消费方**：把驱动在「链锁缺失导致起环失败」时打印的那行 hint，解析、严格校验，然后**替人把链锁补上**，让驱动重跑不再撞 `lock_prespawn_failed`。
 
-| 规则 | 内容 | 本环落实 |
-|---|---|---|
-| R1 前缀 | 首 token 逐字等于 `SPAWN_HINT_V1`，其后 `key=value` 以单空格分隔 | 驱动行逐字满足；解析器首 token 精确比对，不匹配 → `bad_prefix` |
-| R2 键集 | 恰好 `reason`/`holder`/`action`/`hint_argv`，各一次，无多余键 | 解析器取键集合 + 重复计数比对，不符 → `bad_key_set` |
-| R3 键序 | 固定 `reason`→`holder`→`action`→`hint_argv` | 解析器按序比对位置，不符 → `bad_key_order`（不靠位置猜键名） |
-| R4 值内禁空格 | 每 token 整匹配 `^[a-z_]+=[^ ]*$`，值可空（`holder=`），键不得缺 | 逐 token 正则整串匹配，不符 → `bad_token_shape` |
-| R5 argv 分隔 | `hint_argv` 值按 `|` 切分，每项内无空格、项内不再含 `|` | 切分后逐项判，违规 → `bad_hint_argv` |
-| R6 位置 | 紧跟既有 `SPAWN_HINT reason=chain_lock_absent` 行之后，分支内恰好一次 | 驱动源码内 `SPAWN_HINT_V1 ` 出现次数 = 1；I1 组断言「V1 行紧跟自由文本行」 |
-| R7 语义零增量 | 只描述既有局面，锁/permit/台账/退出码不变 | 假仓实跑：驱动仍 exit 3，锁侧仍 `missing_session` + exit 6 |
-| R8 信息映射 | `reason`/`holder`/`action`/`hint_argv` 与既有行逐项对应 | `hint_argv` = 既有行 `hint=` 值按空格切分后用 `|` 连接（项序不变）；`holder` 恒空串 |
+### 1.2 CLI（承环 1 §2.2）
 
----
-
-## 3. 解析器契约（两份自测各自实现，同规则）
-
-### 3.1 失败码（环 1 §3.4 裁定，两份自测一致）
-
-| 码 | 触发 |
+| 参数 | 语义 |
 |---|---|
-| `bad_prefix` | 首 token 不是 `SPAWN_HINT_V1` |
-| `bad_token_count` | token 数 ≠ 5（1 前缀 + 4 键值） |
-| `bad_token_shape` | 任一 token 不匹配 `^[a-z_]+=[^ ]*$`（含值内空格） |
-| `bad_key_set` | 键集不符 / 键重复 / 多余键 |
-| `bad_key_order` | 键序不符 |
-| `bad_hint_argv` | `hint_argv` 为空，或切分后任一项内含空格 |
+| `--driver-output <path>` | 从驱动 stdout 文件读 hint 行 |
+| `--stdin` | 从 stdin 读 hint 行（与 `--driver-output` **互斥**，同给即 usage 错） |
+| `--session-id <id>` | 缺省取台账 `next_session_id`（**只读**台账，不写） |
+| `--stage <n>` | 必填，必须是纯数字整数 |
+| `--title <title>` | 必填 |
+| `--lock-script <path>` | 缺省取仓库内 `docs/relay/relay-lock.ps1`；必须是**绝对路径、存在、是文件、basename 恰为 `relay-lock.ps1`** |
+| `--ledger <path>` | 台账路径（只读） |
+| `--dry-run` | 只解析 + 校验，**不执行 acquire** |
 
-判定顺序（两份实现同序，便于对拍）：`prefix → shape → key-set(去重+多余) → key-order → hint_argv → token-count`。
+### 1.3 解析规则（承环 1 §2.3，逐条继承 C33 R1–R8）
 
-> 说明：把「键集」放在「键序」之前，是让**缺键**样本（N1）稳定落到 `bad_key_set` 而不是被误判成顺序问题；token 数放最后兜底，因为前缀不符时 token 数也可能同时不符。
+- 输入里**恰好一行**以 `SPAWN_HINT_V1 ` 开头的行；零行 → `no_hint_line`，两行及以上 → `multiple_hint_lines`。
+- 行内按**空格**切 token；前缀 token 必须是 `SPAWN_HINT_V1`（否则 `bad_prefix`）。
+- token 总数必须恰为 5（否则 `bad_token_count`）。
+- 4 个 `key=value` token 必须**逐字匹配**固定键序 `reason`、`holder`、`action`、`hint_argv`（否则 `bad_key_set` / `bad_key_order`）。
+- 每个 value 内**禁止再出现空格**（否则 `bad_token_shape`）。
+- `hint_argv` 的值用 `|` 分隔成 argv 数组。
 
-### 3.2 两份实现的分工
+失败码沿用 C33 原样，不新增第二种方言：`bad_prefix` / `bad_token_count` / `bad_token_shape` / `bad_key_set` / `bad_key_order` / `bad_hint_argv`。
 
-| | `.ps1` 自测 | `.cjs` 自测 |
-|---|---|---|
-| 解析器 | `Parse-SpawnHintV1`（PowerShell 函数） | 纯 JS 解析器（E10 组内联） |
-| 源码不变量（P1/P2、位置、自由文本保留） | I1 组 | E10 组 |
-| 负例 N1–N5（判定级红） | I2 组 | E10 组 |
-| 运行时真跑驱动（P3） | J1 组（假仓真跑） | **不做**（见下） |
+### 1.4 fail-closed 校验表（承环 1 §2.4）
 
-**为什么 `.cjs` 不 spawn PS**：`tools/ps-decode-selftest.cjs` ⑨ 组对 PS 捕获点的字面量普查基线**恒为 8**；在 `.cjs` 里起子进程跑 PowerShell 会顶高该基线、打破别的门禁。因此运行时验证（P3）只落在 `.ps1` 自测，`.cjs` 做源码级 + 解析器级断言。此为环 1 §7 裁定的延续，非本环新增。
+执行前 12 步有序校验，**任何一步不过就只输出拒绝结论、绝不执行 acquire**。核心几条：
 
----
+| 检查 | 不过时的 `detail` |
+|---|---|
+| `reason` 必须是 `chain_lock_absent` | `bad_reason` |
+| `action` 必须是 `acquire_the_chain_lock_before_respawn` | `bad_action` |
+| `hint_argv` 解析出的 argv 必须**逐字**符合 `relay-lock.ps1\|-Action\|acquire\|-SessionId\|<id>\|-Stage\|<n>\|-Title\|<title>` 形状 | `bad_hint_argv` |
+| argv 里若仍残留 `<target-id>` / `<n>` / `<title>` 之类占位符 | `placeholder_not_substituted` |
+| hint 里若是**真值**而非占位符，则必须与消费方解析出的 `<id>` / `<n>` / `<title>` **逐字相等** | `value_mismatch` |
+| lock-script 必须绝对、存在、是文件、basename 为 `relay-lock.ps1` | `bad_lock_script` |
+| 真正 acquire 失败 | `lock_acquire_failed` |
 
-## 4. 正负例落点（环 1 §4 全部落地）
+### 1.5 执行边界（承环 1 §2.6）
 
-正例：
+- **绝不 exec hint 文本本身**——hint 里的任何字符都不会被当成命令。
+- argv 以**参数数组**拼装，**不过 shell** ⇒ 无命令注入面。
+- PowerShell 可执行名**运行时解析**（`ECCLAW_PS_SH` → `pwsh.exe` → `pwsh`），源码里**不出现字面量** ⇒ `ps-decode-selftest` 第 ⑹ 组「字面捕获点普查」仍是 **8**，基线不动。
+- PowerShell 输出按**字节**捕获，经仓库内唯一真源 `tools/lib/ps-decode.cjs` 解码 ⇒ 沿用 C28 起的编码纪律（反演逐字相等，U+FFFD 恒 0 无鉴别力）。
+- 调用的固定形态：`pwsh -NoProfile -ExecutionPolicy Bypass -File <lock-script> -Action acquire -SessionId <id> -Stage <n> -Title <title>`。
 
-| 编号 | 落点 | 断言 |
-|---|---|---|
-| P1 | I1（.ps1）/ E10（.cjs） | 驱动源码里 `SPAWN_HINT_V1 ` 恰好出现 **1** 次 |
-| P2 | I1 / E10 | 该行（用 `Say \("([^"]*)"\)` 取出打印文本）**逐字等于** canonical |
-| P3 | J1（仅 .ps1） | 假仓 + `-Execute -AdoptLock` 真跑 ⇒ 输出里恰好一行 `SPAWN_HINT_V1`，解析器判绿，四键齐全、值内无空格 |
+### 1.6 输出契约（承环 1 §2.7）
 
-另加断言（只增，不改既有断言语义）：
-- I1/E10：既有自由文本 `SPAWN_HINT ` 行仍存在且**仅 1 次**；V1 行**紧跟其后**；四键顺序固定；各值内无空格。
-- E10：额外断言驱动**实印**的那一行（源码里 `Say ("...")` 的实参）经解析器判绿。
+单行 JSON，键**固定顺序**：`ok` / `reason` / `action` / `acquired` / `exit` / `session_id` / `stage` / `detail`。
 
-负例（判定级红绿，非「文本里没有」式空判）：
-
-| 编号 | 畸形样本 | 期望码 | .ps1 | .cjs |
-|---|---|---|---|---|
-| N1 | 缺键 | `bad_key_set` | ✅ | ✅ |
-| N2 | 值内含空格 | `bad_token_shape` | ✅ | ✅ |
-| N3 | 错序 | `bad_key_order` | ✅ | ✅ |
-| N4 | 前缀错（V2） | `bad_prefix` | ✅ | ✅ |
-| N5 | 多余键 `extra=1` | `bad_key_set` | ✅ | ✅ |
-
-每条负例都断言「解析器返回红 **且** 错误码非空」，并额外断言错误码等于期望码。
+工具退出码：`0` = 已 acquire；`2` = 用法错；`3` = 校验拒绝（未执行任何 acquire）；`4` = acquire 执行失败。
 
 ---
 
-## 5. 本环实测数字
+## 2. 既有自测只增断言（不新建重叠套件、不放宽既有断言）
 
-| 项 | 基线 | 本环 | 结果 |
-|---|---|---|---|
-| `tools/relay-capture-encoding-selftest.ps1` | 80 / 0 | **109 / 0** | +29，exit 0 |
-| `tools/relay-capture-encoding-selftest.cjs` | 54 / 0 | **73 / 0** | +19，exit 0，末行 `=== 全部通过` |
-| `tools/ps-decode-selftest.cjs` | 35 / 0 | **35 / 0** | 普查基线仍为 8，未被顶高 |
-| `tools/relay-chain-guard.cjs charcheck`（3 个改动文件） | — | 3 × `CHAR_OK` | utf8 / U+FFFD / BOM / CR / control / group_label 全过 |
-| `tools/relay-chain-guard.cjs writeset --stage=2` | — | `WRITESET_OK mode=cumulative stage=2 checked=9 exempt=7 ignored=0` | 本环改动文件全在写集内 |
+### 2.1 `tools/relay-capture-encoding-selftest.ps1`（109 → **158 PASS / 0 FAIL**，+49）
 
-新增 29 / 19 条断言的分布：`.ps1` = I1（源码不变量）+ I2（5 条负例）+ J1（运行时假仓，含多段断言）；`.cjs` = E10（源码不变量 + 解析器 + 5 条负例）。**既有断言一条未删、一条未放宽**（两组自测首轮运行即全绿，计数变化全部来自新组）。
+新增组：`K1`–`K5`、`L1`、`L2`。
 
----
+- `K1` 正例 P1：把驱动 canonical 行喂进去 ⇒ 工具**真的 acquire** 成功，假仓 `.relay.lock` 被创建，holder / stage / title 与输入逐字相符。
+- `K2` 正例 P2：`--dry-run` ⇒ 结论 `ok=true` 但**不产生锁文件**。
+- `K3` 正例 P3：不给 `--session-id` ⇒ 从台账 `next_session_id` 取到。
+- `K4` 负例 N1–N14：逐条喂坏形状（缺键 / 值含空格 / 键序错 / 前缀错 / 多键 / reason 非链锁缺失 / action 非 acquire / argv 形状不符 / 占位符未替换 / 无 hint 行 / 两行 hint / 缺 session id / stage 非整数 / 缺 lock script），每条都断言：**退出码 3** + `ok=false` + `detail` 精确等于预期失败码 + **没有执行 acquire**（假仓锁文件不存在）。
+- `K5` 真仓只读断言：真仓链锁 sha256 与环 1 取证值**逐字不变**。
+- `L1`/`L2`：用法类错误（U1–U3）断言退出码 2。
 
-## 6. 假仓 P3 运行时实证（`.ps1` 自测 J1 组）
+假仓建在 `C:/Temp/c34-stage2-selftest/run-<guid>/`，每轮独立目录，**不删除任何既有文件**。
 
-装置：`C:/Temp/c33-stage2-selftest/fake-repo/`（**假仓**，只放 `relay-spawn.ps1` + `relay-lock.ps1` 两个副本）+ `prompt.txt` + `ws/`。
+### 2.2 `tools/relay-capture-encoding-selftest.cjs`（73 → **95 PASS / 0 FAIL**，+22）
 
-命令：
+新增组 `E11`：
 
-```
-pwsh -NoProfile -ExecutionPolicy Bypass -File C:/Temp/c33-stage2-selftest/fake-repo/relay-spawn.ps1 \
-  -Runtime claude-code -PromptFile C:/Temp/c33-stage2-selftest/prompt.txt \
-  -WorkspaceDir C:/Temp/c33-stage2-selftest/ws -Execute -AdoptLock
-```
-
-实测输出（顺序逐字）：
-
-```
-SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>
-SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>
-SPAWN_OUTPUT SPAWN_REFUSED reason=missing_session
-FAIL reason=lock_prespawn_failed exit=6
-```
-
-实测判定：
-- 自由文本行 **1** 行，逐字等于既有行；V1 行 **1** 行，逐字等于 canonical，紧跟其后。
-- 驱动 **exit 3**；锁侧 `missing_session` + **exit 6** 原样 ⇒ R7 语义零增量成立。
-- 假仓内**未生成 `.relay.lock`** ⇒ 真仓锁位未被占用。
-- 假仓 driver 与仓内 driver sha256 相同 ⇒ 跑的就是仓内这一份改动。
-- 日志落 `C:/Temp/c33-stage2-selftest/driver-run-lockfree.log`（临时目录，不入库）。
+- 源码级守卫：文件存在；**零字面 PowerShell 捕获点**；使用 `encoding:'buffer'`；无硬编码 utf8 解码；确实引用 `ps-decode.cjs`；只依赖 node 内置 + 仓库内解码器（**零新增依赖**）；输出四个键序固定。
+- 运行时（走 **stdin** 路径）：canonical ⇒ 真 acquire；`--dry-run`；以及 5 条负例（`bad_prefix` / reason 错 / action 错 / 无 hint 行 / 多 hint 行）。
+- 修掉一个 Node 26 实测崩溃：`spawnSync` 在 `encoding:'buffer'` 下 `input` 必须是 **Buffer**，传字符串会崩 ⇒ 已改为 Buffer。
 
 ---
 
-## 7. C32 同名产物归档
+## 3. 环 1 §3 已记的两条裁定（本环执行口径）
 
-`docs/relay/stage-2-inventory.md`（C32 版本）**先复制**再被本环内容覆盖：
-
-| 文件 | sha256 | `git hash-object` |
-|---|---|---|
-| `docs/relay/stage-2-inventory.md`（覆盖前 / 覆盖后同源） | `0FE2BCBF6856E08022824B7FD54639866742386A7315154E1A191C699DDECFB8` | `b93448e74ecc8806704d1f793beaa12cb8479949` |
-| `docs/relay/stage-2-c32-inventory.md`（副本，保留） | 同上 | 同上 |
-
-原件保留未删（符合「先 copy 再覆盖 + sha256 / git blob 双核」口径）。
+1. **hint 行定位用版本族前缀 `^SPAWN_HINT_V[0-9]+`**：环 1 §2.3 的 R6 字面写的是 `SPAWN_HINT_V1`，而 §2.8 的 N4（错前缀）要求 `bad_prefix` **可达**；两者字面冲突。取版本族前缀 ⇒ `SPAWN_HINT_V2` 之类仍能被认出并以 `bad_prefix` 拒绝，同时不引入第二种方言。
+2. **校验顺序 = 7a 占位符 → 8/9/10 → 7b 值不一致 → 11 lock-script**：保证「占位符未替换」先于「值不一致」被报出，与环 1 §2.8 的 N9/N10 语义不打架。
 
 ---
 
-## 8. 诚实清单（本环**没做**的事，逐条列明）
+## 4. 本环实测证据
 
-1. **未跑全量 L1**（L0+L1 全套）：基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP，本环**未刷新**该基线，也未跑任何 GUI 套件。
-2. **未做任何 git 写**（commit / push / tag 一概没做）：属人工验收点，交人工收尾环。
-3. **未复核 MCP 工具数 27**：留给环 3。
-4. **未跑 `pnpm typecheck` / `pnpm build`**：留给环 3。
-5. **未跑** `fixture-guard 52/0`、`run-gui-suites-selftest 162/0`、`regress-diff-selftest 185/0`、`relay-chain-guard --selftest 46/46`：留给环 3。
-6. **9223 端口全程未碰**。
-7. 链前遗留的 5 个 untracked 文件（`electron/shared/clear-data.js`、`electron/shared/types.js`、`launch-ecclaw.vbs`、`resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`）**既不提交也不删除**（writeset 机检已按环 1 登记的豁免放行 7 项）。
-8. 环 1 已登记的未结项本环**未触碰**。
-9. 额度四行裁决按 hand-off **逐字传递**到下一环；本环未因额度提醒停链。
+| 项 | 结果 |
+|---|---|
+| `tools/relay-capture-encoding-selftest.ps1` | **PASS 158 / FAIL 0** |
+| `tools/relay-capture-encoding-selftest.cjs` | **PASS 95 / FAIL 0** |
+| `node tools/relay-chain-guard.cjs charcheck --rules=utf8,fffd,bom,cr,control,group_label` | `CHAR_OK tools/relay-lock-recover.cjs bytes=18210`；`CHAR_OK tools/relay-capture-encoding-selftest.cjs bytes=31630`（纯 ASCII、无 BOM、CR=0） |
+| 假仓手动端到端 | 输出 `{"ok":true,…,"acquired":true,"exit":0,…,"detail":"acquired"}`，假 `.relay.lock` 生成且 holder/stage/title 精确 |
+| `node tools/ps-decode-selftest.cjs` | **PASS 26 / FAIL 3** —— 3 条红全在 ⑸/⑺ 组（`findPortOwnerDetail` 返回 null → 端口归属断言），**环境相关且先于本环存在**，与本环改动无关；本环相关组 ⑹（唯一扫 `tools/**` 的字面捕获点普查）**8/8 全绿**，基线未抬 |
 
----
-
-## 9. 交给环 3 的必做
-
-1. 跑完整门禁并逐项记录数字：
-   `ps-decode-selftest.cjs` 35/0 · `relay-capture-encoding-selftest.ps1` ≥80/0（现 109/0）· 同名 `.cjs` ≥54/0（现 73/0）· `fixture-guard` 52/0 · `run-gui-suites-selftest` 162/0 · `regress-diff-selftest` 185/0 · `relay-chain-guard --selftest` 46/46 · `pnpm typecheck` 与 `pnpm build` RC0 · MCP 工具数 27 · 9223 不碰。
-2. 复核驱动改动仍是**恰好 1 行插入**（豁免范围核对），确认无越界。
-3. 环 4 收尾：台账两笔 patch（stage_done=3 + bump + next_session_id）+ 放锁 + 交人工 commit/push + README / task.md 更新；**不跑全量 L1**。
+> ps-decode-selftest 的 3 条红属**既有断言**，按环 1 §4「改动其它门禁基线＝人工验收点」，本环**未改**该文件，留给环 3 如实复核 / 重定基线。
 
 ---
 
-## 10. QUOTA RULING（逐字保留，随 hand-off 传递）
+## 5. 诚实清单（本环没做的事）
 
-- You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
-- Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
-- If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
-- This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
+- **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）。
+- **零 git 写**（commit / push / tag / stash / checkout 一律未做）。
+- 本环**未跑** `pnpm typecheck` / `pnpm build`、**未复核** MCP 工具数（环 3 门禁项）。
+- **9223 端口未碰**。
+- 真仓链锁全程**只读**（`K5` 只断言 sha256 不变）。
+- **未删除**任何文件：`C:\Temp` 下的假仓目录全部保留；链内 `stage-2-inventory.md` 的旧内容（C33 版）被**覆盖**为 C34 版，C33 版原文另有 `docs/relay/stage-2-c33-inventory.md` 副本留存。
+- 链开工前就存在的 5 个未跟踪文件既未提交也未删除。
+
+---
+
+## 6. 交环 3 的必交付
+
+1. `C:/Temp` 假仓端到端实证：驱动 exit 3 并打印 hint → 消费方解析并 acquire → 驱动重跑**不再出现** `lock_prespawn_failed`；假仓链锁全程独立，真仓链锁只读。
+2. 门禁全绿：ps-decode 35/0、relay-capture `.ps1` ≥158/0、`.cjs` ≥95/0、fixture-guard 52/0、run-gui-suites-selftest 162/0、regress-diff-selftest 185/0、relay-chain-guard `--selftest` 46/46、`pnpm typecheck` 与 `pnpm build` RC0、MCP 工具数 27、9223 不碰。
+3. ps-decode-selftest 3 条环境相关红的**如实复核**，不得靠改既有断言消红。
+4. 环 4 收尾：台账两笔 patch + 放锁 + 交人工 commit/push + README/task.md。

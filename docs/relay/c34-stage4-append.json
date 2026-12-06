@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C34 ring 4: closeout and hand off (ledger final write, lock release, human checkpoint)",
+    "session_id": "c350b53b-3181-4c16-b6b1-377fbb15af74",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c33-inventory.md",
+      "docs/relay/c34-stage4-append.json",
+      "docs/relay/c34-stage4-done.json"
+    ],
+    "acceptance": "Zero change to product code, tool code, driver code, lock script, ledger script, start-relay script and docs/RELAY-ADAPTATION.md; zero git write; no file deleted; no existing assertion changed or relaxed. Ring 4 is the closeout ring: it archives the C33 same name artifact, re-runs every gate, writes the closeout ledger, releases the chain lock and hands the git commit and push plus the README and task.md update to the human. C33 same name artifact archived to docs/relay/stage-4-c33-inventory.md before the C34 artifact overwrote docs/relay/stage-4-inventory.md, sha256 C02628AF28E589EDE0917AAB97C4C16F58463A049574292ED9854863A0C40BC3 and git hash-object 0fceb1d5bf012194e3a738838fdcb48f23988a6f on both files, 12606 bytes each, source kept. Gates re-run in this ring with no code change and all green: ps-decode-selftest 35 PASS / 0 FAIL, relay-capture-encoding-selftest.ps1 158 PASS / 0 FAIL, relay-capture-encoding-selftest.cjs 95 PASS / 0 FAIL, fixture-guard 52 PASS / 0 FAIL, run-gui-suites-selftest 162 PASS / 0 FAIL, regress-diff-selftest 185 PASS / 0 FAIL, relay-chain-guard selftest 46 / 46, pnpm typecheck RC 0, pnpm build RC 0, MCP tool count 27, port 9223 listeners 0. Two ledger patches: first append_stage for stage 4, then stage_done=4 plus bump_current_stage plus set_status=done plus next_session_id cleared. The chain lock is released at the end of this ring and no fifth link is started. The git commit, the git push, the live ledger move and the README and task.md update are a human checkpoint that this ring only lists. No full L1 run, the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP. Honest list: no git write, no file deleted, every C:/Temp fake repo directory kept, the 9223 port never touched, and the five pre-chain untracked files neither committed nor deleted."
+  },
+  "ledger_docs_append": [
+    "docs\\relay\\stage-4-inventory.md"
+  ]
+}

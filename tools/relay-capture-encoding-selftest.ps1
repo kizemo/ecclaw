@@ -698,6 +698,188 @@ Check 'J1' 'the lock side refuses with missing_session and the driver reports ex
 Check 'J1' 'the fake repo got no lock file (the driver never takes the chain lock)' (-not (Test-Path -LiteralPath (Join-Path $jFake '.relay.lock'))) $jFake
 Check 'J1' 'the fake repo driver copy is byte identical to the shipped driver' ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $jFake 'relay-spawn.ps1')).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $driverPath).Hash) ''
 
+# --- K/L: the first real consumer of SPAWN_HINT_V1 (C34 stage 2, only add) ------
+# The consumer is a leaf tool: this selftest runs the TOOL, never the .cjs
+# selftest (the .cjs selftest already runs this file, so running it from here
+# would close a cycle).
+# Every case runs against a FAKE repo under C:/Temp: the copy of the lock
+# script resolves its own lock file from its own location, so the real chain
+# lock of this repository is never touched. The hash of the real lock file is
+# taken before and after the group to prove it.
+$kTool = Join-Path $repoRoot 'tools\relay-lock-recover.cjs'
+$kLockSrc = Join-Path $repoRoot 'docs\relay\relay-lock.ps1'
+$kRealLock = Join-Path $repoRoot 'docs\relay\.relay.lock'
+$kRun = Join-Path 'C:/Temp/c34-stage2-selftest' ('run-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $kRun -Force | Out-Null
+
+Check 'K1' 'the consumer tool exists' (Test-Path -LiteralPath $kTool -PathType Leaf) $kTool
+$kToolBytes = @()
+if (Test-Path -LiteralPath $kTool -PathType Leaf) { $kToolBytes = [IO.File]::ReadAllBytes($kTool) }
+$kBom = ($kToolBytes.Length -ge 3 -and $kToolBytes[0] -eq 239 -and $kToolBytes[1] -eq 187 -and $kToolBytes[2] -eq 191)
+$kCr = 0
+$kNonAscii = 0
+foreach ($x in $kToolBytes) {
+  if ($x -eq 13) { $kCr = $kCr + 1 }
+  if ($x -gt 127) { $kNonAscii = $kNonAscii + 1 }
+}
+Check 'K1' 'the consumer tool has no BOM' (-not $kBom) ''
+Check 'K1' 'the consumer tool has no CR' ($kCr -eq 0) ([string]$kCr)
+Check 'K1' 'the consumer tool stays ascii only' ($kNonAscii -eq 0) ([string]$kNonAscii)
+$kToolSrc = [IO.File]::ReadAllText($kTool)
+Check 'K1' 'the consumer tool resolves the ps executable at run time (no literal capture point)' (-not ($kToolSrc -match '(?im)\(\s*''powershell')) ''
+Check 'K1' 'the consumer tool decodes the ps output through the in repo decoder' ($kToolSrc.Contains('ps-decode.cjs')) ''
+
+$nodeExe = ''
+try {
+  $nodeCmd = Get-Command node -ErrorAction Stop
+  $nodeExe = [string]$nodeCmd.Source
+} catch {
+  $nodeExe = ''
+}
+if ($nodeExe -eq '') { $nodeExe = 'node' }
+Check 'K1' 'the node executable resolves' ($nodeExe -ne '') ''
+
+function New-FakeRepo {
+  param([string]$Root)
+  $dir = Join-Path $Root 'docs\relay'
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  Copy-Item -LiteralPath $kLockSrc -Destination (Join-Path $dir 'relay-lock.ps1') -Force
+  return (Join-Path $dir 'relay-lock.ps1')
+}
+
+function Write-HintFile {
+  param([string]$Path, [string]$Content)
+  [IO.File]::WriteAllText($Path, ($Content + "`n"), [Text.Encoding]::ASCII)
+}
+
+function Invoke-Recover {
+  param([string[]]$ToolArgs)
+  $errFile = Join-Path $kRun ('err-' + [guid]::NewGuid().ToString('N') + '.txt')
+  $prevEapK = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $out = @()
+  $code = -1
+  try {
+    $out = @(& $nodeExe $kTool @ToolArgs 2> $errFile | ForEach-Object { [string]$_ })
+    $code = $LASTEXITCODE
+  } catch {
+    $out = @('exception=' + $_.Exception.Message)
+  } finally {
+    $ErrorActionPreference = $prevEapK
+  }
+  $json = $null
+  $jsonLine = ''
+  foreach ($l in $out) {
+    $t = ([string]$l).Trim()
+    if ($t.StartsWith('{')) {
+      $jsonLine = $t
+      try { $json = $t | ConvertFrom-Json } catch { $json = $null }
+    }
+  }
+  return @{ Output = $out; Exit = $code; Json = $json; JsonLine = $jsonLine }
+}
+
+$kRealLockBefore = ''
+if (Test-Path -LiteralPath $kRealLock -PathType Leaf) {
+  $kRealLockBefore = (Get-FileHash -Algorithm SHA256 -LiteralPath $kRealLock).Hash
+}
+
+$kSid = '11111111-1111-1111-1111-111111111111'
+$kLedgerSid = '22222222-2222-2222-2222-222222222222'
+$kHintFile = Join-Path $kRun 'hint-canonical.txt'
+Write-HintFile -Path $kHintFile -Content $hintV1Canonical
+
+# --- K2 (P1): the canonical hint takes the lock of the fake repo ---------------
+$kFakePos = Join-Path $kRun 'repo-pos'
+$kLockPos = New-FakeRepo -Root $kFakePos
+$kPosLockFile = Join-Path $kFakePos 'docs\relay\.relay.lock'
+$pos = Invoke-Recover -ToolArgs @('--driver-output', $kHintFile, '--session-id', $kSid,
+  '--stage', '2', '--title', 'c34-ring2', '--lock-script', $kLockPos)
+Check 'K2' 'the canonical hint is accepted and the lock is really taken' (($pos.Exit -eq 0) -and ($null -ne $pos.Json) -and ($pos.Json.ok -eq $true) -and ($pos.Json.acquired -eq $true) -and ($pos.Json.exit -eq 0) -and ($pos.Json.detail -eq 'acquired')) ('exit=' + $pos.Exit + ' :: ' + $pos.JsonLine)
+Check 'K2' 'the conclusion carries the resolved session id and stage' (($null -ne $pos.Json) -and ($pos.Json.session_id -eq $kSid) -and ($pos.Json.stage -eq 2)) $pos.JsonLine
+Check 'K2' 'the conclusion carries the parsed reason and action' (($null -ne $pos.Json) -and ($pos.Json.reason -eq 'chain_lock_absent') -and ($pos.Json.action -eq 'acquire_the_chain_lock_before_respawn')) $pos.JsonLine
+Check 'K2' 'the fake repo got the lock file' (Test-Path -LiteralPath $kPosLockFile -PathType Leaf) $kFakePos
+if (Test-Path -LiteralPath $kPosLockFile -PathType Leaf) {
+  $posLock = [IO.File]::ReadAllText($kPosLockFile) | ConvertFrom-Json
+  Check 'K2' 'the lock of the fake repo is held by the resolved session id' ($posLock.holder -eq $kSid) ([string]$posLock.holder)
+  Check 'K2' 'the lock of the fake repo carries the resolved stage and title' (($posLock.stage -eq 2) -and ($posLock.title -eq 'c34-ring2')) (([string]$posLock.stage) + '/' + ([string]$posLock.title))
+}
+
+# --- K3 (P2): the dry run validates without taking the lock -------------------
+$kFakeDry = Join-Path $kRun 'repo-dry'
+$kLockDry = New-FakeRepo -Root $kFakeDry
+$dry = Invoke-Recover -ToolArgs @('--driver-output', $kHintFile, '--session-id', $kSid,
+  '--stage', '2', '--title', 'c34-ring2', '--lock-script', $kLockDry, '--dry-run')
+Check 'K3' 'the dry run validates and reports dry_run without acquiring' (($dry.Exit -eq 0) -and ($null -ne $dry.Json) -and ($dry.Json.ok -eq $true) -and ($dry.Json.acquired -eq $false) -and ($dry.Json.exit -eq -1) -and ($dry.Json.detail -eq 'dry_run')) ('exit=' + $dry.Exit + ' :: ' + $dry.JsonLine)
+Check 'K3' 'the dry run left the fake repo without a lock file' (-not (Test-Path -LiteralPath (Join-Path $kFakeDry 'docs\relay\.relay.lock'))) $kFakeDry
+
+# --- K4 (P3): the session id comes from the ledger when it is not given -------
+$kFakeLedger = Join-Path $kRun 'repo-ledger'
+$kLockLedger = New-FakeRepo -Root $kFakeLedger
+$kLedgerFile = Join-Path $kFakeLedger 'docs\relay.json'
+[IO.File]::WriteAllText($kLedgerFile, ('{"status":"running","current_stage":2,"max_stages":4,"next_session_id":"' + $kLedgerSid + '"}'), [Text.Encoding]::ASCII)
+$led = Invoke-Recover -ToolArgs @('--driver-output', $kHintFile, '--stage', '2',
+  '--title', 'c34-ring2', '--lock-script', $kLockLedger, '--ledger', $kLedgerFile)
+Check 'K4' 'the session id is taken from the ledger when it is not given' (($led.Exit -eq 0) -and ($null -ne $led.Json) -and ($led.Json.session_id -eq $kLedgerSid) -and ($led.Json.acquired -eq $true)) ('exit=' + $led.Exit + ' :: ' + $led.JsonLine)
+Check 'K4' 'the ledger driven run wrote the lock of the fake repo' (Test-Path -LiteralPath (Join-Path $kFakeLedger 'docs\relay\.relay.lock') -PathType Leaf) $kFakeLedger
+
+# --- L1: the negative cases stay red with their exact codes -------------------
+# Every negative case must be rejected, must report its own code and must not
+# have executed any acquire (the fake repo stays without a lock file).
+$kFakeNeg = Join-Path $kRun 'repo-neg'
+$kLockNeg = New-FakeRepo -Root $kFakeNeg
+$kNegLockFile = Join-Path $kFakeNeg 'docs\relay\.relay.lock'
+$kEmptyLedger = Join-Path $kRun 'empty-ledger.json'
+[IO.File]::WriteAllText($kEmptyLedger, '{"status":"running","next_session_id":""}', [Text.Encoding]::ASCII)
+
+$kNegCases = @(
+  @{ Id = 'N1'; Name = 'a missing key'; Code = 'bad_key_set'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N2'; Name = 'a value with a space'; Code = 'bad_token_shape'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1 -Action acquire' },
+  @{ Id = 'N3'; Name = 'the wrong key order'; Code = 'bad_key_order'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 holder= reason=chain_lock_absent action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N4'; Name = 'the wrong prefix'; Code = 'bad_prefix'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V2 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N5'; Name = 'one key too many'; Code = 'bad_key_set'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title> extra=1' },
+  @{ Id = 'N6'; Name = 'a reason that is not the chain lock'; Code = 'reason_not_chain_lock_absent'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=other holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N7'; Name = 'an action that is not the acquire'; Code = 'action_not_acquire_the_chain_lock_before_respawn'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=release_the_chain_lock hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N8'; Name = 'an argv that does not match the shape'; Code = 'argv_shape_mismatch'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|release|-SessionId|<target-id>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N9'; Name = 'a placeholder that was not substituted'; Code = 'placeholder_not_substituted'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<sid>|-Stage|<n>|-Title|<title>' },
+  @{ Id = 'N10'; Name = 'no hint line at all'; Code = 'no_hint_line'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = 'SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire' },
+  @{ Id = 'N11'; Name = 'two hint lines'; Code = 'multiple_hint_lines'; Session = 'given'; Stage = '2'; Lock = 'real'; Line = ($hintV1Canonical + "`n" + $hintV1Canonical) },
+  @{ Id = 'N12'; Name = 'no session id at all'; Code = 'session_id_missing'; Session = 'ledger-empty'; Stage = '2'; Lock = 'real'; Line = $hintV1Canonical },
+  @{ Id = 'N13'; Name = 'a stage that is not an integer'; Code = 'stage_invalid'; Session = 'given'; Stage = 'two'; Lock = 'real'; Line = $hintV1Canonical },
+  @{ Id = 'N14'; Name = 'a lock script that does not exist'; Code = 'lock_script_invalid'; Session = 'given'; Stage = '2'; Lock = 'missing'; Line = $hintV1Canonical }
+)
+foreach ($c in $kNegCases) {
+  $caseFile = Join-Path $kRun ('neg-' + $c.Id + '.txt')
+  Write-HintFile -Path $caseFile -Content $c.Line
+  $caseArgs = @('--driver-output', $caseFile)
+  if ($c.Session -eq 'given') { $caseArgs += @('--session-id', $kSid) }
+  if ($c.Session -eq 'ledger-empty') { $caseArgs += @('--ledger', $kEmptyLedger) }
+  $caseArgs += @('--stage', $c.Stage, '--title', 'c34-ring2')
+  if ($c.Lock -eq 'missing') {
+    $caseArgs += @('--lock-script', (Join-Path $kRun 'no-such-relay-lock.ps1'))
+  } else {
+    $caseArgs += @('--lock-script', $kLockNeg)
+  }
+  $caseRun = Invoke-Recover -ToolArgs $caseArgs
+  Check 'L1' ($c.Id + ' ' + $c.Name + ' is rejected with the expected code') (($caseRun.Exit -eq 3) -and ($null -ne $caseRun.Json) -and ($caseRun.Json.ok -eq $false) -and ($caseRun.Json.detail -eq $c.Code)) ('exit=' + $caseRun.Exit + ' :: ' + $caseRun.JsonLine)
+  Check 'L1' ($c.Id + ' ' + $c.Name + ' executed no acquire') (-not (Test-Path -LiteralPath $kNegLockFile)) $kNegLockFile
+}
+
+# --- L2: the usage errors are refused before anything else ---------------------
+$usageNone = Invoke-Recover -ToolArgs @('--stage', '2', '--title', 'c34-ring2')
+Check 'L2' 'no input source is a usage error (exit 2)' (($usageNone.Exit -eq 2) -and ($null -ne $usageNone.Json) -and ($usageNone.Json.ok -eq $false) -and ($usageNone.Json.detail -eq 'usage')) ('exit=' + $usageNone.Exit + ' :: ' + $usageNone.JsonLine)
+$usageUnknown = Invoke-Recover -ToolArgs @('--driver-output', $kHintFile, '--bogus', 'x')
+Check 'L2' 'an unknown argument is a usage error (exit 2)' (($usageUnknown.Exit -eq 2) -and ($null -ne $usageUnknown.Json) -and ($usageUnknown.Json.detail -eq 'usage')) ('exit=' + $usageUnknown.Exit + ' :: ' + $usageUnknown.JsonLine)
+$usageBoth = Invoke-Recover -ToolArgs @('--driver-output', $kHintFile, '--stdin', '--stage', '2', '--title', 'c34-ring2')
+Check 'L2' 'both input sources at once is a usage error (exit 2)' (($usageBoth.Exit -eq 2) -and ($null -ne $usageBoth.Json) -and ($usageBoth.Json.detail -eq 'usage')) ('exit=' + $usageBoth.Exit + ' :: ' + $usageBoth.JsonLine)
+
+# --- K5: the real chain lock of this repository was never touched -------------
+$kRealLockAfter = ''
+if (Test-Path -LiteralPath $kRealLock -PathType Leaf) {
+  $kRealLockAfter = (Get-FileHash -Algorithm SHA256 -LiteralPath $kRealLock).Hash
+}
+Check 'K5' 'the real chain lock of this repository is byte identical after the group' ($kRealLockBefore -eq $kRealLockAfter) ('before=' + $kRealLockBefore + ' after=' + $kRealLockAfter)
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

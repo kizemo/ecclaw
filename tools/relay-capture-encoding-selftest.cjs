@@ -426,6 +426,106 @@ function main() {
     }
   }
 
+  // ---- E11: the first real consumer of SPAWN_HINT_V1 (C34, only add) --------
+  // The consumer is a leaf tool (tools/relay-lock-recover.cjs). This side runs
+  // it through the STDIN path (the .ps1 side covers the file path and the
+  // whole negative matrix) and pins the source level rules of the tool: no
+  // literal ps capture point, no hard utf8 decode, zero new dependency, the
+  // four keys in their fixed order.
+  {
+    const g = 'E11'
+    const toolPath = path.join(__dirname, 'relay-lock-recover.cjs')
+    const toolSrc = fs.existsSync(toolPath) ? fs.readFileSync(toolPath, 'utf8') : ''
+    const toolCode = codeLines(toolSrc)
+    const lockSrc = path.join(__dirname, '..', 'docs', 'relay', 'relay-lock.ps1')
+    const CANON = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>'
+    const FREE = 'SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>'
+
+    check(g, 'the consumer tool exists', toolSrc.length > 0, toolPath)
+    check(g, 'the consumer tool resolves the ps executable at run time (zero literal capture point)',
+      !/(?:execFileSync|spawnSync|spawn|execFile|execSync)\(\s*['"](?:powershell|pwsh)(?:\.exe)?['"]/i.test(toolCode), '')
+    check(g, 'the consumer tool captures the ps output as bytes',
+      /encoding\s*:\s*['"]buffer['"]/.test(toolCode), '')
+    check(g, 'the consumer tool has zero hard utf8 decode',
+      !/encoding\s*:\s*['"]utf8['"]/.test(toolCode), '')
+    check(g, 'the consumer tool decodes through the in repo layer',
+      toolSrc.includes('ps-decode.cjs'), '')
+    const toolRequires = (toolSrc.match(/require\(([^)]*)\)/g) || [])
+      .map((s) => s.replace(/^require\(/, '').replace(/\)$/, '').trim())
+    const badRequires = toolRequires.filter((r) => !/^'node:/.test(r) && r !== "'./lib/ps-decode.cjs'")
+    check(g, 'the consumer tool pulls in nothing but node builtins and the in repo decoder',
+      badRequires.length === 0, badRequires.join(' | '))
+    check(g, 'the consumer tool keeps the four keys in the fixed order',
+      toolSrc.includes("['reason', 'holder', 'action', 'hint_argv']"), '')
+
+    const makeFake = (name) => {
+      const root = path.join('C:/Temp/c34-stage2-selftest', 'cjs-' + Date.now() + '-' + name)
+      const relayDir = path.join(root, 'docs', 'relay')
+      fs.mkdirSync(relayDir, { recursive: true })
+      const lockCopy = path.join(relayDir, 'relay-lock.ps1')
+      fs.copyFileSync(lockSrc, lockCopy)
+      return { lock: lockCopy, lockFile: path.join(relayDir, '.relay.lock') }
+    }
+    const runTool = (args, input) => {
+      const r = spawnSync(process.execPath, [toolPath].concat(args), {
+        encoding: 'buffer',
+        input: Buffer.from(typeof input === 'string' ? input : '', 'utf8'),
+        timeout: 120000,
+        windowsHide: true
+      })
+      const out = dec.decodePsOutput(r.stdout)
+      const lines = out.split(/\r?\n/).filter((l) => l.trim().length > 0)
+      let json = null
+      try { json = JSON.parse(lines.length ? lines[lines.length - 1] : '') } catch { json = null }
+      return { status: r.status, out: out, json: json }
+    }
+
+    // the positive case over stdin: the lock of the fake repo is really taken
+    const fakePos = makeFake('pos')
+    const pos = runTool(['--stdin', '--session-id', '11111111-1111-1111-1111-111111111111',
+      '--stage', '2', '--title', 'c34-ring2', '--lock-script', fakePos.lock], CANON + '\n')
+    check(g, 'the canonical hint over stdin is accepted and the lock is taken',
+      pos.status === 0 && pos.json !== null && pos.json.ok === true && pos.json.acquired === true &&
+      pos.json.exit === 0 && pos.json.detail === 'acquired',
+      'status=' + pos.status + ' :: ' + pos.out)
+    check(g, 'the conclusion over stdin carries the resolved session id and stage',
+      pos.json !== null && pos.json.session_id === '11111111-1111-1111-1111-111111111111' && pos.json.stage === 2,
+      pos.out)
+    check(g, 'the fake repo of the stdin case really holds the lock',
+      fs.existsSync(fakePos.lockFile), fakePos.lockFile)
+
+    // the dry run over stdin: validated, but no lock and no execution
+    const fakeDry = makeFake('dry')
+    const dry = runTool(['--stdin', '--session-id', '11111111-1111-1111-1111-111111111111',
+      '--stage', '2', '--title', 'c34-ring2', '--lock-script', fakeDry.lock, '--dry-run'], CANON + '\n')
+    check(g, 'the dry run over stdin validates without acquiring',
+      dry.status === 0 && dry.json !== null && dry.json.ok === true && dry.json.acquired === false &&
+      dry.json.exit === -1 && dry.json.detail === 'dry_run',
+      'status=' + dry.status + ' :: ' + dry.out)
+    check(g, 'the dry run over stdin left the fake repo without a lock file',
+      !fs.existsSync(fakeDry.lockFile), fakeDry.lockFile)
+
+    // the negative cases over stdin: rejected, with their own code
+    const negCases = [
+      { name: 'the wrong prefix', code: 'bad_prefix', line: CANON.replace('SPAWN_HINT_V1', 'SPAWN_HINT_V2') },
+      { name: 'a reason that is not the chain lock', code: 'reason_not_chain_lock_absent', line: CANON.replace('reason=chain_lock_absent', 'reason=other') },
+      { name: 'an action that is not the acquire', code: 'action_not_acquire_the_chain_lock_before_respawn', line: CANON.replace('action=acquire_the_chain_lock_before_respawn', 'action=release_the_chain_lock') },
+      { name: 'no hint line at all', code: 'no_hint_line', line: FREE },
+      { name: 'two hint lines', code: 'multiple_hint_lines', line: CANON + '\n' + CANON }
+    ]
+    for (const neg of negCases) {
+      const fakeNeg = makeFake('neg-' + neg.code)
+      const r = runTool(['--stdin', '--session-id', '11111111-1111-1111-1111-111111111111',
+        '--stage', '2', '--title', 'c34-ring2', '--lock-script', fakeNeg.lock], neg.line + '\n')
+      let nj = null
+      try { nj = JSON.parse(r.out.split(/\r?\n/).filter((l) => l.trim().length > 0).pop() || '') } catch { nj = null }
+      check(g, neg.name + ' over stdin is rejected with the expected code',
+        r.status === 3 && nj !== null && nj.ok === false && nj.detail === neg.code,
+        'status=' + r.status + ' :: ' + r.out)
+      check(g, neg.name + ' over stdin executed no acquire', !fs.existsSync(fakeNeg.lockFile), fakeNeg.lockFile)
+    }
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

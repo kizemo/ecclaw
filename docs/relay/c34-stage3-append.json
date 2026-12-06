@@ -1,0 +1,19 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C34 ring 3: verification and gate run (fake repo end to end plus all gates green)",
+    "session_id": "9c00fa59-6357-46f3-92f0-4253ba23a787",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c33-inventory.md",
+      "docs/relay/c34-stage3-append.json",
+      "docs/relay/c34-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Zero change to product code, tool code, driver code, lock script, ledger script, start-relay script and docs/RELAY-ADAPTATION.md; zero git write; no file deleted; no existing assertion changed or relaxed. Ring 3 verifies the ring-2 delivery end to end and runs every gate listed in the plan: the fake repo end to end evidence lives in C:/Temp/c34-stage3-selftest/fake-repo/ (the real driver is copied there together with relay-lock.ps1, the driver run against a fake repo with no chain lock exits 3 and prints exactly one free text SPAWN_HINT line and exactly one SPAWN_HINT_V1 machine readable line, no fake .relay.lock is created, the new consumer tool is pointed at the fake repo copy of relay-lock.ps1 and parses the hint and acquires the fake lock and prints one line JSON, a second driver run no longer prints FAIL reason=lock_prespawn_failed, and the real repository chain lock stays read only with an unchanged sha256 across the whole ring). All gates green: ps-decode-selftest 35 PASS / 0 FAIL, relay-capture-encoding-selftest.ps1 at least 158 PASS / 0 FAIL, relay-capture-encoding-selftest.cjs at least 95 PASS / 0 FAIL, fixture guard 52 PASS / 0 FAIL, run-gui-suites-selftest 162 PASS / 0 FAIL, regress-diff-selftest 185 PASS / 0 FAIL, relay-chain-guard selftest 46 / 46, pnpm typecheck RC0, pnpm build RC0, MCP tool count 27, and 9223 listeners 0. The ps-decode-selftest three reds reported by ring 2 were rechecked in this ring and turned out to be environment dependent port owner assertions that pass in this ring, so no existing assertion was touched anywhere. No full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP). C33 same-name artifact copied to docs/relay/stage-3-c33-inventory.md before the C34 artifact overwrote docs/relay/stage-3-inventory.md. Honest list: no git write, no file deleted, every C:/Temp fake repo directory kept, the 9223 port never touched, and the five pre-chain untracked files neither committed nor deleted."
+  },
+  "ledger_docs_append": [
+    "docs\\relay\\stage-3-inventory.md"
+  ]
+}
