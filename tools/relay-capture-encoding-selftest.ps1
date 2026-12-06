@@ -880,6 +880,214 @@ if (Test-Path -LiteralPath $kRealLock -PathType Leaf) {
 }
 Check 'K5' 'the real chain lock of this repository is byte identical after the group' ($kRealLockBefore -eq $kRealLockAfter) ('before=' + $kRealLockBefore + ' after=' + $kRealLockAfter)
 
+# --- M1: the spawn side supervisor (C35 stage 2, only add) ---------------------
+# The supervisor wraps the driver: its default is the byte faithful passthrough
+# and the only path that acts is "driver exit 3 and exactly one hint line and
+# the consumer answered acquired true". Every case here runs against a FAKE
+# driver and a FAKE repo under C:/Temp, so the real chain lock of this
+# repository is never touched (the hash is checked again at the end of the
+# group). The real driver is never run with -AdoptLock.
+$supTool = Join-Path $repoRoot 'tools\relay-supervisor.cjs'
+$mRoot = Join-Path 'C:/Temp/c35-stage2-selftest' ('run-' + [guid]::NewGuid().ToString('N'))
+if (-not (Test-Path -LiteralPath $mRoot)) { New-Item -ItemType Directory -Path $mRoot -Force | Out-Null }
+
+Check 'M1' 'the supervisor tool exists' (Test-Path -LiteralPath $supTool -PathType Leaf) $supTool
+$supBytes = @()
+if (Test-Path -LiteralPath $supTool -PathType Leaf) { $supBytes = [IO.File]::ReadAllBytes($supTool) }
+$supBom = ($supBytes.Length -ge 3 -and $supBytes[0] -eq 239 -and $supBytes[1] -eq 187 -and $supBytes[2] -eq 191)
+$supCr = 0
+$supNonAscii = 0
+foreach ($x in $supBytes) {
+  if ($x -eq 13) { $supCr = $supCr + 1 }
+  if ($x -gt 127) { $supNonAscii = $supNonAscii + 1 }
+}
+Check 'M1' 'the supervisor tool has no BOM' (-not $supBom) ''
+Check 'M1' 'the supervisor tool has no CR' ($supCr -eq 0) ([string]$supCr)
+Check 'M1' 'the supervisor tool stays ascii only' ($supNonAscii -eq 0) ([string]$supNonAscii)
+$supSrc = ''
+if (Test-Path -LiteralPath $supTool -PathType Leaf) { $supSrc = [IO.File]::ReadAllText($supTool) }
+Check 'M1' 'the supervisor tool resolves the ps executable at run time (no literal capture point)' (-not ($supSrc -match '(?im)\(\s*''powershell')) ''
+Check 'M1' 'the supervisor tool decodes the driver output through the in repo decoder' ($supSrc.Contains('ps-decode.cjs')) ''
+Check 'M1' 'the supervisor tool calls the existing consumer with the stdin route' ($supSrc.Contains('relay-lock-recover.cjs') -and $supSrc.Contains('--stdin')) ''
+
+# The fake driver: it counts its own runs, prints the canonical hint line when
+# the mode asks for it and always exits 3 (the code of a refused hand over).
+$mDriver = Join-Path $mRoot 'fake-driver.ps1'
+$mDriverSrc = @'
+$mode = [string]$env:ECCLAW_FAKE_DRIVER_MODE
+$counterFile = [string]$env:ECCLAW_FAKE_DRIVER_COUNTER
+$n = 0
+if ($counterFile -ne '' -and (Test-Path -LiteralPath $counterFile)) {
+  $n = [int]([IO.File]::ReadAllText($counterFile))
+}
+$n = $n + 1
+if ($counterFile -ne '') { [IO.File]::WriteAllText($counterFile, [string]$n, [Text.Encoding]::ASCII) }
+Write-Host ('RUN=' + $n)
+if ($mode -eq 'ok') { Write-Host 'RELAY_SPAWN_OK session_id=abc'; exit 0 }
+if ($mode -eq 'nohint') { exit 3 }
+$canon = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>'
+Write-Host $canon
+if ($mode -eq 'twohints') { Write-Host $canon }
+exit 3
+'@
+[IO.File]::WriteAllText($mDriver, $mDriverSrc, [Text.Encoding]::ASCII)
+
+$pwshExe = [string](Get-Process -Id $PID).Path
+
+function Invoke-Native {
+  param([string]$Exe, [string[]]$NativeArgs, [string]$InputText = '')
+  $psi = [Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName = $Exe
+  foreach ($a in $NativeArgs) { $psi.ArgumentList.Add($a) }
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.RedirectStandardInput = $true
+  $psi.UseShellExecute = $false
+  $proc = [Diagnostics.Process]::Start($psi)
+  if ($InputText -ne '') { $proc.StandardInput.Write($InputText) }
+  $proc.StandardInput.Close()
+  $out = $proc.StandardOutput.ReadToEnd()
+  $err = $proc.StandardError.ReadToEnd()
+  $proc.WaitForExit()
+  return @{ Out = $out; Err = $err; Exit = $proc.ExitCode }
+}
+
+$mSid = '11111111-1111-1111-1111-111111111111'
+$mRealLock = Join-Path $repoRoot 'docs\relay\.relay.lock'
+$mRealLockBefore = ''
+if (Test-Path -LiteralPath $mRealLock -PathType Leaf) {
+  $mRealLockBefore = (Get-FileHash -Algorithm SHA256 -LiteralPath $mRealLock).Hash
+}
+
+function Invoke-FakeDriver {
+  param([string]$Mode, [string]$CounterFile)
+  $savedMode = [string]$env:ECCLAW_FAKE_DRIVER_MODE
+  $savedCounter = [string]$env:ECCLAW_FAKE_DRIVER_COUNTER
+  try {
+    $env:ECCLAW_FAKE_DRIVER_MODE = $Mode
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $CounterFile
+    return Invoke-Native -Exe $pwshExe -NativeArgs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $mDriver)
+  } finally {
+    $env:ECCLAW_FAKE_DRIVER_MODE = $savedMode
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $savedCounter
+  }
+}
+
+function Invoke-Supervisor {
+  param([string]$Mode, [string]$CounterFile, [string]$LockScript)
+  $savedMode = [string]$env:ECCLAW_FAKE_DRIVER_MODE
+  $savedCounter = [string]$env:ECCLAW_FAKE_DRIVER_COUNTER
+  try {
+    $env:ECCLAW_FAKE_DRIVER_MODE = $Mode
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $CounterFile
+    return Invoke-Native -Exe $nodeExe -NativeArgs @($supTool, '--spawn-script', $mDriver,
+      '--session-id', $mSid, '--stage', '2', '--title', 'c35-ring2', '--lock-script', $LockScript, '--')
+  } finally {
+    $env:ECCLAW_FAKE_DRIVER_MODE = $savedMode
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $savedCounter
+  }
+}
+
+function Get-Counter {
+  param([string]$CounterFile)
+  if (-not (Test-Path -LiteralPath $CounterFile -PathType Leaf)) { return 0 }
+  return [int]([IO.File]::ReadAllText($CounterFile))
+}
+
+function Get-Decision {
+  param([string]$ErrText)
+  $line = ''
+  foreach ($l in ($ErrText -split "`r?`n")) {
+    if (([string]$l).StartsWith('SUPERVISOR_DECISION ')) { $line = ([string]$l).Trim() }
+  }
+  return $line
+}
+
+# --- M1a: the passthrough of a driver that did not fail the hand over --------
+$mLockA = New-FakeRepo -Root (Join-Path $mRoot 'repo-a')
+$mLockFileA = Join-Path (Split-Path -Parent $mLockA) '.relay.lock'
+$mCounterA = Join-Path $mRoot ('counter-a-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mCounterABase = Join-Path $mRoot ('counter-a-base-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mDirectA = Invoke-FakeDriver -Mode 'ok' -CounterFile $mCounterABase
+$mSupA = Invoke-Supervisor -Mode 'ok' -CounterFile $mCounterA -LockScript $mLockA
+Check 'M1' 'a driver that exits 0 is forwarded byte faithfully' ($mSupA.Out -eq $mDirectA.Out) ('sup=' + $mSupA.Out + ' :: direct=' + $mDirectA.Out)
+Check 'M1' 'a driver that exits 0 keeps its exit code' ($mSupA.Exit -eq $mDirectA.Exit) ('sup=' + $mSupA.Exit + ' direct=' + $mDirectA.Exit)
+Check 'M1' 'the conclusion of a driver that exits 0 is a passthrough' ((Get-Decision $mSupA.Err) -like '*action=passthrough*reason=driver_exit_not_3*') (Get-Decision $mSupA.Err)
+Check 'M1' 'the driver ran exactly once in the passthrough case' ((Get-Counter $mCounterA) -eq 1) ('counter=' + (Get-Counter $mCounterA))
+Check 'M1' 'the passthrough case acquired no lock' (-not (Test-Path -LiteralPath $mLockFileA)) $mLockFileA
+
+# --- M1b: the passthrough of a driver without a hint line --------------------
+$mLockB = New-FakeRepo -Root (Join-Path $mRoot 'repo-b')
+$mLockFileB = Join-Path (Split-Path -Parent $mLockB) '.relay.lock'
+$mCounterB = Join-Path $mRoot ('counter-b-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mCounterBBase = Join-Path $mRoot ('counter-b-base-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mDirectB = Invoke-FakeDriver -Mode 'nohint' -CounterFile $mCounterBBase
+$mSupB = Invoke-Supervisor -Mode 'nohint' -CounterFile $mCounterB -LockScript $mLockB
+Check 'M1' 'a driver without a hint line is forwarded byte faithfully' ($mSupB.Out -eq $mDirectB.Out) ('sup=' + $mSupB.Out + ' :: direct=' + $mDirectB.Out)
+Check 'M1' 'a driver without a hint line keeps its exit code 3' ($mSupB.Exit -eq 3) ('exit=' + $mSupB.Exit)
+Check 'M1' 'the conclusion without a hint line is a passthrough' ((Get-Decision $mSupB.Err) -like '*action=passthrough*reason=no_hint_line*') (Get-Decision $mSupB.Err)
+Check 'M1' 'the driver ran exactly once in the no hint case' ((Get-Counter $mCounterB) -eq 1) ('counter=' + (Get-Counter $mCounterB))
+Check 'M1' 'the no hint case acquired no lock' (-not (Test-Path -LiteralPath $mLockFileB)) $mLockFileB
+
+# --- M1c: the refusal when the hint line is not unique ------------------------
+$mLockC = New-FakeRepo -Root (Join-Path $mRoot 'repo-c')
+$mLockFileC = Join-Path (Split-Path -Parent $mLockC) '.relay.lock'
+$mCounterC = Join-Path $mRoot ('counter-c-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mSupC = Invoke-Supervisor -Mode 'twohints' -CounterFile $mCounterC -LockScript $mLockC
+Check 'M1' 'two hint lines are refused' ((Get-Decision $mSupC.Err) -like '*action=refused*reason=multiple_hint_lines*') (Get-Decision $mSupC.Err)
+Check 'M1' 'the two hint case keeps the exit code of the driver' ($mSupC.Exit -eq 3) ('exit=' + $mSupC.Exit)
+Check 'M1' 'the driver ran exactly once in the two hint case' ((Get-Counter $mCounterC) -eq 1) ('counter=' + (Get-Counter $mCounterC))
+Check 'M1' 'the two hint case acquired no lock' (-not (Test-Path -LiteralPath $mLockFileC)) $mLockFileC
+
+# --- M1d: the recovery: the consumer takes the lock and the driver reruns ----
+$mLockD = New-FakeRepo -Root (Join-Path $mRoot 'repo-d')
+$mLockFileD = Join-Path (Split-Path -Parent $mLockD) '.relay.lock'
+$mCounterD = Join-Path $mRoot ('counter-d-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mSupD = Invoke-Supervisor -Mode 'hint' -CounterFile $mCounterD -LockScript $mLockD
+$mDecisionD = Get-Decision $mSupD.Err
+Check 'M1' 'one hint line and a taken lock is a recovery' ($mDecisionD -like '*action=recovered*reason=consumer_acquired*') $mDecisionD
+Check 'M1' 'the recovery reran the driver exactly once' ($mDecisionD -like '*reruns=1*consumer_acquired=true*consumer_exit=0*') $mDecisionD
+Check 'M1' 'the driver ran exactly twice in the recovery case' ((Get-Counter $mCounterD) -eq 2) ('counter=' + (Get-Counter $mCounterD))
+Check 'M1' 'the recovery forwards the stdout of the second run' ($mSupD.Out -like '*RUN=2*') $mSupD.Out
+Check 'M1' 'the recovery forwards the exit code of the second run' ($mSupD.Exit -eq 3) ('exit=' + $mSupD.Exit)
+Check 'M1' 'the fake repo got the lock file' (Test-Path -LiteralPath $mLockFileD -PathType Leaf) $mLockFileD
+if (Test-Path -LiteralPath $mLockFileD -PathType Leaf) {
+  $mLockObj = [IO.File]::ReadAllText($mLockFileD) | ConvertFrom-Json
+  Check 'M1' 'the lock of the fake repo is held by the resolved session id' ($mLockObj.holder -eq $mSid) ([string]$mLockObj.holder)
+  Check 'M1' 'the lock of the fake repo carries the resolved stage and title' (($mLockObj.stage -eq 2) -and ($mLockObj.title -eq 'c35-ring2')) (([string]$mLockObj.stage) + '/' + ([string]$mLockObj.title))
+}
+
+# --- M1e: the two input routes of the consumer agree --------------------------
+$mRouteA = New-FakeRepo -Root (Join-Path $mRoot 'repo-routes-a')
+$mRouteB = New-FakeRepo -Root (Join-Path $mRoot 'repo-routes-b')
+$mRouteAFile = Join-Path (Split-Path -Parent $mRouteA) '.relay.lock'
+$mRouteBFile = Join-Path (Split-Path -Parent $mRouteB) '.relay.lock'
+$mHintFile = Join-Path $mRoot 'hint-canonical.txt'
+Write-HintFile -Path $mHintFile -Content $hintV1Canonical
+$mViaFile = Invoke-Recover -ToolArgs @('--driver-output', $mHintFile, '--session-id', $mSid,
+  '--stage', '2', '--title', 'c35-ring2', '--lock-script', $mRouteA)
+$mViaStdin = Invoke-Native -Exe $nodeExe -NativeArgs @($kTool, '--stdin', '--session-id', $mSid,
+  '--stage', '2', '--title', 'c35-ring2', '--lock-script', $mRouteB) -InputText ($hintV1Canonical + "`n")
+$mStdinJson = $null
+foreach ($l in ($mViaStdin.Out -split "`r?`n")) {
+  $t = ([string]$l).Trim()
+  if ($t.StartsWith('{')) {
+    try { $mStdinJson = $t | ConvertFrom-Json } catch { $mStdinJson = $null }
+  }
+}
+Check 'M1' 'the file route of the consumer takes the lock of its fake repo' (($mViaFile.Exit -eq 0) -and ($null -ne $mViaFile.Json) -and ($mViaFile.Json.acquired -eq $true)) ('exit=' + $mViaFile.Exit + ' :: ' + $mViaFile.JsonLine)
+Check 'M1' 'the stdin route of the consumer takes the lock of its fake repo' (($mViaStdin.Exit -eq 0) -and ($null -ne $mStdinJson) -and ($mStdinJson.acquired -eq $true)) ('exit=' + $mViaStdin.Exit + ' :: ' + $mViaStdin.Out)
+Check 'M1' 'the file route wrote the lock file of its fake repo' (Test-Path -LiteralPath $mRouteAFile -PathType Leaf) $mRouteAFile
+Check 'M1' 'the stdin route wrote the lock file of its fake repo' (Test-Path -LiteralPath $mRouteBFile -PathType Leaf) $mRouteBFile
+Check 'M1' 'both input routes of the consumer reach the same verdict' (($null -ne $mViaFile.Json) -and ($null -ne $mStdinJson) -and ($mViaFile.Json.ok -eq $mStdinJson.ok) -and ($mViaFile.Json.reason -eq $mStdinJson.reason) -and ($mViaFile.Json.action -eq $mStdinJson.action) -and ($mViaFile.Json.acquired -eq $mStdinJson.acquired) -and ($mViaFile.Json.exit -eq $mStdinJson.exit) -and ($mViaFile.Json.detail -eq $mStdinJson.detail) -and ($mViaFile.Json.session_id -eq $mStdinJson.session_id) -and ($mViaFile.Json.stage -eq $mStdinJson.stage)) ($mViaFile.JsonLine + ' :: ' + $mViaStdin.Out)
+
+# --- M1f: the real chain lock of this repository was never touched ------------
+$mRealLockAfter = ''
+if (Test-Path -LiteralPath $mRealLock -PathType Leaf) {
+  $mRealLockAfter = (Get-FileHash -Algorithm SHA256 -LiteralPath $mRealLock).Hash
+}
+Check 'M1' 'the real chain lock of this repository is byte identical after the supervisor group' ($mRealLockBefore -eq $mRealLockAfter) ('before=' + $mRealLockBefore + ' after=' + $mRealLockAfter)
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

@@ -133,3 +133,39 @@
 - **配套只增项**：`tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs` —— **只增断言**（正例真绿 + 负例真红），不放宽、不删改、不改既有断言语义。
 - **机器化执行**：环 2 的台账 `write_set` 必须**显式列入**上述三个文件，由 `tools/relay-chain-guard.cjs writeset` 逐环核验（越界自动判红）。
 - **其余铁律不变**：零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 · 链环不做 git 写 · 门禁阈值与白名单不动。
+
+## 11. C35 起环透明包装器 `tools\relay-supervisor.cjs`（append-only · 2026-12-06）
+
+> 本节为**追加**，不改写 §3 / §4 / §5 / §9。既有驱动 `docs\relay\relay-spawn.ps1`、锁
+> `docs\relay\relay-lock.ps1`、C34 的消费方 `tools\relay-lock-recover.cjs` **一个字节未改**。
+
+- **背景**：驱动在链锁缺失时打印一行机器可读的 `SPAWN_HINT_V1` 并以退出码 3 收手。C33 交付了这行
+  出口，C34 交付了它的消费方，但**没有任何东西在运行时调用那个消费方**。C35 补上这个调用方。
+- **新工具**：`tools\relay-supervisor.cjs`（纯 ASCII · 无 BOM · 无 CR · 零新增依赖 · 只用 node 内置 +
+  仓内 `tools\lib\ps-decode.cjs`）。它把驱动包一层，**默认是逐字节透传**。
+
+### 11.1 契约
+
+| 项 | 口径 |
+|---|---|
+| 默认行为 | 驱动的 stdout 原样转发、退出码原样转发；结论行 `SUPERVISOR_DECISION action=… reason=… exit=… reruns=… consumer_acquired=… consumer_exit=…` 走 **stderr**（stdout 一个字节不多） |
+| 唯一触发 | 驱动退出码 **= 3** **且** stdout 里**恰好一行** `SPAWN_HINT_VN`（token 规则与消费方同源）**且** 消费方退出码 0 且 `acquired === true` |
+| 动作 | 让消费方取链锁（`--stdin` 路线），然后**只重跑一次**驱动，转发**第二次**的结果；**没有循环，没有第二次重跑** |
+| fail closed | 其余形状一律**不动手、不取锁、原样透传**：`driver_exit_not_3` · `no_hint_line` · `multiple_hint_lines` · `consumer_rejected` · `consumer_output_unparsable` · `consumer_not_acquired` · `consumer_dry_run_no_rerun` · `session_id_missing` · `session_id_ambiguous` · `stage_invalid` · `title_invalid` · `spawn_script_invalid` / `lock_script_invalid`（退出码 2）· `usage_error`（退出码 2） |
+| 参数来源 | **绝不取自提示文本**。会话 id：`--session-id` → 驱动 stdout 的 `SPAWN_SESSION_ID id=` → 台账 `next_session_id`；阶段：`--stage` → 台账 `current_stage`；标题：`--title` → 默认 `relay-supervisor-stage-<n>` |
+| 执行边界 | 只起**两个固定程序**（PowerShell 驱动 + node 消费方），argv **逐元素**装配、无 shell；**提示文本永不被执行**；PowerShell 可执行名**运行时解析**（env → `pwsh.exe` → `pwsh`），以免顶高 `tools\ps-decode-selftest.cjs` ⑹ 组的捕获点普查基线 8 |
+
+### 11.2 用法与门禁
+
+```
+node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] [--dry-run] -- <relay-spawn.ps1 的参数>
+```
+
+- 它是**可选**的一层：不包也完全照旧，驱动的行为一个字没变。
+- 自测只增：新组 `M1`（`tools\relay-capture-encoding-selftest.ps1`，假驱动 + 假仓闭环）与新组 `E12`
+  （`tools\relay-capture-encoding-selftest.cjs`，源码级 + 纯函数级，**不新增 PowerShell 捕获点**）。
+- **门禁基线**：ps-decode 35/0 · capture .ps1 **193/0** · capture .cjs **163/0** · fixture-guard 52/0 ·
+  run-gui-suites-selftest 162/0 · regress-diff-selftest 185/0 · `relay-chain-guard --selftest` 46/46 ·
+  typecheck / build RC0 · MCP 恒 27 · 9223 监听 0。L1 基线仍是 **C23 3202 PASS / 0 FAIL / 4 SKIP**（本链未跑）。
+- **其余铁律不变**：零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 ·
+  链环不做 git 写 · 门禁阈值与白名单不动。

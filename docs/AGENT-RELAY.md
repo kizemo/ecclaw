@@ -372,7 +372,7 @@ mcp_invoke(
 | `claude-code` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime claude-code -Execute -AdoptLock`（无头 `claude -p` 子进程） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 | `codex` | `AGENTS.md` | `docs\relay\relay-spawn.ps1 -Runtime codex -Execute -AdoptLock`（无头 `codex exec` 子进程） | 输出里的 `"thread_id"` |
 | `openclaw` | `AGENTS.md` | 运行时自带的 `sessions_spawn` 工具 | 工具返回值 |
-| `cc-haha` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime cc-haha -Execute -AdoptLock`（无头 `claude -p` 子进程，经 cc-haha CLI 启动） | 输出里的 `"session_id"`，或预置的 `--session-id` |
+| `cc-haha` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime cc-haha -Execute -AdoptLock`（无头 `claude -p` 子进程，经 cc-haha CLI 启动）；也可以用 `node tools\relay-supervisor.cjs -- <同样的参数>` 包一层（见 §10.9） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 
 ### 10.2 为什么 Claude Code 要写两个文件
 
@@ -425,6 +425,32 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 启动器会从进程树认出宿主：宿主是 cc-haha 而运行时契约是 `mcode`（或 `openclaw`）时，
 启动器**拒绝起链**并给出补救命令（`reason=host_runtime_mismatch`），
 因为那条契约在 cc-haha 上**必然**在第一次交接时卡住。
+
+### 10.9 起环时的透明包装器 `tools\relay-supervisor.cjs`（C35）
+
+驱动 `relay-spawn.ps1` 在链锁缺失时会打印一行机器可读的 `SPAWN_HINT_V1` 并以退出码 3 收手。
+C34 交付了这行的消费方（`tools\relay-lock-recover.cjs`），C35 交付了**运行时的调用方**：
+`tools\relay-supervisor.cjs` 把驱动包一层。
+
+- **默认是逐字节透传**：驱动的 stdout 原样转发，退出码原样转发，机器可读的结论行
+  `SUPERVISOR_DECISION action=… reason=… exit=… reruns=… consumer_acquired=… consumer_exit=…`
+  走 **stderr**（所以 stdout 仍然是驱动的 stdout，一个字节都不多）。
+- **唯一会动手的路径**：驱动退出码为 3 **且** stdout 里**恰好一行** `SPAWN_HINT_VN` **且**
+  消费方以退出码 0 回答 `acquired=true`。这时它让消费方取链锁，然后**只重跑一次**驱动，转发第二次的结果。
+- **其它形状一律 fail closed**：不动手、不取锁、原样透传（退出码 2 的形状是用法错误与脚本非法）。
+- **提示文本永不被执行**：消费方只被喂一个固定的参数向量，会话 id / 阶段 / 标题**一律取自本工具自己的解析**
+  （`--session-id` → 驱动 stdout 的 `SPAWN_SESSION_ID id=` → 台账 `next_session_id`；
+  `--stage` → 台账 `current_stage`；`--title` → 默认 `relay-supervisor-stage-<n>`），
+  提示里的任何字符串都不会进 shell。
+
+用法（`--` 之后的参数原样转交给驱动，一个字符都不改）：
+
+```
+node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] [--dry-run] -- <relay-spawn.ps1 的参数>
+```
+
+它只是**可选**的一层：不包也完全照旧（驱动的行为一个字没变）。本项目的裁决见
+`docs\RELAY-ADAPTATION.md` §11。
 
 ## 11. 交接闸门：prespawn → 起下一环 → verify -Nonce
 

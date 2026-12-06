@@ -526,6 +526,192 @@ function main() {
     }
   }
 
+  // ---- E12: the transparent spawn side wrapper (C35, only add) --------------
+  // The supervisor (tools/relay-supervisor.cjs) is the missing caller of the
+  // C34 consumer: it wraps the driver, and on the one and only path that may
+  // act it lets the consumer take the chain lock and reruns the driver once.
+  // This side is SOURCE LEVEL and PURE FUNCTION level: the real run belongs to
+  // the .ps1 selftest (group M1), because a literal PowerShell call in here
+  // would push the PS capture point census of tools/ps-decode-selftest.cjs
+  // from 8 up to 9. The module is required, not spawned: its exports are pure
+  // and the main() only runs when the file is the entry point.
+  {
+    const g = 'E12'
+    const toolPath = path.join(__dirname, 'relay-supervisor.cjs')
+    const toolSrc = fs.existsSync(toolPath) ? fs.readFileSync(toolPath, 'utf8') : ''
+    const toolCode = codeLines(toolSrc)
+    const toolBytes = fs.existsSync(toolPath) ? fs.readFileSync(toolPath) : Buffer.alloc(0)
+    const CANON = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>'
+    const FREE = 'SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>'
+
+    // the byte discipline of the new file
+    check(g, 'the supervisor tool exists', toolSrc.length > 0, toolPath)
+    check(g, 'the supervisor tool has no BOM',
+      !(toolBytes.length >= 3 && toolBytes[0] === 0xef && toolBytes[1] === 0xbb && toolBytes[2] === 0xbf), '')
+    check(g, 'the supervisor tool has no CR', toolBytes.indexOf(13) < 0, '')
+    let nonAscii = 0
+    for (const b of toolBytes) { if (b > 127) nonAscii = nonAscii + 1 }
+    check(g, 'the supervisor tool stays ascii only', nonAscii === 0, 'bytes=' + nonAscii)
+
+    // the execution boundary guards
+    check(g, 'the supervisor tool resolves the ps executable at run time (no literal capture point)',
+      !/(?:execFileSync|spawnSync|spawn|execFile|execSync)\(\s*['"](?:powershell|pwsh)(?:\.exe)?['"]/i.test(toolCode), '')
+    check(g, 'the supervisor tool captures the ps output as bytes',
+      /encoding\s*:\s*['"]buffer['"]/.test(toolCode), '')
+    check(g, 'the supervisor tool has zero hard utf8 decode',
+      !/encoding\s*:\s*['"]utf8['"]/.test(toolCode), '')
+    check(g, 'the supervisor tool decodes through the in repo layer',
+      toolSrc.includes('ps-decode.cjs'), '')
+    check(g, 'the supervisor tool never uses a shell',
+      !/shell\s*:\s*true/.test(toolCode), '')
+    check(g, 'the supervisor tool never evaluates a string',
+      !/\beval\s*\(/.test(toolCode), '')
+    check(g, 'the supervisor tool never reads the argv of the hint',
+      !toolCode.includes('hint_argv'), '')
+    check(g, 'the supervisor tool calls the existing consumer over the stdin route',
+      toolSrc.includes('relay-lock-recover.cjs') && toolSrc.includes('--stdin'), '')
+    const supRequires = (toolSrc.match(/require\(([^)]*)\)/g) || [])
+      .map((s) => s.replace(/^require\(/, '').replace(/\)$/, '').trim())
+    const badRequires = supRequires.filter((r) => !/^'node:/.test(r) && r !== "'./lib/ps-decode.cjs'")
+    check(g, 'the supervisor tool pulls in nothing but node builtins and the in repo decoder',
+      badRequires.length === 0, badRequires.join(' | '))
+    check(g, 'the supervisor tool writes the conclusion line to stderr',
+      toolSrc.includes('process.stderr.write(buildDecisionLine'), '')
+    check(g, 'the supervisor tool writes the driver stdout to stdout',
+      toolSrc.includes('process.stdout.write(Buffer.from(forwarded.stdout'), '')
+
+    // the pure helpers (no process, no dependency)
+    const sup = require('./relay-supervisor.cjs')
+
+    // the hint line census: the versioned token only, the free text is not one
+    check(g, 'the canonical hint line is found',
+      sup.findHintLines(CANON).length === 1, '')
+    check(g, 'the free text hint line is not a machine readable one',
+      sup.findHintLines(FREE).length === 0, '')
+    check(g, 'two hint lines are found as two',
+      sup.findHintLines(CANON + '\n' + CANON).length === 2, '')
+    check(g, 'a line that only starts with the token is found',
+      sup.findHintLines('SPAWN_HINT_V2 whatever=1').length === 1, '')
+    check(g, 'an empty stdout has no hint line',
+      sup.findHintLines('').length === 0, '')
+    check(g, 'the hint line is found among other lines',
+      sup.findHintLines('some noise\n' + CANON + '\nmore noise').length === 1, '')
+
+    // the session id census of the driver stdout
+    const ids = sup.findSessionIds('SPAWN_SESSION_ID id=abc\nother line')
+    check(g, 'the session id is read from the driver stdout',
+      ids.ids.length === 1 && ids.ids[0] === 'abc', JSON.stringify(ids.ids))
+    check(g, 'a stdout without a session id line carries none',
+      sup.findSessionIds('nothing here').ids.length === 0, '')
+
+    // the parameter shapes
+    check(g, 'a decimal stage is accepted', sup.resolveStage('2').ok === true, '')
+    check(g, 'a negative stage is refused', sup.resolveStage('-1').ok === false, '')
+    check(g, 'a non numeric stage is refused', sup.resolveStage('x').ok === false, '')
+    check(g, 'an empty stage is refused', sup.resolveStage('').ok === false, '')
+    check(g, 'the default title of a stage is accepted',
+      sup.resolveTitle('relay-supervisor-stage-2').ok === true, '')
+    check(g, 'a title with a space is refused', sup.resolveTitle('a b').ok === false, '')
+    check(g, 'an empty title is refused', sup.resolveTitle('').ok === false, '')
+    check(g, 'a title with a placeholder shape is refused',
+      sup.resolveTitle('relay<title>').ok === false, '')
+
+    // the session id sources: the flag, then the driver stdout, then the ledger
+    const ledgerPath = path.join('C:/Temp/c35-stage2-selftest', 'ledger.json')
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true })
+    fs.writeFileSync(ledgerPath, JSON.stringify({ next_session_id: 'ledger-id', current_stage: 3 }))
+    const explicit = sup.resolveSessionId({ sessionId: 'flag-id', ledger: ledgerPath }, 'SPAWN_SESSION_ID id=stdout-id')
+    check(g, 'the explicit session id wins',
+      explicit.ok === true && explicit.id === 'flag-id', JSON.stringify(explicit))
+    const fromStdout = sup.resolveSessionId({ sessionId: '', ledger: ledgerPath }, 'SPAWN_SESSION_ID id=stdout-id')
+    check(g, 'the driver stdout carries the session id when there is no flag',
+      fromStdout.ok === true && fromStdout.id === 'stdout-id', JSON.stringify(fromStdout))
+    const fromLedger = sup.resolveSessionId({ sessionId: '', ledger: ledgerPath }, 'no session line here')
+    check(g, 'the ledger carries the session id as the last source',
+      fromLedger.ok === true && fromLedger.id === 'ledger-id', JSON.stringify(fromLedger))
+    const ambiguous = sup.resolveSessionId({ sessionId: '', ledger: ledgerPath },
+      'SPAWN_SESSION_ID id=one\nSPAWN_SESSION_ID id=two')
+    check(g, 'two different session ids are ambiguous',
+      ambiguous.ok === false && ambiguous.code === 'session_id_ambiguous', JSON.stringify(ambiguous))
+    const missing = sup.resolveSessionId({ sessionId: '', ledger: 'C:/Temp/c35-stage2-selftest/no-such-ledger.json' }, 'nothing')
+    check(g, 'a missing session id is refused',
+      missing.ok === false && missing.code === 'session_id_missing', JSON.stringify(missing))
+
+    // the script shapes
+    const realSpawn = path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1')
+    const realLock = path.join(__dirname, '..', 'docs', 'relay', 'relay-lock.ps1')
+    check(g, 'the real spawn script is accepted',
+      sup.resolveSpawnScript(realSpawn).ok === true, '')
+    check(g, 'a relative spawn script is refused',
+      sup.resolveSpawnScript('docs/relay/relay-spawn.ps1').ok === false, '')
+    check(g, 'a missing spawn script is refused',
+      sup.resolveSpawnScript('C:/Temp/c35-stage2-selftest/no-such-spawn.ps1').ok === false, '')
+    check(g, 'the real lock script is accepted',
+      sup.resolveLockScript(realLock).ok === true, '')
+    check(g, 'a lock script that is not named relay-lock.ps1 is refused',
+      sup.resolveLockScript(path.join(__dirname, 'relay-supervisor.cjs')).ok === false, '')
+
+    // the decision table: the one trigger and every fail closed shape
+    const acquired = { exit: 0, parsed: true, json: { acquired: true } }
+    const rejected = { exit: 0, parsed: true, json: { acquired: false } }
+    const unparsable = { exit: 0, parsed: false, json: null }
+    const shapes = [
+      { name: 'the driver exit code is not 3', args: [0, ['SPAWN_HINT_V1 x=1'], acquired, false], action: 'passthrough', reason: 'driver_exit_not_3' },
+      { name: 'there is no hint line', args: [3, [], acquired, false], action: 'passthrough', reason: 'no_hint_line' },
+      { name: 'there is more than one hint line', args: [3, ['SPAWN_HINT_V1 x=1', 'SPAWN_HINT_V1 x=2'], acquired, false], action: 'refused', reason: 'multiple_hint_lines' },
+      { name: 'the consumer was not run', args: [3, ['SPAWN_HINT_V1 x=1'], null, false], action: 'refused', reason: 'consumer_not_run' },
+      { name: 'the consumer exited non zero', args: [3, ['SPAWN_HINT_V1 x=1'], { exit: 2, parsed: true, json: { acquired: true } }, false], action: 'refused', reason: 'consumer_rejected' },
+      { name: 'the consumer output is unparsable', args: [3, ['SPAWN_HINT_V1 x=1'], unparsable, false], action: 'refused', reason: 'consumer_output_unparsable' },
+      { name: 'the consumer did not acquire', args: [3, ['SPAWN_HINT_V1 x=1'], rejected, false], action: 'refused', reason: 'consumer_not_acquired' },
+      { name: 'the dry run acquires nothing', args: [3, ['SPAWN_HINT_V1 x=1'], acquired, true], action: 'refused', reason: 'consumer_dry_run_no_rerun' },
+      { name: 'the trigger is met', args: [3, ['SPAWN_HINT_V1 x=1'], acquired, false], action: 'recovered', reason: 'consumer_acquired' }
+    ]
+    for (const shape of shapes) {
+      const verdict = sup.decide.apply(null, shape.args)
+      check(g, shape.name + ' is decided as ' + shape.action + '/' + shape.reason,
+        verdict.action === shape.action && verdict.reason === shape.reason,
+        'action=' + verdict.action + ' reason=' + verdict.reason)
+      check(g, shape.name + ' reruns at most once',
+        verdict.reruns === 0 || verdict.reruns === 1, 'reruns=' + verdict.reruns)
+    }
+    const recovered = sup.decide(3, ['SPAWN_HINT_V1 x=1'], acquired, false)
+    check(g, 'the trigger is the only shape that reruns',
+      recovered.reruns === 1, 'reruns=' + recovered.reruns)
+
+    // the machine readable conclusion line
+    const line = sup.buildDecisionLine({
+      action: 'recovered', reason: 'consumer_acquired', exit: 3, reruns: 1,
+      consumerAcquired: true, consumerExit: 0
+    })
+    check(g, 'the conclusion line has the machine readable shape',
+      /^SUPERVISOR_DECISION action=(passthrough|refused|recovered) reason=[a-z_]+ exit=-?\d+ reruns=[01] consumer_acquired=(true|false) consumer_exit=-?\d+$/.test(line),
+      line)
+
+    // the argument parser: the usage errors and the verbatim forwarding
+    check(g, 'the missing double dash is a usage error',
+      sup.parseArgs([]).ok === false && sup.parseArgs([]).code === 'usage_error', '')
+    check(g, 'an unknown flag is a usage error',
+      sup.parseArgs(['--nope', 'x', '--', 'a']).ok === false, '')
+    check(g, 'a flag without a value is a usage error',
+      sup.parseArgs(['--stage', '--', 'a']).ok === false, '')
+    const parsed = sup.parseArgs(['--stage', '2', '--title', 'c35-ring2', '--', '-Runtime', 'cc-haha', '--weird value'])
+    check(g, 'the arguments after the double dash are forwarded verbatim',
+      parsed.ok === true && parsed.opts.driverArgs.length === 3 &&
+      parsed.opts.driverArgs[0] === '-Runtime' && parsed.opts.driverArgs[1] === 'cc-haha' &&
+      parsed.opts.driverArgs[2] === '--weird value',
+      JSON.stringify(parsed.ok ? parsed.opts.driverArgs : parsed))
+    check(g, 'the flags before the double dash are parsed',
+      parsed.ok === true && parsed.opts.stage === '2' && parsed.opts.title === 'c35-ring2', '')
+
+    // the ledger reader is a reader, never a writer
+    const badLedger = path.join('C:/Temp/c35-stage2-selftest', 'bad-ledger.json')
+    fs.writeFileSync(badLedger, '{ not json')
+    check(g, 'a broken ledger is refused instead of throwing',
+      sup.readLedger(badLedger) === null, '')
+    check(g, 'a missing ledger is refused instead of throwing',
+      sup.readLedger('C:/Temp/c35-stage2-selftest/no-such-ledger.json') === null, '')
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

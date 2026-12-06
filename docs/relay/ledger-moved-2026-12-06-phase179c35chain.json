@@ -1,0 +1,132 @@
+{
+  "goal": "C35 = SPAWN_HINT_V1 消费方上岗（起环侧统一入口 tools/relay-supervisor.cjs）：① 取证复核「tools/relay-lock-recover.cjs 零运行时调用方、只被既有两份自测断言」现状并裁定 supervisor 契约（默认透传 + 唯一触发条件 + 一次性重跑上限 + fail-closed 判定表 + session-id/stage/title 来源 + title 必须无空白）；② 新增唯一新文件 tools/relay-supervisor.cjs（零新增依赖、纯 ASCII、无 BOM、CR=0）：包裹 docs/relay/relay-spawn.ps1，捕获驱动 stdout（经 tools/lib/ps-decode.cjs 解码）与退出码；仅当驱动退出码 == 3 且 stdout 中恰好一行以 SPAWN_HINT_V1 开头时，把整份 stdout 喂给既有消费方 tools/relay-lock-recover.cjs（--stdin，消费方零改动），消费方输出 JSON 且 acquired==true 才用同一参数重跑驱动恰好一次并透传第二次结果；其余一切情形（无提示行 / 提示行不唯一 / 消费方非零退出或 acquired 不为 true / 驱动退出码不是 3）一律原样透传原始 stdout 与退出码、不重跑、不 acquire；supervisor 自己只 spawn 两个固定程序（pwsh 驱动、node 消费方），参数逐个拼装、无 shell、绝不执行提示文本里的任何字符串；③ 协议接线（只改已跟踪文档）：docs/AGENT-RELAY.md 的 cc-haha 起环方式行改为经 supervisor 起环，docs/RELAY-ADAPTATION.md 以 append-only 新增一节记录该口径（§3/§4/§5 一字不改），docs/relay/ACTIVATION-PROMPT.txt 被 .gitignore 挡且由安装器生成故不改；④ 既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（透传正例、消费方拒绝时不重跑负例、提示行不唯一时拒绝负例、stdin 与 --driver-output 两路输入一致），不新建重叠套件、不放宽既有断言、不改 tools/relay-lock-recover.cjs 一个字节；⑤ 环 3 门禁全绿（ps-decode 35/0、relay-capture .ps1 ≥158/0、.cjs ≥95/0、fixture-guard 52/0、run-gui-suites-selftest 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners=0），并在 C:/Temp 假仓做端到端实证（驱动 exit 3 + 一行 SPAWN_HINT_V1 + 假仓未生成 .relay.lock → 经 supervisor 跑一次：消费方 acquire 成功、假仓 .relay.lock 已生成、驱动第二次运行不再 lock_prespawn_failed；负例：无提示行时 supervisor 原样透传退出码，真仓链锁全程只读）；⑥ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push + README §5.184/§8/目录行 + task.md 第一百七十九阶段），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）。",
+  "plan_doc": "docs\\plan-relay-next31.md",
+  "stage_titles": "1. 取证与口径裁定（零运行时调用方复核 + supervisor 契约裁定 + 写集登记）; 2. 实施（新工具 tools/relay-supervisor.cjs + 既有自测只增断言 + 两份已跟踪协议文档接线）; 3. 实测对拍（假仓端到端 + 门禁全绿）; 4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261206-151306",
+  "chain_tag": "1206-1513",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-06T15:13:06.7723453+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C35 = SPAWN_HINT_V1 消费方上岗（起环侧统一入口 tools/relay-supervisor.cjs）：① 取证复核「tools/relay-lock-recover.cjs 零运行时调用方、只被既有两份自测断言」现状并裁定 supervisor 契约（默认透传 + 唯一触发条件 + 一次性重跑上限 + fail-closed 判定表 + session-id/stage/title 来源 + title 必须无空白）；② 新增唯一新文件 tools/relay-supervisor.cjs（零新增依赖、纯 ASCII、无 BOM、CR=0）：包裹 docs/relay/relay-spawn.ps1，捕获驱动 stdout（经 tools/lib/ps-decode.cjs 解码）与退出码；仅当驱动退出码 == 3 且 stdout 中恰好一行以 SPAWN_HINT_V1 开头时，把整份 stdout 喂给既有消费方 tools/relay-lock-recover.cjs（--stdin，消费方零改动），消费方输出 JSON 且 acquired==true 才用同一参数重跑驱动恰好一次并透传第二次结果；其余一切情形（无提示行 / 提示行不唯一 / 消费方非零退出或 acquired 不为 true / 驱动退出码不是 3）一律原样透传原始 stdout 与退出码、不重跑、不 acquire；supervisor 自己只 spawn 两个固定程序（pwsh 驱动、node 消费方），参数逐个拼装、无 shell、绝不执行提示文本里的任何字符串；③ 协议接线（只改已跟踪文档）：docs/AGENT-RELAY.md 的 cc-haha 起环方式行改为经 supervisor 起环，docs/RELAY-ADAPTATION.md 以 append-only 新增一节记录该口径（§3/§4/§5 一字不改），docs/relay/ACTIVATION-PROMPT.txt 被 .gitignore 挡且由安装器生成故不改；④ 既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（透传正例、消费方拒绝时不重跑负例、提示行不唯一时拒绝负例、stdin 与 --driver-output 两路输入一致），不新建重叠套件、不放宽既有断言、不改 tools/relay-lock-recover.cjs 一个字节；⑤ 环 3 门禁全绿（ps-decode 35/0、relay-capture .ps1 ≥158/0、.cjs ≥95/0、fixture-guard 52/0、run-gui-suites-selftest 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners=0），并在 C:/Temp 假仓做端到端实证（驱动 exit 3 + 一行 SPAWN_HINT_V1 + 假仓未生成 .relay.lock → 经 supervisor 跑一次：消费方 acquire 成功、假仓 .relay.lock 已生成、驱动第二次运行不再 lock_prespawn_failed；负例：无提示行时 supervisor 原样透传退出码，真仓链锁全程只读）；⑥ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push + README §5.184/§8/目录行 + task.md 第一百七十九阶段），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "notes": [],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C35 ring 1: evidence and rulings, zero product change (zero runtime caller recheck + supervisor contract ruling + write set registration) [1206-1513]",
+      "session_id": "73e3f97a-596d-44f4-afcb-5b1b6ab8d528",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c34-inventory.md",
+        "docs/relay/c35-stage1-append.json",
+        "docs/relay/c35-stage1-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "C35 ring 1 evidence: the runtime caller of tools/relay-lock-recover.cjs is still zero, confirmed independently this ring (the only two callers are the assertion sites tools/relay-capture-encoding-selftest.ps1:709 and tools/relay-capture-encoding-selftest.cjs:437; docs/relay/relay-spawn.ps1, relay-watch.ps1, relay-lock.ps1, relay-ledger.ps1, start-relay.ps1 and tools/relay-chain-guard.cjs have zero hits), so plan section 0 fact 1 still holds and blocked is not triggered. Baselines measured this ring: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 158/0, relay-capture-encoding-selftest.cjs 95/0; driver sha256 EBA96A80882B23F5703A2D8DD339BD3A3781E4225DFBD6487F31B21225523507, lock script sha256 E6720164D93E2027E96A6441466547F330986D8D9C7E815F51F0EC0318EE77F4 and consumer sha256 AB62BBB7 all read only with zero byte changed. Four rulings landed in docs/relay/stage-1-inventory.md: (1) section 2.2 the CLI interface of the supervisor where the spawn script and the lock script must be absolute existing files, the arguments after the double dash are forwarded to the driver verbatim, and a usage error exits 2 and spawns nothing; (2) section 2.3 the output contract where the stdout of the supervisor carries only the forwarded driver stdout verbatim and the one line machine readable conclusion SUPERVISOR_DECISION goes to stderr so the passthrough assertion stays byte exact; (3) section 2.4 and 2.5 the unique trigger (driver exit code 3 and exactly one hint line and consumer acquired true) plus the fail closed table of thirteen entries where only the failure of all of them allows one rerun and the rerun cap is exactly one, and section 2.6 the parameter source priority where the session id comes from the explicit flag then the SPAWN_SESSION_ID line of the driver stdout then the ledger next_session_id, the stage comes from the explicit flag then the ledger current_stage, and the title default form is relay-supervisor-stage-<n> because the ledger stage_titles contain whitespace and the consumer rejects whitespace in the title; (4) section 2.7 the execution boundary where the supervisor spawns exactly two fixed programs (the PowerShell driver and the node consumer), the PowerShell executable name is resolved at run time so the ps-decode-selftest group 9 literal capture census stays at 8, and the consumer tool relay-lock-recover.cjs is called with --stdin and zero bytes changed. Section 2.8 records that the canonical placeholders target-id, n and title are legal values for the consumer so the raw driver stdout can be fed as is. Section 3 registers the write set of all four rings and states that this chain needs no write-set exemption because it touches no file under docs/relay matching the forbidden pattern and does not change docs/RELAY-ADAPTATION.md section 3. Section 4 lists the gate baselines and the hard constraints for ring 2 including that the new tool contributes zero literal PowerShell capture points and that no existing assertion may be relaxed. Section 5 hands ring 2 the implementation brief. The C34 same name artifact was copied to docs/relay/stage-1-c34-inventory.md with sha256 5DF5F0C5D160D5659B7FBEEE0067E722A266F8FD49D860318B47D0413118FB1F for both files and git hash-object 95ce468490026b9727360663289989624c310088, the copy is kept and the original was overwritten only after the copy. Honest list: no full L1 run (the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no typecheck or build and no MCP recount (ring 3), no git write, no chain started, the five pre-chain untracked files are neither committed nor deleted, and the supervisor contract is a paper ruling that ring 3 must prove in the fake repository.",
+      "status": "done",
+      "finished_at": "2026-12-06T15:29:32.1051756+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C35 ring 2: implementation (the new supervisor tool, only add assertions in the two selftests, the two protocol docs) [1206-1513]",
+      "session_id": "ca933506-e02a-4546-a151-1ae16e74e06e",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/relay-supervisor.cjs",
+        "tools/relay-capture-encoding-selftest.ps1",
+        "tools/relay-capture-encoding-selftest.cjs",
+        "docs/AGENT-RELAY.md",
+        "docs/RELAY-ADAPTATION.md",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c34-inventory.md",
+        "docs/relay/c35-stage2-append.json",
+        "docs/relay/c35-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "C35 ring 2 implementation: the single new file tools/relay-supervisor.cjs exists (ascii only, no BOM, no CR, zero new dependency, only node builtins plus the in repo decoder tools/lib/ps-decode.cjs), it spawns exactly two fixed programs (the PowerShell driver and the node consumer) with an element by element argv and no shell, it resolves the PowerShell executable name at run time so the PS capture point census of tools/ps-decode-selftest.cjs stays at its baseline of 8, and it never executes any string of the hint text. The default behaviour is the byte faithful passthrough of the driver stdout and of the driver exit code, the machine readable conclusion line SUPERVISOR_DECISION goes to stderr, and the single trigger (driver exit code 3 and exactly one hint line and the consumer answering acquired true) is the only path that reruns the driver, with a hard cap of one rerun. The fail closed table of thirteen entries refuses every other shape (driver exit code not 3, zero hint lines, more than one hint line, the consumer exiting non zero, the consumer output unparsable, the consumer not acquiring, the dry run, a missing or ambiguous session id, an invalid stage, an invalid title, an invalid spawn script, an invalid lock script, a usage error). The session id comes from the explicit flag, then the SPAWN_SESSION_ID line of the driver stdout, then the next_session_id of the ledger, the stage from the explicit flag then the current_stage of the ledger, and the title from the explicit flag then the whitespace free default form relay-supervisor-stage-n. The existing consumer tools/relay-lock-recover.cjs is called with --stdin and is not changed by one byte, the existing two selftests only gained assertions (new group M1 in the ps1 file, new group E12 in the cjs file), no existing assertion was relaxed, and the two protocol documents are wired (the cc-haha spawn row of docs/AGENT-RELAY.md, one append only section in docs/RELAY-ADAPTATION.md). The C34 same name artifact was copied to docs/relay/stage-2-c34-inventory.md with sha256 ff9a106c73a1225ef6664935c415c966ddb6c1337b8e415914347fefca99583e for both files and git hash object dc97f955f99c150d0aa6bdec6579446217527d2e, the copy is kept and the original is overwritten only after the copy. Honest list: the fake repository end to end run and the gate baselines belong to ring 3, no full L1 run (the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no typecheck, no build, no MCP recount, no git write, no chain started, and the five pre chain untracked files are neither committed nor deleted.",
+      "status": "done",
+      "finished_at": "2026-12-06T15:49:09.1372173+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C35 ring 3: end to end proof in the fake repo and every gate green [1206-1513]",
+      "session_id": "8bb2ec6b-8418-4827-8e1c-4664c71988f4",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c34-inventory.md",
+        "docs/relay/c35-stage3-append.json",
+        "docs/relay/c35-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "C35 ring 3 proof: the supervisor contract of docs/relay/stage-1-inventory.md section 2 is proven at run time, not on paper. An isolated fake repository under C:/Temp/c35-stage3-e2e holds byte identical copies of docs/relay/relay-spawn.ps1 and docs/relay/relay-lock.ps1, a fake ledger with status running and a fixed next_session_id, and a fake runtime binary that shadows claude on the PATH so that no real runtime is ever started. Step 1: the driver copy run directly in the fake repo exits 3, prints exactly one free text SPAWN_HINT line and exactly one machine readable SPAWN_HINT_V1 line, and does NOT create the fake .relay.lock, which reproduces the C29 rule that the driver never invents an identity and never takes the lock itself. Step 2: one supervisor run over the same fake repo answers SUPERVISOR_DECISION action=recovered reason=consumer_acquired exit=0 reruns=1 consumer_acquired=true consumer_exit=0, the forwarded stdout is the SECOND driver run, that run contains no FAIL reason=lock_prespawn_failed and no hint line any more, it ends with RELAY_SPAWN_OK and exit 0, the fake .relay.lock exists afterwards with holder 11111111-2222-4333-8444-555555555555, stage 3 and title relay-supervisor-stage-3 (the whitespace free default form of the contract), and repo_root points at the fake repo. Step 3 negatives: a driver without a hint line gives action=passthrough reason=no_hint_line exit=3 with the driver stdout and the exit code forwarded verbatim, exactly one driver run and no lock; two hint lines give action=refused reason=multiple_hint_lines exit=3 with exactly one driver run and no lock; a hint line whose reason the consumer refuses gives action=refused reason=consumer_rejected consumer_exit=3 with exactly one driver run and no lock. The real chain lock stayed read only: its sha256 was 6C2D9494962028FD03AE32607D5DFC97CEA3BDD59C6441C37E81A84353ED5B71 before and after the whole round. Every gate is green: ps-decode-selftest 35/0, relay-capture-encoding-selftest.ps1 193/0, relay-capture-encoding-selftest.cjs 163/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, pnpm typecheck RC0, pnpm build RC0, MCP tool count 27, listeners on 9223 equal 0. The C34 same name artifact was copied to docs/relay/stage-3-c34-inventory.md with sha256 5B8621B1AEDD07EA61A7AA922D8087566320F7C89590EFF169A3203841B52475 for both files and git hash object 3fea86dc5b950b7c272a4e90d1ecb844da7d3618, the copy is kept and the original is overwritten only after the copy. Honest list: no full L1 run (the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no product code change, no change to tools/relay-lock-recover.cjs, no change to any file under docs/relay matching the forbidden pattern, no git write, no chain started, and the five pre chain untracked files are neither committed nor deleted.",
+      "status": "done",
+      "finished_at": "2026-12-06T16:03:09.446538+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C35 ring 4: closeout and hand off (ledger final write, lock release, human checkpoint) [1206-1513]",
+      "session_id": "770ed786-0390-4462-a376-cbf1160e0190",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c34-inventory.md",
+        "docs/relay/c35-stage4-append.json",
+        "docs/relay/c35-stage4-done.json"
+      ],
+      "acceptance": "C35 ring 4 closeout: zero change to product code, tool code, driver code, lock script, ledger script, start-relay script, the consumer tools/relay-lock-recover.cjs, the supervisor tools/relay-supervisor.cjs and docs/RELAY-ADAPTATION.md; zero git write; no file deleted; no existing assertion changed or relaxed; no fifth link started. The C34 same name artifact was archived before the C35 artifact overwrote docs/relay/stage-4-inventory.md: git hash object e806939c02552b44007d8bd7924eef6d7d42ed6d on both the source and the copy docs/relay/stage-4-c34-inventory.md, and the three earlier archives stage-1, stage-2 and stage-3 c34 inventory files were re-verified against the HEAD blobs 95ce468490026b9727360663289989624c310088, dc97f955f99c150d0aa6bdec6579446217527d2e and 3fea86dc5b950b7c272a4e90d1ecb844da7d3618, all four MATCH. Gates re-run in this ring with no code change: ps-decode-selftest 35 PASS / 0 FAIL, relay-capture-encoding-selftest.ps1 193 PASS / 0 FAIL, relay-capture-encoding-selftest.cjs 163 PASS / 0 FAIL, fixture-guard 52 PASS / 0 FAIL, regress-diff-selftest 185 PASS / 0 FAIL, relay-chain-guard selftest 46 / 46, pnpm typecheck RC 0, pnpm build RC 0, MCP tool count 27, port 9223 listeners 0. One gate family is red in this ring and is reported as measured: run-gui-suites-selftest measured 160 PASS / 2 FAIL on three consecutive runs, both failures in the T17 end to end group where the abort payload recorded state failed and previousState missing instead of foreign. The mechanism was measured and not guessed: fixture-guard findPortOwnerDetail returned null for a live listener because the Get-CimInstance Win32_Process lookup for a just spawned process intermittently returns no row, so the port was classified missing, the guard then tried to start the in place fixture and got EADDRINUSE, which left state failed. The same lookup resolves long lived processes normally: the CIM probe enumerated 455 processes and returned powershell.exe and System, and a standalone probe outside the suite reproduced findPortOwnerDetail returning null for a live listener. This is not a C35 regression: the chain diff touches only docs/AGENT-RELAY.md, docs/RELAY-ADAPTATION.md, the three stage inventory files and the two capture selftests, while tools/fixture-guard.cjs and tools/run-gui-suites-selftest.cjs are untouched, and ring 3 measured 162 PASS / 0 FAIL on identical code at 16:00. The fix belongs to the human because relaxing or rewriting an existing assertion is a human checkpoint. Two ledger patches: first append_stage for stage 4 with ledger_docs_append, then stage_done=4 plus bump_current_stage plus set_status=done plus next_session_id cleared in one patch. The chain lock is released at the end of this ring and no fifth link is started. The git commit, the git push, the live ledger move and the README and task.md update are a human checkpoint that this ring only lists. No full L1 run, the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP. Honest list: no git write, no file deleted, every C:/Temp fake repository directory kept, the 9223 port never touched, the five pre chain untracked files and the ring 2 draft tools/.c35-e12-block.txt neither committed nor deleted, and the red run-gui-suites-selftest group reported as measured instead of being hidden.",
+      "status": "done",
+      "finished_at": "2026-12-06T16:24:38.2668546+08:00"
+    }
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "sessions": [
+    "73e3f97a-596d-44f4-afcb-5b1b6ab8d528",
+    "ca933506-e02a-4546-a151-1ae16e74e06e",
+    "8bb2ec6b-8418-4827-8e1c-4664c71988f4",
+    "770ed786-0390-4462-a376-cbf1160e0190"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-06T16:24:38.3218284+08:00"
+}

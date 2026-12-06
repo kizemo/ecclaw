@@ -1,0 +1,21 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C35 ring 2: implementation (the new supervisor tool, only add assertions in the two selftests, the two protocol docs) [1206-1513]",
+    "session_id": "ca933506-e02a-4546-a151-1ae16e74e06e",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/relay-supervisor.cjs",
+      "tools/relay-capture-encoding-selftest.ps1",
+      "tools/relay-capture-encoding-selftest.cjs",
+      "docs/AGENT-RELAY.md",
+      "docs/RELAY-ADAPTATION.md",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c34-inventory.md",
+      "docs/relay/c35-stage2-append.json",
+      "docs/relay/c35-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "C35 ring 2 implementation: the single new file tools/relay-supervisor.cjs exists (ascii only, no BOM, no CR, zero new dependency, only node builtins plus the in repo decoder tools/lib/ps-decode.cjs), it spawns exactly two fixed programs (the PowerShell driver and the node consumer) with an element by element argv and no shell, it resolves the PowerShell executable name at run time so the PS capture point census of tools/ps-decode-selftest.cjs stays at its baseline of 8, and it never executes any string of the hint text. The default behaviour is the byte faithful passthrough of the driver stdout and of the driver exit code, the machine readable conclusion line SUPERVISOR_DECISION goes to stderr, and the single trigger (driver exit code 3 and exactly one hint line and the consumer answering acquired true) is the only path that reruns the driver, with a hard cap of one rerun. The fail closed table of thirteen entries refuses every other shape (driver exit code not 3, zero hint lines, more than one hint line, the consumer exiting non zero, the consumer output unparsable, the consumer not acquiring, the dry run, a missing or ambiguous session id, an invalid stage, an invalid title, an invalid spawn script, an invalid lock script, a usage error). The session id comes from the explicit flag, then the SPAWN_SESSION_ID line of the driver stdout, then the next_session_id of the ledger, the stage from the explicit flag then the current_stage of the ledger, and the title from the explicit flag then the whitespace free default form relay-supervisor-stage-n. The existing consumer tools/relay-lock-recover.cjs is called with --stdin and is not changed by one byte, the existing two selftests only gained assertions (new group M1 in the ps1 file, new group E12 in the cjs file), no existing assertion was relaxed, and the two protocol documents are wired (the cc-haha spawn row of docs/AGENT-RELAY.md, one append only section in docs/RELAY-ADAPTATION.md). The C34 same name artifact was copied to docs/relay/stage-2-c34-inventory.md with sha256 ff9a106c73a1225ef6664935c415c966ddb6c1337b8e415914347fefca99583e for both files and git hash object dc97f955f99c150d0aa6bdec6579446217527d2e, the copy is kept and the original is overwritten only after the copy. Honest list: the fake repository end to end run and the gate baselines belong to ring 3, no full L1 run (the baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no typecheck, no build, no MCP recount, no git write, no chain started, and the five pre chain untracked files are neither committed nor deleted."
+  }
+}
