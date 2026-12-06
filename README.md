@@ -6596,6 +6596,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：负例是**断言级**证据（喂进解析器断言返回红 + 错误码逐字相等），不是自测之外的独立转录 · 运行时 P3 只在 `.ps1` 自测里做，`.cjs` 只做源码级断言（普查基线 8 不得顶高）· **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链内**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖** · 写集豁免仅限「驱动追加这一行」，越界即 blocked · `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删。
 - **交付**：`docs/relay/relay-spawn.ps1`（**+1 行**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md` · `docs/relay/stage-{1,2,3,4}-c32-inventory.md`（C32 版归档）· `docs/relay/c33-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next29.md` · README §5.182 + §8 + 目录行 · 本阶段。
 
+## 5.183 SPAWN_HINT_V1 的第一个真实消费方（第一百七十八阶段 · 接力 C34 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261206-133009` / tag `1206-1330`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next30.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C33 同名产物已归档 `stage-{1,2,3,4}-c33-inventory.md`，sha256 + `git hash-object` 双核逐字相等）。
+
+- **目标**：C33 给接力驱动补的机器可读出口 `SPAWN_HINT_V1` 至今**零消费方** —— 全仓只有产生点（`docs/relay/relay-spawn.ps1:667`）与两处自测断言，`start-relay.ps1` / `relay-watch.ps1` / `relay-chain-guard.cjs` / `relay-ledger.ps1` / `relay-lock.ps1` 全部零命中 ⇒ 链锁缺失时机器仍只能靠人读那行自由文本。本轮给它装上**第一个真实消费方**。
+- **取证（环 1 · 零改动）**：全仓 `SPAWN_HINT_V1` 命中普查 —— 产生点唯一（`relay-spawn.ps1:666` 自由文本 / `:667` 机器可读行）、断言点两处（`.ps1` G1/I1/J1 与 `.cjs` E 组/E10）、**消费方 0**；裁定消费方必须是**独立组件**（C29 铁律：驱动不编造身份、不自行 acquire ⇒ 不能改驱动），并把 C33 的 V1 形状规则原样继承（`key=value`、值内禁空格、argv 用 `|` 分隔、必含 `reason`/`holder`/`action`/`hint_argv`、固定键序）。
+- **实施（环 2 · 唯一新文件 + 两份既有自测只增断言）**：新增 `tools/relay-lock-recover.cjs`（**18210 字节**，sha256 `AB62BBB7…`）—— 从驱动 stdout/stdin 读 `SPAWN_HINT_V1` 行，fail-closed strict 校验后**固定逐参数拼装** `pwsh -NoProfile -ExecutionPolicy Bypass -File <lock-script> -Action acquire -SessionId <id> -Stage <n> -Title <title>`（**绝不 exec 文本里的任意字符串**），session-id 缺省取台账 `next_session_id`，输出一行 JSON。`tools/relay-capture-encoding-selftest.ps1` **109/0 → 158/0**、同名 `.cjs` **73/0 → 95/0**（两文件 diff = **282 插入 / 0 删除**，纯只增断言）。**`docs/relay/*.ps1` 全程零改动**、`docs/RELAY-ADAPTATION.md` 零改动、零新增依赖、MCP 恒 27。
+- **实测（环 3 干跑 + 环 4 复跑，逐项对拍一致）**：`.ps1` **158/0** · 同名 `.cjs` **95/0**。门禁全绿 `ps-decode-selftest` **35/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27** · 9223 / 8898 / 8897 listeners=0 · 写集机检 `WRITESET_OK mode=cumulative stage=4 checked=19 exempt=7 ignored=0`。运行时闭环（假仓 `C:/Temp/c34-stage3-selftest/`）：驱动 exit 3 + 打印一行 hint → 消费方 acquire → 驱动重跑**不再** `lock_prespawn_failed`；真仓链锁全程只读（`.ps1` 自测 K5 组断言「真仓链锁组前后逐字相同」）。
+- **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链环**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖**、`docs/relay/*.ps1` 一个字节未改 · 消费方只覆盖 C33 的 V1 形状，**不改驱动格式** · **本轮无写集豁免**（相对 C33 少一道用户授权）· `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删 · `C:/Temp/c34-*` 证据一律不删。
+- **交付**：`tools/relay-lock-recover.cjs`（**唯一新文件**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C34 版）· `docs/relay/stage-{1,2,3,4}-c33-inventory.md`（C33 版归档）· `docs/relay/c34-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next30.md` · README §5.183 + §8 + 目录行 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6629,6 +6642,15 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-06 · C34）**：接力链 C34「SPAWN_HINT_V1 的第一个真实消费方」四环收官（§5.183 / 第一百七十八阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+C33 补的机器可读出口 `SPAWN_HINT_V1` 此前**零消费方**（全仓只有产生点与两处自测断言），本轮新增**第一个真实消费方** `tools/relay-lock-recover.cjs`（**18210 字节**，sha256 `AB62BBB7…`）：
+从驱动 stdout/stdin 读 `SPAWN_HINT_V1` 行，fail-closed strict 校验后**固定逐参数拼装** `pwsh -NoProfile -ExecutionPolicy Bypass -File <lock-script> -Action acquire -SessionId <id> -Stage <n> -Title <title>`（**绝不 exec 文本里的任意字符串**），session-id 缺省取台账 `next_session_id`，输出一行 JSON。
+两份**既有**自测**只增断言**：`.ps1` **109/0 → 158/0**、同名 `.cjs` **73/0 → 95/0**（两文件 diff = **282 插入 / 0 删除**）；
+门禁 **35/0 · 52/0 · 162/0 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0 · 写集机检 `WRITESET_OK stage=4 checked=19 exempt=7`。
+假仓端到端闭环：驱动 exit 3 + 一行 hint → 消费方 acquire → 驱动重跑不再 `lock_prespawn_failed`；真仓链锁全程只读。
+**如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；**产品码零改动、零新增依赖**、`docs/relay/*.ps1` 一个字节未改；链内**零 git 写**，commit / push 与活台账 move 属人工交办项。
 
 **当前状态（2026-12-06 · C33）**：接力链 C33「接力驱动 SPAWN_HINT 机器可读出口」四环收官（§5.182 / 第一百七十七阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
