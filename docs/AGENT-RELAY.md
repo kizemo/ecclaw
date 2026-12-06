@@ -459,6 +459,13 @@ node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] 
   仅供自测与人工兜底；显式传 `0` 与缺省等价（同样不写这个键）。
 - **权威源**：`docs\relay\relay-runtime.json` 的 `spawn_command` 是运行时起环命令的**唯一权威源**，
   每一环 prompt 里的 `completionRule` 由启动器从它渲染而来。
+- **重装 / 换运行时后必须复核**：安装器会**覆盖** `spawn_command`，装完（或每链开工前）跑
+  `node tools\relay-wiring-check.cjs`（只读、零依赖）：退出码 `0` = 仍是 supervisor 形态、prompt 逐字一致、
+  supervisor 默认无超时；退出码 `1` = 判红，stdout 的 `WIRING_CHECK action=fail code=<code>` 指出具体项
+  （`descriptor_unreadable` / `descriptor_invalid_json` / `spawn_command_missing` / `spawn_command_not_supervisor` /
+  `spawn_command_args_mismatch` / `render_mismatch` / `prompt_unreadable` / `prompt_command_missing` /
+  `supervisor_unreadable` / `supervisor_timeout_regression` / `supervisor_api_missing`）；退出码 `2` = 用法错误。
+  `--json` 供机器消费，`--quiet` 只留退出码。
 
 ## 11. 交接闸门：prespawn → 起下一环 → verify -Nonce
 

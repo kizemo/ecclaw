@@ -1,194 +1,92 @@
-# C36 stage 2 — 实现环（implementation ring）
+# C37 环 2 · 实施（relay-wiring-check + 只增断言 + 两处文档）
 
-> 链：`relay-chain-20261206-173244` · 链标 `[1206-1732]`
-> 本环：`RELAY_STAGE=2` · `RELAY_LINK=relay-02of04` · `RELAY_SESSION_ID=6e6ac9fd-2908-4d24-8ef0-d5cd2a2ae8f4`
-> 上游裁决来源：`docs/relay/stage-1-inventory.md`（R1 / R2 / R3 / R4）——本环**只实现，不另立口径**。
-> 产物：本文件。C35 同名产物已先复制为 `docs/relay/stage-2-c35-inventory.md`
-> （复制不删原件；两份 sha256 逐字相同 `8697c6df0f691512a43be94553358bee66af8db4aef59e5441ef0956ebfb89d4`），原件随后才被本文件覆盖。
+> 链 `relay-chain-20261206-200108` · tag `1206-2001` · 环 `relay-02of04` · 会话 `3ad34204-2cb0-46d3-95ca-5caea7136ae3`
+> 上游裁决：`docs/relay/stage-1-inventory.md` §5（R1–R4）与 §9（brief）——本环**只实现，不另立口径**。
+> 计划真源：`docs/plan-relay-next33.md` §2 环 2。台账：`docs/relay.json`（`status=running` · `current_stage=2` · `max_stages=4`，开工前已核）。
+> C36 同名产物**先复制**为 `docs/relay/stage-2-c36-inventory.md`（13919 B，sha256 `d4a7ea4c7fda3c7cb6e9f4ffe8e3b20c0cf305a809f0d9519f3c406d557d0b65`，两份复制时逐字相同），**原件随后才被本文件覆盖**，副本保留不删。
+
+## 1. 结论（一句话）
+
+交付**只读** `tools/relay-wiring-check.cjs`（16792 B，零依赖、纯 ASCII、无 BOM、CR=0、无网络、无 spawn、无写盘），把「descriptor 必须是 supervisor 形态 + prompt 逐字渲染一致 + supervisor 默认无超时」做成可重复机检；既有两份自测**只增**（E13 +23 断言、N1 +7 断言，零删改）；协议与项目裁决各追加一段/一节。本环亲跑：工具 `action=ok checks=12` 退出 0；`.cjs` **206/0**；`.ps1` **215/0**；`ps-decode` **35/0**（捕获点普查仍为 8）。全量门禁、假仓重装实证与「真实环 >600 s」终判按计划留环 3。
+
+## 2. 交付物（写集内，逐条）
+
+### 2.1 新工具 `tools/relay-wiring-check.cjs`
+
+- 字节纪律：**16792 B** · sha256 `85f73ef8b27c42704bb0f00df57e843e60ef4159a764d8c2fb775a6c48625d4c` · 纯 ASCII（非 ASCII 字节 0）· 无 BOM · CR=0 · 仅 `require('node:fs')` / `require('node:path')`（**零新增依赖**、无 `child_process`、无网络、无写盘）。
+- CLI（R1）：`node tools/relay-wiring-check.cjs [--repo <path>] [--descriptor <path>] [--prompt <path>] [--supervisor <path>] [--json] [--quiet]`；默认 = 仓根下 `docs/relay/relay-runtime.json`、`docs/relay/next-relay-prompt.txt`、`tools/relay-supervisor.cjs`。
+- 校验（按顺序，首个失败定 `code`，已跑过的检查进 `checks[]`）：
+  1. descriptor 可读 / 合法 JSON / `spawn_command` 非空 ⇒ `descriptor_unreadable` / `descriptor_invalid_json` / `spawn_command_missing`；
+  2. 形态：`--` 前必须恰为 `node` + 路径尾 `tools/relay-supervisor.cjs`（`\`/`/` 归一）⇒ 否则 `spawn_command_not_supervisor`；
+  3. `--` 后逐元素等于 8 元组（`{REPO}` 归一、反斜杠归一）⇒ 否则 `spawn_command_args_mismatch`；
+  4. 复现启动器渲染：`{REPO}`→`--repo`、`{RUNTIME}`→`cc-haha`、`\`→`/`；记录 `rendered`；
+  5. prompt：marker `then start the next link with: ` 之后到 ` (the driver reads` 之前的命令逐字等于 `rendered` ⇒ 否则 `prompt_unreadable` / `prompt_command_missing` / `render_mismatch`；
+  6. supervisor：可读 / `require` 可加载 / 导出 `buildDriverOptions`·`decide`·`buildDecisionLine` / 缺省·0·负数无 `timeout` 键、`1000`→1000、`4000`→4000 / 源码无 `600000` ⇒ 否则 `supervisor_unreadable` / `supervisor_api_missing` / `supervisor_timeout_regression`。
+- 输出（R3）：stdout 单行 `WIRING_CHECK action=ok checks=<n>` 或 `WIRING_CHECK action=fail code=<code> detail=<detail>`（detail 空白替换为 `_`，纯 ASCII）；`--json` 输出单个 JSON 对象（`action`/`code`/`checks[]`/`rendered`/路径），优先于 `--quiet`；`--quiet` 只留退出码。
+- 退出码（R2）：`0` 通过 / `1` 判红 / `2` 用法错误（仍打印 `code=usage_error`）。
+
+### 2.2 只增断言
+
+- `tools/relay-capture-encoding-selftest.cjs`：新增 **E13**（+167 行、0 删除）：新工具字节纪律（存在 / 无 BOM / CR=0 / ASCII / 无 `child_process` / 无写盘调用）；真实仓 `action=ok` 且 `rendered` 与当前 prompt 内嵌命令逐字相等；裸驱动 descriptor ⇒ `spawn_command_not_supervisor`；参数缺失/多余 ⇒ `spawn_command_args_mismatch`；prompt 命令被改 ⇒ `render_mismatch`、marker 被删 ⇒ `prompt_command_missing`；注入 `600000` 的 supervisor 副本 ⇒ `supervisor_timeout_regression`、缺 `buildDriverOptions` ⇒ `supervisor_api_missing`；缺失/坏 JSON descriptor ⇒ 对应 code；CLI 退出码 0 / 1 / 2 与 `--json` 形状。**未删改任何既有断言。**
+- `tools/relay-capture-encoding-selftest.ps1`：新增 **N1**（+87 行、0 删除）：真实仓 `action=ok`；裸驱动 ⇒ `spawn_command_not_supervisor`；prompt 不符 ⇒ `render_mismatch`；`600000` supervisor 副本 ⇒ `supervisor_timeout_regression`；缺失 descriptor ⇒ `descriptor_unreadable`；`--bogus` ⇒ 退出 2 + `usage_error`；断言行形状。假材料只在 `C:/Temp/c37-stage2-selftest/n1/`；**未新增 PowerShell 捕获点（普查基线恒 8）**。
+
+### 2.3 文档（append-only）
+
+- `docs/AGENT-RELAY.md`：**仅 §10.9 末尾**追加 7 行（重装/换运行时后跑 `node tools\relay-wiring-check.cjs`，退出码 0/1/2 语义与判定码清单，`--json`/`--quiet`）。其余章节 0 改动。
+- `docs/RELAY-ADAPTATION.md`：追加 **§13**（13 行）：首验双证口径、guard 工具与判定码、重装回归、真实环 >600 s 才作无超时证据、本链零豁免、未跑 L1、看门狗仍不经 supervisor。§3/§4/§5/§9 一字未改。
+
+## 3. 本轮实测证据（本环亲跑，非转述）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 真实仓判绿 | `node tools/relay-wiring-check.cjs` | `WIRING_CHECK action=ok checks=12`，退出码 **0** |
+| Node 自测（含 E13；E1 内又跑一遍 PS 自测） | `node tools/relay-capture-encoding-selftest.cjs` | **PASS 206 / FAIL 0**，退出码 **0**（基线 183 + 23） |
+| PS 自测（含 N1） | `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/relay-capture-encoding-selftest.ps1` | **PASS 215 / FAIL 0**，退出码 **0**（基线 208 + 7） |
+| 捕获点普查 | `node tools/ps-decode-selftest.cjs` | **PASS 35 / FAIL 0**，退出码 **0**；基线 8 断言仍过 |
+| 只增核验 | `git diff --numstat` 四文件 | `167/0` · `87/0` · `7/0` · `13/0`（**删除 0 行**） |
+
+日志落盘：`C:/Temp/c37-stage2-verify-ps.log`、`C:/Temp/c37-stage2-verify-cjs.log`、`C:/Temp/c37-stage2-verify-psdecode.log`（不删）。
+
+### 3.1 环 2 自身的起环链（第二份「经 supervisor」实证）
+
+从本环 PowerShell 工具进程 `$PID` 向上枚举（`Win32_Process`，含 `CreationDate`）：
+
+| 层级 | PID | 进程 | 创建时间 | 关键命令行 |
+|---|---|---|---|---|
+| 0 | 1583004 | `pwsh.exe` | 20:21:43 | 本工具进程 |
+| 1 | 1564548 | `claude-sidecar-…exe` | **20:09:01** | `--session-id 3ad34204-2cb0-46d3-95ca-5caea7136ae3` |
+| 2 | 1576368 | `pwsh.exe` | **20:08:58** | `-File …\docs\relay\relay-spawn.ps1 -Runtime cc-haha … -Execute -AdoptLock` |
+| 3 | 1578100 | `node.exe` | **20:08:58** | `…\tools\relay-supervisor.cjs -- -Runtime cc-haha … -Execute -AdoptLock` |
+
+⇒ 环 2 与环 1 同形：`claude-sidecar` ← 驱动 ← supervisor，且 `--session-id` 等于本环 `RELAY_SESSION_ID`。
+
+## 4. 默认无超时的锚点（终判留环 3）
+
+- 驱动/supervisor 创建于 **20:08:58**，本文件落盘时墙钟已过 **20:21**，即该 link 进程已存活 **> 750 s 且仍在运行**；本环收尾后链将照常起环 3。
+- 环 3 须从台账回查环 1/环 2 的耗时并断言**至少一环 >600 s 且下一环已启动**；锚点：环 1 `finished_at=2026-12-06T20:07:04+08:00`，环 2 驱动起点 `20:08:58`，环 2 `finished_at` 见台账。
+- 环 2 真实耗时应 ≈ `finished_at − max(20:08:58, 环 1 finished_at)`；若 >600 s 则以**真实环**成立，**不得**用模拟驱动补证。
+
+## 5. 诚实清单（本环未做）
+
+- 未跑全量门禁（`fixture-guard` / `run-gui-suites-selftest` / `regress-diff-selftest` / `relay-chain-guard --selftest` / `typecheck` / `build` / MCP 重数 / 9223 listeners）——按计划留环 3。
+- 未在 `C:/Temp` 假仓做**重装模拟**的端到端实证（工具的假副本正反例已在自测内覆盖，但「旧裸驱动模拟安装器覆写 ⇒ 红；恢复 ⇒ 绿」的完整演示留环 3）。
+- 未跑全量 L1（基线沿用 **C23 = 3202 PASS / 0 FAIL / 4 SKIP**，不得宣称无回归）。
+- 未做任何 git 写；未起第二条链；未碰 9223 / 8898。
+- 无超时**行为**终判未下（见 §4，留环 3）。
+
+## 6. 写集核对与环 3 brief
+
+本环实际写入（全部在 §3 登记范围内）：`tools/relay-wiring-check.cjs`（新增）· `tools/relay-capture-encoding-selftest.cjs` · `tools/relay-capture-encoding-selftest.ps1` · `docs/AGENT-RELAY.md` · `docs/RELAY-ADAPTATION.md` · 本文件 · `docs/relay/stage-2-c36-inventory.md` · 两笔台账 patch · `docs/relay/next-relay-prompt.txt`。**未触碰** descriptor、`tools/relay-supervisor.cjs`、`tools/relay-lock-recover.cjs`、`docs/relay/*.ps1`、`AGENTS.md`、`CLAUDE.md`、产品码；零新增依赖；MCP 未动。
+
+**环 3 必做**：真实仓判绿 + `--json` 对拍；假仓重装回归（裸驱动 ⇒ 红、恢复 ⇒ 绿、注入 600000 ⇒ 红、prompt 不符 ⇒ 红、缺失/坏 JSON ⇒ 红、用法错 ⇒ 2）；真实环 >600 s 证据；门禁全套（`ps-decode 35/0`、capture `.ps1 ≥215/0`、`.cjs ≥206/0`、`fixture-guard 52/0`、`run-gui-suites-selftest ≥161`（CIM 假红如实标注）、`regress-diff-selftest 185/0`、`relay-chain-guard --selftest 46/46`、`pnpm typecheck`/`build` RC0、MCP 27、9223 listeners 0）；不跑全量 L1；不起第二条链。
+
+## 7. QUOTA RULING（逐字，随 hand-off 传递）
+
+- You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
+- Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
+- If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
+- This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
 
 ---
 
-## 1. 本环目标与不变量
-
-C36 目标：让 `tools/relay-supervisor.cjs` 真正上岗为运行时起环的**唯一包装层**，同时拆掉
-「`spawnSync` 硬超时 600000 ms 会腰斩正在跑的那一环」这颗雷，并同步协议文档、补只增断言。
-
-本环只做 R1–R4 的**实现**；实证 e2e 与全量门禁属环 3，收官属环 4。
-
-不变量（逐条守）：
-
-- 零新增依赖 · 产品码零改动 · MCP 恒 27 · 9223 不碰
-- 禁 `git add -A` / `git add .` · 链环**不做 git 写**（commit / push 属人工验收点）
-- `AGENTS.md` / `CLAUDE.md` **一字未改**（用户裁决 + 不在允许写集内）
-- `docs/relay/*.ps1`（启动器 / 驱动 / 锁 / 看门狗 / 台账）**一字未改**
-- `tools/relay-lock-recover.cjs` **一字未改**
-- `RELAY-ADAPTATION.md` 的 §3 / §4 / §5 / §9 **一字未改**（只追加 §12）
-- 门禁阈值与白名单不动
-
-## 2. R1 —— 超时语义（实现）
-
-**裁决**：默认**无超时**——`spawnSync` 的 options 里**根本不能有** `timeout` 键（不是 `timeout: 0`）；
-新增可选 `--driver-timeout-ms <n>`，**仅当 `n > 0`** 才把 `timeout` 键放进 options；`n = 0` ≡ 无超时；
-取值非「非负整数」⇒ `usage_error` 退出码 2 且**不起驱动**；该 flag 只允许出现在 `--` 之前；
-超时对**每一次**驱动调用生效（含那一次重跑）；`decide` 判定表**逐字节不变**
-（超时跑落在既有 `driver_exit_not_3` 分支 ⇒ `reruns=0`、不取锁）。
-
-实现落点（`tools/relay-supervisor.cjs`，17668 B → 19147 B）：
-
-| 落点 | 做法 |
-|---|---|
-| `VALUE_FLAGS` | 加入 `--driver-timeout-ms` |
-| `opts.driverTimeoutMs` | 默认 `0` |
-| 参数解析 | 值须匹配 `/^\d+$/` 且为 safe integer，否则 `usage_error`（退出码 2，不 spawn） |
-| `buildDriverOptions(timeoutMs)` | 新纯函数；基线 options 恒为 `{encoding:'buffer', windowsHide:true}`（字面量）；**仅** `ms > 0` 时追加 `timeout` 键 |
-| `runDriver(psExe, spawnScript, driverArgs, timeoutMs)` | 两处调用点（首次 + 那一次重跑）都传入 `opts.driverTimeoutMs` |
-| 导出 | 导出 `buildDriverOptions`，供自测做纯函数级验证 |
-| 头部用法注释 | 补 `--driver-timeout-ms` 一行 + 「默认无超时」段 |
-
-自测级证据（`tools/relay-capture-encoding-selftest.cjs` E12 组，只增断言）：
-
-- `600000` 在 `tools/relay-supervisor.cjs` 内**零命中**（雷已拆）。
-- 文件内剩余 timeout 字面量**只有两个**，且都**不是驱动超时**：
-  `timeout: 30000`（`resolvePsExe` 探测可执行文件）、`timeout: 120000`（调用消费方 `relay-lock-recover.cjs`）。
-- `buildDriverOptions(0)` / `(undefined)` / `(-5)` ⇒ options **无** `timeout` 键；`buildDriverOptions(1000).timeout === 1000`。
-- 解析用例：默认 → `0`；`0` → `0`；`1000` → `1000`；`-1` / `abc` / 缺值 ⇒ `usage_error`；
-  `--` 之后的同名 token **原样透传**给驱动（不当作 flag 解析）。
-
-## 3. R2 —— 运行时接线（实现）
-
-**裁决**：`docs/relay/relay-runtime.json` 的 `spawn_command` 改为
-
-```
-node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock
-```
-
-（源串**保留反斜杠**：启动器 `start-relay.ps1` :812 用 .NET `String.Replace` 替换 `{REPO}` 的**全部**出现处，
-:824 再把 `\` 归一为 `/`，:874 写进每环的 `completionRule`。）
-
-渲染后的 prompt 形态（实测断言，逐字节相等）：
-
-```
-node F:/soft/00selfmade/ecclaw/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile F:/soft/00selfmade/ecclaw/docs/relay/next-relay-prompt.txt -WorkspaceDir F:/soft/00selfmade/ecclaw -Execute -AdoptLock
-```
-
-实现要点：
-
-- `docs/relay/relay-runtime.json` **只改 `spawn_command` 一个字段**；
-  `runtime` / `next_link_mode` / `lock_ttl_seconds` / `stage_titles` / `spawn_rule` / `rule_files` / `installed_at` **一字未改**。
-- 该文件是**安装器生成**的 `.json`（`installed_at=2026-11-29`），落在 §3 允许写集 `docs\` 内，
-  且**不匹配**禁止触碰清单的 `docs\relay\*.ps1` ⇒ **允许写、本链零写集豁免**。
-- 断言「`--` 之后的 8 个驱动参数 == 期望序列」逐元素相等；「渲染命令点名的 supervisor 文件确实存在」为真。
-
-## 4. R3 —— 协议文档同步（实现）
-
-### 4.1 `docs/AGENT-RELAY.md`
-
-- **§10.1** 的 `cc-haha` 行：改为 supervisor 的**标准形态**
-  （`node tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile <repo>\docs\relay\next-relay-prompt.txt -WorkspaceDir <repo> -Execute -AdoptLock`），
-  并写明**权威源**是 `docs/relay/relay-runtime.json` 的 `spawn_command` 与 prompt 内嵌命令。
-- **§10.9**：改为标准形态 + 写明**默认无驱动超时**（只有显式 `--driver-timeout-ms > 0` 才有上限）+ 权威源声明；
-  用法行补上 `--driver-timeout-ms`。
-- 其余章节未改。
-
-### 4.2 `docs/RELAY-ADAPTATION.md`（**只追加 §12**）
-
-新增「§12 C36 运行时起环接线：supervisor 上岗（append-only · 2026-12-06）」，六要点齐备：
-
-1. **权威源 vs 家规散文**：`AGENTS.md:110` / `CLAUDE.md:19` 写的仍是**裸驱动**，按用户裁决**不改**——
-   它是**兼容表述**，与实际执行依据存在**文字差异**，此处**不假装一致**；
-2. **重装 / 换运行时后必须复核 `spawn_command`**（该文件由安装器生成，会被覆盖 ⇒ 装完核对是否仍是 supervisor 形态，
-   否则退回裸驱动、链锁缺失那条闭环又断）；
-3. §3 / §4 / §5 / §9 **一字未改**（含禁止触碰清单里的 `docs\relay\*.ps1`）；既有驱动 / 锁 / 看门狗 / 台账 / 启动器**一个字节未改**；
-   `tools/relay-lock-recover.cjs` **一个字节未改**；本链**无写集豁免**（C33 的 §10、C35 的 §11 均不适用）；
-4. **看门狗路径不经 supervisor**：`docs/relay/relay-watch.ps1` 是唯一程序化调用驱动的代码，它走**裸驱动**
-   （`.ps1` 属 §3 禁止触碰，本链不改）⇒ 如实写明覆盖面，避免误读；
-5. **接线生效边界**：C36 链自身的起环命令在起链时已固化进 `docs/relay/next-relay-prompt.txt`
-   （家规散文与 prompt 内均为**裸驱动**）⇒ **新接线自 C37 链起生效**；
-   C36 负责「接完 + 实证新命令形态可用」，C37 负责「链真的经 supervisor 跑起来」；
-6. 其余铁律不变（零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 ·
-   链环不做 git 写 · 门禁阈值与白名单不动）。
-
-## 5. R4 —— 写集核验
-
-本环写集（= 实际改动集，逐条与 `git status --porcelain` 对齐）：
-
-| 文件 | 改动 |
-|---|---|
-| `tools/relay-supervisor.cjs` | R1：超时语义（17668 B → 19147 B） |
-| `docs/relay/relay-runtime.json` | R2：`spawn_command` 一个字段 |
-| `docs/AGENT-RELAY.md` | R3：§10.1 / §10.9 |
-| `docs/RELAY-ADAPTATION.md` | R3：只追加 §12 |
-| `tools/relay-capture-encoding-selftest.cjs` | 只增断言（E12 组，+20） |
-| `tools/relay-capture-encoding-selftest.ps1` | 只增断言（M1 组，+15） |
-| `docs/relay/stage-2-inventory.md` | 本产物 |
-| `docs/relay/stage-2-c35-inventory.md` | **保留 C35 同名产物的副本**（复制不删原件，先复制后覆盖） |
-| `docs/relay/c36-stage2-append.json` · `docs/relay/c36-stage2-done.json` | 台账补丁 |
-| `docs/relay/next-relay-prompt.txt` | 下一环提示（5 处改） |
-
-**未触碰**（逐个核过）：`AGENTS.md`、`CLAUDE.md`、`docs/relay/*.ps1` 全部、`tools/relay-lock-recover.cjs`、
-产品码（`src/` `electron/` `resources/`）、`.github/workflows/`、任何密钥类文件。
-
-编码体检（6 个改动文件对 HEAD 逐个比）：**无 BOM**、**CR = 0**（现态与 HEAD 均是），符合仓库的纯 ASCII 约定。
-
-> 关于 `docs/relay/stage-2-c35-inventory.md`：R4 表里环 2 一行未列它，但**本环要覆盖 C35 链的同名产物**
-> （`docs/relay/stage-2-inventory.md`）。仓库惯例是「复制不删原件」（C35 环 2 复制过 C34 的同名产物为
-> `stage-2-c34-inventory.md`；C36 环 1 复制过 C35 的 `stage-1-inventory.md` 为 `stage-1-c35-inventory.md`）。
-> 本环按同一惯例**先复制后覆盖**，避免 C35 的实施证据随覆盖丢失。此举只增一个 `docs/` 内的新文件，
-> 不改任何既有文件，故登记口径为**证据保全**而非写集扩张。
-
-> 关于 `docs/relay/next-relay-prompt.txt` 的改写：本环按模板改写为**环 3 口径**，
-> 规定 5 处全部照改（`RELAY_STAGE=2→3` · `RELAY_LINK=relay-02of04→relay-03of04` ·
-> `RELAY_ARTIFACT=docs/relay/stage-2-inventory.md→docs/relay/stage-3-inventory.md` ·
-> `RELAY_SESSION_ID=6e6ac9fd-…→556b6068-…` · 短语「relay stage 2」→「relay stage 3」），
-> 另按 C35 环 3 的先例同步了 **CHAIN 行的 `| link relay-02of04 |` → `| link relay-03of04 |`**
-> 与 **Session naming 句**（`this link is relay-03of04, the next one is relay-04of04-…`），
-> 并把模板 `- On completion:` 行里**自指的左右两侧**渲染成环 3 → 环 4 的正确形态
-> （该行原文是「把当前值改成下一值」，只做机械替换会退化成 `3 to 3`、
-> `relay-03of04 to relay-03of04` 这种自指句，环 3 读了会被误导）。除此之外**一字未动**。
-
-## 6. 自测结果（只增断言，无放宽）
-
-| 套件 | 基线 | 本环 | 差 |
-|---|---|---|---|
-| `tools/relay-capture-encoding-selftest.cjs` | 163 / 0 | **183 / 0** | +20 断言 |
-| `tools/relay-capture-encoding-selftest.ps1` | 193 / 0 | **208 / 0** | +15 断言 |
-
-新增的 `.ps1` 组（假驱动 + 假仓闭环，**不新增 PowerShell 捕获点**——刻意不写 PowerShell 可执行名字面量，
-故 ps-decode 捕获点普查基线仍为 8）：
-
-- **M1g 默认无超时**：慢假驱动（sleep 3 s 后 exit 7）⇒ supervisor 退出码 7、stdout 透传 `SLOW_DONE`、
-  耗时 ≥3000 ms、结论行仍是透传态 `driver_exit_not_3` / `reruns=0`、驱动计数 == 1、**未取链锁**。
-- **M1h `--driver-timeout-ms 1000`**：退出码 ≠ 0、耗时 <3000 ms、仍走 `driver_exit_not_3` / `reruns=0`、
-  驱动计数 ≤1、**未取链锁** ⇒ 超时被**当作一次普通的非 3 退出**处理，判定表未变。
-- **M1i 接线形态**：descriptor 可读、`spawn_command` 逐字节相等、渲染命令逐字节相等
-  （PowerShell `.Replace` 替换全部出现处）、supervisor 文件存在、descriptor 其它字段全部保留。
-
-新增的 `.cjs` 组（源码级 + 纯函数级）：`600000` 零命中、两个残留 timeout 字面量归位、
-`buildDriverOptions` 的键存在性、`parseArgs` 的 timeout 全用例、`--` 之后参数原样透传、
-descriptor 可读 / `spawn_command` 逐字节 / 其它字段保留 / 渲染命令逐字节 / 渲染命令点名的 supervisor 存在。
-
-## 7. 诚实清单（本环**未做** / **未验**）
-
-- **未跑全量 L1 回归**：基线**仍是 C23 3202 PASS / 0 FAIL / 4 SKIP**，本环未跑 ⇒ 不得据此宣称无回归。
-- **未跑 typecheck / build / MCP 计数复核 / ps-decode 全套**：属环 3 的门禁范围。
-- **ps-decode 的 3 红未在本环复跑**：环 1 记录 `tools/ps-decode-selftest.cjs` 连跑两次均 26 PASS / 3 FAIL（基线 35/0），
-  三红同源于 `findPortOwnerDetail` 对刚起监听返回 `null`，属**环境抖动族**（与已归档的 run-gui 160/2 同族）；
-  环 1 未改一行代码 ⇒ 非 C36 回归。裁决：**如实上报，不改门禁、不改 `tools/fixture-guard.cjs`**。
-- **未做实证 e2e**：supervisor 真跑一次驱动、链锁真被接管、第二次真跑完并出结论行 —— 全部留给环 3。
-- **未做 git 写**：无 commit / push / tag / stash / checkout；提交与推送属人工验收点。
-- **未起链、未取链锁**：本环只在收尾时按 §A.5 起下一环（`relay-spawn.ps1 ... -Execute -AdoptLock`）。
-- **C36 链自身仍跑在裸驱动上**：`docs/relay/next-relay-prompt.txt` 在起链时已固化裸驱动命令 ⇒
-  **supervisor 接线自 C37 链起才真正生效**。这一点已写进 `RELAY-ADAPTATION.md` §12 第 5 点，不假装本链已受益。
-- **五个前链未跟踪文件**（`docs/relay.json`、`docs/plan-relay-next32.md` 等）与 `C:\Temp\c3*-*` 取证目录：
-  **既未提交也未删除**。
-- R1–R3 目前是**纸面裁决 + 单元 / 假仓级断言**；「supervisor 真能在无人值守下把链跑完」这一命题
-  仍**待环 3 实证**，未获证明前不得写成已验证。
-
-## 8. 交付给环 3 的入口
-
-- 环 3 主题：**实证 e2e + 全量门禁**。要用 supervisor 形态真起一次驱动（假仓闭环即可），
-  并跑 `relay-capture-encoding-selftest.ps1` / `.cjs` / ps-decode / fixture-guard / run-gui / regress-diff /
-  `relay-chain-guard --selftest` / typecheck / build / MCP 计数 / 9223 监听，逐项与基线对拍。
-- 环 3 必须复核 §7 的两条边界：**L1 基线仍是 C23**（除非本链真跑了全量），
-  **ps-decode 3 红按环境抖动族如实报**。
-- 环 4 做收官：台账回写、链路文档、README / task.md（§2 环 4 逐字授权）。
+产物落盘墙钟：2026-12-06T20:21:35+08:00 之后（见本文件 mtime）。

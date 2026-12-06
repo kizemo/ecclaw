@@ -199,3 +199,16 @@ node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] 
   并写明权威源与默认无超时；其余章节未改。
 - **其余铁律不变**：零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 ·
   链环不做 git 写 · 门禁阈值与白名单不动。
+
+## 13. C37 接线首验与固化（append-only · 2026-12-06）
+
+> 本节为**追加**，不改写 §3 / §4 / §5 / §9（`docs\relay\*.ps1` 禁止触碰清单一字未改）。
+> 本链**零写集豁免**（§10 / §11 / §12 的豁免均不适用）：`docs/relay/relay-runtime.json` 只验证不写，
+> `tools/relay-supervisor.cjs`、`tools/relay-lock-recover.cjs`、`docs/relay/*.ps1` 一个字节未改。
+
+- **首验口径**（环 1）：真实 claude CLI 经 supervisor 拉起，以**进程祖先链**（`claude-sidecar` ← `pwsh relay-spawn.ps1` ← `node relay-supervisor.cjs`）**加链锁 holder = 该会话 id** 双证；两者任一不成立只能写「未证明」，不得用替代叙述冒充。
+- **guard 工具**：新增只读 `tools/relay-wiring-check.cjs`（零新增依赖 · 纯 ASCII · 无 BOM · CR=0 · 无网络 · 无 spawn · 无写盘）。校验 descriptor 的 `spawn_command` 为 supervisor 形态（`--` 前 `node` + `tools/relay-supervisor.cjs`，`--` 后 8 元组逐元素相等）、复现启动器渲染规则、prompt 内嵌命令逐字一致、supervisor 默认无超时（缺省 / `0` / 负数无 `timeout` 键、`>0` 才写、源码无 `600000`）。判定码：`ok` / `descriptor_unreadable` / `descriptor_invalid_json` / `spawn_command_missing` / `spawn_command_not_supervisor` / `spawn_command_args_mismatch` / `render_mismatch` / `prompt_unreadable` / `prompt_command_missing` / `supervisor_unreadable` / `supervisor_timeout_regression` / `supervisor_api_missing` / `usage_error`；退出码 `0` 通过 / `1` 判红 / `2` 用法错误；`--json` 供机器消费，`--quiet` 只留退出码。
+- **重装回归**：安装器重装 / 换运行时会**覆盖** `spawn_command`。假仓实证：旧**裸驱动**串 ⇒ 工具判红 `spawn_command_not_supervisor`；恢复 supervisor 形态 ⇒ 判绿。装完或每链开工前跑一次 `node tools\relay-wiring-check.cjs`。
+- **默认无超时的证据**：只认真实环的 `finished_at − started_at > 600 s` **且链继续**（下一环照常启动）；**不得**用模拟驱动冒充。全部环 `<600 s` 时如实写「本链未覆盖 10 分钟边界」。
+- **未跑全量 L1**：基线沿用 **C23 = 3202 PASS / 0 FAIL / 4 SKIP（107 套）**；本链不宣称无回归。
+- **看门狗路径仍不经 supervisor**：`docs/relay/relay-watch.ps1` 走裸驱动（`.ps1` 不改）⇒ supervisor 不覆盖看门狗，覆盖面如实写明。

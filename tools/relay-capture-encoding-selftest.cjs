@@ -813,6 +813,173 @@ function main() {
       rendered.split(' -- ')[1])
   }
 
+  // ---- E13: the wiring guard (C37 stage 2, only add) ------------------------
+  // tools/relay-wiring-check.cjs turns the wiring question into a machine
+  // check: the descriptor is still the supervisor form, the prompt embeds the
+  // rendered command verbatim, and the supervisor stays timeout free. This
+  // side requires the module (pure helpers, no process) and runs the CLI over
+  // the node executable. Every fake is a copy under C:/Temp, never deleted.
+  {
+    const g = 'E13'
+    const toolPath = path.join(__dirname, 'relay-wiring-check.cjs')
+    const toolBytes = fs.existsSync(toolPath) ? fs.readFileSync(toolPath) : Buffer.alloc(0)
+    const toolSrc = toolBytes.toString('utf8')
+    const tmpDir = 'C:/Temp/c37-stage2-selftest'
+    fs.mkdirSync(tmpDir, { recursive: true })
+
+    // (a) the byte and side effect discipline of the new tool
+    check(g, 'the wiring tool exists', toolBytes.length > 0, toolPath)
+    check(g, 'the wiring tool has no BOM',
+      !(toolBytes.length >= 3 && toolBytes[0] === 0xef && toolBytes[1] === 0xbb && toolBytes[2] === 0xbf), '')
+    check(g, 'the wiring tool has no CR', toolBytes.indexOf(13) < 0, '')
+    let wireNonAscii = 0
+    for (const b of toolBytes) { if (b > 127) wireNonAscii = wireNonAscii + 1 }
+    check(g, 'the wiring tool stays ascii only', wireNonAscii === 0, 'bytes=' + wireNonAscii)
+    check(g, 'the wiring tool requires no child process module', !toolSrc.includes('child_process'), '')
+    check(g, 'the wiring tool performs no filesystem writes',
+      !/(writeFileSync|mkdirSync|appendFileSync|writeSync|rmSync)/.test(toolSrc), '')
+    check(g, 'the wiring tool reuses no network module',
+      !/require\(\s*['"](?:node:)?(?:net|http|https|dns|tls|dgram)['"]/.test(toolSrc), '')
+
+    const wiring = require('./relay-wiring-check.cjs')
+    check(g, 'the wiring module exports checkWiring / run / parseCli',
+      typeof wiring.checkWiring === 'function' && typeof wiring.run === 'function' &&
+      typeof wiring.parseCli === 'function', '')
+    check(g, 'the wiring module exports the pure helpers',
+      typeof wiring.tokenizeSpawnCommand === 'function' && typeof wiring.renderCommand === 'function' &&
+      typeof wiring.extractPromptCommand === 'function' && typeof wiring.checkSupervisor === 'function', '')
+
+    const repoRoot2 = path.join(__dirname, '..')
+    const realDescPath = path.join(repoRoot2, 'docs', 'relay', 'relay-runtime.json')
+    const realPromptPath = path.join(repoRoot2, 'docs', 'relay', 'next-relay-prompt.txt')
+    const realSupPath = path.join(repoRoot2, 'tools', 'relay-supervisor.cjs')
+    const realDesc = JSON.parse(fs.readFileSync(realDescPath, 'utf8'))
+    const realPrompt = fs.readFileSync(realPromptPath, 'utf8')
+
+    const writeDescriptor = (name, spawnCommand) => {
+      const p = path.join(tmpDir, name)
+      fs.writeFileSync(p, JSON.stringify({ spawn_command: spawnCommand }, null, 2), 'utf8')
+      return p
+    }
+    const writeText = (name, text) => {
+      const p = path.join(tmpDir, name)
+      fs.writeFileSync(p, text, 'utf8')
+      return p
+    }
+
+    // (b) the real repo is green, and the rendered command is verbatim in the prompt
+    const real = wiring.checkWiring({ repo: repoRoot2 })
+    check(g, 'the real repo passes the wiring check',
+      real.action === 'ok' && real.code === 'ok', 'code=' + real.code + ' detail=' + real.detail)
+    const realExtract = wiring.extractPromptCommand(realPrompt)
+    check(g, 'the rendered command equals the current prompt command verbatim',
+      real.action === 'ok' && realExtract.ok === true && realExtract.value === real.rendered,
+      realExtract.ok ? realExtract.value : realExtract.code)
+
+    // (c) the C36-era bare driver descriptor is red
+    const bareSpawn = 'pwsh -NoProfile -ExecutionPolicy Bypass -File {REPO}\\docs\\relay\\relay-spawn.ps1 ' +
+      '-Runtime cc-haha -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+    const bareDesc = writeDescriptor('descriptor-bare.json', bareSpawn)
+    const bare = wiring.checkWiring({ repo: repoRoot2, descriptor: bareDesc })
+    check(g, 'a bare driver descriptor is red with spawn_command_not_supervisor',
+      bare.action === 'fail' && bare.code === 'spawn_command_not_supervisor',
+      'code=' + bare.code + ' detail=' + bare.detail)
+
+    // (d) one argument removed / one argument extra is red
+    const realTokens = wiring.tokenizeSpawnCommand(realDesc.spawn_command)
+    const removedSpawn = realTokens.slice(0, realTokens.length - 1).join(' ')
+    const extraSpawn = realTokens.concat(['-Extra']).join(' ')
+    const removedDesc = writeDescriptor('descriptor-removed.json', removedSpawn)
+    const extraDesc = writeDescriptor('descriptor-extra.json', extraSpawn)
+    const removed = wiring.checkWiring({ repo: repoRoot2, descriptor: removedDesc })
+    const extra = wiring.checkWiring({ repo: repoRoot2, descriptor: extraDesc })
+    check(g, 'an argument missing after the double dash is spawn_command_args_mismatch',
+      removed.action === 'fail' && removed.code === 'spawn_command_args_mismatch',
+      'code=' + removed.code + ' detail=' + removed.detail)
+    check(g, 'an extra argument after the double dash is spawn_command_args_mismatch',
+      extra.action === 'fail' && extra.code === 'spawn_command_args_mismatch',
+      'code=' + extra.code + ' detail=' + extra.detail)
+
+    // (e) a prompt whose embedded command drifted, and a prompt without the marker
+    const promptLines = realPrompt.split(/\r?\n/)
+    const markerLine = promptLines.findIndex((l) => l.includes('then start the next link with: '))
+    const alteredLines = promptLines.slice()
+    if (markerLine >= 0) alteredLines[markerLine] = alteredLines[markerLine].replace('relay-supervisor.cjs', 'relay-spawn.ps1')
+    const alteredPrompt = writeText('prompt-altered.txt', alteredLines.join('\n'))
+    const removedLines = promptLines.filter((l, i) => i !== markerLine)
+    const noMarkerPrompt = writeText('prompt-no-marker.txt', removedLines.join('\n'))
+    const altered = wiring.checkWiring({ repo: repoRoot2, prompt: alteredPrompt })
+    const noMarker = wiring.checkWiring({ repo: repoRoot2, prompt: noMarkerPrompt })
+    check(g, 'a prompt whose embedded command drifted is render_mismatch',
+      altered.action === 'fail' && altered.code === 'render_mismatch',
+      'code=' + altered.code + ' detail=' + altered.detail)
+    check(g, 'a prompt without the marker is prompt_command_missing',
+      noMarker.action === 'fail' && noMarker.code === 'prompt_command_missing',
+      'code=' + noMarker.code + ' detail=' + noMarker.detail)
+
+    // (f) the supervisor copies: an injected 600000 and a missing API export
+    const realSupSrc = fs.readFileSync(realSupPath, 'utf8')
+    const makeSupCopy = (tag, transform) => {
+      const fakeRoot = path.join(tmpDir, tag + '-' + process.pid + '-' + Date.now())
+      const fakeTools = path.join(fakeRoot, 'tools')
+      const fakeLib = path.join(fakeTools, 'lib')
+      fs.mkdirSync(fakeLib, { recursive: true })
+      fs.copyFileSync(path.join(__dirname, 'lib', 'ps-decode.cjs'), path.join(fakeLib, 'ps-decode.cjs'))
+      const supCopy = path.join(fakeTools, 'relay-supervisor.cjs')
+      fs.writeFileSync(supCopy, transform(realSupSrc), 'utf8')
+      return supCopy
+    }
+    const sup600000 = makeSupCopy('sup600000',
+      (src) => src.replace("'use strict'", "'use strict'\nconst C37_INJECTED_TIMEOUT_MS = 600000"))
+    const supNoApi = makeSupCopy('supnoapi',
+      (src) => src.replace(/,\s*buildDriverOptions\s*:\s*buildDriverOptions/g, ''))
+    const r60 = wiring.checkWiring({ repo: repoRoot2, supervisor: sup600000 })
+    const rNoApi = wiring.checkWiring({ repo: repoRoot2, supervisor: supNoApi })
+    check(g, 'a supervisor copy holding 600000 is supervisor_timeout_regression',
+      r60.action === 'fail' && r60.code === 'supervisor_timeout_regression',
+      'code=' + r60.code + ' detail=' + r60.detail)
+    check(g, 'a supervisor copy without buildDriverOptions is supervisor_api_missing',
+      rNoApi.action === 'fail' && rNoApi.code === 'supervisor_api_missing',
+      'code=' + rNoApi.code + ' detail=' + rNoApi.detail)
+
+    // (g) missing and invalid descriptor files
+    const missingDesc = path.join(tmpDir, 'no-such-descriptor.json')
+    const invalidDesc = writeText('descriptor-invalid.json', '{ "spawn_command":')
+    const rMissing = wiring.checkWiring({ repo: repoRoot2, descriptor: missingDesc })
+    const rInvalid = wiring.checkWiring({ repo: repoRoot2, descriptor: invalidDesc })
+    check(g, 'a missing descriptor is descriptor_unreadable',
+      rMissing.action === 'fail' && rMissing.code === 'descriptor_unreadable',
+      'code=' + rMissing.code)
+    check(g, 'an invalid json descriptor is descriptor_invalid_json',
+      rInvalid.action === 'fail' && rInvalid.code === 'descriptor_invalid_json',
+      'code=' + rInvalid.code)
+
+    // (h) the CLI exit codes over the node executable
+    const runCli = (args) => {
+      const r = spawnSync(process.execPath, [toolPath].concat(args), {
+        encoding: 'buffer',
+        timeout: 120000,
+        windowsHide: true
+      })
+      return { status: r.status, out: dec.decodePsOutput(r.stdout) }
+    }
+    const cliOk = runCli(['--repo', repoRoot2, '--json'])
+    let cliJson = null
+    const cliLines = cliOk.out.split(/\r?\n/).filter((l) => l.trim().length > 0)
+    try { cliJson = JSON.parse(cliLines.length ? cliLines[cliLines.length - 1] : '') } catch { cliJson = null }
+    check(g, 'the CLI over --json exits 0 with an ok json object',
+      cliOk.status === 0 && cliJson !== null && cliJson.action === 'ok' && Array.isArray(cliJson.checks),
+      'status=' + cliOk.status + ' out=' + cliOk.out)
+    const cliBogus = runCli(['--bogus'])
+    check(g, 'an unknown flag is a usage error with exit 2',
+      cliBogus.status === 2 && cliBogus.out.includes('code=usage_error'),
+      'status=' + cliBogus.status + ' out=' + cliBogus.out)
+    const cliBare = runCli(['--repo', repoRoot2, '--descriptor', bareDesc])
+    check(g, 'the CLI over a bare descriptor exits 1 with code=spawn_command_not_supervisor',
+      cliBare.status === 1 && cliBare.out.includes('code=spawn_command_not_supervisor'),
+      'status=' + cliBare.status + ' out=' + cliBare.out)
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

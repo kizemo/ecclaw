@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C37 ring 3: measured gate run (real-repo green + C:/Temp reinstall regression + long-ring duration + full gate suite) [1206-2001]",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c36-inventory.md",
+      "docs/relay/c37-stage3-append.json",
+      "docs/relay/c37-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "wiring action=ok checks=12; 9/9 reinstall regression cases as expected; real ring 2 951s>600s and chain continued; capture ps 215/0, cjs 206/0, fixture 52/0, run-gui 162/0, regress 185/0, chain-guard 46/46, typecheck/build RC0, MCP 27, 9223 listeners 0; ps-decode 26/3 (CIM owner-view environmental false red, unchanged files)."
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C37 ring 4: closeout handoff (two ledger patches, lock release, human commit/push/move, README 5.186 + task.md phase 181), no fifth link [1206-2001]",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c36-inventory.md",
+      "docs/relay/c37-stage4-append.json",
+      "docs/relay/c37-stage4-done.json",
+      "README.md",
+      "task.md"
+    ],
+    "acceptance": "C37 ring 4 acceptance, measured this ring. (1) The C36 stage-4 artifact was copied to docs/relay/stage-4-c36-inventory.md before overwrite; both files had sha256 5E2D798EE4378E5E88AF927AE0A29690C213D4543215DEA2F0491EBFF0150F75 and 21906 bytes. (2) docs/relay/stage-4-inventory.md now carries the four-ring closeout, the real-ring no-timeout proof (ring 2 about 951 s > 600 s and the chain continued to ring 3), the gate results, the honest list, the human checklist and the four QUOTA RULING lines verbatim. (3) README.md: TOC updated 180 -> 181 phases and latest section -> 5.186, new section 5.186 added, and a new current-state paragraph (2026-12-06 C37) placed first in section 8. (4) task.md: phase 181 section appended. (5) Two ledger patches committed through docs/relay/relay-ledger.ps1: append_stage 4, then stage_done=4 with bump_current_stage, set_status=done and next_session_id cleared; final stages 1..4 all done, sessions=4, blocked_on empty, current_stage=5 (> max_stages=4 is the completion signal). (6) Chain lock renewed then released with session c3a7f2d9-41b8-4e6b-9f52-7d0a8e1c6b34; LOCK_FREE afterwards; no fifth link started; next-relay-prompt.txt not rewritten. Honest list: no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write (commit, push and ledger move are human checkpoints), ps-decode measured 26/3 with the three reds in the CIM owner view (environmental false red, unchanged files), zero write-set exemption, and descriptor, supervisor, consumer, docs/relay/*.ps1, AGENTS.md and CLAUDE.md untouched.",
+    "status": "pending",
+    "session_id": "c3a7f2d9-41b8-4e6b-9f52-7d0a8e1c6b34"
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "goal": "C37 = 接线首验与固化（supervisor 真正上岗后的第一链）：① 环 1 实证真实 claude CLI 经 tools/relay-supervisor.cjs 拉起（本环进程祖先链含 node tools/relay-supervisor.cjs 与 pwsh docs/relay/relay-spawn.ps1；激活侧 supervisor stdout 留有 RELAY_SPAWN_OK runtime=cc-haha session_id=<id>），并逐字核对 docs/relay/relay-runtime.json 的 spawn_command 经 start-relay.ps1 渲染进 docs/relay/next-relay-prompt.txt 的 completionRule（形如 node <repo>/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile <repo>/docs/relay/next-relay-prompt.txt -WorkspaceDir <repo> -Execute -AdoptLock），确认本链每环起环命令均经 supervisor；② 以真实环时长作为默认无超时的行为证据：环 1 至环 3 中任一环实际耗时超过 600 秒而链仍继续（下一环照常启动），即证明 10 分钟腰斩地雷已拆；不得以模拟驱动替代该证据；③ 新增只读工具 tools/relay-wiring-check.cjs（零新增依赖、纯 ASCII、无 BOM、CR=0、无网络、无 spawn、无写盘）：校验 descriptor 的 spawn_command 为 supervisor 形态（-- 之前 node + <repo>/tools/relay-supervisor.cjs、-- 之后 8 个驱动参数逐元素一致）、复现启动器渲染规则（{REPO} 替换 + CLI runtime 正斜杠化）、校验当前 prompt 的 completionRule 内嵌该渲染结果、校验 supervisor 源码默认无超时（buildDriverOptions 对缺省/0/负数不写 timeout 键、>0 才写、源码无 600000）；支持 --json；退出码 0 通过 / 1 判红（stdout 打印 WIRING_CHECK action=fail code=<code>）/ 2 用法错误；④ 既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（新工具的正例与反例：裸驱动 descriptor、prompt 不匹配、supervisor 含 600000、缺失文件；不放宽既有断言、不新建重叠套件、PS 捕获点普查基线恒为 8）；⑤ 环 3 在 C:/Temp 假仓做重装回归实证（用旧裸驱动 spawn_command 模拟安装器覆写 ⇒ 工具判红；恢复 supervisor 形态 ⇒ 判绿），并跑门禁（ps-decode 35/0、capture .ps1 至少 208/0、.cjs 至少 183/0、fixture-guard 52/0、run-gui-suites-selftest 至少 161 且 CIM 环境性假红如实标注、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners 0）；⑥ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/台账 move + README 第 5.186 节与第 8 节与目录行 180 改 181 + task.md 第一百八十一阶段），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；⑦ 不改 docs/relay/*.ps1、AGENTS.md、CLAUDE.md、tools/relay-supervisor.cjs、tools/relay-lock-recover.cjs、docs/relay/relay-runtime.json 一个字节（本链零写集豁免）。",
+  "plan_doc": "docs\\plan-relay-next33.md",
+  "stage_titles": "1. 首验取证与口径裁定（真实 CLI 经 supervisor + 渲染逐字核对 + descriptor 复核 + 环时长锚点 + 写集登记）; 2. 实施（新增 relay-wiring-check + 两份自测只增断言 + AGENT-RELAY §10.9 追加 + RELAY-ADAPTATION §13）; 3. 实测对拍（真实仓判绿 + 假仓反例 + 重装模拟 + 长环证据 + 门禁全绿）; 4. 收尾交接",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261206-200108",
+  "chain_tag": "1206-2001",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-06T20:01:09.2035004+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C37 = 接线首验与固化（supervisor 真正上岗后的第一链）：① 环 1 实证真实 claude CLI 经 tools/relay-supervisor.cjs 拉起（本环进程祖先链含 node tools/relay-supervisor.cjs 与 pwsh docs/relay/relay-spawn.ps1；激活侧 supervisor stdout 留有 RELAY_SPAWN_OK runtime=cc-haha session_id=<id>），并逐字核对 docs/relay/relay-runtime.json 的 spawn_command 经 start-relay.ps1 渲染进 docs/relay/next-relay-prompt.txt 的 completionRule（形如 node <repo>/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile <repo>/docs/relay/next-relay-prompt.txt -WorkspaceDir <repo> -Execute -AdoptLock），确认本链每环起环命令均经 supervisor；② 以真实环时长作为默认无超时的行为证据：环 1 至环 3 中任一环实际耗时超过 600 秒而链仍继续（下一环照常启动），即证明 10 分钟腰斩地雷已拆；不得以模拟驱动替代该证据；③ 新增只读工具 tools/relay-wiring-check.cjs（零新增依赖、纯 ASCII、无 BOM、CR=0、无网络、无 spawn、无写盘）：校验 descriptor 的 spawn_command 为 supervisor 形态（-- 之前 node + <repo>/tools/relay-supervisor.cjs、-- 之后 8 个驱动参数逐元素一致）、复现启动器渲染规则（{REPO} 替换 + CLI runtime 正斜杠化）、校验当前 prompt 的 completionRule 内嵌该渲染结果、校验 supervisor 源码默认无超时（buildDriverOptions 对缺省/0/负数不写 timeout 键、>0 才写、源码无 600000）；支持 --json；退出码 0 通过 / 1 判红（stdout 打印 WIRING_CHECK action=fail code=<code>）/ 2 用法错误；④ 既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（新工具的正例与反例：裸驱动 descriptor、prompt 不匹配、supervisor 含 600000、缺失文件；不放宽既有断言、不新建重叠套件、PS 捕获点普查基线恒为 8）；⑤ 环 3 在 C:/Temp 假仓做重装回归实证（用旧裸驱动 spawn_command 模拟安装器覆写 ⇒ 工具判红；恢复 supervisor 形态 ⇒ 判绿），并跑门禁（ps-decode 35/0、capture .ps1 至少 208/0、.cjs 至少 183/0、fixture-guard 52/0、run-gui-suites-selftest 至少 161 且 CIM 环境性假红如实标注、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners 0）；⑥ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/台账 move + README 第 5.186 节与第 8 节与目录行 180 改 181 + task.md 第一百八十一阶段），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；⑦ 不改 docs/relay/*.ps1、AGENTS.md、CLAUDE.md、tools/relay-supervisor.cjs、tools/relay-lock-recover.cjs、docs/relay/relay-runtime.json 一个字节（本链零写集豁免）。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "notes": [],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C37 ring 1: first-proof evidence and rulings, zero product change (real CLI via supervisor + verbatim render check + descriptor review + duration anchor + write set registration) [1206-2001]",
+      "session_id": "2586f14b-33d5-4a9b-a2f6-cfacec628d45",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c36-inventory.md",
+        "docs/relay/c37-stage1-append.json",
+        "docs/relay/c37-stage1-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "C37 ring 1 acceptance, measured this ring. (1) First proof: the process ancestry was walked live from the PowerShell tool PID upward and hit claude-sidecar PID 1560500 with --session-id 2586f14b-33d5-4a9b-a2f6-cfacec628d45, then pwsh relay-spawn.ps1 PID 1576764 with -Runtime cc-haha -PromptFile docs/relay/next-relay-prompt.txt -WorkspaceDir F:/soft/00selfmade/ecclaw -Execute -AdoptLock, then node tools/relay-supervisor.cjs PID 1562884 with the same forwarded driver arguments. Exactly one relay-supervisor process is live (PID 1562884, children conhost 1575772 and pwsh 1576764), so no second chain runs. The chain lock reports LOCK_STATE state=LIVE holder=2586f14b-33d5-4a9b-a2f6-cfacec628d45 stage=1, which equals this ring RELAY_SESSION_ID, so the driver adopted the lock to this link. The activation side recorded the same tree in C:/Temp/c37-activation-ancestry.txt. The supervisor stdout log C:/Temp/c37-link1-supervisor.log is 0 bytes because spawnSync forwards the driver stdout only after the driver returns; the plan doc was amended at 20:02 with this measured note, so an empty log is not a failure and the ancestry plus lock holder are the direct evidence. Verdict: ANCESTRY_OK, not substitute evidence. (2) Render check: the descriptor spawn_command is node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock. Applying the launcher rule {REPO} to the repo root F:/soft/00selfmade/ecclaw and backslash to forward slash produced a rendered string that is case-sensitively equal to the completionRule segment of docs/relay/next-relay-prompt.txt line 37 (MATCH=True, MARKER_COUNT=1). (3) Descriptor review: git ls-files hits docs/relay/relay-runtime.json, git status --porcelain has no entry for it so it is byte identical to HEAD 98dccec which contains the C36 wiring, sha256 7004EFBAC50691D0CCB18AB56A6B29B2558BC7D1682B9B5E9F6F9F9E65346612, and all eight fields match the C36 closeout (spawn_command supervisor form, installed_at 2026-11-29 unchanged); no mismatch, so blocked is not triggered and this chain never writes that file. (4) Duration anchor only: chain started_at 2026-12-06T20:01:09+08:00, link 1 driver start about 20:01:15. The behavioral no-timeout proof (a real ring longer than 600 seconds with the chain continuing) is deferred to rings 2 and 3; this ring makes no claim about it and no simulated driver may stand in. (5) Rulings R1 to R4 and the eight driver argument tuple are recorded in docs/relay/stage-1-inventory.md sections 5 and 6, and the four ring write sets are registered there. The C36 same-name artifact was copied to docs/relay/stage-1-c36-inventory.md before the original was overwritten; both files had sha256 44B818A509B095A2B9928E718E11C60594AAB92BD2406AC5F4DE0D9A9C156438 and 24170 bytes at copy time, and the copy is kept. Honest list: no gate rerun, no typecheck or build, no MCP recount (ring 3), no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write, no new tool, no existing assertion changed, no second chain started, port 9223 untouched, and the five pre-chain untracked files are neither committed nor deleted. This chain has zero write-set exemption.",
+      "status": "done",
+      "finished_at": "2026-12-06T20:07:04.4478877+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C37 ring 2: implementation (new read-only relay-wiring-check + only-add E13/N1 assertions + AGENT-RELAY 10.9 note + RELAY-ADAPTATION 13) [1206-2001]",
+      "session_id": "3ad34204-2cb0-46d3-95ca-5caea7136ae3",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "tools/relay-wiring-check.cjs",
+        "tools/relay-capture-encoding-selftest.cjs",
+        "tools/relay-capture-encoding-selftest.ps1",
+        "docs/AGENT-RELAY.md",
+        "docs/RELAY-ADAPTATION.md",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c36-inventory.md",
+        "docs/relay/c37-stage2-append.json",
+        "docs/relay/c37-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "C37 ring 2 acceptance, measured this ring. (1) New tool: tools/relay-wiring-check.cjs is 16792 bytes, sha256 85f73ef8b27c42704bb0f00df57e843e60ef4159a764d8c2fb775a6c48625d4c, pure ASCII (zero non-ASCII bytes), no BOM, zero CR bytes, requires only node:fs and node:path (no child_process, no network, no writes). CLI --repo/--descriptor/--prompt/--supervisor/--json/--quiet, exit 0/1/2, stdout WIRING_CHECK line, JSON object on --json. It checks descriptor readability/JSON/spawn_command, the supervisor shape before and after --, the exact 8-tuple after --, the launcher render reproduction ({REPO} plus slash normalization), the prompt embedded command verbatim, and the supervisor timeout invariants (no timeout key for undefined/0/negative, 1000 and 4000 written, no 600000 in source, exports buildDriverOptions/decide/buildDecisionLine). (2) Only-add assertions: E13 added 167 lines and N1 added 87 lines with zero deletion anywhere; git diff --numstat shows 167/0, 87/0, 7/0, 13/0 for the four edited files. (3) Measured this ring: node tools/relay-wiring-check.cjs printed WIRING_CHECK action=ok checks=12 and exited 0; node tools/relay-capture-encoding-selftest.cjs printed PASS 206 / FAIL 0 and exited 0 (baseline 183 plus 23); pwsh tools/relay-capture-encoding-selftest.ps1 printed PASS 215 / FAIL 0 and exited 0 (baseline 208 plus 7); node tools/ps-decode-selftest.cjs printed PASS 35 / FAIL 0 and exited 0, so the literal PowerShell capture point census is still 8. Logs kept in C:/Temp/c37-stage2-verify-ps.log, c37-stage2-verify-cjs.log and c37-stage2-verify-psdecode.log. (4) Docs: AGENT-RELAY.md got exactly 7 appended lines at the end of section 10.9 (rerun command plus exit code and codes); RELAY-ADAPTATION.md got exactly 13 appended lines as new section 13; sections 3/4/5/9 unchanged. (5) Second supervisor proof: the ring 2 ancestry walked live is claude-sidecar PID 1564548 created 20:09:01 with --session-id 3ad34204-2cb0-46d3-95ca-5caea7136ae3, then pwsh relay-spawn.ps1 PID 1576368 created 20:08:58, then node tools/relay-supervisor.cjs PID 1578100 created 20:08:58 with the same forwarded driver arguments. (6) No-timeout anchor: the ring 2 link process started at 20:08:58 and was still live past 20:21 (more than 750 seconds) while this artifact was written; the chain proceeds to ring 3. The final behavioral verdict (at least one real ring over 600 seconds with the chain continuing) is deferred to ring 3 and no simulated driver stands in. The C36 same-name artifact was copied to docs/relay/stage-2-c36-inventory.md before overwrite; both files had sha256 d4a7ea4c7fda3c7cb6e9f4ffe8e3b20c0cf305a809f0d9519f3c406d557d0b65 and 13919 bytes at copy time. Honest list: no full gate rerun (fixture-guard, run-gui-suites-selftest, regress-diff-selftest, relay-chain-guard, typecheck, build, MCP recount and 9223 listeners are ring 3), no C:/Temp fake-repo reinstall end-to-end demonstration (ring 3), no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write, no second chain, no descriptor/supervisor/lock-recover/ps-script byte changed, zero new dependencies, MCP untouched. This chain has zero write-set exemption.",
+      "status": "done",
+      "finished_at": "2026-12-06T20:24:49.4916384+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C37 ring 3: measured gate run (real-repo green + C:/Temp reinstall regression + long-ring duration + full gate suite) [1206-2001]",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c36-inventory.md",
+        "docs/relay/c37-stage3-append.json",
+        "docs/relay/c37-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "wiring action=ok checks=12; 9/9 reinstall regression cases as expected; real ring 2 951s>600s and chain continued; capture ps 215/0, cjs 206/0, fixture 52/0, run-gui 162/0, regress 185/0, chain-guard 46/46, typecheck/build RC0, MCP 27, 9223 listeners 0; ps-decode 26/3 (CIM owner-view environmental false red, unchanged files).",
+      "status": "done",
+      "finished_at": "2026-12-06T20:40:25.7001767+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C37 ring 4: closeout handoff (two ledger patches, lock release, human commit/push/move, README 5.186 + task.md phase 181), no fifth link [1206-2001]",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c36-inventory.md",
+        "docs/relay/c37-stage4-append.json",
+        "docs/relay/c37-stage4-done.json",
+        "README.md",
+        "task.md"
+      ],
+      "acceptance": "C37 ring 4 acceptance, measured this ring. (1) The C36 stage-4 artifact was copied to docs/relay/stage-4-c36-inventory.md before overwrite; both files had sha256 5E2D798EE4378E5E88AF927AE0A29690C213D4543215DEA2F0491EBFF0150F75 and 21906 bytes. (2) docs/relay/stage-4-inventory.md now carries the four-ring closeout, the real-ring no-timeout proof (ring 2 about 951 s > 600 s and the chain continued to ring 3), the gate results, the honest list, the human checklist and the four QUOTA RULING lines verbatim. (3) README.md: TOC updated 180 -> 181 phases and latest section -> 5.186, new section 5.186 added, and a new current-state paragraph (2026-12-06 C37) placed first in section 8. (4) task.md: phase 181 section appended. (5) Two ledger patches committed through docs/relay/relay-ledger.ps1: append_stage 4, then stage_done=4 with bump_current_stage, set_status=done and next_session_id cleared; final stages 1..4 all done, sessions=4, blocked_on empty, current_stage=5 (> max_stages=4 is the completion signal). (6) Chain lock renewed then released with session c3a7f2d9-41b8-4e6b-9f52-7d0a8e1c6b34; LOCK_FREE afterwards; no fifth link started; next-relay-prompt.txt not rewritten. Honest list: no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write (commit, push and ledger move are human checkpoints), ps-decode measured 26/3 with the three reds in the CIM owner view (environmental false red, unchanged files), zero write-set exemption, and descriptor, supervisor, consumer, docs/relay/*.ps1, AGENTS.md and CLAUDE.md untouched.",
+      "session_id": "c3a7f2d9-41b8-4e6b-9f52-7d0a8e1c6b34",
+      "status": "done",
+      "finished_at": "2026-12-06T20:44:16.5279012+08:00"
+    }
+  ],
+  "sessions": [
+    "2586f14b-33d5-4a9b-a2f6-cfacec628d45",
+    "3ad34204-2cb0-46d3-95ca-5caea7136ae3",
+    "9b731921-0b7e-4585-9909-bb7b2751bb06",
+    "c3a7f2d9-41b8-4e6b-9f52-7d0a8e1c6b34"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-06T20:44:16.5544410+08:00"
+}

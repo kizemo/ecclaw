@@ -1164,6 +1164,93 @@ Check 'M1' 'the rendered run time command is the supervisor form' ($mRendered -e
 Check 'M1' 'the rendered command names a supervisor that exists' (Test-Path -LiteralPath (Join-Path $repoRoot 'tools\relay-supervisor.cjs') -PathType Leaf) ''
 Check 'M1' 'the descriptor keeps every other field' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.runtime -eq 'cc-haha') -and ([string]$mRuntimeObj.next_link_mode -eq 'cli_driver') -and ([int]$mRuntimeObj.lock_ttl_seconds -eq 1800) -and (@($mRuntimeObj.rule_files).Count -eq 2)) ''
 
+# --- N1: the wiring guard CLI over real and fake material (C37 stage 2) -------
+# tools/relay-wiring-check.cjs is read only: it reads the descriptor, the
+# prompt and the supervisor, then reports one WIRING_CHECK line and an exit
+# code (0 ok / 1 red / 2 usage). Every fake lives under
+# C:/Temp/c37-stage2-selftest/n1 and is copied, never deleted; the real repo
+# files are only read. No new JS level capture point is introduced.
+$n1Tool = Join-Path $repoRoot 'tools\relay-wiring-check.cjs'
+$n1Root = 'C:/Temp/c37-stage2-selftest/n1'
+if (-not (Test-Path -LiteralPath $n1Root)) { New-Item -ItemType Directory -Path $n1Root -Force | Out-Null }
+$n1RealDesc = Join-Path $n1Root 'descriptor-real.json'
+$n1RealPrompt = Join-Path $n1Root 'prompt-real.txt'
+$n1SupReal = Join-Path $repoRoot 'tools\relay-supervisor.cjs'
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\relay\relay-runtime.json') -Destination $n1RealDesc -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\relay\next-relay-prompt.txt') -Destination $n1RealPrompt -Force
+
+function Invoke-Wiring {
+  param([string[]]$WiringArgs)
+  return Invoke-Native -Exe $nodeExe -NativeArgs (@($n1Tool) + $WiringArgs)
+}
+
+function Write-WiringDescriptor {
+  param([string]$Path, [string]$SpawnCommand)
+  $obj = [ordered]@{ spawn_command = $SpawnCommand }
+  [IO.File]::WriteAllText($Path, ($obj | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
+}
+
+function Get-WiringLine {
+  param([string]$Text)
+  $line = ''
+  foreach ($l in ([string]$Text -split "`r?`n")) {
+    if (([string]$l).StartsWith('WIRING_CHECK ')) { $line = ([string]$l).Trim() }
+  }
+  return $line
+}
+
+Check 'N1' 'the wiring tool exists' (Test-Path -LiteralPath $n1Tool -PathType Leaf) $n1Tool
+
+# real repo: green
+$n1Real = Invoke-Wiring @('--repo', $repoRoot, '--descriptor', $n1RealDesc,
+  '--prompt', $n1RealPrompt, '--supervisor', $n1SupReal)
+$n1RealLine = Get-WiringLine $n1Real.Out
+Check 'N1' 'the real repo exits 0 and reports the ok action' (($n1Real.Exit -eq 0) -and ($n1RealLine -match '^WIRING_CHECK action=ok checks=\d+$')) ('exit=' + $n1Real.Exit + ' :: ' + $n1Real.Out)
+
+# bare driver descriptor: red with spawn_command_not_supervisor
+$n1BareDesc = Join-Path $n1Root 'descriptor-bare.json'
+Write-WiringDescriptor -Path $n1BareDesc -SpawnCommand 'pwsh -NoProfile -ExecutionPolicy Bypass -File {REPO}\docs\relay\relay-spawn.ps1 -Runtime cc-haha -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+$n1Bare = Invoke-Wiring @('--repo', $repoRoot, '--descriptor', $n1BareDesc,
+  '--prompt', $n1RealPrompt, '--supervisor', $n1SupReal)
+Check 'N1' 'a bare driver descriptor exits 1 with code=spawn_command_not_supervisor' (($n1Bare.Exit -eq 1) -and ($n1Bare.Out -match 'code=spawn_command_not_supervisor')) ('exit=' + $n1Bare.Exit + ' :: ' + $n1Bare.Out)
+
+# prompt whose embedded command drifted: red with render_mismatch
+$n1AltPrompt = Join-Path $n1Root 'prompt-altered.txt'
+$n1PromptLines = @([IO.File]::ReadAllLines($n1RealPrompt))
+for ($n1i = 0; $n1i -lt $n1PromptLines.Count; $n1i++) {
+  if ($n1PromptLines[$n1i].Contains('then start the next link with: ')) {
+    $n1PromptLines[$n1i] = $n1PromptLines[$n1i].Replace('relay-supervisor.cjs', 'relay-spawn.ps1')
+  }
+}
+[IO.File]::WriteAllLines($n1AltPrompt, $n1PromptLines, [Text.UTF8Encoding]::new($false))
+$n1Alt = Invoke-Wiring @('--repo', $repoRoot, '--descriptor', $n1RealDesc,
+  '--prompt', $n1AltPrompt, '--supervisor', $n1SupReal)
+Check 'N1' 'a drifted prompt exits 1 with code=render_mismatch' (($n1Alt.Exit -eq 1) -and ($n1Alt.Out -match 'code=render_mismatch')) ('exit=' + $n1Alt.Exit + ' :: ' + $n1Alt.Out)
+
+# supervisor copy with an injected 600000: red with supervisor_timeout_regression
+$n1FakeRoot = Join-Path $n1Root 'fake-sup'
+$n1FakeTools = Join-Path $n1FakeRoot 'tools'
+$n1FakeLib = Join-Path $n1FakeTools 'lib'
+if (-not (Test-Path -LiteralPath $n1FakeLib)) { New-Item -ItemType Directory -Path $n1FakeLib -Force | Out-Null }
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\lib\ps-decode.cjs') -Destination (Join-Path $n1FakeLib 'ps-decode.cjs') -Force
+$n1FakeSup = Join-Path $n1FakeTools 'relay-supervisor.cjs'
+$n1SupSrc = [IO.File]::ReadAllText($n1SupReal)
+$n1SupBad = $n1SupSrc.Replace("'use strict'", ("'use strict'" + "`n" + 'const C37_INJECTED_TIMEOUT_MS = 600000'))
+[IO.File]::WriteAllText($n1FakeSup, $n1SupBad, [Text.UTF8Encoding]::new($false))
+$n1Sup = Invoke-Wiring @('--repo', $repoRoot, '--descriptor', $n1RealDesc,
+  '--prompt', $n1RealPrompt, '--supervisor', $n1FakeSup)
+Check 'N1' 'a supervisor copy with 600000 exits 1 with code=supervisor_timeout_regression' (($n1Sup.Exit -eq 1) -and ($n1Sup.Out -match 'code=supervisor_timeout_regression')) ('exit=' + $n1Sup.Exit + ' :: ' + $n1Sup.Out)
+
+# missing descriptor: red with descriptor_unreadable
+$n1MissingDesc = Join-Path $n1Root 'no-such-descriptor.json'
+$n1Missing = Invoke-Wiring @('--repo', $repoRoot, '--descriptor', $n1MissingDesc,
+  '--prompt', $n1RealPrompt, '--supervisor', $n1SupReal)
+Check 'N1' 'a missing descriptor exits 1 with code=descriptor_unreadable' (($n1Missing.Exit -eq 1) -and ($n1Missing.Out -match 'code=descriptor_unreadable')) ('exit=' + $n1Missing.Exit + ' :: ' + $n1Missing.Out)
+
+# usage error: exit 2 with code=usage_error
+$n1Bogus = Invoke-Wiring @('--bogus')
+Check 'N1' 'an unknown flag exits 2 with code=usage_error' (($n1Bogus.Exit -eq 2) -and ($n1Bogus.Out -match 'code=usage_error')) ('exit=' + $n1Bogus.Exit + ' :: ' + $n1Bogus.Out)
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

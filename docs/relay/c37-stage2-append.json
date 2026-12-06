@@ -1,0 +1,21 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C37 ring 2: implementation (new read-only relay-wiring-check + only-add E13/N1 assertions + AGENT-RELAY 10.9 note + RELAY-ADAPTATION 13) [1206-2001]",
+    "session_id": "3ad34204-2cb0-46d3-95ca-5caea7136ae3",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/relay-wiring-check.cjs",
+      "tools/relay-capture-encoding-selftest.cjs",
+      "tools/relay-capture-encoding-selftest.ps1",
+      "docs/AGENT-RELAY.md",
+      "docs/RELAY-ADAPTATION.md",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c36-inventory.md",
+      "docs/relay/c37-stage2-append.json",
+      "docs/relay/c37-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "C37 ring 2 acceptance, measured this ring. (1) New tool: tools/relay-wiring-check.cjs is 16792 bytes, sha256 85f73ef8b27c42704bb0f00df57e843e60ef4159a764d8c2fb775a6c48625d4c, pure ASCII (zero non-ASCII bytes), no BOM, zero CR bytes, requires only node:fs and node:path (no child_process, no network, no writes). CLI --repo/--descriptor/--prompt/--supervisor/--json/--quiet, exit 0/1/2, stdout WIRING_CHECK line, JSON object on --json. It checks descriptor readability/JSON/spawn_command, the supervisor shape before and after --, the exact 8-tuple after --, the launcher render reproduction ({REPO} plus slash normalization), the prompt embedded command verbatim, and the supervisor timeout invariants (no timeout key for undefined/0/negative, 1000 and 4000 written, no 600000 in source, exports buildDriverOptions/decide/buildDecisionLine). (2) Only-add assertions: E13 added 167 lines and N1 added 87 lines with zero deletion anywhere; git diff --numstat shows 167/0, 87/0, 7/0, 13/0 for the four edited files. (3) Measured this ring: node tools/relay-wiring-check.cjs printed WIRING_CHECK action=ok checks=12 and exited 0; node tools/relay-capture-encoding-selftest.cjs printed PASS 206 / FAIL 0 and exited 0 (baseline 183 plus 23); pwsh tools/relay-capture-encoding-selftest.ps1 printed PASS 215 / FAIL 0 and exited 0 (baseline 208 plus 7); node tools/ps-decode-selftest.cjs printed PASS 35 / FAIL 0 and exited 0, so the literal PowerShell capture point census is still 8. Logs kept in C:/Temp/c37-stage2-verify-ps.log, c37-stage2-verify-cjs.log and c37-stage2-verify-psdecode.log. (4) Docs: AGENT-RELAY.md got exactly 7 appended lines at the end of section 10.9 (rerun command plus exit code and codes); RELAY-ADAPTATION.md got exactly 13 appended lines as new section 13; sections 3/4/5/9 unchanged. (5) Second supervisor proof: the ring 2 ancestry walked live is claude-sidecar PID 1564548 created 20:09:01 with --session-id 3ad34204-2cb0-46d3-95ca-5caea7136ae3, then pwsh relay-spawn.ps1 PID 1576368 created 20:08:58, then node tools/relay-supervisor.cjs PID 1578100 created 20:08:58 with the same forwarded driver arguments. (6) No-timeout anchor: the ring 2 link process started at 20:08:58 and was still live past 20:21 (more than 750 seconds) while this artifact was written; the chain proceeds to ring 3. The final behavioral verdict (at least one real ring over 600 seconds with the chain continuing) is deferred to ring 3 and no simulated driver stands in. The C36 same-name artifact was copied to docs/relay/stage-2-c36-inventory.md before overwrite; both files had sha256 d4a7ea4c7fda3c7cb6e9f4ffe8e3b20c0cf305a809f0d9519f3c406d557d0b65 and 13919 bytes at copy time. Honest list: no full gate rerun (fixture-guard, run-gui-suites-selftest, regress-diff-selftest, relay-chain-guard, typecheck, build, MCP recount and 9223 listeners are ring 3), no C:/Temp fake-repo reinstall end-to-end demonstration (ring 3), no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write, no second chain, no descriptor/supervisor/lock-recover/ps-script byte changed, zero new dependencies, MCP untouched. This chain has zero write-set exemption."
+  }
+}
