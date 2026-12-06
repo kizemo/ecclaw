@@ -120,3 +120,16 @@
 
 
 
+
+## 10. C33 写集豁免（append-only · 2026-12-06）
+
+> 本节为**追加**，不改写 §3 / §4 / §5；§3 的禁止触碰清单（含 `docs\relay\*.ps1`）**一字未改**。
+
+- **授权来源**：用户在**本项目会话内**下达的激活指令（逐字原文见 `docs/plan-relay-next29.md` 的「目标确认（B33）」节）。
+- **唯一豁免项**：`docs/relay/relay-spawn.ps1` —— 范围**严格限定**为「在锁 FREE 分支（`:666` 之后）**追加一行** `SPAWN_HINT_V1 ...` 机器可读输出」：
+  - 既有 `SPAWN_HINT reason=chain_lock_absent ...` 自由文本行**逐字保留**（内容与相对行序都不动）；
+  - **除这一行外该文件零改动**；锁 / permit / 台账 / 起环语义**一字不改**；驱动退出码契约（2/3/4/0）不变；
+  - **越界即 `blocked`**：任何超出「追加一行输出」的驱动改动 ⇒ 本链停链写 `blocked`，停下等人。
+- **配套只增项**：`tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs` —— **只增断言**（正例真绿 + 负例真红），不放宽、不删改、不改既有断言语义。
+- **机器化执行**：环 2 的台账 `write_set` 必须**显式列入**上述三个文件，由 `tools/relay-chain-guard.cjs writeset` 逐环核验（越界自动判红）。
+- **其余铁律不变**：零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 · 链环不做 git 写 · 门禁阈值与白名单不动。

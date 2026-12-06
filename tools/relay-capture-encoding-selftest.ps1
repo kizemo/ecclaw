@@ -574,6 +574,130 @@ $hAllowed = @('bin', 'config', 'app-root', 'claude-haha.cmd', 'fake-sidecar.cs',
 $hExtra = @(Get-ChildItem -LiteralPath $hRoot -Force | Where-Object { $hAllowed -notcontains $_.Name })
 Check 'H6' 'the fixture root holds only the expected entries' ($hExtra.Count -eq 0) (($hExtra | ForEach-Object { $_.Name }) -join ' | ')
 
+# --- I1: the machine readable SPAWN_HINT_V1 line (C33 stage 2, only add) --------
+# The lock FREE branch of the driver prints one human line. C33 adds a second
+# line next to it that a script can decide on: a fixed prefix, exactly four
+# keys in a fixed order, no space inside any value, the argv of the hint joined
+# by a pipe. The existing line stays verbatim. The parser below is the contract
+# both selftests implement; a malformed sample must come back RED with a
+# non-empty code, never by "the text is not there".
+$hintV1Canonical = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>'
+$hintFreeText = 'SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>'
+
+function Parse-SpawnHintV1 {
+  param([string]$Line)
+  $required = @('reason', 'holder', 'action', 'hint_argv')
+  if ($null -eq $Line) { return @{ Ok = $false; Code = 'bad_prefix' } }
+  $tokens = @($Line -split ' ')
+  if ($tokens.Count -lt 1 -or $tokens[0] -ne 'SPAWN_HINT_V1') { return @{ Ok = $false; Code = 'bad_prefix' } }
+  if ($tokens.Count -lt 2) { return @{ Ok = $false; Code = 'bad_token_count' } }
+  $seen = @()
+  $vals = @{}
+  foreach ($t in $tokens[1..($tokens.Count - 1)]) {
+    if ($t -notmatch '^[a-z_]+=[^ ]*$') { return @{ Ok = $false; Code = 'bad_token_shape' } }
+    $eq = $t.IndexOf('=')
+    $k = $t.Substring(0, $eq)
+    $vals[$k] = $t.Substring($eq + 1)
+    $seen += $k
+  }
+  $distinct = @($seen | Select-Object -Unique)
+  if (($distinct.Count -ne $required.Count) -or (@($required | Where-Object { $distinct -notcontains $_ }).Count -gt 0)) {
+    return @{ Ok = $false; Code = 'bad_key_set' }
+  }
+  for ($i = 0; $i -lt $required.Count; $i++) {
+    if ($seen[$i] -ne $required[$i]) { return @{ Ok = $false; Code = 'bad_key_order' } }
+  }
+  $argv = @(([string]$vals['hint_argv']) -split '\|')
+  if ($argv.Count -eq 0) { return @{ Ok = $false; Code = 'bad_hint_argv' } }
+  foreach ($item in $argv) {
+    if ($item -eq '') { return @{ Ok = $false; Code = 'bad_hint_argv' } }
+    if ($item -match '\s') { return @{ Ok = $false; Code = 'bad_hint_argv' } }
+  }
+  if ($tokens.Count -ne ($required.Count + 1)) { return @{ Ok = $false; Code = 'bad_token_count' } }
+  return @{ Ok = $true; Code = ''; Keys = $seen; Values = $vals }
+}
+
+$v1Hits = @([regex]::Matches($driverText, [regex]::Escape('SPAWN_HINT_V1 ')))
+Check 'I1' 'the driver prints the SPAWN_HINT_V1 line exactly once' ($v1Hits.Count -eq 1) ('count=' + $v1Hits.Count)
+$v1Line = ''
+foreach ($dl in ($driverText -split "`n")) {
+  if ($dl.Contains('SPAWN_HINT_V1 ')) {
+    $m = [regex]::Match($dl, 'Say \("([^"]*)"\)')
+    if ($m.Success) { $v1Line = $m.Groups[1].Value }
+  }
+}
+Check 'I1' 'the SPAWN_HINT_V1 line is the canonical one, byte for byte' ($v1Line -eq $hintV1Canonical) $v1Line
+Check 'I1' 'the free text SPAWN_HINT line is still there verbatim' ($driverText.Contains($hintFreeText)) ''
+Check 'I1' 'the free text SPAWN_HINT line is still there exactly once' (([regex]::Matches($driverText, [regex]::Escape($hintFreeText))).Count -eq 1) ''
+Check 'I1' 'the V1 line sits immediately after the free text line' ($driverText.Contains('Say ("' + $hintFreeText + '")' + "`n    Say (`"" + $hintV1Canonical + "`")")) ''
+$parsedCanonical = Parse-SpawnHintV1 -Line $hintV1Canonical
+Check 'I1' 'the canonical line parses green' ($parsedCanonical.Ok) ('code=' + $parsedCanonical.Code)
+Check 'I1' 'the canonical line carries the four keys in the fixed order' (($parsedCanonical.Keys -join ',') -eq 'reason,holder,action,hint_argv') (($parsedCanonical.Keys -join ','))
+Check 'I1' 'no value of the canonical line carries a space' (-not (@($parsedCanonical.Values.Keys) | Where-Object { ([string]$parsedCanonical.Values[$_]) -match '\s' })) ''
+
+# --- I2: the malformed samples must come back RED with a code ------------------
+$negatives = @(
+  @{ Name = 'N1 a missing key'; Line = 'SPAWN_HINT_V1 holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b'; Code = 'bad_key_set' },
+  @{ Name = 'N2 a value with a space'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1 -Action acquire'; Code = 'bad_token_shape' },
+  @{ Name = 'N3 the wrong key order'; Line = 'SPAWN_HINT_V1 holder= reason=chain_lock_absent action=acquire_the_chain_lock_before_respawn hint_argv=a|b'; Code = 'bad_key_order' },
+  @{ Name = 'N4 the wrong prefix'; Line = 'SPAWN_HINT_V2 reason=chain_lock_absent holder= action=x hint_argv=a|b'; Code = 'bad_prefix' },
+  @{ Name = 'N5 one key too many'; Line = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b extra=1'; Code = 'bad_key_set' }
+)
+foreach ($neg in $negatives) {
+  $negVerdict = Parse-SpawnHintV1 -Line $neg.Line
+  Check 'I2' ($neg.Name + ' is RED at the parser verdict level') ((-not $negVerdict.Ok) -and ($negVerdict.Code -ne '')) ('code=' + $negVerdict.Code)
+  Check 'I2' ($neg.Name + ' reports the expected code') ($negVerdict.Code -eq $neg.Code) ('code=' + $negVerdict.Code + ' expected=' + $neg.Code)
+}
+
+# --- J1: the runtime shape of the V1 line (C33 stage 2, only add) --------------
+# The driver runs against a FAKE repo: a copy of the driver and of the lock
+# script under C:/Temp. The driver resolves the lock script and the lock file
+# from $PSScriptRoot, so the copy takes the lock FREE branch on its own. The
+# real driver is NEVER run with -AdoptLock: that would touch the real chain
+# lock.
+$jRoot = 'C:/Temp/c33-stage2-selftest'
+$jFake = Join-Path $jRoot 'fake-repo'
+$jWs = Join-Path $jRoot 'ws-run'
+foreach ($jDir in @($jFake, $jWs)) {
+  if (-not (Test-Path -LiteralPath $jDir)) { New-Item -ItemType Directory -Path $jDir -Force | Out-Null }
+}
+Copy-Item -LiteralPath $driverPath -Destination (Join-Path $jFake 'relay-spawn.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\relay\relay-lock.ps1') -Destination (Join-Path $jFake 'relay-lock.ps1') -Force
+$jSid = '77777777-7777-7777-7777-777777777777'
+$jPrompt = Join-Path $jRoot 'prompt.txt'
+[IO.File]::WriteAllText($jPrompt, ('RELAY_SESSION_ID=' + $jSid + "`n"), [Text.Encoding]::ASCII)
+
+$jArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $jFake 'relay-spawn.ps1'),
+  '-Runtime', 'claude-code', '-PromptFile', $jPrompt, '-WorkspaceDir', $jWs, '-Execute', '-AdoptLock')
+$prevEapJ = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$jOut = @()
+$jCode = -1
+try {
+  $jOut = @(& (Get-Process -Id $PID).Path @jArgs 2>&1 | ForEach-Object { [string]$_ })
+  $jCode = $LASTEXITCODE
+} catch {
+  $jOut = @('exception=' + $_.Exception.Message)
+} finally {
+  $ErrorActionPreference = $prevEapJ
+}
+[IO.File]::WriteAllLines((Join-Path $jRoot 'driver-run-lockfree.log'), $jOut, [Text.UTF8Encoding]::new($false))
+
+$jFreeLines = @($jOut | Where-Object { $_ -like 'SPAWN_HINT *' })
+$jV1Lines = @($jOut | Where-Object { $_ -like 'SPAWN_HINT_V1 *' })
+Check 'J1' 'the fake repo run exits 3 (the lock hand over is refused)' ($jCode -eq 3) ('exit=' + $jCode + ' :: ' + ($jOut -join ' | '))
+Check 'J1' 'the fake repo run prints exactly one free text SPAWN_HINT line' ($jFreeLines.Count -eq 1) ($jFreeLines -join ' | ')
+Check 'J1' 'the free text SPAWN_HINT line is printed verbatim' (($jFreeLines.Count -eq 1) -and ($jFreeLines[0] -eq $hintFreeText)) ($jFreeLines -join ' | ')
+Check 'J1' 'the fake repo run prints exactly one SPAWN_HINT_V1 line' ($jV1Lines.Count -eq 1) ($jOut -join ' | ')
+Check 'J1' 'the runtime SPAWN_HINT_V1 line is the canonical one, byte for byte' (($jV1Lines.Count -eq 1) -and ($jV1Lines[0] -eq $hintV1Canonical)) ($jV1Lines -join ' | ')
+$jParsed = Parse-SpawnHintV1 -Line (($jV1Lines | Select-Object -First 1))
+Check 'J1' 'the runtime line parses green' ($jParsed.Ok) ('code=' + $jParsed.Code)
+Check 'J1' 'the runtime line carries the four keys in the fixed order' (($jParsed.Keys -join ',') -eq 'reason,holder,action,hint_argv') (($jParsed.Keys -join ','))
+Check 'J1' 'no value of the runtime line carries a space' (-not (@($jParsed.Values.Keys) | Where-Object { ([string]$jParsed.Values[$_]) -match '\s' })) ''
+Check 'J1' 'the lock side refuses with missing_session and the driver reports exit 6' ((@($jOut | Where-Object { $_ -eq 'SPAWN_OUTPUT SPAWN_REFUSED reason=missing_session' }).Count -gt 0) -and (@($jOut | Where-Object { $_ -eq 'FAIL reason=lock_prespawn_failed exit=6' }).Count -gt 0)) ($jOut -join ' | ')
+Check 'J1' 'the fake repo got no lock file (the driver never takes the chain lock)' (-not (Test-Path -LiteralPath (Join-Path $jFake '.relay.lock'))) $jFake
+Check 'J1' 'the fake repo driver copy is byte identical to the shipped driver' ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $jFake 'relay-spawn.ps1')).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $driverPath).Hash) ''
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

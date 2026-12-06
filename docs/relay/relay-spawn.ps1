@@ -664,6 +664,7 @@ if ($AdoptLock) {
     # never takes the lock itself. The refusal of the lock script keeps its
     # exit 6 semantics; the hint names the single step that fixes it.
     Say ("SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>")
+    Say ("SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>")
   }
   # C28: the permit is read byte faithfully and its exit code comes from the
   # capture, because the byte route does not set $LASTEXITCODE. The old capture

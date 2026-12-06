@@ -342,6 +342,90 @@ function main() {
       driver.includes("Say 'SPAWN_EXECUTE=false"), '')
   }
 
+  // ---- E10: the machine readable SPAWN_HINT_V1 line (C33, only add) ----------
+  // The driver prints one human line in the lock FREE branch; C33 adds a second
+  // line next to it that a script can decide on: a fixed prefix, exactly four
+  // keys in a fixed order, no space inside any value, the argv of the hint
+  // joined by a pipe. The existing line stays verbatim.
+  // This side is SOURCE LEVEL only: the real driver run belongs to the .ps1
+  // selftest, because a literal PowerShell call in here would push the PS
+  // capture point census of tools/ps-decode-selftest.cjs from 8 up to 9.
+  {
+    const g = 'E10'
+    const driverPath = path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1')
+    const driver = fs.readFileSync(driverPath, 'utf8')
+    const CANON = 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>'
+    const FREE = 'SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>'
+    const REQUIRED = ['reason', 'holder', 'action', 'hint_argv']
+
+    // The contract, in pure JS (no process, no dependency): a malformed sample
+    // must come back RED with a non-empty code.
+    const parseSpawnHintV1 = (line) => {
+      if (typeof line !== 'string') return { ok: false, code: 'bad_prefix' }
+      const tokens = line.split(' ')
+      if (tokens.length < 1 || tokens[0] !== 'SPAWN_HINT_V1') return { ok: false, code: 'bad_prefix' }
+      if (tokens.length < 2) return { ok: false, code: 'bad_token_count' }
+      const seen = []
+      const values = {}
+      for (const t of tokens.slice(1)) {
+        if (!/^[a-z_]+=[^ ]*$/.test(t)) return { ok: false, code: 'bad_token_shape' }
+        const eq = t.indexOf('=')
+        const k = t.slice(0, eq)
+        values[k] = t.slice(eq + 1)
+        seen.push(k)
+      }
+      const distinct = [...new Set(seen)]
+      if (distinct.length !== REQUIRED.length || !REQUIRED.every((k) => distinct.includes(k))) {
+        return { ok: false, code: 'bad_key_set' }
+      }
+      for (let i = 0; i < REQUIRED.length; i++) {
+        if (seen[i] !== REQUIRED[i]) return { ok: false, code: 'bad_key_order' }
+      }
+      const argv = String(values.hint_argv).split('|')
+      if (argv.length === 0 || argv.some((it) => it.length === 0 || /\s/.test(it))) {
+        return { ok: false, code: 'bad_hint_argv' }
+      }
+      if (tokens.length !== REQUIRED.length + 1) return { ok: false, code: 'bad_token_count' }
+      return { ok: true, code: '', keys: seen, values }
+    }
+
+    const v1Count = (driver.match(/SPAWN_HINT_V1 /g) || []).length
+    check(g, 'the driver prints the SPAWN_HINT_V1 line exactly once', v1Count === 1, 'count=' + v1Count)
+    const v1SrcLine = driver.split('\n').find((l) => l.includes('SPAWN_HINT_V1 ')) || ''
+    const v1Match = /Say \("([^"]*)"\)/.exec(v1SrcLine)
+    const v1Line = v1Match ? v1Match[1] : ''
+    check(g, 'the SPAWN_HINT_V1 line is the canonical one, byte for byte', v1Line === CANON, v1Line)
+    check(g, 'the free text SPAWN_HINT line is still there verbatim', driver.includes(FREE), '')
+    check(g, 'the free text SPAWN_HINT line is still there exactly once',
+      (driver.match(new RegExp(FREE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length === 1, '')
+    check(g, 'the V1 line sits immediately after the free text line',
+      driver.includes('Say ("' + FREE + '")' + '\n    Say ("' + CANON + '")'), '')
+    const canon = parseSpawnHintV1(CANON)
+    check(g, 'the canonical line parses green', canon.ok, 'code=' + canon.code)
+    check(g, 'the canonical line carries the four keys in the fixed order',
+      canon.keys && canon.keys.join(',') === 'reason,holder,action,hint_argv',
+      canon.keys ? canon.keys.join(',') : '')
+    check(g, 'no value of the canonical line carries a space',
+      canon.ok && !REQUIRED.some((k) => /\s/.test(String(canon.values[k]))), '')
+    const parsedLine = parseSpawnHintV1(v1Line)
+    check(g, 'the line the driver really prints parses green', parsedLine.ok, 'code=' + parsedLine.code)
+
+    const negatives = [
+      { name: 'N1 a missing key', line: 'SPAWN_HINT_V1 holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b', code: 'bad_key_set' },
+      { name: 'N2 a value with a space', line: 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1 -Action acquire', code: 'bad_token_shape' },
+      { name: 'N3 the wrong key order', line: 'SPAWN_HINT_V1 holder= reason=chain_lock_absent action=acquire_the_chain_lock_before_respawn hint_argv=a|b', code: 'bad_key_order' },
+      { name: 'N4 the wrong prefix', line: 'SPAWN_HINT_V2 reason=chain_lock_absent holder= action=x hint_argv=a|b', code: 'bad_prefix' },
+      { name: 'N5 one key too many', line: 'SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b extra=1', code: 'bad_key_set' }
+    ]
+    for (const neg of negatives) {
+      const verdict = parseSpawnHintV1(neg.line)
+      check(g, neg.name + ' is RED at the parser verdict level',
+        !verdict.ok && verdict.code !== '', 'code=' + verdict.code)
+      check(g, neg.name + ' reports the expected code', verdict.code === neg.code,
+        'code=' + verdict.code + ' expected=' + neg.code)
+    }
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {
