@@ -6693,6 +6693,7 @@ C36 的接线自本链起生效：**真实 claude CLI 经 `tools/relay-superviso
 **固化**：新增只读 `tools/relay-wiring-check.cjs`（零依赖 · 纯 ASCII · 无 BOM · CR=0 · 无网络/spawn/写盘），一键校验「descriptor 仍是 supervisor 形态 + prompt 逐字一致 + supervisor 默认无超时」；真实仓 `action=ok checks=12`，`C:/Temp` 假仓重装回归 **9/9**（裸驱动覆写 ⇒ 判红；恢复 ⇒ 判绿）。两份既有自测只增断言：`.ps1` **215/0**、`.cjs` **206/0**。
 门禁 **215/0 · 206/0 · 52/0 · 162/0 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0；`ps-decode` **26/3**（CIM 环境性假红，相关文件零改动，**未以 35/0 上报**）。
 **如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；**链内零 git 写**（commit / push / 活台账 move 属人工验收点）；**本链零写集豁免**；`docs/relay/relay-runtime.json` 只验证不写、`docs/relay/*.ps1` / supervisor / 消费方 / `AGENTS.md` / `CLAUDE.md` 一个字节未改；产品码零改动、零新增依赖；**看门狗路径仍走裸驱动** ⇒ supervisor **不覆盖看门狗**。
+**人工收尾（2026-12-06 已完成）**：活台账已 move 为 `docs/relay/ledger-moved-2026-12-06-phase181c37chain.json`（move 非 copy，下一链可正常 bootstrap）；commit `c84da25`（25 文件：9 修改 + 16 新增，逐文件点名，**未用 `git add -A`**）**已 push**，`git rev-parse HEAD origin/main` 两值逐字相同（C34–C36 遗留本地提交同批入库）；链前 5 个 untracked 仍未提交未删。
 
 **当前状态（2026-12-06 · C36）**：接力链 C36「让 `tools/relay-supervisor.cjs` 真正上岗（运行时唯一起环包装器）」四环收官（§5.185 / 第一百八十阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
