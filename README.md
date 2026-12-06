@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（178 个阶段） | §5.x 各小节，§5.183 为最新 |
+| 逐阶段交付流水（179 个阶段） | §5.x 各小节，§5.184 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6609,6 +6609,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链环**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖**、`docs/relay/*.ps1` 一个字节未改 · 消费方只覆盖 C33 的 V1 形状，**不改驱动格式** · **本轮无写集豁免**（相对 C33 少一道用户授权）· `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删 · `C:/Temp/c34-*` 证据一律不删。
 - **交付**：`tools/relay-lock-recover.cjs`（**唯一新文件**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C34 版）· `docs/relay/stage-{1,2,3,4}-c33-inventory.md`（C33 版归档）· `docs/relay/c34-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next30.md` · README §5.183 + §8 + 目录行 · 本阶段。
 
+## 5.184 SPAWN_HINT_V1 消费方上岗（第一百七十九阶段 · 接力 C35 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261206-151306` / tag `1206-1513`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next31.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C34 同名产物已归档 `stage-{1,2,3,4}-c34-inventory.md`，sha256 + `git hash-object` 双核逐字相等）。
+
+- **目标**：C34 交付的机器可读出口 `SPAWN_HINT_V1` 及其**第一个真实消费方** `tools/relay-lock-recover.cjs` 至今**只有自测断言、零运行时调用方** —— 全仓只有两份自测引用它，`relay-spawn.ps1` / `relay-watch.ps1` / `relay-lock.ps1` / `start-relay.ps1` 全部零命中 ⇒ 链锁缺失时链仍只能靠人读那行提示。本轮给它装**运行时的调用方**，让消费方真正上岗。
+- **取证（环 1 · 零改动）**：复核「零运行时调用方」成立（消费方本体 1 处 · 调用方仅 `tools/relay-capture-encoding-selftest.{ps1,cjs}` · 运行时调用方 **0**）；裁定实现路径选**独立新工具**而非改驱动 / 改看门狗 —— C29 铁律「驱动不编造身份、不自行 acquire」不动，`docs/relay/*.ps1` 落在写集禁止触碰清单 ⇒ **本轮无写集豁免**；消费方契约原样复用（`key=value` / 固定键序 / argv `|` 分隔 / fail-closed strict 校验 / 固定逐参数拼装 `pwsh … -Action acquire`）。
+- **实施（环 2 · 唯一新文件 + 既有两份自测只增断言 + 两份协议文档接线）**：新增 `tools/relay-supervisor.cjs`（**17668 字节**，sha256 `82EFECEA…`，纯 ASCII · 无 BOM · CR=0 · 零新增依赖）—— **起环侧透明包装器**：包裹 `docs/relay/relay-spawn.ps1`，捕获驱动 stdout（经 `tools/lib/ps-decode.cjs` 解码）与退出码；**默认透传**；仅当「驱动退出码 == 3 且 stdout 中恰好一行以 `SPAWN_HINT_V1` 开头」才把整份 stdout 喂给既有消费方（`--stdin`，**消费方零改动**），消费方返回 `acquired==true` 才用**同一参数重跑驱动恰好一次**；其余情形（无提示行 / 提示行多条 / 消费方拒绝 / 驱动退出码非 3）一律**原样透传、不重跑、不 acquire**；只 spawn 两个固定程序、参数逐个拼装、**无 shell、绝不 exec 提示文本**。两份既有自测**只增断言**：`.ps1` **158/0 → 193/0**、同名 `.cjs` **95/0 → 163/0**。协议接线（**只改已跟踪文档**）：`docs/AGENT-RELAY.md` 的 `cc-haha` 起环方式行改为经 supervisor 起环；`docs/RELAY-ADAPTATION.md` **append-only 新增 §11** 记录该口径（§3/§4/§5/§9 一字未改）；`docs/relay/ACTIVATION-PROMPT.txt` 被 `.gitignore` 挡且由安装器生成 ⇒ **不改**。
+- **实测（环 3 干跑 + 环 4 复跑）**：`.ps1` **193/0** · 同名 `.cjs` **163/0**。门禁 `ps-decode-selftest` **35/0** · `fixture-guard` **52/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0 · 写集机检 `WRITESET_OK mode=cumulative stage=4 checked=20 exempt=8 ignored=0`。运行时闭环（假仓 `C:/Temp/c35-stage3-e2e/`）：驱动 exit 3 + 恰好一行 hint + 假仓**未**生成 `.relay.lock` → supervisor 判定 `SUPERVISOR_DECISION action=recovered reason=consumer_acquired exit=0 reruns=1` → 假仓 `.relay.lock` 已生成（stage=3 · title=`relay-supervisor-stage-3` · `repo_root` 指向**假仓**）→ 驱动第二次运行**不再** `lock_prespawn_failed`；**真仓链锁全程只读**（sha256 前后不变）。三条负例全部按契约判红且**不重跑**：`no_hint_line` / `multiple_hint_lines` / `consumer_rejected`。
+- **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· `run-gui-suites-selftest` 环 4 复跑为 **160/2**（环 3 同一份代码 16:00 实测 **162/0**）—— **环境性假红，非本轮回归**：红项是 `T17 ④` 两条「中止标记的形态是 foreign / 处置前的世代分类」断言，根因是**刚起的进程在 CIM 视图中间歇性不可见** ⇒ 端口属主查不到 ⇒ 守卫误起在位夹具 ⇒ `EADDRINUSE` ⇒ 标记落成 `failed`；本轮**未改** `tools/run-gui-suites-selftest.cjs` 与 `tools/fixture-guard.cjs` 一个字节，放宽断言 / 改门禁阈值属人工验收点 ⇒ **如实登记交人工**（激活会话已独立复现 160/2，与环 4 同码同结论）· 链内**零 git 写** · **产品码零改动、零新增依赖** · **本轮无写集豁免** · **消费方 `tools/relay-lock-recover.cjs` 一个字节未改** · 假仓第 2 步用**自造假 exe**，真实 `claude` CLI 一次未被调用（该段未被证明）· `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删 · 环 2 的草稿块文件 `tools/.c35-e12-block.txt`（E12 断言块草稿）**未提交**（环 4 收尾后已不在工作树）· `C:/Temp/c35-*` 证据一律不删。
+- **交付**：`tools/relay-supervisor.cjs`（**唯一新文件**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/AGENT-RELAY.md` · `docs/RELAY-ADAPTATION.md`（**append-only 新增 §11**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C35 版）· `docs/relay/stage-{1,2,3,4}-c34-inventory.md`（C34 版归档）· `docs/relay/c35-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next31.md` · README §5.184 + §8 + 目录行 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6642,6 +6655,15 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-06 · C35）**：接力链 C35「SPAWN_HINT_V1 消费方上岗（起环侧统一入口 `tools/relay-supervisor.cjs`）」四环收官（§5.184 / 第一百七十九阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+C34 交付的机器可读出口 `SPAWN_HINT_V1` 与它的**第一个真实消费方** `tools/relay-lock-recover.cjs` 此前**零运行时调用方**（只有两份自测引用），本轮补上**运行时的调用方** `tools/relay-supervisor.cjs`（**17668 字节**，sha256 `82EFECEA…`）：
+起环侧**透明包装器** —— 默认**原样透传**驱动 stdout 与退出码；仅当「驱动 exit 3 + 恰好一行 `SPAWN_HINT_V1`」才把 stdout 交给既有消费方（**消费方零改动**），消费方 `acquired==true` 才**重跑驱动恰好一次**；其余情形一律不重跑、不 acquire；只 spawn 两个固定程序、**无 shell、绝不 exec 提示文本**。
+两份**既有**自测**只增断言**：`.ps1` **158/0 → 193/0**、同名 `.cjs` **95/0 → 163/0**；协议接线只改已跟踪文档（`docs/AGENT-RELAY.md` 起环方式行 + `docs/RELAY-ADAPTATION.md` append-only §11）。
+门禁 **35/0 · 52/0 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0 · 写集机检 `WRITESET_OK stage=4 checked=20 exempt=8`。
+假仓端到端闭环（`C:/Temp/c35-stage3-e2e/`）：驱动 exit 3 + 一行 hint → supervisor `action=recovered reruns=1` → 假仓 `.relay.lock` 已生成 → 驱动第二次不再 `lock_prespawn_failed`；真仓链锁全程只读。
+**如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；`run-gui-suites-selftest` 环 4 复跑 **160/2**（环 3 同码 16:00 为 **162/0**）= **环境性假红**（CIM 视图间歇不可见致端口属主查不到 ⇒ `EADDRINUSE` ⇒ `T17 ④` 两条断言落 `failed`），**非本轮回归**、未放宽任何断言；**产品码零改动、零新增依赖**、`docs/relay/*.ps1` 与消费方 `tools/relay-lock-recover.cjs` 一个字节未改；链内**零 git 写**，commit / push 属人工验收点。
 
 **当前状态（2026-12-06 · C34）**：接力链 C34「SPAWN_HINT_V1 的第一个真实消费方」四环收官（§5.183 / 第一百七十八阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
