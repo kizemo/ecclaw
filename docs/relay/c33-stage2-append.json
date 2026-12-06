@@ -1,0 +1,21 @@
+{
+  "append_stage": {
+    "id": "2",
+    "title": "C33 ring 2: implementation (the driver appends exactly one SPAWN_HINT_V1 line in the lock FREE branch; the two existing selftests only gain assertions)",
+    "session_id": "71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "docs/relay/relay-spawn.ps1",
+      "tools/relay-capture-encoding-selftest.ps1",
+      "tools/relay-capture-encoding-selftest.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/stage-2-c32-inventory.md",
+      "docs/relay/c33-stage2-append.json",
+      "docs/relay/c33-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  },
+  "ledger_docs_append": [
+    "docs\\relay\\stage-2-inventory.md"
+  ]
+}

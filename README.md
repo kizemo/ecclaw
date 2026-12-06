@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（176 个阶段） | §5.x 各小节，§5.181 为最新 |
+| 逐阶段交付流水（177 个阶段） | §5.x 各小节，§5.182 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6583,6 +6583,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：负例证据是**断言级**（H5 逐条断言退出码与字面量 + 绿跑结果），不是自测之外的独立转录 · 环境不可控路径**不测**，不是漏测 · **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链环**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖**、`relay-spawn.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `start-relay.ps1` 未改 · `9223` 全程未碰。
 - **交付**：`tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C32 版，C30 版归档 `stage-{1,2,3,4}-c30-inventory.md`）· `docs/relay/c32-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next28.md` · README §5.181 + §8 + 目录行 · 本阶段。
 
+## 5.182 接力驱动 SPAWN_HINT 机器可读出口（第一百七十七阶段 · 接力 C33 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261206-002206` / tag `1206-0022`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next29.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C32 同名产物已归档 `stage-{1,2,3,4}-c32-inventory.md`，sha256 + `git hash-object` 双核逐字相等）。
+
+- **目标**：接力驱动在链锁 FREE 时只打印一行**自由文本** `SPAWN_HINT reason=chain_lock_absent … hint=relay-lock.ps1 -Action acquire …`，`hint=` 值内含空格 ⇒ 脚本按空格切分判不出来，且全仓**零机器消费方**（`start-relay.ps1` / `relay-chain-guard.cjs` / 两份自测都只做源码文本包含断言，不解析输出、不数行）。本轮给驱动补一条**机器可读**出口 `SPAWN_HINT_V1`，把「人读文本」变成「脚本可判定」。
+- **取证（环 1 · 零改动）**：落点唯一（`docs/relay/relay-spawn.ps1:666`，`AdoptLock` 的 `chainLockHolder` 为空分支）、消费方为零；裁定形状 V1（固定前缀 + 键集 `reason`/`holder`/`action`/`hint_argv` 各一次 + 固定键序 + 值内禁空格 + argv 用 `|` 分隔）与解析器契约（失败码 `bad_prefix` / `bad_token_count` / `bad_token_shape` / `bad_key_set` / `bad_key_order` / `bad_hint_argv`），正例 P1–P3、负例 N1–N5（**判定级红**，禁止「文本里没有」式空判）；唯一写集豁免 append-only 登记进 `docs/RELAY-ADAPTATION.md` **§10**（禁改既有 §1–§9）。
+- **实施（环 2 · 驱动 +1 行 + 自测只增断言）**：`docs/relay/relay-spawn.ps1` 在 `:666` 之后**恰好插入 1 行** `SPAWN_HINT_V1 …`（`git diff` = 1 file changed / **1 insertion(+)** / 0 deletions，既有自由文本行逐字保留，sha256 `eba96a80…`，仍 ASCII 无 BOM / 无 CR），锁 / permit / 台账 / 退出码语义零改动、零新增依赖、MCP 恒 27；两份**既有**自测**只增断言**：`.ps1` 新增 I1（源码不变量）/ I2（N1–N5 判定级红）/ J1（假仓运行时 P3），80/0 → **109/0**；`.cjs` 新增 E10（纯 JS 解析器，**不 spawn**，因 `ps-decode-selftest.cjs` ⑨ 组 PS 捕获点普查恒为 8），54/0 → **73/0**。
+- **实测（环 3 干跑 + 环 4 复跑，逐项对拍一致）**：`.ps1` **109/0** · 同名 `.cjs` **73/0**。门禁全绿 `ps-decode-selftest` **35/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `pnpm typecheck` RC0 · `pnpm build` RC0 · MCP **27** · 9223 / 8898 / 8897 listeners=0 · 写集机检 `WRITESET_OK mode=cumulative stage=4 checked=18 exempt=7` · 字符校验 5 × `CHAR_OK`。运行时实证（假仓 `C:/Temp/c33-stage2-selftest/fake-repo`）：一行自由文本 + 一行 `SPAWN_HINT_V1` 逐字、驱动 exit 3、锁侧 `missing_session` + exit 6、假仓**未生成** `.relay.lock`。
+- **诚实清单**：负例是**断言级**证据（喂进解析器断言返回红 + 错误码逐字相等），不是自测之外的独立转录 · 运行时 P3 只在 `.ps1` 自测里做，`.cjs` 只做源码级断言（普查基线 8 不得顶高）· **未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· 链内**零 git 写**（commit / push 属人工验收点）· **产品码零改动、零新增依赖** · 写集豁免仅限「驱动追加这一行」，越界即 blocked · `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删。
+- **交付**：`docs/relay/relay-spawn.ps1`（**+1 行**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/relay/stage-{1,2,3,4}-inventory.md` · `docs/relay/stage-{1,2,3,4}-c32-inventory.md`（C32 版归档）· `docs/relay/c33-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next29.md` · README §5.182 + §8 + 目录行 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6616,6 +6629,14 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-06 · C33）**：接力链 C33「接力驱动 SPAWN_HINT 机器可读出口」四环收官（§5.182 / 第一百七十七阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+驱动在链锁 FREE 分支除原有自由文本 `SPAWN_HINT …` 外**新增一行机器可读** `SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>`
+（`git diff` = **1 insertion(+)** / 0 deletions，既有行逐字保留，sha256 `eba96a80…`）—— 值内禁空格、argv 用 `|` 分隔 ⇒ 脚本可按 `|` 切分判，不再依赖人读文本；锁 / permit / 台账 / 退出码语义零改动。
+两份**既有**自测**只增断言**：`tools/relay-capture-encoding-selftest.ps1` 新增 I1 / I2 / J1（80/0 → **109/0**）、同名 `.cjs` 新增 E10（54/0 → **73/0**，纯 JS 解析器不 spawn）；
+门禁 **35/0 · 52/0 · 162/0 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0 · 写集机检 `WRITESET_OK stage=4 checked=18 exempt=7`。
+**如实登记**：负例是**断言级**证据（解析器判定级红 + 错误码逐字相等），非自测外独立转录；运行时 P3 只在 `.ps1` 侧做（`.cjs` 只做源码级断言，因 PS 捕获点普查基线恒为 8）；**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；**产品码零改动、零新增依赖**；链内**零 git 写**，commit / push 与活台账 move 属人工交办项。
 
 **当前状态（2026-12-06 · C32）**：接力链 C32「接力驱动干跑覆盖 cc-haha 分支」四环收官（§5.181 / 第一百七十六阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。

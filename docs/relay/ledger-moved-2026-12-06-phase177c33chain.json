@@ -1,0 +1,133 @@
+{
+  "goal": "C33 = 接力驱动 SPAWN_HINT 机器可读出口：① 取证现有 SPAWN_HINT 的落点（docs/relay/relay-spawn.ps1 锁 FREE 分支，约 :666）与消费方（start-relay.ps1 / relay-chain-guard.cjs / tools 自测实测均无读取方）；② 在该锁 FREE 分支追加一行机器可读输出 SPAWN_HINT_V1（key=value、值内禁空格、argv 用 | 分隔、既有自由文本行逐字保留不改），锁 / permit / 台账语义零改动、零新增依赖、MCP 恒 27；③ 在既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（正例真绿 + 负例真红），不新建重叠套件、不放宽既有断言、不改既有断言语义；④ 环 3 门禁全绿（ps-decode 35/0、relay-capture .ps1 ≥80/0、.cjs ≥54/0、fixture-guard 52/0、run-gui-suites-selftest 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 不碰）；⑤ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push + README/task.md），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）。",
+  "plan_doc": "docs\\plan-relay-next29.md",
+  "stage_titles": "1. 取证与口径裁定（零改动：SPAWN_HINT 落点与消费方普查 + 结构化行形状裁定 + 豁免登记）; 2. 实施（驱动追加一行 SPAWN_HINT_V1 + 既有自测只增断言）; 3. 实测对拍（正负例 + 门禁全绿）; 4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261206-002206",
+  "chain_tag": "1206-0022",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-06T00:22:06.2584665+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C33 = 接力驱动 SPAWN_HINT 机器可读出口：① 取证现有 SPAWN_HINT 的落点（docs/relay/relay-spawn.ps1 锁 FREE 分支，约 :666）与消费方（start-relay.ps1 / relay-chain-guard.cjs / tools 自测实测均无读取方）；② 在该锁 FREE 分支追加一行机器可读输出 SPAWN_HINT_V1（key=value、值内禁空格、argv 用 | 分隔、既有自由文本行逐字保留不改），锁 / permit / 台账语义零改动、零新增依赖、MCP 恒 27；③ 在既有 tools/relay-capture-encoding-selftest.ps1 与同名 .cjs 只增断言（正例真绿 + 负例真红），不新建重叠套件、不放宽既有断言、不改既有断言语义；④ 环 3 门禁全绿（ps-decode 35/0、relay-capture .ps1 ≥80/0、.cjs ≥54/0、fixture-guard 52/0、run-gui-suites-selftest 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 不碰）；⑤ 环 4 收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push + README/task.md），不跑全量 L1（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "notes": [],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": "1",
+      "title": "C33 ring 1: evidence and rulings, zero change (SPAWN_HINT landing point + consumer census + V1 shape ruling + write-set exemption registration)",
+      "session_id": "82eb868a-643b-46ae-a2a8-dd0a32841b78",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-inventory.md",
+        "docs/relay/stage-1-c32-inventory.md",
+        "docs/RELAY-ADAPTATION.md",
+        "docs/relay/c33-stage1-append.json",
+        "docs/relay/c33-stage1-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Zero change to product code, tools code, driver code, lock script, ledger script and start-relay script; zero git write; no chain started; no real lock touched. Evidence measured this ring: SPAWN_HINT has exactly one producer, docs/relay/relay-spawn.ps1:666 (the else branch of the AdoptLock block when chainLockHolder is empty), and zero machine consumers: start-relay.ps1 0 hits, tools/relay-chain-guard.cjs 0 hits, docs/relay/relay-watch.ps1 only regexes sha256= at :165, and the two selftests only assert source-text containment (ps1:305 group G1, cjs:303-304 group E8) without parsing output or counting lines; all other hits are prose. Driver baseline sha256 c9d5be314a4dd9901723c56f9116c867e9e3ec4c609f90531ec54eab8ba54e76, file says ASCII text (no BOM, no CR, LF). Selftest baselines measured this ring: relay-capture-encoding-selftest.ps1 80/0 and .cjs 54/0. Three rulings landed in docs/relay/stage-1-inventory.md: (1) shape V1 = one line SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>, appended immediately after the existing free-text line which stays verbatim; rules R1-R8 cover fixed prefix, exact key set reason/holder/action/hint_argv each exactly once, fixed key order, values with no spaces (empty value allowed for holder), argv joined by pipe, exactly one occurrence, zero semantic delta, and field-by-field mapping to the existing line; (2) parser contract parseSpawnHintV1 with failure codes bad_prefix, bad_token_count, bad_token_shape, bad_key_set, bad_key_order, bad_hint_argv, positives P1-P3 and negatives N1-N5 that must be red at the parser verdict level, never by absence-of-text; (3) no new group is wired into any other gate, because the two existing selftest entry points are already in the ring-3 gate list and changing other gate baselines would touch a human checkpoint. Exemption registered append-only as section 10 of docs/RELAY-ADAPTATION.md (sections 1-9 untouched): relay-spawn.ps1 is the only exempted file and only for appending one SPAWN_HINT_V1 line, out-of-scope means blocked, and ring 2 must list the driver plus both selftests in its ledger write_set so tools/relay-chain-guard.cjs writeset enforces it per ring. Ring 2 implementation notes: the runtime positive P3 must use a fake repo copy of relay-spawn.ps1 plus relay-lock.ps1 under C:/Temp (the driver resolves relay-lock.ps1 and .relay.lock from PSScriptRoot at :633/:650/:706/:852) and must never run the real driver with -AdoptLock; the .cjs side may only do source-level assertions because tools/ps-decode-selftest.cjs group 9 keeps the literal PS capture point census at exactly 8 and forbids encoding:utf8 hard decode and Buffer.toString hard decode, so the real driver run belongs to the .ps1 selftest only. C32 same-name artifact copied to docs/relay/stage-1-c32-inventory.md (sha256 aaec33af7a15e659974ac22d9b89bf0884d8ca45dcb4607917b0b25e66e2cb30 for both, git hash-object 41aee0c69deeac74d048b8e8d8bbdf556902834e, copy kept, original not deleted). Honest list: no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write, no MCP recount (ring 3), no typecheck or build (ring 3), no temp fixture produced this ring, the five pre-chain untracked files are neither committed nor deleted.",
+      "status": "done",
+      "finished_at": "2026-12-06T00:26:15.9507956+08:00"
+    },
+    {
+      "id": "2",
+      "title": "C33 ring 2: implementation (the driver appends exactly one SPAWN_HINT_V1 line in the lock FREE branch; the two existing selftests only gain assertions)",
+      "session_id": "71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "write_set": [
+        "docs/relay/relay-spawn.ps1",
+        "tools/relay-capture-encoding-selftest.ps1",
+        "tools/relay-capture-encoding-selftest.cjs",
+        "docs/relay/stage-2-inventory.md",
+        "docs/relay/stage-2-c32-inventory.md",
+        "docs/relay/c33-stage2-append.json",
+        "docs/relay/c33-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Exactly one line appended to docs/relay/relay-spawn.ps1 in the lock FREE branch (the else branch of the AdoptLock block when chainLockHolder is empty): Say (\"SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>\"), inserted immediately after the existing free-text SPAWN_HINT line which stays verbatim; git diff shows 1 file changed, 1 insertion(+), 0 deletions; driver sha256 after the change EBA96A80882B23F5703A2D8DD339BD3A3781E4225DFBD6487F31B21225523507, still ASCII text with no BOM, no CR, LF; lock, permit, ledger and exit-code semantics untouched, zero new dependencies, MCP stays 27, product code untouched. Only the two existing selftests gained assertions, no new overlapping suite and no existing assertion deleted or relaxed: tools/relay-capture-encoding-selftest.ps1 gained group I1 (source invariants P1 and P2: the driver contains SPAWN_HINT_V1 exactly once, the printed text equals the canonical string verbatim, the existing free-text line is still present exactly once and is immediately followed by the V1 line, the four keys keep the fixed order, and no value contains a space), group I2 (negatives N1-N5, each malformed string is fed to the parser Parse-SpawnHintV1 and asserted red with the exact expected code bad_key_set, bad_token_shape, bad_key_order, bad_prefix, bad_key_set, never absence-of-text), and group J1 (runtime positive P3 in a fake repo copy under C:/Temp/c33-stage2-selftest/fake-repo with relay-spawn.ps1 plus relay-lock.ps1: driver exit 3, exactly one free-text line and exactly one SPAWN_HINT_V1 line both verbatim, SPAWN_REFUSED reason=missing_session plus FAIL reason=lock_prespawn_failed exit=6, no .relay.lock created in the fake repo, fake driver sha256 equals the repo driver sha256); tools/relay-capture-encoding-selftest.cjs gained group E10 only, a pure JS parser with source-level assertions and the same N1-N5 negatives, deliberately no process launch because tools/ps-decode-selftest.cjs group 9 keeps the literal PS capture point census of tools/** at exactly 8. Measured this ring: relay-capture-encoding-selftest.ps1 109 PASS / 0 FAIL (baseline 80/0, plus 29), relay-capture-encoding-selftest.cjs 73 PASS / 0 FAIL (baseline 54/0, plus 19, exit 0, all-pass marker printed), ps-decode-selftest.cjs 35/0 with the census still 8, relay-chain-guard.cjs charcheck on the three changed files 3 x CHAR_OK (utf8, U+FFFD, BOM, CR, control, group_label all pass), relay-chain-guard.cjs writeset --stage=2 WRITESET_OK mode=cumulative stage=2 checked=9 exempt=7 ignored=0. The C32 same-name artifact was copied to docs/relay/stage-2-c32-inventory.md before this ring overwrote it (sha256 0FE2BCBF6856E08022824B7FD54639866742386A7315154E1A191C699DDECFB8 and git hash-object b93448e74ecc8806704d1f793beaa12cb8479949 for both, copy kept, original not deleted). Honest list: no full L1 run (baseline stays C23 3202 PASS / 0 FAIL / 4 SKIP), no git write of any kind, no MCP recount (ring 3), no typecheck and no build (ring 3), fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0 and relay-chain-guard --selftest 46/46 are left to ring 3, port 9223 untouched, the five pre-chain untracked files are neither committed nor deleted, and the quota ruling was carried forward verbatim.",
+      "status": "done",
+      "finished_at": "2026-12-06T00:34:27.596797+08:00"
+    },
+    {
+      "id": "3",
+      "title": "C33 ring 3: verification (measure the positive/negative cases and the full gate green; the driver and the two selftests are READ-ONLY for this ring)",
+      "session_id": "8b9c7cd8-512e-4804-b8fb-3099f52cb66a",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "write_set": [
+        "docs/relay/stage-3-inventory.md",
+        "docs/relay/stage-3-c32-inventory.md",
+        "docs/relay/c33-stage3-append.json",
+        "docs/relay/c33-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Ring 3 is measurement-only: the driver and the two selftests were READ-ONLY for this ring (the ring-3 write_set deliberately excludes docs/relay/relay-spawn.ps1 and tools/relay-capture-encoding-selftest.ps1/.cjs). Exemption scope re-verified: git diff --stat -- docs/relay/relay-spawn.ps1 = 1 file changed, 1 insertion(+), 0 deletions(-); driver sha256 eba96a80882b23f5703a2d8dd339bd3a3781e4225dfbd6487f31b21225523507, byte identical to the ring-2 delivery value, so the ring-2 exemption was not exceeded; the literal SPAWN_HINT_V1 occurrence count in the driver source is exactly 1. Positive cases P1/P2/P3 all green: P1 the driver source contains SPAWN_HINT_V1 exactly once, P2 the printed text equals the canonical string verbatim, P3 the fake-repo runtime run under C:/Temp/c33-stage2-selftest/fake-repo prints exactly one free-text SPAWN_HINT line verbatim followed by exactly one SPAWN_HINT_V1 line verbatim (hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>), the parser verdict is green, the four keys keep the fixed order, no value carries a space, the lock side still refuses with missing_session and exit 6, and no .relay.lock was created in the fake repo. Negative cases N1-N5 are RED at the parser verdict level in both selftests with the exact expected codes: N1 missing key = bad_key_set, N2 value with a space = bad_token_shape, N3 wrong key order = bad_key_order, N4 wrong prefix = bad_prefix, N5 one extra key = bad_key_set; absence-of-text is never used as a negative. Full gate green, measured one number per item: ps-decode-selftest.cjs 35 PASS / 0 FAIL with the literal PS capture point census still 8; relay-capture-encoding-selftest.ps1 109 PASS / 0 FAIL (>= 80 required, identical to the ring-2 baseline, exit 0); relay-capture-encoding-selftest.cjs 73 PASS / 0 FAIL (>= 54 required, identical to the ring-2 baseline, exit 0, all-pass marker printed); fixture-guard.cjs --selftest 52 PASS / 0 FAIL; run-gui-suites-selftest.cjs 162 PASS / 0 FAIL; regress-diff-selftest.cjs 185 PASS / 0 FAIL; relay-chain-guard.cjs --selftest 46 / 46; pnpm typecheck RC0; pnpm build RC0 (built in 205ms); MCP runtime tool count exactly 27 (ecclaw_* unique names in resources/mcp/host-server.mjs); port 9223 / 8898 / 8897 listeners all 0. Writeset machine check for this ring: node tools/relay-chain-guard.cjs writeset --ledger docs/relay.json --stage 3 --exempt-file C:/Temp/c33-stage3-exempt.txt returned WRITESET_OK mode=cumulative stage=3 checked=14 exempt=7 ignored=0 with rc=0, the 7 exemptions being the ledger file, plan_doc, next-relay-prompt*.txt plus the 5 pre-chain untracked files, so no chain-internal path is out of the union of the ring-1/2/3 write_sets. Character check on the 3 chain-internal changed files: 3 x CHAR_OK (utf8, fffd, bom, cr, control, group_label). The C32 same-name artifact was copied to docs/relay/stage-3-c32-inventory.md before this ring overwrote stage-3-inventory.md (sha256 a63cecc068b7b38820c6e63a32b1876786bb00af5de04f16ab5b9faf97c5c8d3 and git hash-object 3355bcb917c9fbb5296f9b5f37b25df48a8e4405 for both, copy kept, original not deleted). Honest list: no full L1 run (baseline stays C23 = 3202 PASS / 0 FAIL / 4 SKIP, 107 suites); no git write of any kind (commit / add / push / tag / stash / checkout all remain human checkpoints); zero change to the driver and to the two selftests this ring; no second chain started and no extra lock taken (the chain lock was renewed once with LOCK_RENEWED); port 9223 untouched throughout and 8897/8898 also had 0 listeners so no in-place fixture was killed; nothing was deleted (C:\\Temp\\c33-* and the older c27-*..c32-* evidence directories are all kept, and the 5 pre-chain untracked files are neither committed nor deleted); the quota ruling was carried forward verbatim.",
+      "status": "done",
+      "finished_at": "2026-12-06T00:42:13.1719229+08:00"
+    },
+    {
+      "id": "4",
+      "title": "C33 ring 4: closeout (final ledger patch + release the chain lock + hand the human checkpoints over; LAST link of the chain, no fifth ring)",
+      "session_id": "72a528ce-f7c8-49f7-825d-eaa1f31f622e",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-inventory.md",
+        "docs/relay/stage-4-c32-inventory.md",
+        "docs/relay/c33-stage4-append.json",
+        "docs/relay/c33-stage4-done.json"
+      ],
+      "acceptance": "Ring 4 is the LAST link of chain relay-chain-20261206-002206 (4/4) and it is closeout-only: the ring-4 write_set is docs/relay/stage-4-inventory.md, docs/relay/stage-4-c32-inventory.md, docs/relay/c33-stage4-append.json and docs/relay/c33-stage4-done.json, so the driver docs/relay/relay-spawn.ps1 and the two selftests were READ-ONLY this ring. Exemption scope re-verified: git diff --stat -- docs/relay/relay-spawn.ps1 = 1 file changed, 1 insertion(+), 0 deletions(-); driver sha256 eba96a80882b23f5703a2d8dd339bd3a3781e4225dfbd6487f31b21225523507, byte identical to the ring-2 and ring-3 delivery values; the literal SPAWN_HINT_V1 occurrence count in the driver source is exactly 1; lock / permit / ledger / exit-code semantics untouched, zero new dependency, MCP still 27. C32 same-name artifact copied FIRST (copy does not delete the original): docs/relay/stage-4-inventory.md (C32 version) -> docs/relay/stage-4-c32-inventory.md with sha256 1f445cb97a8def38bf6b06f33b327d95848f9a139cff6a002347e6530b1b14e0 and git hash-object d33966c8823bd355eeeb79589af8add393fd12ec for both (SHA256_MATCH and GITBLOB_MATCH both true, SRC_STILL_EXISTS and DST_EXISTS both true); this ring's artifact then overwrote stage-4-inventory.md. Gate re-run this ring, one number per item, all identical to the ring-3 baselines because nothing changed: ps-decode-selftest.cjs 35 PASS / 0 FAIL (the literal PS capture point census is still 8); relay-capture-encoding-selftest.ps1 109 PASS / 0 FAIL (>= 80 required, rc 0); relay-capture-encoding-selftest.cjs 73 PASS / 0 FAIL (>= 54 required, rc 0, all-pass marker printed); fixture-guard.cjs --selftest 52 PASS / 0 FAIL; run-gui-suites-selftest.cjs 162 PASS / 0 FAIL; regress-diff-selftest.cjs 185 PASS / 0 FAIL; relay-chain-guard.cjs --selftest 46 / 46; pnpm typecheck RC0; pnpm build RC0; MCP runtime tool count exactly 27 (ecclaw_* unique names in resources/mcp/host-server.mjs); port 9223 / 8898 / 8897 listeners all 0. Writeset machine check for this ring: node tools/relay-chain-guard.cjs writeset --ledger docs/relay.json --stage 4 --exempt-file C:/Temp/c33-stage4-exempt.txt returned WRITESET_OK mode=cumulative stage=4 checked=18 exempt=7 ignored=0 with rc=0, the 7 exemptions being the ledger file, plan_doc, next-relay-prompt*.txt plus the 5 pre-chain untracked files, so no chain-internal path is out of the union of the ring-1/2/3/4 write_sets. Character check on the 5 chain-internal files: 5 x CHAR_OK (utf8, fffd, bom, cr, control, group_label). The closeout artifact docs/relay/stage-4-inventory.md carries the exact human hand-off list: per-file git add (never git add -A or git add .), the move of the live ledger docs/relay.json to docs/relay/ledger-moved-2026-12-06-phase177c33chain.json to free the slot for the next chain (move, not copy, otherwise start-relay.ps1 exits 3), the README directory row (176 -> 177 stages) plus a new section 5.182 plus section 8 current status (2026-12-06 C33), and the task.md entry for stage 177. Honest list: no full L1 run (baseline stays C23 = 3202 PASS / 0 FAIL / 4 SKIP, 107 suites); no git write of any kind (commit / add / push / tag / stash / checkout all remain human checkpoints); the live ledger was NOT moved and README.md and task.md were NOT edited this ring (both are human hand-off items, the ring only wrote its artifact); zero change to the driver, to the two selftests and to product code this ring; no fifth ring was started, next-relay-prompt.txt was NOT rewritten, no next session was created; no second chain started and no extra lock taken (the chain lock was renewed once with LOCK_RENEWED and released at the end with LOCK_RELEASED); port 9223 untouched throughout and 8897/8898 also had 0 listeners so no in-place fixture was killed; nothing was deleted (C:\\Temp\\c33-* and the older c27-*..c32-* evidence directories are all kept, and the 5 pre-chain untracked files are neither committed nor deleted); the quota ruling was carried forward verbatim.",
+      "status": "done",
+      "finished_at": "2026-12-06T00:53:29.7853286+08:00"
+    }
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-2-inventory.md",
+    "docs\\relay\\stage-3-inventory.md",
+    "docs\\relay\\stage-4-inventory.md"
+  ],
+  "sessions": [
+    "82eb868a-643b-46ae-a2a8-dd0a32841b78",
+    "71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab",
+    "8b9c7cd8-512e-4804-b8fb-3099f52cb66a",
+    "72a528ce-f7c8-49f7-825d-eaa1f31f622e"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-06T00:53:29.8247240+08:00"
+}

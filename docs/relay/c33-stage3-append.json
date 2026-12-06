@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": "3",
+    "title": "C33 ring 3: verification (measure the positive/negative cases and the full gate green; the driver and the two selftests are READ-ONLY for this ring)",
+    "session_id": "8b9c7cd8-512e-4804-b8fb-3099f52cb66a",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/stage-3-c32-inventory.md",
+      "docs/relay/c33-stage3-append.json",
+      "docs/relay/c33-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  },
+  "ledger_docs_append": [
+    "docs\\relay\\stage-3-inventory.md"
+  ]
+}

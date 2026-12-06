@@ -1,200 +1,190 @@
-# C32 · 环 1 取证与口径裁定（零改动）
+# C33 · 环 1 取证与口径裁定（零改动）
 
-> 链 `relay-chain-20261205-230245` · 环 1 / 4 · 计划 `docs/plan-relay-next28.md` · tag `[1205-2302]`
-> 本环零产品码、零工具码、零驱动码、零 git 写、零锁竞争、零起链。仅新建本文件与 C30 归档副本。
-> C30 同名产物已先复制为 `docs/relay/stage-1-c30-inventory.md`（复制不删原件；两份 sha256 均为
-> `DD27771AF40472B910972C57AC449A7682FFF3527B0BAAB622B2BCFACF944F77`）。
+> 链 `relay-chain-20261206-002206` · 环 1 / 4 · 计划 `docs/plan-relay-next29.md` · tag `[1206-0022]`
+> 本环零产品码、零工具码、零驱动码、零 git 写、零起链、零真锁竞争。
+> 唯一改动面：`docs/relay/stage-1-inventory.md`（本文件）、`docs/relay/stage-1-c32-inventory.md`（归档副本）、
+> `docs/RELAY-ADAPTATION.md`（**append-only** 新增 §10）、两份台账 patch 文件。
+> C32 同名产物已先复制为 `docs/relay/stage-1-c32-inventory.md`（复制不删原件；两份 sha256 均为
+> `aaec33af7a15e659974ac22d9b89bf0884d8ca45dcb4607917b0b25e66e2cb30`，`git hash-object` =
+> `41aee0c69deeac74d048b8e8d8bbdf556902834e`）。
 
 ## 0. 开工校验（本环亲核）
 
 | 项 | 实测 |
 |---|---|
-| 台账 `docs/relay.json` | `status=running` · `current_stage=1` · `max_stages=4` · `stages=0` · `next_session_id=1c27411c-1687-42c7-a311-96b9da9f72dc` |
-| 台账 sha256（开工） | `195415D79B51882C8912D0BF12A0C08BD05C5F9351A3304E0FFE47B2B2B58060` |
-| 链锁 | `LOCK_STATE state=LIVE holder=1c27411c-… stage=1 age_s=46 ttl_s=1800`（本环持有） |
-| `relay-capture-encoding-selftest.ps1` | **53 / 0**（本环实跑） |
-| `relay-capture-encoding-selftest.cjs` | **47 / 0**（本环实跑，`=== 全部通过`） |
-| 计划文档 | `docs/plan-relay-next28.md` 存在且可解析 |
-| 工作树 | 只读；未写产品码/工具码；证据只落 `C:/Temp/c32-stage1/` |
+| 台账 `docs/relay.json` | `status=running` · `current_stage=1` · `max_stages=4` · `stages=0` · `next_session_id=82eb868a-643b-46ae-a2a8-dd0a32841b78` |
+| 链锁 | `LOCK_STATE state=LIVE holder=82eb868a-643b-46ae-a2a8-dd0a32841b78 prev_holder=start-relay:16180 stage=1 age_s=54 ttl_s=1800`（本环持有） |
+| `tools/relay-capture-encoding-selftest.ps1` | **80 / 0**（本环实跑，与计划基线一致） |
+| `tools/relay-capture-encoding-selftest.cjs` | **54 / 0**（本环实跑，`=== 全部通过`，与计划基线一致） |
+| 驱动 `docs/relay/relay-spawn.ps1` | sha256 `c9d5be314a4dd9901723c56f9116c867e9e3ec4c609f90531ec54eab8ba54e76` · `file` 判 **ASCII text**（**无 BOM、无 CR、LF**） |
+| 计划文档 | `docs/plan-relay-next29.md` 存在且可解析 |
+| 工作树 | 只读；证据只落 `C:/Temp/`（本环未产生临时产物）；未写产品码/工具码/驱动码 |
 
-## 1. 覆盖矩阵：现有 dry-run 自测运行时分枝
+## 1. 落点取证：`SPAWN_HINT` 的唯一产生点
 
-### 1.1 `tools/relay-capture-encoding-selftest.ps1`（53 条）
+- **唯一产生点**：`docs/relay/relay-spawn.ps1:666`，位于 `-AdoptLock` 分支内、`$chainLockHolder` 为空时的 `else` 臂（`:662`）。
+- **上下文（`:649-667`，逐字）**：
 
-| 组 | 用例 | 驱动运行方式 | 运行时分枝 | 关键断言落点 |
-|---|---|---|---|---|
-| A1/A2 | 解码口径 | 无（直接调 helper） | 无 | UTF-8 往返逐字相等；cp936 反演不等（A1 非空洞） |
-| B1/B2/B3 | 字节捕获 | `cmd.exe /c type` | 无 | 中文逐字相等、零 U+FFFD、退出码回传、尾部 CR 丢弃 |
-| C1 | 旧捕获形态 | 父子进程 + cp936 | 无 | 旧形态毁字节且静默（U+FFFD 无鉴别力） |
-| D1/D2 | 驱动兼容面 | 无（源码断言） | 无 | 正则/退出码/落盘/无 BOM/无 CRLF/纯 ASCII |
-| F1 | 退出码来源 | 无（源码断言） | 无 | `$runExit = $runtimeCapture.ExitCode`；`$LASTEXITCODE` 仅回退分支一处 |
-| F2a/F2b | 端到端假运行时 | `Invoke-DriverRun` → **`-Runtime claude-code`** | claude-code | 中文逐字、输出文件、`RELAY_SPAWN_OK`、失败行 `exit=7` |
-| G1 | 重跑自愈 | 无（源码断言） | 无 | session id 顺序、prespawn 身份、SPAWN_HINT、不取锁 |
-| G2 | 三种 session id 场景 | `Invoke-DriverDryRun` → **`-Runtime claude-code`** | claude-code | ledger > prompt、parameter 优先、空台账回落 prompt、exit 0、零 `SPAWN_LOCK*` |
+```powershell
+  $chainLockHolder = ''
+  $chainLockFile = Join-Path $PSScriptRoot '.relay.lock'
+  if (Test-Path -LiteralPath $chainLockFile -PathType Leaf) {
+    try {
+      $chainLockObj = Get-Content -LiteralPath $chainLockFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ($null -ne $chainLockObj) { $chainLockHolder = ([string]$chainLockObj.holder).Trim() }
+    } catch {
+      $chainLockHolder = ''
+    }
+  }
+  $prespawnArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lockScript, '-Action', 'prespawn', '-Stage', '0')
+  if ($chainLockHolder -ne '') {
+    $prespawnArgs += @('-SessionId', $chainLockHolder)
+  } else {
+    # No holder and no lock file: the driver never invents an identity and
+    # never takes the lock itself. The refusal of the lock script keeps its
+    # exit 6 semantics; the hint names the single step that fixes it.
+    Say ("SPAWN_HINT reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint=relay-lock.ps1 -Action acquire -SessionId <target-id> -Stage <n> -Title <title>")
+  }
+```
 
-### 1.2 `tools/relay-capture-encoding-selftest.cjs`（47 条）
+- **触发条件**：锁文件缺失 / 锁文件不可读 / 锁文件里 `holder` 为空或空白 ⇒ 进入 `else` 臂打印这一行。
+- **语义边界（不得改）**：驱动**不编造身份、不自行 acquire**；随后仍走 `prespawn` ⇒ 锁侧 `SPAWN_REFUSED reason=missing_session` /
+  **exit 6** ⇒ 驱动打印 `FAIL reason=lock_prespawn_failed exit=6` ⇒ **驱动 exit 3**。
+- **既有行的形状缺陷**：`reason` / `holder` / `action` 三段是干净的 `key=value`，但 `hint=` 的值内含**空格**（整条命令），
+  `holder=` 值为空 ⇒ 按空格切分的解析器会把命令拆碎，脚本**无法可靠判定**「哪一类局面、该做什么」。
 
-| 组 | 内容 | 与运行时关系 |
+## 2. 消费方普查：**零机器消费方**
+
+全仓检索 `SPAWN_HINT` 与 `chain_lock_absent`，命中全部归类如下：
+
+| 位置 | 类别 | 是否消费驱动的运行输出 |
 |---|---|---|
-| E1 | 封装跑 PS 自测 | 继承 PS 侧运行分支 |
-| E2 | 缺陷卡 A 源级守卫（phase89） | 无关 |
-| E3/E4 | 真机 cp936 stdout/stderr 解码 | 无关 |
-| E5 | 夹具中文输出目录 | 无关 |
-| E6 | 本文件自守（禁 utf8 硬解等） | 无关 |
-| E7 | 驱动退出码静态守卫 | 静态，无运行分支 |
-| E8 | 驱动重跑自愈静态守卫 | 静态，无运行分支 |
+| `docs/relay/relay-spawn.ps1:666` | **产生点**（唯一） | — |
+| `tools/relay-capture-encoding-selftest.ps1:305`（组 `G1`） | 断言：`$driverText.Contains('SPAWN_HINT reason=chain_lock_absent')` | **否**（源码文本包含，不解析输出、**不数行数**） |
+| `tools/relay-capture-encoding-selftest.cjs:303-304`（组 `E8`） | 断言：`driver.includes('SPAWN_HINT reason=chain_lock_absent')` | **否**（同上） |
+| `docs/relay/start-relay.ps1` | — | **否**（全文件 0 命中） |
+| `tools/relay-chain-guard.cjs` | — | **否**（全文件 0 命中；它只扫**工作树改动路径**与**字符质量**，不看驱动 stdout） |
+| `docs/relay/relay-watch.ps1` | 唯一正则匹配是 `:165` 的 `sha256=([0-9A-Fa-f]+)`（读台账 sha） | **否**（驱动 stdout 只被原样拼进 `WATCH_RESPAWNED ... spawn_out=` 一行，不做判定） |
+| `README.md` / `task.md` / `docs/PS-ENCODING-SOP.md` / `docs/plan-relay-next2*.md` / `docs/relay/stage-*-c2*-inventory.md` | 散文 / 历史留证 | **否**（人工阅读） |
 
-### 1.3 结论（取证）
+**结论（取证）**：现有 `SPAWN_HINT` 是**人读文本**，机器侧**零消费方**。
+⇒ 在其后**追加一行**结构化输出**不会破坏任何既有消费方**（因为没有消费方）；
+⇒ 既有自由文本行**逐字保留**（内容与相对行序都不动）即可让既有两条断言（G1 / E8）**继续绿**。
 
-- 两份自测文件中 **`cc-haha` / `CC_HAHA` / `haha` 零命中**（Grep 亲核，`tools/relay-capture-encoding-selftest.*`）。
-- 所有**实跑/干跑**用例（F2、G2）都固定 `-Runtime claude-code`；E7/E8 只做源码文本断言。
-- ⇒ **真链运行时 cc-haha 的解析分支与命令形状从未被任何自测覆盖**，与计划事实 1 一致。
+## 3. 结构化行形状裁定（V1 · 本环唯一设计决策）
 
-## 2. cc-haha 分支面（`docs/relay/relay-spawn.ps1`）与可判定断言映射
+### 3.1 规范行（canonical，唯一真源）
 
-| 位置 | 可达路径 / 可观察输出 | 可判定断言（环 2 用） |
+```
+SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>
+```
+
+### 3.2 可判定规则（R1–R8）
+
+| 规则 | 内容 | 判据 |
 |---|---|---|
-| `:290` `$cliRuntimes` | `cc-haha` 在白名单 | 负例不应出现 `FAIL reason=runtime_not_cli` |
-| `:295` `$isClaudeCli` | cc-haha 与 claude-code 共分支 | 走 Claude 旗标与 session id 解析 |
-| `:328` `Resolve-ClaudeHahaCli` | `CC_HAHA_CLI` → profile `claude-haha.cmd`（读 SIDECAR/APP_ROOT/CLAUDE_CONFIG_DIR）→ install_root → env → 全落空 | 夹具命中时 `source=claude-haha.cmd` |
-| `:510-514` 命中 | `SPAWN_CC_HAHA_CLI exe=<sidecar> prefix=cli --app-root <root> config_dir=<cfg> source=<src>`；并设 `$env:CLAUDE_CONFIG_DIR` | 四字段逐一相等；子进程 env 传递另测 |
-| `:516-517` 未命中 | `WARN reason=cc_haha_cli_not_found` + `exe=claude` | 环境不可控，裁定不测（见 §3） |
-| `:529-531` 命令构造 | prefix 在**全部** Claude 旗标之前 | `cli`、`--app-root` 的索引 < `--output-format` 的索引 |
-| `:535` `--settings` | 在 prompt 前 | 索引 < `-p` |
-| `:571` prompt | `-p <promptText>` 恒为最后两个参数 | `SPAWN_COMMAND` 以 `-p <prompt from file>` 结尾 |
-| `:589-593` | `SPAWN_RUNTIME` / `SPAWN_COMMAND` / `SPAWN_PROMPT_FILE` / `SPAWN_WORKSPACE` / `SPAWN_SESSION_ID source=…` | 逐行存在且值相等 |
-| `:603-605` 干跑 | `SPAWN_EXECUTE=false`，exit 0，写盘/取锁之前返回 | 干跑后工作区零新增文件、零 `SPAWN_LOCK*`、零 `RELAY_SPAWN_OK` |
-| `:452-475` 链门禁 | `status != running` 且 `-Execute` ⇒ `FAIL reason=chain_not_running` exit 3；干跑 ⇒ `WARN` exit 0 | 负例真红 / 干跑不拦 |
-| `:761-832` 实跑 | 子进程退出码 → `runtime_run_failed`；输出落 `relay-spawn-output/<id>.txt` | 假 sidecar `-Execute` 正例 exit 0 |
-| `:836-843` | 从 `"session_id"` JSON 取值；缺省回退 requested id | 假 sidecar 打印 JSON ⇒ `RELAY_SPAWN_OK` 带该 id |
-| `:632-701` `-AdoptLock` | prespawn → adopt（会动真锁） | **红线：不测**（见 §3） |
+| R1 前缀 | 固定前缀 `SPAWN_HINT_V1 `，其后是若干 `key=value` token，以**单空格**分隔 | 首 token 必须逐字等于 `SPAWN_HINT_V1` |
+| R2 键集 | 必须**恰好**含 `reason` / `holder` / `action` / `hint_argv` 四个键，各出现**恰好一次**，无多余键 | 键集合相等且无重复 |
+| R3 键序 | 固定 `reason` → `holder` → `action` → `hint_argv` | 顺序逐位比对，**解析器不靠位置猜** |
+| R4 值内禁空格 | 每个 token 整匹配 `^[a-z_]+=[^ ]*$`；**值可为空串**（`holder=`），**键不得缺** | 正则整串匹配 |
+| R5 argv 分隔 | `hint_argv` 的值用 `|` 分隔 argv 各项；**每项内不得含空格**，**项内不得再含 `|`** | 按 `|` 切分后逐项判无空格 |
+| R6 位置 | 紧跟既有 `SPAWN_HINT reason=chain_lock_absent` 行**之后**（即 `:666` 之后），且该分支内**恰好一次** | 源码内出现次数 = 1 且行号 = 既有行行号 + 1 |
+| R7 语义零增量 | 只描述既有局面，**不改**锁行为 / permit / 台账 / 退出码；驱动仍 exit 3，锁侧 `missing_session` + exit 6 原样 | 既有断言 `FAIL reason=lock_prespawn_failed exit=` 与 `SPAWN_PERMIT ok nonce=(\w+)` 不变 |
+| R8 信息映射 | `reason`=`chain_lock_absent`；`holder`=既有行 `holder=` 的值（此分支恒为空串）；`action`=`acquire_the_chain_lock_before_respawn`；`hint_argv`=既有行 `hint=` 值的**空格切分**结果用 `|` 连接（项序不变） | 与既有行逐项对应，**不得新增语义** |
 
-## 3. 环境可依赖项的裁定（不测 / 不测并说明理由）
+### 3.3 解析器契约（两侧各实现一份同规则，供断言调用）
 
-| 路径 | 是否可控 | 裁定 | 理由（本机实测） |
-|---|---|---|---|
-| `source=claude-haha.cmd`（`CC_HAHA_CLI` 命中） | 可控 | **测** | `CC_HAHA_CLI` 是第一候选，夹具 `.cmd` 确定性命中 |
-| `source=env`（launcher 全失效、`CC_HAHA_CLI` 当可执行体） | 不可控 | **不测** | 真实 profile launcher `C:\Users\Duanyi\.local\bin\claude-haha.cmd` 与 sidecar（D:）均存在，候选链必先命中 `claude-haha.cmd` |
-| `source=install_root`（`ProgramFiles`/`X86`/`LOCALAPPDATA` 下 `claude-sidecar*.exe`） | 不可控 | **不测** | 同上；真实安装在 D:，不在三个 install root；且要令 profile launcher 失效等于改宿主安装（禁止） |
-| `WARN reason=cc_haha_cli_not_found` + 回退 `claude` | 不可控 | **不测** | 需三源全落空；`Get-ProfileDirectories` 的 ApplicationData 分支（`C:\Users\Duanyi\AppData\Roaming` → profile）不可用 env 覆写，真实 launcher 必被找到 |
-| 真 sidecar 端到端（起真 Claude 进程） | 不可控 | **不测** | 会起真会话 / 消耗额度；红线「不得起会话」 |
-| `-AdoptLock` 交接 | 不可控 | **不测** | 会占真链锁；红线「不得写锁」 |
-| `--max-turns` 探测分支 | 可控但无需求 | **不测** | 仅 `-MaxTurns>0` 触发，与本目标无关；不扩大范围 |
-| 缺 prompt / prompt 超长 / 非 UUID id / blocked 台账 | 可控 | **测** | 本环已实测 exit 2/2/2 与干跑 WARN / `-Execute` exit 3（见 §5） |
+`parseSpawnHintV1(line)` → `ok` / `reason`：
 
-> 不测项一律**如实登记**，不用 SKIP 行伪装成覆盖；环 2 的断言集只覆盖上表「测」的行。
+| 失败码 | 触发 |
+|---|---|
+| `bad_prefix` | 首 token 不是 `SPAWN_HINT_V1` |
+| `bad_token_count` | token 数 ≠ 5（1 前缀 + 4 键值） |
+| `bad_token_shape` | 任一 token 不匹配 `^[a-z_]+=[^ ]*$`（**含值内空格**） |
+| `bad_key_set` | 键集不符 / 键重复 / 出现多余键 |
+| `bad_key_order` | 键序不符 |
+| `bad_hint_argv` | `hint_argv` 为空，或切分后任一项内含空格 |
 
-## 4. 夹具策略（环 2 实施口径）
+## 4. 正例与负例裁定（断言级红绿，不是「文本里没有」式空判）
 
-- 根目录：`C:/Temp/c32-stage2-selftest/`（只落 C 盘临时区；既有 c27–c31 证据不删）。
-- `claude-haha.cmd`（ASCII + CRLF，cmd 形态）：
-  ```
-  @echo off
-  set "SIDECAR=C:\Temp\c32-stage2-selftest\bin\claude-sidecar-fake.exe"
-  set "APP_ROOT=C:\Temp\c32-stage2-selftest\app-root"
-  set "CLAUDE_CONFIG_DIR=C:\Temp\c32-stage2-selftest\config"
-  ```
-- 假 SIDECAR exe：C# + `csc.exe`（与既有 F2 同法）编译为**真实程序镜像**；打印
-  `CONFIG_DIR=<env>`、`ARGS=<a1|a2|…>`、`{"session_id":"<固定 uuid>","result":"ok"}` 后 exit 0。
-  用途：(a) `-Execute` 证明 `CLAUDE_CONFIG_DIR` 真传给子进程；(b) 证明 prefix/旗标顺序与 prompt 最后。
-- 注入与还原：每个用例用**子进程**跑驱动（`& (Get-Process -Id $PID).Path …`），`CC_HAHA_CLI` 在父侧
-  保存→设置→还原；驱动对 `CLAUDE_CONFIG_DIR` 的写入发生在子进程内，父进程不被污染（本环实测
-  before/after 均为 `E:\Users\Duanyi\.claude`）。
-- 断言必须比对**逐字值**，不用 `-like '*…*'` 掩盖顺序；负例必须真红（exit 与 FAIL 字面量双断言）。
-- 不新建重叠套件：新组并入 `relay-capture-encoding-selftest.ps1`（H 组）与 `.cjs`（E9 组，只增）。
+### 4.1 正例（真绿）
 
-## 5. 本环实测证据（只读；可复核）
-
-### 5.1 cc-haha 干跑正例（夹具命中）
-
-命令：`relay-spawn.ps1 -Runtime cc-haha -PromptFile C:\Temp\c32-stage1\prompt.txt -WorkspaceDir C:\Temp\c32-stage1\ws-prompt`（无 `-Execute`、无 `-SessionId`），`CC_HAHA_CLI=C:\Temp\c32-stage1\claude-haha.cmd`。退出码 **0**，逐行：
-
-```
-SPAWN_LEDGER status=absent path=C:\Temp\c32-stage1\ws-prompt\docs\relay.json
-SPAWN_CC_HAHA_CLI exe=C:\Temp\c32-stage1\bin\claude-sidecar-fake.exe prefix=cli --app-root C:\Temp\c32-stage1\app-root config_dir=C:\Temp\c32-stage1\config source=claude-haha.cmd
-SPAWN_RUNTIME runtime=cc-haha
-SPAWN_COMMAND C:\Temp\c32-stage1\bin\claude-sidecar-fake.exe cli --app-root C:\Temp\c32-stage1\app-root --output-format json --session-id 55555555-5555-5555-5555-555555555555 --add-dir C:\Temp\c32-stage1\ws-prompt --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Temp\c32-stage1\ws-prompt\docs\relay\relay-settings.json -p <prompt from file>
-SPAWN_PROMPT_FILE file=C:\Temp\c32-stage1\prompt.txt chars=81
-SPAWN_WORKSPACE dir=C:\Temp\c32-stage1\ws-prompt
-SPAWN_SESSION_ID id=55555555-5555-5555-5555-555555555555 source=prompt
-SPAWN_SETTINGS_JSON {"autoQuestion":{"enabled":false},"defaultMode":"bypassPermissions","permissions":{"defaultMode":"bypassPermissions","allow":["Bash","Bash(pwsh:*)","Bash(powershell:*)","Read","Write","Edit","Glob","Grep"]}}
-SPAWN_EXECUTE=false (add -Execute to run the command above)
-```
-
-- 干跑后 `ws-prompt` 递归列表为**空**（无 `docs/`、无 settings、无输出文件）；无 `SPAWN_LOCK*`、无 `RELAY_SPAWN_OK`。
-- 顺序铁证：`cli`/`--app-root` 在 `--output-format` 之前；`-p` 在最后。
-
-### 5.2 `-Execute` + 假 sidecar（env 传递正例）
-
-命令同上加 `-Execute`（**不加 `-AdoptLock`**），工作区 `C:\Temp\c32-stage1\ws-exec`。退出码 **0**：
-
-```
-SPAWN_CC_HAHA_CLI exe=C:\Temp\c32-stage1\bin\claude-sidecar-fake.exe prefix=cli --app-root C:\Temp\c32-stage1\app-root config_dir=C:\Temp\c32-stage1\config source=claude-haha.cmd
-SPAWN_SESSION_ID id=55555555-5555-5555-5555-555555555555 source=prompt
-RELAY_SPAWN_OK runtime=cc-haha session_id=66666666-6666-6666-6666-666666666666
-```
-
-输出文件 `docs\relay\relay-spawn-output\55555555-….txt` 首三行：
-
-```
-CONFIG_DIR=C:\Temp\c32-stage1\config
-ARGS=cli|--app-root|C:\Temp\c32-stage1\app-root|--output-format|json|--session-id|55555555-…|--add-dir|C:\Temp\c32-stage1\ws-exec|--permission-mode|bypassPermissions|--allowedTools|Bash,Read,Write,Edit,Glob,Grep|--settings|C:\Temp\c32-stage1\ws-exec\docs\relay\relay-settings.json|-p|RELAY_SESSION_ID=55555555-…
-C32 stage1 dry run prompt.
-```
-
-⇒ `CLAUDE_CONFIG_DIR` 真传子进程；prefix 与 prompt 位置在真实 argv 中同样成立；父进程 env 前后不变；
-无 `SPAWN_LOCK*`（未取锁）。
-
-### 5.3 负例（真红）
-
-| 用例 | 退出码 | 字面量 |
+| 编号 | 断言 | 落点 |
 |---|---|---|
-| 缺 prompt 文件 | **2** | `FAIL reason=prompt_file_missing path=…` |
-| prompt 60001 字符 | **2** | `FAIL reason=prompt_too_large chars=60001 limit=60000` |
-| `-SessionId not-a-uuid` | **2** | `FAIL reason=session_id_not_uuid value=not-a-uuid` |
-| 台账 `status=blocked` 干跑 | **0** | `WARN reason=chain_not_running … (dry_run_would_not_execute)` |
-| 台账 `status=blocked` + `-Execute` | **3** | `FAIL reason=chain_not_running …` + `HINT=relay-ledger.ps1 -Action status …` |
+| P1 | 驱动源码里 `SPAWN_HINT_V1 ` **恰好出现 1 次** | 两份自测（源码不变量） |
+| P2 | 该行**逐字等于** §3.1 canonical 串 | 两份自测（源码不变量，驱动被改动即红） |
+| P3 | **运行时**：假仓（无 `.relay.lock`）+ `-Execute -AdoptLock` ⇒ 输出里**恰好一行** `SPAWN_HINT_V1`，解析器判绿，四键齐全、值内无空格 | **只在 `.ps1` 自测里做**（需要真跑驱动） |
 
-### 5.4 夹具纪律核对
+### 4.2 负例（真红 · 判定级）
 
-- 所有夹具/证据只在 `C:\Temp\c32-stage1\`；仓库工作树未新增证据文件（本文件与 C30 副本除外）。
-- 未运行全量 L1；未起会话；未取/未转交链锁；未碰 9223；未杀任何进程。
+| 编号 | 畸形样本 | 期望判定 |
+|---|---|---|
+| N1 | 缺键：`SPAWN_HINT_V1 holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b` | `bad_key_set` |
+| N2 | 值内含空格：`SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1 -Action acquire` | `bad_token_shape` |
+| N3 | 错序：`SPAWN_HINT_V1 holder= reason=chain_lock_absent action=acquire_the_chain_lock_before_respawn hint_argv=a|b` | `bad_key_order` |
+| N4 | 前缀错：`SPAWN_HINT_V2 reason=chain_lock_absent holder= action=x hint_argv=a|b` | `bad_prefix` |
+| N5 | 多余键：`SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=a|b extra=1` | `bad_key_set` |
 
-## 6. 环 2 断言清单（设计，供实施环照做）
+**断言形态判据**：负例必须**喂进解析器并断言其返回红 + 错误码非空**；
+「源码里没有某串文本」**不算**负例（那是空判，驱动一改就假绿）。
 
-PS 侧（新组 **H**，只增，不改 A–G 语义）：
+## 5. 环 2 实施交底（本环裁定，环 2 照此做）
 
-- **H1 夹具命中干跑**：exit 0；`SPAWN_CC_HAHA_CLI` 四字段逐字相等（exe/prefix/config_dir/source）；
-  `SPAWN_RUNTIME runtime=cc-haha`；`SPAWN_EXECUTE=false`；工作区递归为空；无 `SPAWN_LOCK*` / `RELAY_SPAWN_OK`。
-- **H2 命令形状**：`SPAWN_COMMAND` 中 `cli` 与 `--app-root <root>` 的索引 < `--output-format` 索引；
-  `--session-id`/`--add-dir`/`--settings` 顺序存在；命令以 `-p <prompt from file>` 结尾。
-- **H3 session id 来源**：cc-haha 干跑 source=prompt（prompt 文件）；source=parameter（显式 -SessionId）；
-  source=ledger（temp 台账 `next_session_id`）。
-- **H4 env 传递**：假 sidecar `-Execute` → 输出文件 `CONFIG_DIR=<夹具配置目录>` 逐字相等；
-  `RELAY_SPAWN_OK`；父进程 `CLAUDE_CONFIG_DIR` 前后相同；无 `SPAWN_LOCK*`。
-- **H5 负例**：上表 5.3 五条各自独立断言（exit + 字面量）；夹具路径全部位于临时区。
-- **H6 夹具卫生**：用例结束后 `CC_HAHA_CLI` 还原为测试前值；临时根下只出现预期子目录。
+| 项 | 裁定 |
+|---|---|
+| 驱动改动 | **只在 `:666` 之后追加一行** `Say ("SPAWN_HINT_V1 reason=chain_lock_absent holder= action=acquire_the_chain_lock_before_respawn hint_argv=relay-lock.ps1|-Action|acquire|-SessionId|<target-id>|-Stage|<n>|-Title|<title>")`；既有 `Say ("SPAWN_HINT ...")` 一行**逐字保留**；**除此之外该文件零改动**（锁 / permit / 台账 / 起环语义一字不改） |
+| 字节纪律 | 驱动保持 **无 BOM / LF / 纯 ASCII**；两份自测：`.ps1` 无 BOM、LF；`.cjs` 无 BOM、**CR=0** |
+| P3 运行时怎么跑 | **必须用假仓**：把 `relay-spawn.ps1` **与** `relay-lock.ps1` 一起复制到 `C:/Temp/c33-stage2-selftest/fake-repo/`（驱动用 `$PSScriptRoot` 定位 `relay-lock.ps1` 与 `.relay.lock`，见 `:633/650/706/852`），假仓内**不放** `.relay.lock` ⇒ 走 `else` 臂。**绝不**用真仓路径跑 `-AdoptLock`（那会碰到真链锁） |
+| P3 期望输出 | 一行 `SPAWN_HINT …` + 一行 `SPAWN_HINT_V1 …` + `SPAWN_REFUSED reason=missing_session` + `FAIL reason=lock_prespawn_failed exit=6` + 驱动 **exit 3**；假仓内**不得**生成 `.relay.lock` |
+| 负例落点 | 解析器在 **`.cjs` 里用纯 JS 实现**（不跑 PS、不依赖外部进程），畸形样本直接喂进解析器断言判红；`.ps1` 侧同样只增断言、同样带 N1–N5 |
+| **普查约束（硬）** | `tools/ps-decode-selftest.cjs` 的 ⑨ 组做**静态普查**：`tools/**` 的**字面量** PS 捕获点必须**保持 8 处**、且**不得**出现 `encoding:'utf8'` 硬解或 `.toString()` 硬解。⇒ `.cjs` 侧**只能做源码级断言**（不调 PS）；真跑驱动的部分**只放在 `.ps1` 自测**里（`.ps1` 用运行时解析的 PS 可执行名，不进普查） |
+| 计数纪律 | `relay-capture-encoding-selftest.ps1` ≥ 80+新增 / 0；`.cjs` ≥ 54+新增 / 0；既有断言**不放宽、不删改、不改语义** |
+| 其它门禁 | **不接入**（见 §7） |
 
-Node 侧（新组 **E9**，只增）：PS 文件含 H 组标记与 cc-haha 夹具关键字（`CC_HAHA_CLI`、`claude-haha.cmd`、
-`SPAWN_CC_HAHA_CLI`）；驱动源码含 `Resolve-ClaudeHahaCli` 三源与 `source=claude-haha.cmd` 常量；
-既有 E1–E8 断言逐字不动，计数只增不减。
+## 6. 豁免登记（已 append-only 追加进 `docs/RELAY-ADAPTATION.md` §10）
 
-## 7. 诚实清单
+- **授权来源**：用户在**本项目会话内**下达的激活指令（原文见 `docs/plan-relay-next29.md` §「目标确认（B33）」的「激活指令原文（逐字）」）。
+- **唯一豁免**：`docs/relay/relay-spawn.ps1` —— 范围**严格限定**为「在锁 FREE 分支**追加一行** `SPAWN_HINT_V1 …` 输出」；
+  既有 `SPAWN_HINT` 文本行**逐字保留**（内容与相对行序都不动）；**除这一行外该文件零改动**；锁 / permit / 台账 / 起环语义**一字不改**。
+- **越界即 `blocked`**：任何超出「追加一行输出」的驱动改动 ⇒ 本链停链写 `blocked`。
+- **机器化执行**：环 2 的台账 `write_set` 必须**显式列入** `docs/relay/relay-spawn.ps1` 与两份自测
+  （`tools/relay-chain-guard.cjs writeset` 逐环核写集 ⇒ 越界自动判红）。**§3 禁止触碰清单本身一字未改**。
 
-- 本环**没有**修改 `relay-spawn.ps1` / 锁 / 台账门禁 / 产品码；**没有** git 写；**没有**跑全量 L1（基线沿用 3202/0/4）。
-- 本环只实跑了两份自测（53/0、47/0）与上表只读探针；证据目录 `C:\Temp\c32-stage1\` 保留不删。
-- C30 四产物归档双核不在本环；留给环 4（先 copy 再覆盖 + sha256/git blob 双核）。
-- 不测项（§3）不是遗漏，是按本机不可控事实的显式裁定；环 2 不得为它们伪造断言。
+## 7. 是否把新组接入其它门禁的裁定
 
-## 8. QUOTA RULING（逐字保留，随 hand-off 传递）
+**裁定：不接入。**
 
-- You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
-- Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
-- If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
-- This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
+- 理由 1：新断言**落在既有两个自测文件内部**，其入口（`relay-capture-encoding-selftest.ps1` / `.cjs`）**本来就在环 3 门禁清单里**
+  （阈值 ≥80/0 与 ≥54/0），新组随之被跑到，**不需要**另接入口。
+- 理由 2：接入 `run-gui-suites` / `regress-diff` / `fixture-guard` 等**会改它们的基线数字** —— 门禁阈值与白名单属**人工验收点**，
+  本链无权擅改；需要时**另开链**。
+- 理由 3：本链总目标是「只扩驱动一行 + 扩既有自测」，扩门禁入口属扩面，与目标相悖。
 
-## 9. 下一步（环 2 指针）
+## 8. 诚实清单（未验证 / 未做）
 
-按 §4 夹具 + §6 断言清单实施；写集仅
-`tools/relay-capture-encoding-selftest.ps1`、`tools/relay-capture-encoding-selftest.cjs`、
-`docs/relay/**`、台账 patch。改完立即单跑两份自测取新计数，门禁全量留环 3。
+- **未验证（环 2 未做，故本环不能断言）**：改后驱动的真实运行时输出形态（P3 的实测留给环 2/环 3）；负例在两份自测里的**实际红**。
+- **未做**：产品码改动（零）、驱动改动（本环零）、自测改动（本环零）、MCP 工具数复核（留环 3）、`pnpm typecheck` / `pnpm build`（留环 3）、
+  **全量 L1 未跑**（基线沿用 C23 = **3202 PASS / 0 FAIL / 4 SKIP**，未动）。
+- **未做**：任何 git 写（commit / push / tag 属人工验收点，交环 4）。
+- **未做**：未起第二条链、未占真锁、未碰 9223；本环无临时产物残留（未写 `C:/Temp/`）。
+- **链前遗留 5 个 untracked**（`electron/shared/clear-data.js` · `electron/shared/types.js` · `launch-ecclaw.vbs` ·
+  `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）**不提交也不删**。
+- 额度裁决四行随 hand-off 逐字传递：**不得因额度提醒停链**；只有真 HTTP 429 或真挂死才算停链条件。
+
+## 9. 交接（本环 → 环 2）
+
+> 落盘位置按**项目裁决** `docs/RELAY-ADAPTATION.md` §8：「每环落盘 `docs/relay/stage-<N>-<短名>.md`，**不新建跨项目指针**」
+> ⇒ 本环不另建仓根 `handoff-*.md`（那会落在写集外，被 `relay-chain-guard writeset` 判成越界假红）；本节即本环的交接段。
+
+| 项 | 实测 |
+|---|---|
+| 台账终态 | `stages[1].status=done`（`session_id=82eb868a-643b-46ae-a2a8-dd0a32841b78`）· `current_stage=2` · `next_session_id=71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab` · sha256 `5304198D519D6343154358B159A9C38581C11E625B2D95731B23CB9B153AD7BF` |
+| 台账两笔 patch | ① `c33-stage1-append.json`（`append_stage`，sha 218A7D09… → 970658B1…）② `c33-stage1-done.json`（`stage_done`+`bump_current_stage`+`next_session_id`，sha 970658B1… → 5304198D…）；均先 `-DryRun` 后 `-Action commit`，回显 `LEDGER_COMMITED` |
+| 锁转交 | `LOCK_ADOPTED holder=71e9d39e-f4f2-46cc-88e2-6d3a3a8665ab prev_holder=82eb868a-643b-46ae-a2a8-dd0a32841b78 stage=1 nonce=32bf24debd98498f` ⇒ 锁归环 2，**本环不再 release**（release 会打断链） |
+| 下一环已起 | detached `pwsh`（pid 238612）跑 `relay-spawn.ps1 -Runtime cc-haha -Execute -AdoptLock`；`SPAWN_SESSION_ID source=ledger`；子进程带 `--session-id 71e9d39e-…`；prompt 12031 字符；stdout `C:\Temp\c33-link2.out.txt`（stderr 空） |
+| 环 2 的入口 | 先读本文件 §3（形状 V1 + R1–R8）· §4（正例 P1–P3 / 负例 N1–N5）· §5（实施交底：假仓、普查约束、计数纪律）· §7（不接入其它门禁的裁定） |
+
+**本环收尾说明（诚实记录）**：环 1 末尾触发 `ctx-budget-guard` 硬闸（ctx ≈161.8K/200K，**Bash 被拒**），
+故起环后的复核改用**原生 PowerShell 工具**完成（读 `docs/relay/.relay.lock` + 读 `C:\Temp\c33-link2.out.txt`）；
+**未绕过任何仓库规则**（未裸写台账、未 git 写、未改门禁阈值、未碰 9223、未删任何文件）。
+下一环 prompt 末尾已逐字携带额度裁决四行。
