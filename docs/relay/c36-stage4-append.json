@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": "4",
+    "title": "C36 ring 4: closeout handover, ledger final write, lock release and human hand off [1206-1732]",
+    "session_id": "350c9b82-3bd8-41d0-9ea7-bb68fd2b7340",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "docs/relay/stage-4-c35-inventory.md",
+      "docs/relay/c36-stage4-append.json",
+      "docs/relay/c36-stage4-done.json",
+      "README.md",
+      "task.md"
+    ],
+    "acceptance": "C36 ring 4 closed the chain and changed no product code, no tool code, no driver code, no lock script, no ledger script, no launcher and no watchdog; it wrote only closeout artifacts and documentation. The C35 same name artifact was copied to docs/relay/stage-4-c35-inventory.md before the overwrite, and the sha256 of both the original and the copy is 3815f58bff7ce99ada55a4832b5e5a54b15a01d949ad0230210f5741e6f3f445 while the git hash-object of both is 45cdc2701981ec300d8c7d78657951e3c3fb5f9a, following the repository convention of copy never delete; the other three archives were produced by rings 1, 2 and 3 before their own overwrites and were re-verified by this ring. Ring 4 also wrote README.md section 5.185 plus section 8 and the directory line 179 to 180, and task.md stage one hundred and eighty, under the explicit authorization of plan section 2 ring 4; the installation directory list does not cover the repository root, so this is an explicit plan authorization and not an extension of the installer list. Gates re-run this ring: relay-capture-encoding-selftest.ps1 is 208/0 and relay-capture-encoding-selftest.cjs is 183/0, both exactly matching ring 3; the ps-decode selftest 35/0, fixture-guard 52/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, pnpm typecheck and pnpm build RC0, the host MCP tool count 27 and the 9223 listener count 0 are carried over from the ring 3 measurements and were not re-run this ring because this ring changed zero code. Honest list: no full L1 run, the L1 baseline stays C23 with 3202 PASS / 0 FAIL / 4 SKIP, so no regression claim may be made; no git write of any kind, commit push and tag remain a human checkpoint, and the exact per file commit list is written in the artifact; the live ledger docs/relay.json was not moved, that is a human hand off item and it must be moved not copied to docs/relay/ledger-moved-2026-12-06-phase180c36chain.json or the next chain will be refused with exit 3; the fake repository end to end harness was not re-run because ring 3 already produced PASS 59 / FAIL 0; the real claude CLI being driven through the supervisor is still unproven and will be verified by the C37 chain; the watchdog path still uses the bare driver because the ps1 files are forbidden, so the supervisor does not cover the watchdog; the start command of this chain was frozen with the bare driver at chain start, so the new wiring only takes effect from the C37 chain; the household prose in AGENTS.md and CLAUDE.md still names the bare driver by user ruling and its textual difference from the authority is recorded in section 12 of RELAY-ADAPTATION.md; the chain lock was renewed and then released by this ring, which rewrote and removed the lock file bytes as a designed closeout action; the five pre chain untracked files and the C:/Temp/c3*-* evidence directories were neither committed nor deleted; and the quota ruling was carried forward verbatim."
+  }
+}

@@ -1088,6 +1088,82 @@ if (Test-Path -LiteralPath $mRealLock -PathType Leaf) {
 }
 Check 'M1' 'the real chain lock of this repository is byte identical after the supervisor group' ($mRealLockBefore -eq $mRealLockAfter) ('before=' + $mRealLockBefore + ' after=' + $mRealLockAfter)
 
+# --- M1g: the driver timeout of the supervisor (C36 stage 2, only add) ---------
+# The driver waits for the WHOLE link (the measured links take 14 to 21.5
+# minutes), so the supervisor must not carry an implicit ceiling: the default
+# run has to let a slow driver finish, and an explicit override has to cut it
+# short WITHOUT a rerun and WITHOUT taking the lock.
+$mSlowDriver = Join-Path $mRoot 'slow-driver.ps1'
+$mSlowSrc = @'
+$counterFile = [string]$env:ECCLAW_FAKE_DRIVER_COUNTER
+$n = 0
+if ($counterFile -ne '' -and (Test-Path -LiteralPath $counterFile)) {
+  $n = [int]([IO.File]::ReadAllText($counterFile))
+}
+$n = $n + 1
+if ($counterFile -ne '') { [IO.File]::WriteAllText($counterFile, [string]$n, [Text.Encoding]::ASCII) }
+Write-Host ('RUN=' + $n)
+Start-Sleep -Seconds 3
+Write-Host 'SLOW_DONE'
+exit 7
+'@
+[IO.File]::WriteAllText($mSlowDriver, $mSlowSrc, [Text.Encoding]::ASCII)
+
+function Invoke-SupervisorSlow {
+  param([string]$CounterFile, [string]$LockScript, [string]$SpawnScript, [string[]]$ExtraArgs = @())
+  $savedCounter = [string]$env:ECCLAW_FAKE_DRIVER_COUNTER
+  try {
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $CounterFile
+    return Invoke-Native -Exe $nodeExe -NativeArgs (@($supTool, '--spawn-script', $SpawnScript,
+      '--session-id', $mSid, '--stage', '2', '--title', 'c36-ring2', '--lock-script', $LockScript) + $ExtraArgs + @('--'))
+  } finally {
+    $env:ECCLAW_FAKE_DRIVER_COUNTER = $savedCounter
+  }
+}
+
+$mLockG = New-FakeRepo -Root (Join-Path $mRoot 'repo-g')
+$mLockFileG = Join-Path (Split-Path -Parent $mLockG) '.relay.lock'
+$mCounterG = Join-Path $mRoot ('counter-g-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mWatchG = [Diagnostics.Stopwatch]::StartNew()
+$mSupG = Invoke-SupervisorSlow -CounterFile $mCounterG -LockScript $mLockG -SpawnScript $mSlowDriver
+$mWatchG.Stop()
+Check 'M1' 'the default run lets the slow driver finish (no implicit ceiling)' (($mSupG.Exit -eq 7) -and ($mSupG.Out -like '*SLOW_DONE*')) ('exit=' + $mSupG.Exit + ' :: ' + $mSupG.Out)
+Check 'M1' 'the default run really waited for the whole driver' ($mWatchG.ElapsedMilliseconds -ge 3000) ('ms=' + $mWatchG.ElapsedMilliseconds)
+Check 'M1' 'the default run is a passthrough of the slow driver' ((Get-Decision $mSupG.Err) -like '*action=passthrough*reason=driver_exit_not_3*reruns=0*') (Get-Decision $mSupG.Err)
+Check 'M1' 'the default run ran the driver exactly once' ((Get-Counter $mCounterG) -eq 1) ('counter=' + (Get-Counter $mCounterG))
+Check 'M1' 'the default run acquired no lock' (-not (Test-Path -LiteralPath $mLockFileG)) $mLockFileG
+
+$mLockH = New-FakeRepo -Root (Join-Path $mRoot 'repo-h')
+$mLockFileH = Join-Path (Split-Path -Parent $mLockH) '.relay.lock'
+$mCounterH = Join-Path $mRoot ('counter-h-' + [guid]::NewGuid().ToString('N') + '.txt')
+$mWatchH = [Diagnostics.Stopwatch]::StartNew()
+$mSupH = Invoke-SupervisorSlow -CounterFile $mCounterH -LockScript $mLockH -SpawnScript $mSlowDriver -ExtraArgs @('--driver-timeout-ms', '1000')
+$mWatchH.Stop()
+Check 'M1' 'the explicit driver timeout cuts the run short (the exit code is not zero)' ($mSupH.Exit -ne 0) ('exit=' + $mSupH.Exit)
+Check 'M1' 'the timed out run really stopped before the driver finished' ($mWatchH.ElapsedMilliseconds -lt 3000) ('ms=' + $mWatchH.ElapsedMilliseconds)
+Check 'M1' 'the timed out run is still a passthrough (no hint, no act)' ((Get-Decision $mSupH.Err) -like '*action=passthrough*reason=driver_exit_not_3*reruns=0*') (Get-Decision $mSupH.Err)
+Check 'M1' 'the timed out run did not rerun the driver' ((Get-Counter $mCounterH) -le 1) ('counter=' + (Get-Counter $mCounterH))
+Check 'M1' 'the timed out run acquired no lock' (-not (Test-Path -LiteralPath $mLockFileH)) $mLockFileH
+
+# --- M1i: the wiring form of the run time command (C36 stage 2, only add) ------
+# The descriptor is the authority of the run time start command; the launcher
+# renders it into the completion rule of every link.
+$mRuntimeJson = Join-Path $repoRoot 'docs\relay\relay-runtime.json'
+$mRuntimeObj = $null
+if (Test-Path -LiteralPath $mRuntimeJson -PathType Leaf) {
+  try { $mRuntimeObj = [IO.File]::ReadAllText($mRuntimeJson) | ConvertFrom-Json } catch { $mRuntimeObj = $null }
+}
+Check 'M1' 'the run time descriptor is readable json' ($null -ne $mRuntimeObj) $mRuntimeJson
+$mExpectSpawn = 'node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+Check 'M1' 'the spawn command of the descriptor is the supervisor form, byte for byte' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.spawn_command -eq $mExpectSpawn)) ([string]$mRuntimeObj.spawn_command)
+$mRepoWin = [string]$repoRoot
+$mSlash = $mRepoWin.Replace('\', '/')
+$mRendered = ([string]$mRuntimeObj.spawn_command).Replace('{REPO}', $mRepoWin).Replace('{RUNTIME}', 'cc-haha').Replace('\', '/')
+$mExpectRendered = 'node ' + $mSlash + '/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile ' + $mSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + $mSlash + ' -Execute -AdoptLock'
+Check 'M1' 'the rendered run time command is the supervisor form' ($mRendered -eq $mExpectRendered) $mRendered
+Check 'M1' 'the rendered command names a supervisor that exists' (Test-Path -LiteralPath (Join-Path $repoRoot 'tools\relay-supervisor.cjs') -PathType Leaf) ''
+Check 'M1' 'the descriptor keeps every other field' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.runtime -eq 'cc-haha') -and ([string]$mRuntimeObj.next_link_mode -eq 'cli_driver') -and ([int]$mRuntimeObj.lock_ttl_seconds -eq 1800) -and (@($mRuntimeObj.rule_files).Count -eq 2)) ''
+
 Write-Host ''
 Write-Host ('=== relay capture encoding selftest: PASS ' + $script:pass + ' / FAIL ' + $script:fail)
 if ($script:fail -gt 0) { exit 1 }

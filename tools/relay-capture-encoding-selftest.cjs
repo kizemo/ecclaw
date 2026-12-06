@@ -710,6 +710,107 @@ function main() {
       sup.readLedger(badLedger) === null, '')
     check(g, 'a missing ledger is refused instead of throwing',
       sup.readLedger('C:/Temp/c35-stage2-selftest/no-such-ledger.json') === null, '')
+
+    // ---- C36: the timeout semantics and the wiring form (only add) -----------
+    // The driver waits for the WHOLE link (the measured links take 14 to 21.5
+    // minutes), so the supervisor must not carry an implicit ceiling: the
+    // options of the driver child carry no timeout key at all unless an
+    // explicit positive override is asked for.
+    check(g, 'the supervisor tool has no 600000 timeout left',
+      (toolSrc.match(/600000/g) || []).length === 0, '')
+    const timeoutLiterals = toolSrc.match(/timeout\s*:\s*\d+/g) || []
+    check(g, 'the only timeout literals left are the ps exe probe and the consumer',
+      timeoutLiterals.length === 2 &&
+      timeoutLiterals.indexOf('timeout: 30000') >= 0 &&
+      timeoutLiterals.indexOf('timeout: 120000') >= 0,
+      timeoutLiterals.join(' | '))
+    const hasKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+    const optDefault = sup.buildDriverOptions(0)
+    check(g, 'the default driver options carry no timeout key at all',
+      hasKey(optDefault, 'timeout') === false, JSON.stringify(optDefault))
+    const optMissing = sup.buildDriverOptions(undefined)
+    check(g, 'a missing timeout argument is the same shape as the default',
+      hasKey(optMissing, 'timeout') === false, JSON.stringify(optMissing))
+    const optNegative = sup.buildDriverOptions(-5)
+    check(g, 'a negative timeout never reaches the child options',
+      hasKey(optNegative, 'timeout') === false, JSON.stringify(optNegative))
+    const optExplicit = sup.buildDriverOptions(1000)
+    check(g, 'an explicit positive timeout reaches the child options',
+      optExplicit.timeout === 1000, JSON.stringify(optExplicit))
+    check(g, 'the driver options keep the byte capture shape',
+      optExplicit.encoding === 'buffer' && optExplicit.windowsHide === true,
+      JSON.stringify(optExplicit))
+
+    const parsedDefault = sup.parseArgs(['--', 'x'])
+    check(g, 'the default driver timeout is zero',
+      parsedDefault.ok === true && parsedDefault.opts.driverTimeoutMs === 0,
+      JSON.stringify(parsedDefault.ok ? parsedDefault.opts.driverTimeoutMs : parsedDefault))
+    const parsedZero = sup.parseArgs(['--driver-timeout-ms', '0', '--', 'x'])
+    check(g, 'an explicit zero timeout is accepted',
+      parsedZero.ok === true && parsedZero.opts.driverTimeoutMs === 0,
+      JSON.stringify(parsedZero.ok ? parsedZero.opts.driverTimeoutMs : parsedZero))
+    const parsedMs = sup.parseArgs(['--driver-timeout-ms', '1000', '--', 'x'])
+    check(g, 'an explicit millisecond timeout is accepted',
+      parsedMs.ok === true && parsedMs.opts.driverTimeoutMs === 1000,
+      JSON.stringify(parsedMs.ok ? parsedMs.opts.driverTimeoutMs : parsedMs))
+    const parsedNegative = sup.parseArgs(['--driver-timeout-ms', '-1', '--', 'x'])
+    check(g, 'a negative timeout is a usage error',
+      parsedNegative.ok === false && parsedNegative.code === 'usage_error', '')
+    const parsedWord = sup.parseArgs(['--driver-timeout-ms', 'abc', '--', 'x'])
+    check(g, 'a non numeric timeout is a usage error',
+      parsedWord.ok === false && parsedWord.code === 'usage_error', '')
+    const parsedNoValue = sup.parseArgs(['--driver-timeout-ms', '--', 'x'])
+    check(g, 'a timeout without a value is a usage error',
+      parsedNoValue.ok === false && parsedNoValue.code === 'usage_error', '')
+    const parsedAfter = sup.parseArgs(['--', '--driver-timeout-ms', '5'])
+    check(g, 'the timeout flag after the double dash is forwarded verbatim and never parsed',
+      parsedAfter.ok === true && parsedAfter.opts.driverTimeoutMs === 0 &&
+      parsedAfter.opts.driverArgs.length === 2 &&
+      parsedAfter.opts.driverArgs[0] === '--driver-timeout-ms' &&
+      parsedAfter.opts.driverArgs[1] === '5',
+      JSON.stringify(parsedAfter.ok ? parsedAfter.opts : parsedAfter))
+
+    // the wiring form: the descriptor is the authority of the run time command
+    const runtimeJsonPath = path.join(__dirname, '..', 'docs', 'relay', 'relay-runtime.json')
+    let runtimeJson = null
+    try { runtimeJson = JSON.parse(fs.readFileSync(runtimeJsonPath, 'utf8')) } catch { runtimeJson = null }
+    check(g, 'the run time descriptor is readable json',
+      runtimeJson !== null && typeof runtimeJson === 'object', runtimeJsonPath)
+    const expectSpawnCommand = 'node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+    check(g, 'the spawn command of the descriptor is the supervisor form, byte for byte',
+      runtimeJson !== null && runtimeJson.spawn_command === expectSpawnCommand,
+      runtimeJson === null ? '' : runtimeJson.spawn_command)
+    check(g, 'the descriptor keeps every other field',
+      runtimeJson !== null && runtimeJson.runtime === 'cc-haha' &&
+      runtimeJson.next_link_mode === 'cli_driver' && runtimeJson.lock_ttl_seconds === 1800 &&
+      typeof runtimeJson.spawn_rule === 'string' && runtimeJson.spawn_rule.length > 0 &&
+      Array.isArray(runtimeJson.rule_files) && runtimeJson.rule_files.length === 2,
+      runtimeJson === null ? '' : JSON.stringify({
+        runtime: runtimeJson.runtime,
+        next_link_mode: runtimeJson.next_link_mode,
+        lock_ttl_seconds: runtimeJson.lock_ttl_seconds,
+        rule_files: runtimeJson.rule_files
+      }))
+    // the rendering rules of the launcher: the {REPO} substitution and then
+    // the forward slash normalization of the CLI runtime
+    const repoRootWin = path.join(__dirname, '..')
+    const repoSlash = repoRootWin.replace(/\\/g, '/')
+    const rendered = String(runtimeJson === null ? '' : runtimeJson.spawn_command)
+      .split('{REPO}').join(repoRootWin)
+      .split('{RUNTIME}').join('cc-haha')
+      .replace(/\\/g, '/')
+    const expectRendered = 'node ' + repoSlash +
+      '/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile ' +
+      repoSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' +
+      repoSlash + ' -Execute -AdoptLock'
+    check(g, 'the rendered run time command is the supervisor form',
+      rendered === expectRendered, rendered)
+    check(g, 'the rendered run time command names the supervisor of this repo',
+      fs.existsSync(path.join(__dirname, 'relay-supervisor.cjs')), '')
+    check(g, 'the driver arguments after the double dash are the eight the driver needs',
+      rendered.split(' -- ')[1] === '-Runtime cc-haha -PromptFile ' + repoSlash +
+        '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + repoSlash + ' -Execute -AdoptLock',
+      rendered.split(' -- ')[1])
   }
 
   console.log('')

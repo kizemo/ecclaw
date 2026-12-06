@@ -34,10 +34,17 @@
  *   6. The PowerShell output is captured as bytes and decoded through the in
  *      repo decoder tools/lib/ps-decode.cjs (never a hard utf8 decode).
  *
+ * Timeout: the driver waits for the WHOLE link to finish (the measured links
+ * take 14 to 21.5 minutes), so there is NO implicit ceiling: by default the
+ * options of the driver child carry no timeout key at all. An explicit
+ * positive override is available through --driver-timeout-ms (tests and the
+ * manual escape hatch); an explicit zero is the same shape as the default.
+ *
  * CLI:
  *   node tools/relay-supervisor.cjs [ --spawn-script <abs> ] [ --session-id <id> ]
  *           [ --stage <n> ] [ --title <t> ] [ --lock-script <abs> ]
- *           [ --ledger <abs> ] [ --dry-run ] -- <arguments of relay-spawn.ps1>
+ *           [ --ledger <abs> ] [ --driver-timeout-ms <n> ] [ --dry-run ]
+ *           -- <arguments of relay-spawn.ps1>
  *
  * Output:
  *   stdout  the forwarded driver stdout, verbatim
@@ -68,7 +75,7 @@ const DRIVER_LOCK_MISSING_EXIT = 3
 /** The whitespace free default form of the title. */
 const DEFAULT_TITLE_PREFIX = 'relay-supervisor-stage-'
 
-const VALUE_FLAGS = ['--spawn-script', '--session-id', '--stage', '--title', '--lock-script', '--ledger']
+const VALUE_FLAGS = ['--spawn-script', '--session-id', '--stage', '--title', '--lock-script', '--ledger', '--driver-timeout-ms']
 const BOOL_FLAGS = ['--dry-run']
 
 /* ------------------------------------------------------------------ output */
@@ -102,6 +109,7 @@ function parseArgs(argv) {
     title: '',
     lockScript: '',
     ledger: '',
+    driverTimeoutMs: 0,
     dryRun: false,
     driverArgs: null
   }
@@ -125,6 +133,12 @@ function parseArgs(argv) {
     if (arg === '--title') opts.title = value
     if (arg === '--lock-script') opts.lockScript = value
     if (arg === '--ledger') opts.ledger = value
+    if (arg === '--driver-timeout-ms') {
+      if (!/^\d+$/.test(value)) return { ok: false, code: 'usage_error' }
+      const ms = Number(value)
+      if (!Number.isSafeInteger(ms)) return { ok: false, code: 'usage_error' }
+      opts.driverTimeoutMs = ms
+    }
   }
   if (opts.driverArgs === null) return { ok: false, code: 'usage_error' }
   return { ok: true, opts: opts }
@@ -294,19 +308,35 @@ function resolvePsExe() {
 }
 
 /**
+ * The options of the driver child process.
+ *
+ * The default shape carries NO timeout key at all. The driver reads the whole
+ * stdout and the whole stderr of the link until EOF, so it waits for the whole
+ * link: the measured links take 14 to 21.5 minutes, and any implicit ceiling
+ * would cut a running link in half. The key is written only when an explicit
+ * positive override is asked for; an explicit zero is the same shape as the
+ * default (still no key).
+ */
+function buildDriverOptions(timeoutMs) {
+  const options = {
+    encoding: 'buffer',
+    windowsHide: true
+  }
+  const ms = Number(timeoutMs)
+  if (Number.isSafeInteger(ms) && ms > 0) options.timeout = ms
+  return options
+}
+
+/**
  * Run the driver once. The argument vector is assembled element by element
  * and handed to the child process as an array: there is no shell and no text
  * from the hint is ever executed.
  */
-function runDriver(psExe, spawnScript, driverArgs) {
+function runDriver(psExe, spawnScript, driverArgs, timeoutMs) {
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', spawnScript].concat(driverArgs)
   let r = null
   try {
-    r = spawnSync(psExe, args, {
-      encoding: 'buffer',
-      timeout: 600000,
-      windowsHide: true
-    })
+    r = spawnSync(psExe, args, buildDriverOptions(timeoutMs))
   } catch {
     r = null
   }
@@ -402,7 +432,7 @@ function main(argv) {
     return
   }
 
-  const first = runDriver(psExe, spawnScript.value, opts.driverArgs)
+  const first = runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
   if (!first.ok) {
     process.stderr.write(buildDecisionLine({
       action: 'refused', reason: 'driver_not_runnable', exit: 2, reruns: 0,
@@ -440,7 +470,7 @@ function main(argv) {
 
   let forwarded = first
   if (verdict.action === 'recovered') {
-    const second = runDriver(psExe, spawnScript.value, opts.driverArgs)
+    const second = runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
     if (second.ok) forwarded = second
   }
 
@@ -477,7 +507,8 @@ module.exports = {
   resolveLockScript: resolveLockScript,
   buildDecisionLine: buildDecisionLine,
   decide: decide,
-  readLedger: readLedger
+  readLedger: readLedger,
+  buildDriverOptions: buildDriverOptions
 }
 
 if (require.main === module) {

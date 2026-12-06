@@ -167,5 +167,35 @@ node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] 
 - **门禁基线**：ps-decode 35/0 · capture .ps1 **193/0** · capture .cjs **163/0** · fixture-guard 52/0 ·
   run-gui-suites-selftest 162/0 · regress-diff-selftest 185/0 · `relay-chain-guard --selftest` 46/46 ·
   typecheck / build RC0 · MCP 恒 27 · 9223 监听 0。L1 基线仍是 **C23 3202 PASS / 0 FAIL / 4 SKIP**（本链未跑）。
+
+## 12. C36 运行时起环接线：supervisor 上岗（append-only · 2026-12-06）
+
+> 本节为**追加**，不改写 §3 / §4 / §5 / §9。§3 的禁止触碰清单（含 `docs\relay\*.ps1`）**一字未改**，
+> 本链**无写集豁免**（C33 的 §10 豁免、C35 的 §11 **均不适用于本链**）。
+> `AGENTS.md` / `CLAUDE.md` 按用户裁决**一字未改**；既有驱动 / 锁 / 看门狗 / 台账 / 启动器
+> （`docs\relay\*.ps1`）**一个字节未改**；`tools\relay-lock-recover.cjs` **一个字节未改**。
+
+- **接线点**：`docs/relay/relay-runtime.json` 的 `spawn_command` 改为
+  `node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock`。
+  该文件是**安装器生成**的 `.json`（`installed_at=2026-11-29`），落在 §3 允许写集 `docs\` 内，
+  且不匹配禁止触碰清单的 `docs\relay\*.ps1` ⇒ **允许写、零豁免**。
+  除 `spawn_command` **一个字段**外，`runtime` / `next_link_mode` / `lock_ttl_seconds` / `stage_titles` /
+  `spawn_rule` / `rule_files` / `installed_at` **一字未改**。
+- **权威源**：运行时起环命令以 `docs/relay/relay-runtime.json` 的 `spawn_command` 与
+  **prompt 内嵌命令**为准（启动器 `start-relay.ps1` 从它渲染每一环的 `completionRule`）。
+  家规散文（`AGENTS.md:110` / `CLAUDE.md:19`）写的仍是**裸驱动**，按用户裁决**不改** ——
+  它是**兼容表述**，与实际执行依据存在**文字差异**，此处**不假装一致**。
+- **超时语义**：supervisor 起驱动时**默认无超时**（子进程 options 里**根本没有** `timeout` 键）；
+  `--driver-timeout-ms <n>` 只在 `n > 0` 时生效，仅供自测与人工兜底。
+  驱动同步等整环跑完（实测每环 14 至 21.5 分钟），任何隐式上限都会**腰斩正在跑的那一环**。
+- **看门狗路径不经 supervisor**：`docs/relay/relay-watch.ps1` 是唯一程序化调用驱动的代码，它走**裸驱动**
+  （`.ps1` 属 §3 禁止触碰，本链不改）⇒ **supervisor 不覆盖看门狗路径**，此处如实写明以免误读覆盖面。
+- **重装后须复核 `spawn_command`**：该文件由安装器生成，**重装 / 换运行时会覆盖它** ⇒
+  装完必须核对 `spawn_command` 是否仍是 supervisor 形态（否则退回裸驱动，链锁缺失那条闭环又断了）。
+- **接线生效边界**：C36 链自身的起环命令在**起链时**已固化进 `docs/relay/next-relay-prompt.txt`
+  （家规散文与 prompt 内均为**裸驱动**）⇒ **新接线自 C37 链起生效**。
+  C36 负责「接完 + 实证新命令形态可用」，C37 负责「链真的经 supervisor 跑起来」。
+- **协议同步**：`docs/AGENT-RELAY.md` §10.1（`cc-haha` 行）与 §10.9 已改成 supervisor 的**标准形态**
+  并写明权威源与默认无超时；其余章节未改。
 - **其余铁律不变**：零新增依赖 · MCP 恒 27 · 产品码零改动 · 禁 `git add -A` / `git add .` · 9223 不碰 ·
   链环不做 git 写 · 门禁阈值与白名单不动。

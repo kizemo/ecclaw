@@ -372,7 +372,7 @@ mcp_invoke(
 | `claude-code` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime claude-code -Execute -AdoptLock`（无头 `claude -p` 子进程） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 | `codex` | `AGENTS.md` | `docs\relay\relay-spawn.ps1 -Runtime codex -Execute -AdoptLock`（无头 `codex exec` 子进程） | 输出里的 `"thread_id"` |
 | `openclaw` | `AGENTS.md` | 运行时自带的 `sessions_spawn` 工具 | 工具返回值 |
-| `cc-haha` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime cc-haha -Execute -AdoptLock`（无头 `claude -p` 子进程，经 cc-haha CLI 启动）；也可以用 `node tools\relay-supervisor.cjs -- <同样的参数>` 包一层（见 §10.9） | 输出里的 `"session_id"`，或预置的 `--session-id` |
+| `cc-haha` | `AGENTS.md` **+** `CLAUDE.md` | `node tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile <repo>\docs\relay\next-relay-prompt.txt -WorkspaceDir <repo> -Execute -AdoptLock`（无头 `claude -p` 子进程，经 cc-haha CLI 启动，**由 supervisor 包住驱动**；**权威源 = `docs\relay\relay-runtime.json` 的 `spawn_command`**，见 §10.9） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 
 ### 10.2 为什么 Claude Code 要写两个文件
 
@@ -446,11 +446,19 @@ C34 交付了这行的消费方（`tools\relay-lock-recover.cjs`），C35 交付
 用法（`--` 之后的参数原样转交给驱动，一个字符都不改）：
 
 ```
-node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] [--dry-run] -- <relay-spawn.ps1 的参数>
+node tools\relay-supervisor.cjs [--session-id <id>] [--stage <n>] [--title <t>] [--dry-run] [--driver-timeout-ms <n>] -- <relay-spawn.ps1 的参数>
 ```
 
-它只是**可选**的一层：不包也完全照旧（驱动的行为一个字没变）。本项目的裁决见
-`docs\RELAY-ADAPTATION.md` §11。
+它是**标准**的一层：运行时起环命令以 `docs\relay\relay-runtime.json` 的 `spawn_command` 为准，
+即 `node tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile <repo>\docs\relay\next-relay-prompt.txt -WorkspaceDir <repo> -Execute -AdoptLock`。
+裸驱动（不包）依然能跑，但运行时**不再**走那条路径。本项目的裁决见
+`docs\RELAY-ADAPTATION.md` §11（包装器本体）与 §12（C36 接线）。
+
+- **默认没有驱动超时**：驱动同步等整环跑完（实测每环 14 至 21.5 分钟），supervisor 默认**不设上限**
+  —— 驱动子进程的 options 里**根本没有** `timeout` 键。`--driver-timeout-ms <n>` 只在 `n > 0` 时生效，
+  仅供自测与人工兜底；显式传 `0` 与缺省等价（同样不写这个键）。
+- **权威源**：`docs\relay\relay-runtime.json` 的 `spawn_command` 是运行时起环命令的**唯一权威源**，
+  每一环 prompt 里的 `completionRule` 由启动器从它渲染而来。
 
 ## 11. 交接闸门：prespawn → 起下一环 → verify -Nonce
 
