@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（179 个阶段） | §5.x 各小节，§5.184 为最新 |
+| 逐阶段交付流水（180 个阶段） | §5.x 各小节，§5.185 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6622,6 +6622,21 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）· `run-gui-suites-selftest` 环 4 复跑为 **160/2**（环 3 同一份代码 16:00 实测 **162/0**）—— **环境性假红，非本轮回归**：红项是 `T17 ④` 两条「中止标记的形态是 foreign / 处置前的世代分类」断言，根因是**刚起的进程在 CIM 视图中间歇性不可见** ⇒ 端口属主查不到 ⇒ 守卫误起在位夹具 ⇒ `EADDRINUSE` ⇒ 标记落成 `failed`；本轮**未改** `tools/run-gui-suites-selftest.cjs` 与 `tools/fixture-guard.cjs` 一个字节，放宽断言 / 改门禁阈值属人工验收点 ⇒ **如实登记交人工**（激活会话已独立复现 160/2，与环 4 同码同结论）· 链内**零 git 写** · **产品码零改动、零新增依赖** · **本轮无写集豁免** · **消费方 `tools/relay-lock-recover.cjs` 一个字节未改** · 假仓第 2 步用**自造假 exe**，真实 `claude` CLI 一次未被调用（该段未被证明）· `9223` 全程未碰 · 链前 5 个 untracked 不提交也不删 · 环 2 的草稿块文件 `tools/.c35-e12-block.txt`（E12 断言块草稿）**未提交**（环 4 收尾后已不在工作树）· `C:/Temp/c35-*` 证据一律不删。
 - **交付**：`tools/relay-supervisor.cjs`（**唯一新文件**）· `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（两文件**只增断言**）· `docs/AGENT-RELAY.md` · `docs/RELAY-ADAPTATION.md`（**append-only 新增 §11**）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C35 版）· `docs/relay/stage-{1,2,3,4}-c34-inventory.md`（C34 版归档）· `docs/relay/c35-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next31.md` · README §5.184 + §8 + 目录行 · 本阶段。
 
+## 5.185 supervisor 真正上岗：运行时起环接线（第一百八十阶段 · 接力 C36 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261206-173244` / tag `1206-1732`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next32.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C35 同名产物已归档 `stage-{1,2,3,4}-c35-inventory.md`，sha256 + `git hash-object` 双核逐字相等）。
+
+- **目标**：C35 交付的起环侧透明包装器 `tools/relay-supervisor.cjs` 至今**零运行时调用方** —— 全仓命中 19 个文件（本体 1 · 两份自测 2 · 文档口径 4 · 链内产物/台账副本其余），`docs/relay/*.ps1` 连 "supervisor" 这个词都**零命中** ⇒ 链锁缺失那条自愈闭环在真机上**从未被触发**。本轮把它**接到运行时起环命令上**。
+- **取证（环 1 · 零改动）**：复核「零运行时调用方」成立；普查驱动的**全部调用方**共 6 条 —— 看门狗 `relay-watch.ps1:59/:71/:251-254`（唯一程序化调用，走**裸驱动**）、descriptor 的 `spawn_command` → `start-relay.ps1:806-808` → `:812` → `:824` → `:874` 进每一环的 `completionRule`（**本轮接线点**）、`start-relay.ps1:810` 死默认、`:876` 激活包、家规散文 `AGENTS.md:110` / `CLAUDE.md:19` / `RELAY-ADAPTATION.md` §9、`spawn_rule` 字段（启动器不消费）；**复算超时地雷**：supervisor 的 `spawnSync` 原带 `timeout: 600000`（10 分钟），而驱动同步等整环跑完（`relay-spawn.ps1:781` 读到 EOF、驱动自身零 timeout），C35 实测每环 **14 至 21.5 分钟** ⇒ 照现状接线会在第 10 分钟**腰斩正在跑的那一环**。
+- **实施（环 2 · 一个工具 + 一份 descriptor + 两份协议文档 + 两份自测只增断言）**：`tools/relay-supervisor.cjs` **17668 → 19147 字节**（sha256 见 `docs/relay/stage-2-inventory.md`），新增可选 `--driver-timeout-ms <n>`（**只在 `--` 之前被消费**；`n` 须为非负整数，非法 ⇒ `usage_error` 退出码 2 且**一个进程都不起**；`n > 0` 才写 `timeout` 键；**默认路径连键都不写** ⇒ 默认无超时，源码中 `600000` **零命中**）；判定表 / 逐字节透传 / 重跑上限 1 / 执行边界 / 解码路径 **一字未改**。`docs/relay/relay-runtime.json` **只改 `spawn_command` 一个字段**（其余 7 个字段一字未改）。协议接线：`docs/AGENT-RELAY.md` §10.1 `cc-haha` 行 + §10.9 改成 supervisor 标准形态并写明权威源与默认无超时；`docs/RELAY-ADAPTATION.md` **append-only 新增 §12**（§3/§4/§5/§9 一字未改）；**`AGENTS.md` / `CLAUDE.md` 按用户裁决一字未改**（家规散文仍是**兼容表述**，差异已写进 §12）。两份既有自测**只增断言**：`.ps1` **193/0 → 208/0**、同名 `.cjs` **163/0 → 183/0**。
+- **实测（环 3 · 假仓实证 59/0，目录 `C:/Temp/c36-r3/`）**：A 组 18 条超时行为（默认跑**不被掐断** exit=7 / 4389 ms / `reruns=0` / 不取锁；`--driver-timeout-ms 1000` ⇒ **被打断** exit=-1 / 1676 ms / **不重跑**；`abc` 与 `-5` ⇒ 退出码 2 且 `counter=0`）+ A19–A26 纯解析层探针；B 组 20 条**锁缺失闭环**（假仓放真 `relay-lock.ps1` 副本 + 模拟驱动 ⇒ 直跑 exit 3 + **恰好一行** `SPAWN_HINT_V1` + 假仓未生成 `.relay.lock`；supervisor 判定 `action=recovered reruns=1`、假仓锁已生成、驱动**恰好跑两次**；负例 0 行提示 ⇒ 透传不重跑、2 行提示 ⇒ 拒绝不重跑）；C 组 11 条**接线形态**（`spawn_command` 逐字、**复现**启动器渲染规则后逐字相等、`--` 后 8 个驱动参数逐元素一致、descriptor 其余字段全保留、**本链自身起环命令仍是裸驱动**）；D1 真仓链锁 sha256 **前后逐字节不变**（全程只读）。
+- **门禁**：`ps-decode-selftest` **35/0** · capture `.ps1` **208/0** · 同名 `.cjs` **183/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **161/1** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0**。
+- **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ **不得宣称无回归**；`ps-decode` 首跑 **22/4** 与 capture `.ps1` 首跑**中途夭折**均为**并发负载**所致，复跑后 **35/0** 与 **208/0**，**非 C36 回归**，**未改任何门禁**；`run-gui-suites-selftest` **161/1**（红项 `T16` `findPortOwnerPids`）= 已知 **CIM 环境性假红**族，如实标注、**未放宽断言**；**产品码零改动、零新增依赖**、MCP 恒 27、`docs/relay/*.ps1` 与消费方 `tools/relay-lock-recover.cjs` **一个字节未改**、**本链无写集豁免**；链内**零 git 写**；链前 5 个 untracked **不提交也不删**；**接线生效边界**：C36 链自身的起环命令在起链时已固化为**裸驱动** ⇒ **新接线自 C37 链起生效**；**看门狗路径仍走裸驱动**（`.ps1` 禁改）⇒ supervisor **不覆盖看门狗**。
+- **交付**：`tools/relay-supervisor.cjs` · `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs` · `docs/relay/relay-runtime.json` · `docs/AGENT-RELAY.md` · `docs/RELAY-ADAPTATION.md` · `docs/relay/stage-{1,2,3,4}-inventory.md` · `docs/relay/stage-{1,2,3,4}-c35-inventory.md` · `docs/relay/c36-stage{1,2,3,4}-{append,done}.json` · `docs/plan-relay-next32.md` · README §5.185 + §8 + 目录行 · 本阶段。
+
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6655,6 +6670,16 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-06 · C36）**：接力链 C36「让 `tools/relay-supervisor.cjs` 真正上岗（运行时唯一起环包装器）」四环收官（§5.185 / 第一百八十阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
+C35 交付的起环侧透明包装器 `tools/relay-supervisor.cjs` 此前**零运行时调用方**（全仓 19 个文件命中，`docs/relay/*.ps1` 连 "supervisor" 都零命中）⇒ 链锁缺失那条自愈闭环在真机上**从未被触发**；本轮把它**接到运行时起环命令上**：
+① **先拆地雷** —— 原 `spawnSync` 带 `timeout: 600000`（10 分钟），而驱动同步等整环跑完（实测每环 **14 至 21.5 分钟**）⇒ 照现状接线会腰斩正在跑的那一环；改为**默认无超时**（options 里**根本没有** `timeout` 键）+ 新增可选 `--driver-timeout-ms <n>`（`n > 0` 才生效，仅供测试与人工兜底）；
+② **接线** —— `docs/relay/relay-runtime.json` 的 `spawn_command` 改为 `node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock`（**只改这一个字段**）；
+③ **协议同步** —— `docs/AGENT-RELAY.md` §10.1 / §10.9 改成 supervisor 标准形态并写明权威源；`docs/RELAY-ADAPTATION.md` **append-only 新增 §12**（§3/§4/§5/§9 一字未改）；**`AGENTS.md` / `CLAUDE.md` 按用户裁决一字未改**（家规散文为**兼容表述**，差异如实写进 §12）。
+两份**既有**自测**只增断言**：`.ps1` **193/0 → 208/0**、同名 `.cjs` **163/0 → 183/0**；假仓实证 **59/0**（超时行为 26 条 · 锁缺失闭环 20 条 · 接线形态 11 条 · 真仓锁只读 1 条）。
+门禁 **35/0 · 208/0 · 183/0 · 52/0 · 161/1 · 185/0 · 46/46** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners=0。
+**如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）；`ps-decode` 首跑 22/4 与 capture `.ps1` 首跑夭折为**并发负载**所致（复跑 35/0 与 208/0，**非回归**）；`run-gui-suites-selftest` **161/1**（`T16` `findPortOwnerPids`）= 已知 **CIM 环境性假红**族，**未放宽断言、未改门禁**；**产品码零改动、零新增依赖**、`docs/relay/*.ps1` 与消费方 `tools/relay-lock-recover.cjs` 一个字节未改、**本链无写集豁免**；链内**零 git 写**，commit / push 属人工验收点；**新接线自 C37 链起生效**（C36 链自身的起环命令在起链时已固化为裸驱动）；**看门狗路径仍走裸驱动** ⇒ supervisor **不覆盖看门狗**。
 
 **当前状态（2026-12-06 · C35）**：接力链 C35「SPAWN_HINT_V1 消费方上岗（起环侧统一入口 `tools/relay-supervisor.cjs`）」四环收官（§5.184 / 第一百七十九阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。
