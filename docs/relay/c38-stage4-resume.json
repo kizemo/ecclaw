@@ -1,0 +1,6 @@
+{
+  "notes_append": [
+    "Stage 4 first attempt (session cb49669e-9644-436c-85c2-4e429b0f3fe5) died on a provider API timeout after 58 turns (exit 1, ~1576 s, 'API Error: The operation timed out') before writing any ledger patch or the stage-4 inventory; the spawn driver released the lock. Partial stage-4 work is in the tree: src/lib/workbench-entries.ts (new), tools/suites/phase184-workbench-entries-e2e.cjs (new), about 250 added lines in src/views/Workbench.tsx, and +29 lines in tools/relay-capture-encoding-selftest.cjs; pnpm typecheck re-ran clean. docs/relay/stage-4-inventory.md is still the C37 file: copy it to docs/relay/stage-4-c37-inventory.md before overwriting, same as stages 1-3. Resume stage 4 by verifying the partial work, finishing acceptance, then the two ledger patches (append_stage 4 first, stage_done 4 after - the gate resolves stage_done before append_stage)."
+  ],
+  "next_session_id": "18658676-c9e4-4eba-ae2e-b600d4716140"
+}

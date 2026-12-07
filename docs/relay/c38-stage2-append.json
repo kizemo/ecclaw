@@ -1,0 +1,1 @@
+{"append_stage": {"id": 2, "title": "Stage 2 - image assistant to canvas closure", "deliverable": "docs/relay/stage-2-inventory.md", "acceptance": "phase182 e2e green (14/0): fixture search page capture lands image nodes in canvas; no-cards and not-eligible fail closed; canvas/index.ts and media.ts unchanged; MCP 27", "session_id": "e9af4356-f11d-45f5-9aa0-acc5c2931a36"}}

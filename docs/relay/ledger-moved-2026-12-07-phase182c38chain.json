@@ -1,0 +1,112 @@
+{
+  "goal": "C38 = 电商工作流三件套（对齐达笔 3.0.28 相对 3.0.20 的电商能力增量；画布 canvas 通道 50 条逐条不变故画布本体不返工）：① 环 1 取证裁定（零产品码）：用自写零依赖探针在 C:/Temp/dabi-3028 复核达笔 3.0.28 的 image-assistant 契约（browser:image-assistant-shift 与 image-assistant 的 button-frame/button-input/track-button/measure-button/visible-cards/page-scroll/scroll-ready，识别 s.taobao.com/search 与 list.tmall.com/search_product.htm，DOM 锚点 data-itemid/data-nid/data-goods-id/data-item-id/data-product-id/img-wrapper/listMainPicWrapper/mainCard/listCard）与 commerce-access-punish 契约（域族 taobao.com/tmall.com/tmall.hk/alimama.com/1688.com，状态 RISK_ACCOUNT_PENALTY/UNAUTHORIZED_DATA_ACCESS/ACCESS_ABNORMAL/RESTRICTED/ESCALATABLE/INVALID_FILES），并对 ecclaw 现状取实测证据（browser-host 有无可用页面注入点、商品图 URL 可读性、canvas:import-media 能否吃本地图、Workbench 九宫格 wb-launch 条目常量位置），逐件裁定最小可行边界、确切写集与可机检验收判据，产出 docs/relay/stage-1-inventory.md；② 环 2 实施图片助手接画布闭环（新增 electron/main/browser-image-assistant.ts，并在 electron/preload/index.ts 与 electron/main/browser-host.ts 接线淘宝与天猫搜索页商品图采集与送画布，复用既有 canvas:import-media 落画布，零新增依赖、MCP 工具数恒 27、不得给宿主 MCP 面新增工具）；③ 环 3 实施电商账号处罚与访问风险检测（新增 electron/main/browser-commerce-penalty.ts，preload 侧检测与状态上报，Workbench 侧展示提示，状态取值与达笔七态对齐，拿不到站点即 fail-closed）；④ 环 4 实施可编辑工作台与新标签页应用列表（新增 src/lib/workbench-entries.ts 条目模型与持久化，src/views/Workbench.tsx 的 wb-launch 快捷入口由固定九宫格改为可增删改排序，条目上限 name 80 / url 8192 / entry 500 与达笔对齐，站点图标运行时取 favicon 不打包第三方商标素材，远程插件应用来源只做只读留位不伪造数据源）；⑤ 环 5 门禁全绿与收尾交接（既有门禁基线：ps-decode-selftest 26/0 或再现 26/3 环境性假红须如实标注不得改阈值、relay-capture-encoding-selftest.ps1 至少 215/0、.cjs 至少 206/0、fixture-guard 52/0、run-gui-suites-selftest 至少 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners 0；新断言并入 tools/suites/phase153 至 phase155 的 e2e 套件与既有自测，不新建重叠套件、PS 捕获点普查基线恒为 8；台账两笔 patch + 放锁 + 交人工 commit 与 push 与活台账 move + README 第 5.187 节与第 8 节与目录行 181 改 182 + task.md 第一百五十六阶段；不跑全量 L1）；⑥ 贯穿全链硬约束：不改 docs/relay 下的 ps1 文件、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json，零新增依赖，MCP 工具数恒 27，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰。",
+  "plan_doc": "docs\\plan-relay-next34.md",
+  "stage_titles": "1. 取证裁定（达笔契约复核 + ecclaw 现状探针 + 三件套边界与写集登记）; 2. 图片助手接画布闭环（新增 browser-image-assistant + preload 与 host 接线 + 复用 canvas:import-media + phase153 断言）; 3. 电商账号处罚与访问风险检测（新增 browser-commerce-penalty + preload 检测与上报 + 账号侧提示 + phase154 断言）; 4. 可编辑工作台与新标签页应用列表（新增 workbench-entries + wb-launch 可增删改排序 + favicon 运行时取图 + phase155 断言）; 5. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 交人工 commit push 台账 move + README 5.187 与 8 与目录行 + task.md 第一百五十六阶段）",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261207-100858",
+  "chain_tag": "1207-1008",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 5,
+  "started_at": "2026-12-07T10:08:59.2184876+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C38 = 电商工作流三件套（对齐达笔 3.0.28 相对 3.0.20 的电商能力增量；画布 canvas 通道 50 条逐条不变故画布本体不返工）：① 环 1 取证裁定（零产品码）：用自写零依赖探针在 C:/Temp/dabi-3028 复核达笔 3.0.28 的 image-assistant 契约（browser:image-assistant-shift 与 image-assistant 的 button-frame/button-input/track-button/measure-button/visible-cards/page-scroll/scroll-ready，识别 s.taobao.com/search 与 list.tmall.com/search_product.htm，DOM 锚点 data-itemid/data-nid/data-goods-id/data-item-id/data-product-id/img-wrapper/listMainPicWrapper/mainCard/listCard）与 commerce-access-punish 契约（域族 taobao.com/tmall.com/tmall.hk/alimama.com/1688.com，状态 RISK_ACCOUNT_PENALTY/UNAUTHORIZED_DATA_ACCESS/ACCESS_ABNORMAL/RESTRICTED/ESCALATABLE/INVALID_FILES），并对 ecclaw 现状取实测证据（browser-host 有无可用页面注入点、商品图 URL 可读性、canvas:import-media 能否吃本地图、Workbench 九宫格 wb-launch 条目常量位置），逐件裁定最小可行边界、确切写集与可机检验收判据，产出 docs/relay/stage-1-inventory.md；② 环 2 实施图片助手接画布闭环（新增 electron/main/browser-image-assistant.ts，并在 electron/preload/index.ts 与 electron/main/browser-host.ts 接线淘宝与天猫搜索页商品图采集与送画布，复用既有 canvas:import-media 落画布，零新增依赖、MCP 工具数恒 27、不得给宿主 MCP 面新增工具）；③ 环 3 实施电商账号处罚与访问风险检测（新增 electron/main/browser-commerce-penalty.ts，preload 侧检测与状态上报，Workbench 侧展示提示，状态取值与达笔七态对齐，拿不到站点即 fail-closed）；④ 环 4 实施可编辑工作台与新标签页应用列表（新增 src/lib/workbench-entries.ts 条目模型与持久化，src/views/Workbench.tsx 的 wb-launch 快捷入口由固定九宫格改为可增删改排序，条目上限 name 80 / url 8192 / entry 500 与达笔对齐，站点图标运行时取 favicon 不打包第三方商标素材，远程插件应用来源只做只读留位不伪造数据源）；⑤ 环 5 门禁全绿与收尾交接（既有门禁基线：ps-decode-selftest 26/0 或再现 26/3 环境性假红须如实标注不得改阈值、relay-capture-encoding-selftest.ps1 至少 215/0、.cjs 至少 206/0、fixture-guard 52/0、run-gui-suites-selftest 至少 162/0、regress-diff-selftest 185/0、relay-chain-guard --selftest 46/46、pnpm typecheck 与 pnpm build RC0、MCP 工具数 27、9223 listeners 0；新断言并入 tools/suites/phase153 至 phase155 的 e2e 套件与既有自测，不新建重叠套件、PS 捕获点普查基线恒为 8；台账两笔 patch + 放锁 + 交人工 commit 与 push 与活台账 move + README 第 5.187 节与第 8 节与目录行 181 改 182 + task.md 第一百五十六阶段；不跑全量 L1）；⑥ 贯穿全链硬约束：不改 docs/relay 下的 ps1 文件、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json，零新增依赖，MCP 工具数恒 27，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "notes": [
+    "C38 ring1 to ring2 handoff. Read docs/relay/stage-1-inventory.md sections 0-5 BEFORE writing any code: section 1 holds the re-verified dabi 3.0.28 contracts, section 2 the ecclaw probes, section 3.1 the ring2 minimal boundary plus exact write set plus machine-checkable criteria, section 4 the honest limits, section 5 the quota ruling lines to pass on verbatim. The goal text and stage_titles in relay.json are WRONG in five places; the rulings live in the inventory and override them. R1: the dabi punish model is three orthogonal axes, not seven states - risk_type = RISK_CAPTCHA / RISK_VERIFICATION / RISK_ACCOUNT_PENALTY, punish_reason = ACCESS_ABNORMAL / UNAUTHORIZED_DATA_ACCESS / UNKNOWN, punish_severity = RESTRICTED / ESCALATABLE; INVALID_FILES belongs to the plugin file picker and has nothing to do with punish. R2: isTaobaoSearchPage also matches list.tmall.com/search.htm, not only search_product.htm. R3: canvas:import-media accepts only documentId and opens a dialog, it cannot take a path; use the already exported importMediaFile(documentId, srcPath) from electron/main/canvas/media.ts and land the node through the existing canvas:apply-operations, so electron/main/canvas/index.ts and electron/main/canvas/media.ts stay byte-identical this chain. R4: the browser tab preload is electron/preload/browser-tab.ts, not electron/preload/index.ts. R5: stage numbers 153/154/155 and task.md phase 156 are already taken (task.md already runs to phase 181), so use phase182-image-assistant-e2e.cjs now and phase183/phase184 later, README section 5.187 with the TOC count 181 to 182, and task.md phase 182.",
+    "Stage 4 first attempt (session cb49669e-9644-436c-85c2-4e429b0f3fe5) died on a provider API timeout after 58 turns (exit 1, ~1576 s, 'API Error: The operation timed out') before writing any ledger patch or the stage-4 inventory; the spawn driver released the lock. Partial stage-4 work is in the tree: src/lib/workbench-entries.ts (new), tools/suites/phase184-workbench-entries-e2e.cjs (new), about 250 added lines in src/views/Workbench.tsx, and +29 lines in tools/relay-capture-encoding-selftest.cjs; pnpm typecheck re-ran clean. docs/relay/stage-4-inventory.md is still the C37 file: copy it to docs/relay/stage-4-c37-inventory.md before overwriting, same as stages 1-3. Resume stage 4 by verifying the partial work, finishing acceptance, then the two ledger patches (append_stage 4 first, stage_done 4 after - the gate resolves stage_done before append_stage)."
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "Stage 1 - evidence and write-set adjudication (dabi contract re-verification + ecclaw probes + three-part boundary ruling)",
+      "deliverable": "docs/relay/stage-1-inventory.md",
+      "acceptance": "dabi image-assistant / commerce-punish / workbench-entry contracts re-verified from unpacked 3.0.28 sources; ecclaw injection point, canvas import path and Workbench tile constants located; minimal viable boundary, exact write set and machine-checkable criteria ruled per feature",
+      "session_id": "4f88c282-3ebd-462c-9718-9e8ac90fd900",
+      "status": "done",
+      "finished_at": "2026-12-07T10:18:59.4584245+08:00"
+    },
+    {
+      "id": 2,
+      "title": "Stage 2 - image assistant to canvas closure",
+      "deliverable": "docs/relay/stage-2-inventory.md",
+      "acceptance": "phase182 e2e green (14/0): fixture search page capture lands image nodes in canvas; no-cards and not-eligible fail closed; canvas/index.ts and media.ts unchanged; MCP 27",
+      "session_id": "e9af4356-f11d-45f5-9aa0-acc5c2931a36",
+      "status": "done",
+      "finished_at": "2026-12-07T14:56:01.6422809+08:00"
+    },
+    {
+      "id": 3,
+      "title": "Stage 3 - commerce account penalty and access risk detection",
+      "deliverable": "docs/relay/stage-3-inventory.md",
+      "acceptance": "phase183 e2e green (17/0): three orthogonal axes judged on fixture pages; plain/non-commerce page yields null and no banner; workbench banner has no auto-action; MCP 27",
+      "session_id": "19d9bbbb-9b6e-4671-a938-e2b3e8a541d2",
+      "status": "done",
+      "finished_at": "2026-12-07T15:05:34.8486362+08:00"
+    },
+    {
+      "id": 4,
+      "title": "Stage 4 - editable workbench and new-tab application list",
+      "deliverable": "docs/relay/stage-4-inventory.md",
+      "acceptance": "phase184 e2e green (27/0): editable website entries with 80/8192/500 limits, order persisted across restart, bad data falls back to built-ins, app area shows 未接线 with no fabricated entries; capture encoding selftest 231/0; typecheck/build RC0; canvas untouched; MCP 27",
+      "session_id": "18658676-c9e4-4eba-ae2e-b600d4716140",
+      "status": "done",
+      "finished_at": "2026-12-07T15:47:13.7865125+08:00"
+    },
+    {
+      "id": 5,
+      "title": "Stage 5 - gates green and closeout handoff",
+      "deliverable": "docs/relay/stage-5-inventory.md",
+      "acceptance": "all gate baselines green; README 5.187 + section 8 + TOC 181 to 182; task.md phase 182; two ledger patches in order; lock released; no next link started",
+      "session_id": "60350ba7-5f32-4775-9a8c-b6fb795e5e86",
+      "status": "done",
+      "finished_at": "2026-12-07T15:56:20.8023152+08:00"
+    }
+  ],
+  "sessions": [
+    "4f88c282-3ebd-462c-9718-9e8ac90fd900",
+    "e9af4356-f11d-45f5-9aa0-acc5c2931a36",
+    "19d9bbbb-9b6e-4671-a938-e2b3e8a541d2",
+    "18658676-c9e4-4eba-ae2e-b600d4716140",
+    "60350ba7-5f32-4775-9a8c-b6fb795e5e86"
+  ],
+  "status": "done",
+  "current_stage": 6,
+  "next_session_id": "",
+  "updated_at": "2026-12-07T15:56:20.8387358+08:00"
+}

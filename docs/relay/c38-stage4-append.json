@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "Stage 4 - editable workbench and new-tab application list",
+    "deliverable": "docs/relay/stage-4-inventory.md",
+    "acceptance": "phase184 e2e green (27/0): editable website entries with 80/8192/500 limits, order persisted across restart, bad data falls back to built-ins, app area shows 未接线 with no fabricated entries; capture encoding selftest 231/0; typecheck/build RC0; canvas untouched; MCP 27",
+    "session_id": "18658676-c9e4-4eba-ae2e-b600d4716140"
+  }
+}

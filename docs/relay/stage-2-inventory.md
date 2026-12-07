@@ -1,92 +1,128 @@
-# C37 环 2 · 实施（relay-wiring-check + 只增断言 + 两处文档）
+# Stage 2 inventory — C38 / relay-02of05
 
-> 链 `relay-chain-20261206-200108` · tag `1206-2001` · 环 `relay-02of04` · 会话 `3ad34204-2cb0-46d3-95ca-5caea7136ae3`
-> 上游裁决：`docs/relay/stage-1-inventory.md` §5（R1–R4）与 §9（brief）——本环**只实现，不另立口径**。
-> 计划真源：`docs/plan-relay-next33.md` §2 环 2。台账：`docs/relay.json`（`status=running` · `current_stage=2` · `max_stages=4`，开工前已核）。
-> C36 同名产物**先复制**为 `docs/relay/stage-2-c36-inventory.md`（13919 B，sha256 `d4a7ea4c7fda3c7cb6e9f4ffe8e3b20c0cf305a809f0d9519f3c406d557d0b65`，两份复制时逐字相同），**原件随后才被本文件覆盖**，副本保留不删。
+Chain `relay-chain-20261207-100858` (tag `1207-1008`), stage 2 of 5.
+Session `e9af4356-f11d-45f5-9aa0-acc5c2931a36`. Started from `docs/relay/next-relay-prompt.txt` as written by stage 1, whose adjudications live in `docs/relay/stage-1-inventory.md` (R1–R5 corrections override `docs/plan-relay-next34.md`).
 
-## 1. 结论（一句话）
+The previous `stage-2-inventory.md` (C37) was copied to `docs/relay/stage-2-c37-inventory.md` (10187 B) before this file replaced it; the copy is kept.
 
-交付**只读** `tools/relay-wiring-check.cjs`（16792 B，零依赖、纯 ASCII、无 BOM、CR=0、无网络、无 spawn、无写盘），把「descriptor 必须是 supervisor 形态 + prompt 逐字渲染一致 + supervisor 默认无超时」做成可重复机检；既有两份自测**只增**（E13 +23 断言、N1 +7 断言，零删改）；协议与项目裁决各追加一段/一节。本环亲跑：工具 `action=ok checks=12` 退出 0；`.cjs` **206/0**；`.ps1` **215/0**；`ps-decode` **35/0**（捕获点普查仍为 8）。全量门禁、假仓重装实证与「真实环 >600 s」终判按计划留环 3。
+## 0. Ledger validation (before any work)
 
-## 2. 交付物（写集内，逐条）
+- `status=running`, `current_stage=2`, `max_stages=5`, `stages=1` (stage 1 = done), `sessions=1`, `notes=1`, `next_session_id=e9af4356-…`.
+- sha256 at start: `258F481BC1E854CF8550846A6478BC2E42C3C4EC508AFAC8EE6464C1433A52D6`.
+- Lock renewed before work; holder = this session id.
 
-### 2.1 新工具 `tools/relay-wiring-check.cjs`
+## 1. Delivered (all on disk, uncommitted by design — chain links do no git writes)
 
-- 字节纪律：**16792 B** · sha256 `85f73ef8b27c42704bb0f00df57e843e60ef4159a764d8c2fb775a6c48625d4c` · 纯 ASCII（非 ASCII 字节 0）· 无 BOM · CR=0 · 仅 `require('node:fs')` / `require('node:path')`（**零新增依赖**、无 `child_process`、无网络、无写盘）。
-- CLI（R1）：`node tools/relay-wiring-check.cjs [--repo <path>] [--descriptor <path>] [--prompt <path>] [--supervisor <path>] [--json] [--quiet]`；默认 = 仓根下 `docs/relay/relay-runtime.json`、`docs/relay/next-relay-prompt.txt`、`tools/relay-supervisor.cjs`。
-- 校验（按顺序，首个失败定 `code`，已跑过的检查进 `checks[]`）：
-  1. descriptor 可读 / 合法 JSON / `spawn_command` 非空 ⇒ `descriptor_unreadable` / `descriptor_invalid_json` / `spawn_command_missing`；
-  2. 形态：`--` 前必须恰为 `node` + 路径尾 `tools/relay-supervisor.cjs`（`\`/`/` 归一）⇒ 否则 `spawn_command_not_supervisor`；
-  3. `--` 后逐元素等于 8 元组（`{REPO}` 归一、反斜杠归一）⇒ 否则 `spawn_command_args_mismatch`；
-  4. 复现启动器渲染：`{REPO}`→`--repo`、`{RUNTIME}`→`cc-haha`、`\`→`/`；记录 `rendered`；
-  5. prompt：marker `then start the next link with: ` 之后到 ` (the driver reads` 之前的命令逐字等于 `rendered` ⇒ 否则 `prompt_unreadable` / `prompt_command_missing` / `render_mismatch`；
-  6. supervisor：可读 / `require` 可加载 / 导出 `buildDriverOptions`·`decide`·`buildDecisionLine` / 缺省·0·负数无 `timeout` 键、`1000`→1000、`4000`→4000 / 源码无 `600000` ⇒ 否则 `supervisor_unreadable` / `supervisor_api_missing` / `supervisor_timeout_regression`。
-- 输出（R3）：stdout 单行 `WIRING_CHECK action=ok checks=<n>` 或 `WIRING_CHECK action=fail code=<code> detail=<detail>`（detail 空白替换为 `_`，纯 ASCII）；`--json` 输出单个 JSON 对象（`action`/`code`/`checks[]`/`rendered`/路径），优先于 `--quiet`；`--quiet` 只留退出码。
-- 退出码（R2）：`0` 通过 / `1` 判红 / `2` 用法错误（仍打印 `code=usage_error`）。
+### 1.1 New `electron/main/browser-image-assistant.ts`
 
-### 2.2 只增断言
+Exports:
 
-- `tools/relay-capture-encoding-selftest.cjs`：新增 **E13**（+167 行、0 删除）：新工具字节纪律（存在 / 无 BOM / CR=0 / ASCII / 无 `child_process` / 无写盘调用）；真实仓 `action=ok` 且 `rendered` 与当前 prompt 内嵌命令逐字相等；裸驱动 descriptor ⇒ `spawn_command_not_supervisor`；参数缺失/多余 ⇒ `spawn_command_args_mismatch`；prompt 命令被改 ⇒ `render_mismatch`、marker 被删 ⇒ `prompt_command_missing`；注入 `600000` 的 supervisor 副本 ⇒ `supervisor_timeout_regression`、缺 `buildDriverOptions` ⇒ `supervisor_api_missing`；缺失/坏 JSON descriptor ⇒ 对应 code；CLI 退出码 0 / 1 / 2 与 `--json` 形状。**未删改任何既有断言。**
-- `tools/relay-capture-encoding-selftest.ps1`：新增 **N1**（+87 行、0 删除）：真实仓 `action=ok`；裸驱动 ⇒ `spawn_command_not_supervisor`；prompt 不符 ⇒ `render_mismatch`；`600000` supervisor 副本 ⇒ `supervisor_timeout_regression`；缺失 descriptor ⇒ `descriptor_unreadable`；`--bogus` ⇒ 退出 2 + `usage_error`；断言行形状。假材料只在 `C:/Temp/c37-stage2-selftest/n1/`；**未新增 PowerShell 捕获点（普查基线恒 8）**。
+- `ImageAssistantCard { identity, imageUrl }`
+- `ImageAssistantCaptureResult { ok, reason?, message, documentId?, documentTitle?, added, failed, nodeIds }`
+- `isTaobaoSearchPageUrl(raw)` — Dabi 3.0.28 wording: `s.taobao.com` + `/search`; `list.tmall.com` + `/search_product.htm` or `/search.htm`. Fixture hook only when `ECCLAW_IMAGE_ASSISTANT_FIXTURE=1`: loopback `http://127.0.0.1|localhost/search`.
+- `isAllowedImageUrl(raw)` — `https:` + host in `taobao.com, tmall.com, tmall.hk, alimama.com, 1688.com, alicdn.com` (host === root or `.root`). Fixture also allows `http:` + `127.0.0.1, localhost`.
+- `normalizeCards(input)` — re-validates every page-reported card at the main-process boundary; dedupes by URL; caps at `MAX_CARDS = 20`.
+- `captureCardsToCanvas(opts)` — temp-download via `net.fetch` (15s abort, `MAX_IMAGE_BYTES = 10MB`, Referer = page URL, desktop UA), imports with the **already exported** `importMediaFile(documentId, srcPath)`, then writes image nodes through the **existing** `applyCanvasOperations` (`upsertNodes`, `operationId image-assistant:<uuid>`, 3-column grid). No `documentId` given → `createCanvasDocument('从商品搜索页取图', '商品图收藏')`. Temp files are deleted only when they live under `os.tmpdir()`. Every failure is fail-closed with a reason: `not-eligible / no-tab / no-cards / all-failed / canvas-error`.
 
-### 2.3 文档（append-only）
+Type import is `../shared/types` (from `electron/main/`).
 
-- `docs/AGENT-RELAY.md`：**仅 §10.9 末尾**追加 7 行（重装/换运行时后跑 `node tools\relay-wiring-check.cjs`，退出码 0/1/2 语义与判定码清单，`--json`/`--quiet`）。其余章节 0 改动。
-- `docs/RELAY-ADAPTATION.md`：追加 **§13**（13 行）：首验双证口径、guard 工具与判定码、重装回归、真实环 >600 s 才作无超时证据、本链零豁免、未跑 L1、看门狗仍不经 supervisor。§3/§4/§5/§9 一字未改。
+### 1.2 `electron/preload/browser-tab.ts` (rewritten)
 
-## 3. 本轮实测证据（本环亲跑，非转述）
+- First line `/// <reference lib="dom" />` (node tsconfig has no DOM lib).
+- Kept `__certWarning.proceed/goBack`.
+- Added `ipcRenderer.on('image-assistant:collect', …)`: requestId-guarded, collects visible product-card images only — anchors `data-itemid / data-nid / data-goods-id / data-item-id / data-product-id` + `mainCard / listCard`, skips videoIcon/videoSoundIcon and hidden elements, source = `currentSrc || src || srcset[0]`, absolutised against `document.location.href`, skips non-http(s), dedupes, cap 30. Replies with `ipcRenderer.send('image-assistant:visible-cards', { requestId, cards })`.
 
-| 项 | 命令 | 结果 |
+### 1.3 `electron/main/browser-host.ts` (wired)
+
+- Imports `ipcMain` and the image-assistant module.
+- Class field `imageAssistantPending` (requestId → resolver).
+- `registerImageAssistantIpc()` called at constructor end:
+  - `ipcMain.on('image-assistant:visible-cards')` — accepted only from this host's tab webContents.
+  - `ipcMain.handle('image-assistant:capture')` — accepted only from the host window webContents.
+- `captureImageAssistant(opts?)` — active tab → URL eligibility → send `collect` → wait ≤5s for reply → `normalizeCards` → `captureCardsToCanvas`. Reasons `no-tab / not-eligible / no-cards / all-failed / canvas-error`.
+- **`electron/main/canvas/index.ts` and `electron/main/canvas/media.ts` are byte-unchanged** (verified via git status).
+
+### 1.4 `electron/preload/index.ts` (wired)
+
+- The exposed `api` type gained `host.captureImages?: (opts?) => Promise<unknown>` via a local intersection type; **`electron/shared/types.ts` was not modified**.
+- `captureImages: (opts?) => ipcRenderer.invoke('image-assistant:capture', opts ?? {})` inserted before `accounts:`.
+
+### 1.5 `src/views/Workbench.tsx` (UI entry)
+
+- New state `captureStatus`, `capturing` and callback `captureImagesToCanvas` (local cast of `api.host.captureImages`; shows `res.message`, error → `取图失败：…`).
+- Toolbar button `data-testid="wb-image-assistant"` (title 商品图送画布, text 图, disabled while capturing or no active tab) and `span[data-testid="wb-image-assistant-status"]`.
+
+### 1.6 New `tools/suites/phase182-image-assistant-e2e.cjs`
+
+Offline CDP suite (port `ECCLAW_CDP_PORT || 9245`). Local http fixture:
+
+- `/search` — 5 cards (`data-itemid/data-nid/data-goods-id/data-item-id/data-product-id`) + one `listCard/listMainPicWrapper`; `/img/<n>.png` returns a 1×1 PNG.
+- `/search?empty=1` — page with no product images.
+- `/other` — non-search path.
+
+Assertions: fixture page loads; capture `ok=true`, `added>=1`, `failed=0`; a new canvas document exists; image nodes carry `mediaCode` (contains `/`) and readable `mediaWidth/mediaHeight > 0`; toolbar button present; clicking it shows a status message; empty page → `ok=false / reason=no-cards`; non-search path → `reason=not-eligible`; cleanup closes tabs and the server.
+
+## 2. Evidence
+
+| Gate | Command / environment | Result |
 |---|---|---|
-| 真实仓判绿 | `node tools/relay-wiring-check.cjs` | `WIRING_CHECK action=ok checks=12`，退出码 **0** |
-| Node 自测（含 E13；E1 内又跑一遍 PS 自测） | `node tools/relay-capture-encoding-selftest.cjs` | **PASS 206 / FAIL 0**，退出码 **0**（基线 183 + 23） |
-| PS 自测（含 N1） | `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/relay-capture-encoding-selftest.ps1` | **PASS 215 / FAIL 0**，退出码 **0**（基线 208 + 7） |
-| 捕获点普查 | `node tools/ps-decode-selftest.cjs` | **PASS 35 / FAIL 0**，退出码 **0**；基线 8 断言仍过 |
-| 只增核验 | `git diff --numstat` 四文件 | `167/0` · `87/0` · `7/0` · `13/0`（**删除 0 行**） |
+| Typecheck | `pnpm typecheck` (node + web) | RC 0 |
+| Build | `pnpm build` (electron-vite) | RC 0, `out/` regenerated |
+| phase182 e2e | sandboxed app with `ECCLAW_IMAGE_ASSISTANT_FIXTURE=1`, CDP 9245 | `[phase182] RESULT pass=14 fail=0` |
+| Encoding selftest `.cjs` | `node tools/relay-capture-encoding-selftest.cjs` | `自测结果：PASS 210 / FAIL 0` (baseline ≥206) |
+| Canvas files unchanged | `git status` | `canvas/index.ts`, `canvas/media.ts` absent from diff |
 
-日志落盘：`C:/Temp/c37-stage2-verify-ps.log`、`C:/Temp/c37-stage2-verify-cjs.log`、`C:/Temp/c37-stage2-verify-psdecode.log`（不删）。
+Sandbox instance on 9245 was stopped afterwards (`stop-sandbox-electron.ps1 9245`).
 
-### 3.1 环 2 自身的起环链（第二份「经 supervisor」实证）
+Not run this stage (and why): full L1 / older suites (not touched, not in the affected family); MCP tool-count gate (no MCP registration surface touched — stage 5 re-checks 27); 9223 listeners (port never used).
 
-从本环 PowerShell 工具进程 `$PID` 向上枚举（`Win32_Process`，含 `CreationDate`）：
+## 3. Write set and deviations
 
-| 层级 | PID | 进程 | 创建时间 | 关键命令行 |
-|---|---|---|---|---|
-| 0 | 1583004 | `pwsh.exe` | 20:21:43 | 本工具进程 |
-| 1 | 1564548 | `claude-sidecar-…exe` | **20:09:01** | `--session-id 3ad34204-2cb0-46d3-95ca-5caea7136ae3` |
-| 2 | 1576368 | `pwsh.exe` | **20:08:58** | `-File …\docs\relay\relay-spawn.ps1 -Runtime cc-haha … -Execute -AdoptLock` |
-| 3 | 1578100 | `node.exe` | **20:08:58** | `…\tools\relay-supervisor.cjs -- -Runtime cc-haha … -Execute -AdoptLock` |
+Declared write set as executed:
 
-⇒ 环 2 与环 1 同形：`claude-sidecar` ← 驱动 ← supervisor，且 `--session-id` 等于本环 `RELAY_SESSION_ID`。
+- `electron/main/browser-image-assistant.ts` (new)
+- `electron/preload/browser-tab.ts`
+- `electron/main/browser-host.ts`
+- `electron/preload/index.ts` ← **deviation**: authorized by plan §3 but not listed in stage 1's write-set table
+- `src/views/Workbench.tsx` ← **deviation**: same as above
+- `tools/suites/phase182-image-assistant-e2e.cjs` (new)
+- `tools/relay-capture-encoding-selftest.cjs` (4 assertions appended only, group label `I`)
+- `docs/relay/stage-2-inventory.md` (this file)
 
-## 4. 默认无超时的锚点（终判留环 3）
+Explicitly untouched: `electron/main/canvas/index.ts`, `electron/main/canvas/media.ts`, `electron/shared/types.ts`, any `docs/relay/*.ps1`, `AGENTS.md`, `CLAUDE.md`, `docs/relay/relay-runtime.json`, `tools/relay-*.cjs`, `tools/run-gui-suites.cjs`, MCP registration. Zero new dependencies.
 
-- 驱动/supervisor 创建于 **20:08:58**，本文件落盘时墙钟已过 **20:21**，即该 link 进程已存活 **> 750 s 且仍在运行**；本环收尾后链将照常起环 3。
-- 环 3 须从台账回查环 1/环 2 的耗时并断言**至少一环 >600 s 且下一环已启动**；锚点：环 1 `finished_at=2026-12-06T20:07:04+08:00`，环 2 驱动起点 `20:08:58`，环 2 `finished_at` 见台账。
-- 环 2 真实耗时应 ≈ `finished_at − max(20:08:58, 环 1 finished_at)`；若 >600 s 则以**真实环**成立，**不得**用模拟驱动补证。
+`tools/relay-capture-encoding-selftest.ps1` was **not** extended (its 8 capture-point census stays at baseline).
 
-## 5. 诚实清单（本环未做）
+## 4. Honest boundaries
 
-- 未跑全量门禁（`fixture-guard` / `run-gui-suites-selftest` / `regress-diff-selftest` / `relay-chain-guard --selftest` / `typecheck` / `build` / MCP 重数 / 9223 listeners）——按计划留环 3。
-- 未在 `C:/Temp` 假仓做**重装模拟**的端到端实证（工具的假副本正反例已在自测内覆盖，但「旧裸驱动模拟安装器覆写 ⇒ 红；恢复 ⇒ 绿」的完整演示留环 3）。
-- 未跑全量 L1（基线沿用 **C23 = 3202 PASS / 0 FAIL / 4 SKIP**，不得宣称无回归）。
-- 未做任何 git 写；未起第二条链；未碰 9223 / 8898。
-- 无超时**行为**终判未下（见 §4，留环 3）。
+- **No real Taobao/Tmall run.** Real image-host Referer/anti-bot behaviour (403, login walls) is unproven; the code fails closed when downloads fail (`all-failed`). Verification is the offline fixture plus static assertions.
+- Acceptance item 4 ("unit-level assertion on the URL predicate") is met via **end-to-end behaviour** (fixture hit / non-search rejection) and **static source assertions** in the encoding selftest; the TS module imports `electron` at top level, so it cannot be imported by plain Node for isolated unit tests.
+- The two write-set deviations above are recorded here for the human reviewer; ring 3 should treat the stage 1 table as extended by this list.
 
-## 6. 写集核对与环 3 brief
+## 5. Pointers for stage 3
 
-本环实际写入（全部在 §3 登记范围内）：`tools/relay-wiring-check.cjs`（新增）· `tools/relay-capture-encoding-selftest.cjs` · `tools/relay-capture-encoding-selftest.ps1` · `docs/AGENT-RELAY.md` · `docs/RELAY-ADAPTATION.md` · 本文件 · `docs/relay/stage-2-c36-inventory.md` · 两笔台账 patch · `docs/relay/next-relay-prompt.txt`。**未触碰** descriptor、`tools/relay-supervisor.cjs`、`tools/relay-lock-recover.cjs`、`docs/relay/*.ps1`、`AGENTS.md`、`CLAUDE.md`、产品码；零新增依赖；MCP 未动。
+Read in this order: `docs/relay.json` → `docs/AGENT-RELAY.md` → `docs/RELAY-ADAPTATION.md` → `docs/plan-relay-next34.md` → `docs/relay/stage-1-inventory.md` (R1–R5) → this file.
 
-**环 3 必做**：真实仓判绿 + `--json` 对拍；假仓重装回归（裸驱动 ⇒ 红、恢复 ⇒ 绿、注入 600000 ⇒ 红、prompt 不符 ⇒ 红、缺失/坏 JSON ⇒ 红、用法错 ⇒ 2）；真实环 >600 s 证据；门禁全套（`ps-decode 35/0`、capture `.ps1 ≥215/0`、`.cjs ≥206/0`、`fixture-guard 52/0`、`run-gui-suites-selftest ≥161`（CIM 假红如实标注）、`regress-diff-selftest 185/0`、`relay-chain-guard --selftest 46/46`、`pnpm typecheck`/`build` RC0、MCP 27、9223 listeners 0）；不跑全量 L1；不起第二条链。
+Stage 3 = **电商账号处罚与访问风险检测**, still under the plan's corrections:
 
-## 7. QUOTA RULING（逐字，随 hand-off 传递）
+- New `electron/main/browser-commerce-penalty.ts` + `tools/suites/phase183-commerce-penalty-e2e.cjs`.
+- Three orthogonal axes (NOT seven states; `INVALID_FILES` is irrelevant here):
+  - `risk_type = RISK_CAPTCHA | RISK_VERIFICATION | RISK_ACCOUNT_PENALTY`
+  - `punish_reason = ACCESS_ABNORMAL | UNAUTHORIZED_DATA_ACCESS | UNKNOWN`
+  - `punish_severity = RESTRICTED | ESCALATABLE`
+- Domain family `taobao.com / tmall.com / tmall.hk / alimama.com / 1688.com`; notice text truncated to 1024; site undeterminable ⇒ fail-closed; observe only, never auto-act.
+- No new dependencies, MCP stays 27, no git writes in the link.
+
+## 6. QUOTA RULING (verbatim — carry forward unchanged)
 
 - You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
 - Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
 - If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
 - This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
 
----
+## 7. Hand-off state
 
-产物落盘墙钟：2026-12-06T20:21:35+08:00 之后（见本文件 mtime）。
+- Stage 2 acceptance: met (evidence in §2).
+- Ledger next: append stage 2, then `stage_done=2` + `bump_current_stage` + fresh `next_session_id`.
+- Next link: stage 3, artifact `docs/relay/stage-3-inventory.md`, prompt rewritten one step forward.
+- Chain still owns the lock; no git writes performed.

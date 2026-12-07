@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "Stage 3 - commerce account penalty and access risk detection",
+    "deliverable": "docs/relay/stage-3-inventory.md",
+    "acceptance": "phase183 e2e green (17/0): three orthogonal axes judged on fixture pages; plain/non-commerce page yields null and no banner; workbench banner has no auto-action; MCP 27",
+    "session_id": "19d9bbbb-9b6e-4671-a938-e2b3e8a541d2"
+  }
+}

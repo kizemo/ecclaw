@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "Stage 1 - evidence and write-set adjudication (dabi contract re-verification + ecclaw probes + three-part boundary ruling)",
+    "deliverable": "docs/relay/stage-1-inventory.md",
+    "acceptance": "dabi image-assistant / commerce-punish / workbench-entry contracts re-verified from unpacked 3.0.28 sources; ecclaw injection point, canvas import path and Workbench tile constants located; minimal viable boundary, exact write set and machine-checkable criteria ruled per feature",
+    "session_id": "4f88c282-3ebd-462c-9718-9e8ac90fd900"
+  }
+}

@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（181 个阶段） | §5.x 各小节，§5.186 为最新 |
+| 逐阶段交付流水（182 个阶段） | §5.x 各小节，§5.187 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6651,6 +6651,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ **不得宣称无回归**；**链内零 git 写**（commit / push / 台账 move 属人工验收点）；**本链零写集豁免**；`docs/relay/relay-runtime.json` 只验证不写、`docs/relay/*.ps1` / `tools/relay-supervisor.cjs` / `tools/relay-lock-recover.cjs` / `AGENTS.md` / `CLAUDE.md` **一个字节未改**；产品码零改动、零新增依赖；**看门狗路径仍走裸驱动** ⇒ supervisor **不覆盖看门狗**；链前 5 个 untracked 不提交也不删。
 - **交付**：`tools/relay-wiring-check.cjs` · `tools/relay-capture-encoding-selftest.ps1` · `tools/relay-capture-encoding-selftest.cjs`（后两文件**只增断言**）· `docs/AGENT-RELAY.md`（§10.9 +7 行）· `docs/RELAY-ADAPTATION.md`（append-only §13）· `docs/relay/stage-{1,2,3,4}-inventory.md`（C37 版）· `docs/relay/stage-{1,2,3,4}-c36-inventory.md`（C36 版归档）· `docs/relay/c37-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next33.md` · README §5.186 + §8 + 目录行 · 本阶段。
 
+## 5.187 电商工作流三件套：图片助手接画布 / 处罚风险检测 / 可编辑工作台（第一百八十二阶段 · 接力 C38 链 Stage 1–5）
+
+> **接力链 stage 1–5**（链 `relay-chain-20261207-100858` / tag `1207-1008`，5/5 done，锁已释放）；
+> 计划 `docs/plan-relay-next34.md`；
+> 证据 `docs/relay/stage-{1,2,3,4,5}-inventory.md`（旧同名产物已归档；环 5 旧件实为 C23，已另存 `stage-5-c23-inventory.md`）。
+
+- **目标**：对齐达笔 3.0.28 相对 3.0.20 的电商能力增量，只做三件最小闭环；**画布 canvas 通道 50 条逐条不变，画布本体不返工**（`electron/main/canvas/**` 全程零改动）。
+- **环 1（取证裁定 · 零产品码）**：复核达笔 image-assistant（7 条页面通道 · `browser:image-assistant-shift` · `s.taobao.com/search` 与 `list.tmall.com/search_product.htm` / `search.htm` · DOM 锚点族）与 commerce-punish 契约，纠正计划文五处：**R1** 处罚是三正交轴 `riskType` / `punishReason` / `punishSeverity`（非七态，`INVALID_FILES` 与处罚无关）；**R2** 天猫还含 `/search.htm`；**R3** 复用已导出 `importMediaFile(documentId, srcPath)` + 既有 `canvas:apply-operations`（`canvas:import-media` 只收 documentId 且弹文件框）；**R4** 标签页 preload 是 `electron/preload/browser-tab.ts`；**R5** 套件用 phase182/183/184、task.md 第一百八十二阶段、README §5.187、目录 181→182。
+- **环 2（图片助手接画布）**：新增 `electron/main/browser-image-assistant.ts`；`browser-tab.ts` 仅在淘宝/天猫搜索页采集可见商品图（`data-itemid/data-nid/data-goods-id/data-item-id/data-product-id`、`mainCard/listCard`、`img-wrapper/listMainPicWrapper`），主进程下载到临时目录后经 `importMediaFile` + `canvas:apply-operations` 落画布；非白名单域 / 无商品图 / 下载全失败一律 fail-closed。phase182 e2e **14/0**。
+- **环 3（电商账号处罚与访问风险）**：新增 `electron/main/browser-commerce-penalty.ts`；三轴取值与达笔逐字对齐，五域族白名单（`taobao.com/tmall.com/tmall.hk/alimama.com/1688.com`），公告截断 1024，非电商域 / 无拦截标记 / 拿不到站点 ⇒ `null` 不弹条，只观测不处置、无自动处置按钮。phase183 e2e **17/0**。
+- **环 4（可编辑工作台）**：新增 `src/lib/workbench-entries.ts`；`wb-launch` 保留内置磁贴并新增可增删改排序的 website 条目（`name ≤ 80` / `url` 编码后 `≤ 8192` / 总数 `≤ 500`，超限文案「最多添加 500 个入口」），落 settings 顶层键 `browserWorkbenchEntries`；favicon 运行时取图、取不到回落名称首字（不打包第三方商标素材）；远程应用区只显示「未接线」、零伪造。phase184 e2e **27/0**。
+- **环 5（门禁与收尾）**：capture `.ps1` **215/0** · `.cjs` **231/0** · `ps-decode` **35/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `relay-wiring-check` **ok checks=12** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0** · PS 捕获点普查基线 **8**。首跑 `.cjs` 222/9、`.ps1` 212/3 全因末环 prompt 删去 `completionRule` 触发接线检查假红；补回该行（标注**不执行**）后全绿，**未改阈值**。
+- **诚实清单**：环 5 **未重跑** phase182/183/184（各自环内 14/0 / 17/0 / 27/0）；**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；真实淘宝/天猫未连、图片下载反爬行为未实证（失败一律 fail-closed）；离线 favicon 位图受渲染侧 CSP 限制只验证地址接线；链内**零 git 写**、零新增依赖、MCP 恒 27、`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` 未改；链前 5 个 untracked 不提交也不删；9223 全程未碰。
+- **交付**：`electron/main/browser-image-assistant.ts` · `electron/main/browser-commerce-penalty.ts` · `electron/preload/browser-tab.ts` · `electron/main/browser-host.ts` · `electron/preload/index.ts` · `src/lib/workbench-entries.ts` · `src/views/Workbench.tsx` · `tools/suites/phase{182,183,184}-*-e2e.cjs` · `tools/relay-capture-encoding-selftest.cjs`（只增断言）· `docs/relay/stage-{1..5}-inventory.md` + C37/C23 归档 · `docs/plan-relay-next34.md` · README §5.187 + §8 + 目录行 · 本阶段。
 
 ## 6. 技能与文件库
 
@@ -7276,6 +7290,13 @@ Z 组口径：`requested=4·rejected=2·failed=2·timeout=1·executed=0`、summa
 另定性：第十四阶段（phase3o）曾报两条红 = **测试脚本 bug 而非产品 bug**
 （`ecclaw_event_replay` 的 `limit` 截断的是 **seq 最小的前 N 条**，旧脚本拿「第 500 小」当新事件 seq；
 落盘实测 900013→900568 连续无空洞 → 产品侧 seq 续号正常），**只改脚本、未改产品代码**，复验 44/44。
+
+**C38 链（2026-12-07 · 第一百八十二阶段）**：电商三件套落地 —— 图片助手取商品图送画布（phase182 **14/0**）·
+电商账号处罚与访问风险三轴检测（phase183 **17/0**）· 可编辑工作台入口（phase184 **27/0**）；
+门禁全绿（capture `.ps1` **215/0** · `.cjs` **231/0** · `ps-decode` **35/0** · fixture-guard **52/0** ·
+run-gui-suites **162/0** · regress-diff **185/0** · chain-guard **46/46** · wiring-check **ok checks=12** ·
+typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基线沿用 C23）。
+活台账 `docs/relay.json` 待人工 move 腾位，commit / push 属人工验收点。
 
 **未实现（下一轮候选）**：真实站点的 **click 类**写操作闭环（真机只用 `ecclaw_scroll` 验过 ——
 淘宝点一下可能下单，click 的真实站点复验需另找不会产生下单的页面）；
