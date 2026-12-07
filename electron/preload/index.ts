@@ -82,7 +82,16 @@ interface DetachedWindowControls {
 /**
  * 渲染进程只拿到这层白名单 API，不暴露 node/electron 能力。
  */
-const api: EcclawApi & { window: DetachedWindowControls } = {
+const api: EcclawApi & {
+  window: DetachedWindowControls
+  /* 第一百八十二阶段 · C38 环 2：图片助手接画布（内部 IPC，不进 MCP 工具面） */
+  /* 第一百八十三阶段 · C38 环 3：电商处罚/访问风险只读状态（内部 IPC，不进 MCP 工具面） */
+  host: EcclawApi['host'] & {
+    captureImages: (opts?: { documentId?: string }) => Promise<unknown>
+    commercePenalty: () => Promise<unknown>
+    onCommercePenaltyChanged: (cb: (status: unknown) => void) => () => void
+  }
+} = {
   gateway: {
     status: (): Promise<GatewayStatus> => ipcRenderer.invoke('gateway:status'),
     start: (): Promise<GatewayStatus> => ipcRenderer.invoke('gateway:start'),
@@ -147,6 +156,18 @@ const api: EcclawApi & { window: DetachedWindowControls } = {
     openTab: (url: string, opts?: { typed?: boolean }): Promise<HostTabInfo[]> =>
       ipcRenderer.invoke('host:tab-open', url, opts),
     /* ----- 账号（第九十六阶段：多账号同时保活）----- */
+    // 第一百八十二阶段 · C38 环 2：把当前搜索页可见商品图送进画布
+    captureImages: (opts?: { documentId?: string }) =>
+      ipcRenderer.invoke('image-assistant:capture', opts ?? {}),
+    // 第一百八十三阶段 · C38 环 3：当前活动页的电商处罚/访问风险状态（只读）
+    commercePenalty: () => ipcRenderer.invoke('commerce-penalty:get'),
+    onCommercePenaltyChanged: (cb: (status: unknown) => void): (() => void) => {
+      const listener = (_e: unknown, status: unknown): void => cb(status)
+      ipcRenderer.on('commerce-penalty:changed', listener)
+      return () => {
+        ipcRenderer.removeListener('commerce-penalty:changed', listener)
+      }
+    },
     accounts: () => ipcRenderer.invoke('host:accounts'),
     openAccountTab: (profileId: string, url: string) =>
       ipcRenderer.invoke('host:account-tab-open', profileId, url),

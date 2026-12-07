@@ -980,6 +980,81 @@ function main() {
       'status=' + cliBare.status + ' out=' + cliBare.out)
   }
 
+  {
+    // (i) 第一百八十二阶段 · C38 环 2：图片助手接画布闭环（只增断言，不改既有口径）
+    const root = path.join(__dirname, '..')
+    const suiteFile = path.join(root, 'tools', 'suites', 'phase182-image-assistant-e2e.cjs')
+    const moduleFile = path.join(root, 'electron', 'main', 'browser-image-assistant.ts')
+    const preloadFile = path.join(root, 'electron', 'preload', 'browser-tab.ts')
+    const hostFile = path.join(root, 'electron', 'main', 'browser-host.ts')
+    const readText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '')
+    check('I', 'phase182 image-assistant suite exists', fs.existsSync(suiteFile))
+    check('I', 'browser-image-assistant module exists', fs.existsSync(moduleFile))
+    const preloadSrc = readText(preloadFile)
+    check('I', 'browser-tab preload carries both image-assistant channels',
+      preloadSrc.includes('image-assistant:collect') && preloadSrc.includes('image-assistant:visible-cards'))
+    const hostSrc = readText(hostFile)
+    check('I', 'browser-host wires image-assistant:capture',
+      hostSrc.includes('image-assistant:capture') && hostSrc.includes('captureImageAssistant'))
+  }
+  {
+    // (j) 第一百八十三阶段 · C38 环 3：电商处罚/访问风险（只增断言，不改既有口径）
+    const root = path.join(__dirname, '..')
+    const readText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '')
+    const suiteFile = path.join(root, 'tools', 'suites', 'phase183-commerce-penalty-e2e.cjs')
+    const moduleFile = path.join(root, 'electron', 'main', 'browser-commerce-penalty.ts')
+    check('J', 'phase183 commerce-penalty suite exists', fs.existsSync(suiteFile))
+    check('J', 'browser-commerce-penalty module exists', fs.existsSync(moduleFile))
+    const moduleSrc = readText(moduleFile)
+    check('J', 'module carries the three orthogonal axes',
+      moduleSrc.includes('RISK_ACCOUNT_PENALTY') &&
+        moduleSrc.includes('UNAUTHORIZED_DATA_ACCESS') &&
+        moduleSrc.includes('ACCESS_ABNORMAL') &&
+        moduleSrc.includes('ESCALATABLE') &&
+        moduleSrc.includes('RESTRICTED'))
+    check('J', 'module carries the five commerce domain roots',
+      ['taobao.com', 'tmall.com', 'tmall.hk', 'alimama.com', '1688.com'].every((d) => moduleSrc.includes(d)))
+    check('J', 'notice truncation is 1024',
+      moduleSrc.includes('COMMERCE_PENALTY_NOTICE_MAX_CHARS = 1024'))
+    const preloadSrc = readText(path.join(root, 'electron', 'preload', 'browser-tab.ts'))
+    check('J', 'browser-tab preload reports commerce evidence',
+      preloadSrc.includes('commerce-penalty:scan') && preloadSrc.includes('commerce-penalty:evidence'))
+    const hostSrc = readText(path.join(root, 'electron', 'main', 'browser-host.ts'))
+    check('J', 'browser-host wires commerce penalty scan and get',
+      hostSrc.includes('commerce-penalty:get') && hostSrc.includes('scanCommercePenalty'))
+    const wbSrc = readText(path.join(root, 'src', 'views', 'Workbench.tsx'))
+    check('J', 'workbench renders the commerce penalty banner',
+      wbSrc.includes('wb-commerce-penalty') && wbSrc.includes('commercePenalty'))
+  }
+  {
+    // (k) 第一百八十四阶段 · C38 环 4：可编辑工作台入口（只增断言，不改既有口径）
+    const root = path.join(__dirname, '..')
+    const readText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '')
+    const suiteFile = path.join(root, 'tools', 'suites', 'phase184-workbench-entries-e2e.cjs')
+    const libFile = path.join(root, 'src', 'lib', 'workbench-entries.ts')
+    check('K', 'phase184 workbench-entries suite exists', fs.existsSync(suiteFile))
+    check('K', 'workbench entries module exists', fs.existsSync(libFile))
+    const libSrc = readText(libFile)
+    check('K', 'name limit is 80', libSrc.includes('WORKBENCH_NAME_LIMIT = 80'))
+    check('K', 'url limit is 8192', libSrc.includes('WORKBENCH_URL_LIMIT = 8192'))
+    check('K', 'entry limit is 500', libSrc.includes('WORKBENCH_ENTRY_LIMIT = 500'))
+    check('K', 'capacity message matches dabi wording', libSrc.includes('最多添加 500 个入口'))
+    check('K', 'website id shape matches dabi parseWorkbenchEntries',
+      libSrc.includes('WEBSITE_ID_RE') && libSrc.includes('website:') && libSrc.includes('{1,80}'))
+    check('K', 'settings key is the top-level flat browserWorkbenchEntries',
+      libSrc.includes("'browserWorkbenchEntries'"))
+    check('K', 'parse is fail-closed', libSrc.includes('export function parseWorkbenchEntries') && libSrc.includes('return []'))
+    check('K', 'app kind and routes are modelled but not wired',
+      libSrc.includes('WORKBENCH_APP_ROUTES') && libSrc.includes("'schedule'") && libSrc.includes('kind: \'app\''))
+    check('K', 'favicon is taken at runtime, fallback glyph exists',
+      libSrc.includes('/favicon.ico') && libSrc.includes('entryFallbackGlyph'))
+    const wbSrc = readText(path.join(root, 'src', 'views', 'Workbench.tsx'))
+    check('K', 'workbench renders edit / add / save / error controls',
+      wbSrc.includes('wb-edit-toggle') && wbSrc.includes('wb-add-entry') &&
+        wbSrc.includes('wb-entry-save') && wbSrc.includes('wb-entry-error'))
+    check('K', 'workbench renders the app placeholder with 未接线',
+      wbSrc.includes('wb-apps') && wbSrc.includes('未接线'))
+  }
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

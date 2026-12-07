@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, session } from 'electron'
+import { BrowserWindow, WebContentsView, ipcMain, session } from 'electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { requestWriteApproval, runWithWriteApproval, type WriteSource } from './write-guard'
@@ -8,6 +8,17 @@ import { PAGE_TREE_SCRIPT, PAGE_TEXT_SCRIPT } from './browser-page-tree'
 import { loadHostSession, saveHostSession, type HostSessionTab } from './host-session'
 import { recordVisit } from './host-history'
 import { readSettings } from './openclaw-config'
+import {
+  captureCardsToCanvas,
+  isTaobaoSearchPageUrl,
+  normalizeCards,
+  type ImageAssistantCaptureResult
+} from './browser-image-assistant'
+import {
+  isCommercePenaltyEligible,
+  judgeCommercePenalty,
+  type CommercePenaltyStatus
+} from './browser-commerce-penalty'
 import {
   CertExceptionStore,
   certWarningHostOf,
@@ -447,6 +458,205 @@ export class BrowserHost {
     this.partition = partition
     this.certWarningBaseUrl = certWarningBaseUrl
     this.viewOwnerKey = ownerKey
+    this.registerImageAssistantIpc()
+    this.registerCommercePenaltyIpc()
+  }
+
+  /* ------------------------------------------------------------------
+   * 图片助手接画布（第一百八十二阶段 · C38 环 2）
+   *
+   * 通道：
+   * - 渲染侧 → 主进程 `image-assistant:capture`（invoke，仅宿主窗口可调）
+   * - 主进程 → 标签页 `image-assistant:collect`（只发给活动标签页）
+   * - 标签页 → 主进程 `image-assistant:visible-cards`（按 requestId 回投）
+   * 信任边界在主进程：来源必须是本宿主标签页、页面 URL 必须在搜索页白名单内。
+   * ------------------------------------------------------------------ */
+
+  /** 一次采集请求的待回投表：requestId → 回投回调 */
+  private imageAssistantPending = new Map<string, (cards: unknown) => void>()
+
+  private registerImageAssistantIpc(): void {
+    ipcMain.on('image-assistant:visible-cards', (event, payload: unknown) => {
+      if (this.tabByWebContents(event.sender) === undefined) return
+      const p = payload as { requestId?: unknown; cards?: unknown } | null
+      const requestId = p && typeof p.requestId === 'string' ? p.requestId : ''
+      if (!requestId) return
+      const resolve = this.imageAssistantPending.get(requestId)
+      if (!resolve) return
+      this.imageAssistantPending.delete(requestId)
+      resolve(p && p.cards)
+    })
+    ipcMain.handle('image-assistant:capture', async (event, opts?: { documentId?: unknown }) => {
+      if (!this.isHostWindowWebContents(event.sender)) {
+        return {
+          ok: false,
+          reason: 'not-host',
+          message: '来源不是 ecclaw 工作台',
+          added: 0,
+          failed: 0,
+          nodeIds: []
+        }
+      }
+      return this.captureImageAssistant(opts)
+    })
+  }
+
+  /** 渲染侧 sender 是否属于本宿主的某一个窗口 */
+  private isHostWindowWebContents(wc: Electron.WebContents): boolean {
+    for (const win of hostWindows.values()) {
+      if (!win.isDestroyed() && win.webContents === wc) return true
+    }
+    return false
+  }
+
+  /**
+   * 活动标签页取图送画布。fail-closed：任何一步不成立都返回明确原因，
+   * 不落盘、不写画布（下载与导入在 browser-image-assistant 里完成）。
+   */
+  async captureImageAssistant(opts?: { documentId?: unknown }): Promise<ImageAssistantCaptureResult> {
+    const tab = this.activeTab()
+    if (!tab) {
+      return { ok: false, reason: 'no-tab', message: '没有活动标签页', added: 0, failed: 0, nodeIds: [] }
+    }
+    let pageUrl = ''
+    try {
+      pageUrl = tab.view.webContents.getURL()
+    } catch {
+      pageUrl = ''
+    }
+    if (!isTaobaoSearchPageUrl(pageUrl)) {
+      return {
+        ok: false,
+        reason: 'not-eligible',
+        message: '当前页面不是淘宝 / 天猫搜索页',
+        added: 0,
+        failed: 0,
+        nodeIds: []
+      }
+    }
+    const requestId = `ia-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const rawCards = await new Promise<unknown>((resolve) => {
+      const timer = setTimeout(() => {
+        this.imageAssistantPending.delete(requestId)
+        resolve([])
+      }, 5000)
+      this.imageAssistantPending.set(requestId, (cards) => {
+        clearTimeout(timer)
+        resolve(cards)
+      })
+      try {
+        tab.view.webContents.send('image-assistant:collect', { requestId })
+      } catch {
+        clearTimeout(timer)
+        this.imageAssistantPending.delete(requestId)
+        resolve([])
+      }
+    })
+    const cards = normalizeCards(rawCards)
+    if (cards.length === 0) {
+      return {
+        ok: false,
+        reason: 'no-cards',
+        message: '没读到可用的商品图（页面未加载完 / 图片域名不在白名单）',
+        added: 0,
+        failed: 0,
+        nodeIds: []
+      }
+    }
+    const documentId = opts && typeof opts.documentId === 'string' ? opts.documentId : ''
+    return captureCardsToCanvas({ documentId, pageUrl, cards })
+  }
+
+  /* ------------------------------------------------------------------
+   * 电商账号处罚 / 访问风险（第一百八十三阶段 · C38 环 3）
+   *
+   * 通道：
+   * - 主进程 → 标签页 `commerce-penalty:scan`（页是否加载完由 did-finish-load 触发）
+   * - 标签页 → 主进程 `commerce-penalty:evidence`（只回文本，判定在主进程）
+   * - 渲染侧 → 主进程 `commerce-penalty:get`（invoke，仅宿主窗口可调）
+   * - 主进程 → 渲染侧 `commerce-penalty:changed`（推送当前活动页状态或 null）
+   * 只观测不处置；非电商域族 / 判不出一律 null（fail-closed）。
+   * ------------------------------------------------------------------ */
+
+  /** 每个标签页最近一次判定结果（导航后清空） */
+  private commercePenaltyByTab = new Map<number, CommercePenaltyStatus>()
+  /** 待回投的检测请求：requestId → 回投回调 */
+  private commercePenaltyPending = new Map<string, (evidence: { url: string; text: string }) => void>()
+
+  private registerCommercePenaltyIpc(): void {
+    ipcMain.on('commerce-penalty:evidence', (event, payload: unknown) => {
+      if (this.tabByWebContents(event.sender) === undefined) return
+      const p = payload as { requestId?: unknown; url?: unknown; text?: unknown } | null
+      const requestId = p && typeof p.requestId === 'string' ? p.requestId : ''
+      if (!requestId) return
+      const resolve = this.commercePenaltyPending.get(requestId)
+      if (!resolve) return
+      this.commercePenaltyPending.delete(requestId)
+      resolve({
+        url: p && typeof p.url === 'string' ? p.url : '',
+        text: p && typeof p.text === 'string' ? p.text : ''
+      })
+    })
+    ipcMain.handle('commerce-penalty:get', (event) => {
+      if (!this.isHostWindowWebContents(event.sender)) return null
+      return this.activeCommercePenalty()
+    })
+  }
+
+  /** 当前活动标签页的处罚 / 风险状态（没有 = null） */
+  private activeCommercePenalty(): CommercePenaltyStatus | null {
+    const tab = this.activeTab()
+    if (!tab) return null
+    return this.commercePenaltyByTab.get(tab.id) ?? null
+  }
+
+  /** 把当前活动页状态推给所有宿主窗口（主窗 + 分离窗） */
+  private emitCommercePenalty(): void {
+    broadcastToHostWindows('commerce-penalty:changed', this.activeCommercePenalty())
+  }
+
+  /**
+   * 对单个标签页做一次检测。非电商域族 ⇒ 清空该页状态；拿不到证据 ⇒ 保持原状态不变（不猜）。
+   */
+  private async scanCommercePenalty(tab: HostTab): Promise<void> {
+    const wc = tab.view.webContents
+    if (wc.isDestroyed()) return
+    let pageUrl = ''
+    try {
+      pageUrl = wc.getURL()
+    } catch {
+      pageUrl = ''
+    }
+    if (!isCommercePenaltyEligible(pageUrl)) {
+      if (this.commercePenaltyByTab.delete(tab.id)) this.emitCommercePenalty()
+      return
+    }
+    const requestId = `cp-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const evidence = await new Promise<{ url: string; text: string } | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.commercePenaltyPending.delete(requestId)
+        resolve(null)
+      }, 4000)
+      this.commercePenaltyPending.set(requestId, (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      })
+      try {
+        wc.send('commerce-penalty:scan', { requestId })
+      } catch {
+        clearTimeout(timer)
+        this.commercePenaltyPending.delete(requestId)
+        resolve(null)
+      }
+    })
+    if (!evidence) return
+    const status = judgeCommercePenalty({
+      url: evidence.url || pageUrl,
+      text: evidence.text
+    })
+    if (status) this.commercePenaltyByTab.set(tab.id, status)
+    else this.commercePenaltyByTab.delete(tab.id)
+    this.emitCommercePenalty()
   }
 
   /* ------------------------------------------------------------------
@@ -641,6 +851,8 @@ export class BrowserHost {
     wc.on('did-navigate', (_event, navUrl: string) => {
       // 实际导航过的地址 —— 覆盖「打算去的地址」（用户可能又跳去了别处）
       tab.intendedUrl = navUrl
+      // 第一百八十三阶段：换页 → 旧的处罚/风险状态作废（新页加载完再检测）
+      if (this.commercePenaltyByTab.delete(tab.id)) this.emitCommercePenalty()
       emit()
       // 第一百一十二阶段：换页 → 旧的查找会话作废（高亮随页面卸载）
       this.findRequests.delete(tab.id)
@@ -677,6 +889,12 @@ export class BrowserHost {
       }
     })
     wc.on('did-stop-loading', emit)
+    // 第一百八十三阶段：页加载完 → 延迟检测（给前端渲染/弹层一点时间），只观测不处置
+    wc.on('did-finish-load', () => {
+      setTimeout(() => {
+        void this.scanCommercePenalty(tab)
+      }, 1200)
+    })
     // 第一百五十三阶段 · C8：证书校验失败 → 自绘警告页替换（达笔同款互补链路）。
     // certificate-error 已默认 callback(false) 拒绝证书；这里再接住 did-fail-load 的 ERR_CERT_*。
     wc.on(
@@ -840,6 +1058,8 @@ export class BrowserHost {
     this.activeTabId = tabId
     this.applyViewport()
     this.emitTabs()
+    // 第一百八十三阶段：切页 → 当前页的处罚/风险状态跟着换
+    this.emitCommercePenalty()
   }
 
   /** 标签页超限时关掉最老的非活动页 */
@@ -857,6 +1077,8 @@ export class BrowserHost {
     const tab = this.tabMap.get(tabId)
     if (!tab) return
     this.tabMap.delete(tabId)
+    // 第一百八十三阶段：关页 → 摘掉该页的处罚/风险状态
+    if (this.commercePenaltyByTab.delete(tabId)) this.emitCommercePenalty()
     // 第一百四十八阶段：关掉的标签从顺序里摘掉
     this.tabOrder = this.tabOrder.filter((x) => x !== tabId)
     try {

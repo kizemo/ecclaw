@@ -66,6 +66,17 @@ import {
   IconReload,
   IconSplit
 } from './icons'
+import {
+  WORKBENCH_ENTRIES_KEY,
+  entryFallbackGlyph,
+  entryFaviconUrl,
+  moveWorkbenchEntry,
+  parseWorkbenchEntries,
+  removeWorkbenchEntry,
+  serializeWorkbenchEntries,
+  upsertWorkbenchEntry,
+  type WorkbenchEntry
+} from '../lib/workbench-entries'
 import HistoryPanel from './HistoryPanel'
 import DownloadsPanel from './DownloadsPanel'
 import {
@@ -336,6 +347,20 @@ interface GiveWayFrame {
 }
 
 /**
+ * 第一百八十三阶段 · C38 环 3：电商处罚/访问风险状态（主进程判定，三轴）。
+ * 渲染侧只展示，不做任何自动处置。
+ */
+interface CommercePenaltyStatus {
+  url: string
+  domain: string
+  riskType?: 'RISK_CAPTCHA' | 'RISK_VERIFICATION' | 'RISK_ACCOUNT_PENALTY'
+  punishReason?: 'ACCESS_ABNORMAL' | 'UNAUTHORIZED_DATA_ACCESS' | 'UNKNOWN'
+  punishSeverity?: 'RESTRICTED' | 'ESCALATABLE'
+  notice: string
+  observedAt: string
+}
+
+/**
  * 第一百零八阶段：地址栏联想项（达笔 omnibox：历史 + 书签按分数合并）。
  * 历史候选来自主进程 host-history（分数：prefix 2000 / 包含 500、user+1000、
  * typed×50、visit×10、recency、agent-only −3000）；书签候选渲染侧合并
@@ -448,6 +473,39 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
   /** 首页伪标签是否在前台（true = 显示磁贴页，不占 viewport） */
   const [homeActive, setHomeActive] = useState(true)
   const [urlText, setUrlText] = useState('')
+  // 第一百八十二阶段 · C38 环 2：商品图送画布（状态提示 + 进行中锁）
+  const [captureStatus, setCaptureStatus] = useState('')
+  const [capturing, setCapturing] = useState(false)
+  // 第一百八十三阶段 · C38 环 3：电商处罚/访问风险（只观测不处置；null = 无状态）
+  const [commercePenalty, setCommercePenalty] = useState<CommercePenaltyStatus | null>(null)
+  /**
+   * 取当前活动搜索页的可见商品图 → 主进程下载 → 落画布。
+   * 判定与下载全在主进程（这里只展示结果，不猜状态）。
+   */
+  const captureImagesToCanvas = useCallback(async (): Promise<void> => {
+    const fn = (
+      api.host as typeof api.host & {
+        captureImages?: (opts?: { documentId?: string }) => Promise<{
+          ok?: boolean
+          message?: string
+          added?: number
+        } | null>
+      }
+    ).captureImages
+    if (!fn) {
+      setCaptureStatus('当前版本不支持取图送画布')
+      return
+    }
+    setCapturing(true)
+    try {
+      const res = await fn({})
+      setCaptureStatus(res && typeof res.message === 'string' ? res.message : '取图完成')
+    } catch (err) {
+      setCaptureStatus('取图失败：' + (err instanceof Error ? err.message : String(err)))
+    } finally {
+      setCapturing(false)
+    }
+  }, [])
   const [urlHint, setUrlHint] = useState('')
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(DEFAULT_BOOKMARKS)
   /** 第一百零七阶段：书签栏显示/隐藏（对齐达笔 Ctrl+Shift+B「隐藏书签栏」） */
@@ -598,6 +656,35 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
 
   const activeTab = useMemo(() => tabs.find((t) => t.active) ?? null, [tabs])
   const activeTabId = activeTab ? activeTab.tabId : null
+  /**
+   * 第一百八十三阶段 · C38 环 3：订阅当前活动页的电商处罚/访问风险状态。
+   * 主进程判定（三轴 + fail-closed），渲染侧只展示，不做任何自动处置。
+   */
+  useEffect((): (() => void) => {
+    const hostApi = api.host as typeof api.host & {
+      commercePenalty?: () => Promise<CommercePenaltyStatus | null>
+      onCommercePenaltyChanged?: (cb: (status: CommercePenaltyStatus | null) => void) => () => void
+    }
+    let cancelled = false
+    const apply = (status: CommercePenaltyStatus | null): void => {
+      if (!cancelled) setCommercePenalty(status && typeof status === 'object' ? status : null)
+    }
+    if (hostApi.commercePenalty) {
+      void hostApi
+        .commercePenalty()
+        .then((s) => apply(s ?? null))
+        .catch(() => apply(null))
+    } else {
+      apply(null)
+    }
+    const off = hostApi.onCommercePenaltyChanged
+      ? hostApi.onCommercePenaltyChanged((s) => apply(s ?? null))
+      : undefined
+    return () => {
+      cancelled = true
+      if (off) off()
+    }
+  }, [activeTabId])
   /** 第一百阶段：活动页是空白新标签（about:blank / 尚未出 URL）→ 页面区照常显示快捷入口 */
   const blankTabActive =
     !homeActive && activeTab !== null && (activeTab.url === 'about:blank' || activeTab.url === '')
@@ -700,6 +787,56 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }, [])
+
+  /* ---------- 第一百八十四阶段 · 可编辑工作台入口（settings 顶层扁平键） ---------- */
+  const [wbEntries, setWbEntries] = useState<WorkbenchEntry[]>([])
+  const [wbEditing, setWbEditing] = useState(false)
+  const [wbFormOpen, setWbFormOpen] = useState(false)
+  const [wbForm, setWbForm] = useState<{ id: string | null; name: string; url: string }>({
+    id: null,
+    name: '',
+    url: ''
+  })
+  const [wbFormError, setWbFormError] = useState('')
+
+  useEffect(() => {
+    void api.settings.get().then((settings) => {
+      setWbEntries(parseWorkbenchEntries(settings[WORKBENCH_ENTRIES_KEY]))
+    })
+  }, [])
+
+  const persistWbEntries = useCallback((next: WorkbenchEntry[]): void => {
+    setWbEntries(next)
+    void api.settings.set({ [WORKBENCH_ENTRIES_KEY]: serializeWorkbenchEntries(next) })
+  }, [])
+
+  const openWbAddForm = useCallback((): void => {
+    setWbForm({ id: null, name: '', url: '' })
+    setWbFormError('')
+    setWbFormOpen(true)
+  }, [])
+
+  const openWbEditForm = useCallback((entry: WorkbenchEntry): void => {
+    setWbForm({
+      id: entry.id,
+      name: entry.name,
+      url: entry.target.kind === 'website' ? entry.target.url : ''
+    })
+    setWbFormError('')
+    setWbFormOpen(true)
+  }, [])
+
+  const submitWbEntry = useCallback((): void => {
+    const result = upsertWorkbenchEntry(wbEntries, { name: wbForm.name, url: wbForm.url }, wbForm.id)
+    if (!result.ok) {
+      setWbFormError(result.message ?? '入口不合法')
+      return
+    }
+    persistWbEntries(result.entries)
+    setWbForm({ id: null, name: '', url: '' })
+    setWbFormError('')
+    setWbFormOpen(false)
+  }, [wbEntries, wbForm, persistWbEntries])
 
   /* ---------- 书签（settings 顶层扁平键） ---------- */
   useEffect(() => {
@@ -3418,6 +3555,42 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
         >
           <IconHome width={15} height={15} />
         </button>
+        <button
+          type="button"
+          className="wb-btn"
+          data-testid="wb-image-assistant"
+          title="商品图送画布"
+          disabled={capturing || !activeTab}
+          onClick={() => {
+            void captureImagesToCanvas()
+          }}
+        >
+          图
+        </button>
+        {captureStatus ? (
+          <span className="wb-capture-status" data-testid="wb-image-assistant-status">
+            {captureStatus}
+          </span>
+        ) : null}
+        {commercePenalty ? (
+          <span
+            className="wb-commerce-penalty"
+            data-testid="wb-commerce-penalty"
+            title="只观测不处置：建议动作由你自行决定"
+          >
+            <span data-testid="wb-commerce-penalty-domain">{commercePenalty.domain}</span>
+            {commercePenalty.riskType ? (
+              <span data-testid="wb-commerce-penalty-risk"> · {commercePenalty.riskType}</span>
+            ) : null}
+            {commercePenalty.punishReason ? (
+              <span data-testid="wb-commerce-penalty-reason"> · {commercePenalty.punishReason}</span>
+            ) : null}
+            {commercePenalty.punishSeverity ? (
+              <span data-testid="wb-commerce-penalty-severity"> · {commercePenalty.punishSeverity}</span>
+            ) : null}
+            <span> · 请自行决定处理方式</span>
+          </span>
+        ) : null}
         <div className="wb-url">
           <input
             data-testid="wb-url"
@@ -4841,6 +5014,36 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
               </div>
             </header>
             <section className="wb-launch" aria-label="快捷入口">
+              <div className="wb-launch-head" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="wb-launch-title" style={{ fontSize: 'var(--fs-13)', color: 'var(--wb-text-strong)' }}>
+                  快捷入口
+                </span>
+                <button
+                  type="button"
+                  className="wb-acct-act"
+                  data-testid="wb-edit-toggle"
+                  onClick={() => {
+                    const next = !wbEditing
+                    setWbEditing(next)
+                    if (!next) {
+                      setWbFormOpen(false)
+                      setWbFormError('')
+                    }
+                  }}
+                >
+                  {wbEditing ? '完成' : '编辑'}
+                </button>
+                {wbEditing ? (
+                  <button
+                    type="button"
+                    className="wb-acct-act"
+                    data-testid="wb-add-entry"
+                    onClick={openWbAddForm}
+                  >
+                    添加入口
+                  </button>
+                ) : null}
+              </div>
               <div className="wb-grid" data-testid="wb-tiles">
                 {EXTERNAL_TILES.map((t) => (
                   <button
@@ -4880,7 +5083,166 @@ export default function Workbench({ onNavigate }: WorkbenchProps): JSX.Element {
                     <span className="wb-tile-sub">{t.desc}</span>
                   </button>
                 ))}
+                {wbEntries.map((entry) => {
+                  const targetUrl = entry.target.kind === 'website' ? entry.target.url : null
+                  const favicon = entryFaviconUrl(entry)
+                  return (
+                    <div
+                      key={entry.id}
+                      className="wb-tile"
+                      data-testid={`wb-tile-${entry.id}`}
+                      data-kind="website"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (!wbEditing && targetUrl) goto(targetUrl)
+                      }}
+                    >
+                      <span className="wb-tile-icon" style={{ background: 'var(--wb-hover)' }}>
+                        {favicon ? (
+                          <>
+                            <img
+                              data-testid={`wb-tile-favicon-${entry.id}`}
+                              src={favicon}
+                              alt=""
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none'
+                                const glyph = e.currentTarget.nextElementSibling as HTMLElement | null
+                                if (glyph) glyph.style.display = 'flex'
+                              }}
+                            />
+                            <span
+                              data-testid={`wb-tile-glyph-${entry.id}`}
+                              style={{
+                                display: 'none',
+                                width: '100%',
+                                height: '100%',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              {entryFallbackGlyph(entry.name)}
+                            </span>
+                          </>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'flex',
+                              width: '100%',
+                              height: '100%',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            {entryFallbackGlyph(entry.name)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="wb-tile-name">{entry.name}</span>
+                      <span className="wb-tile-sub">{targetUrl ? new URL(targetUrl).host : '未接线'}</span>
+                      {wbEditing ? (
+                        <span
+                          style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="wb-acct-act"
+                            data-testid={`wb-entry-edit-${entry.id}`}
+                            onClick={() => openWbEditForm(entry)}
+                          >
+                            改
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-acct-act"
+                            data-testid={`wb-entry-del-${entry.id}`}
+                            onClick={() => persistWbEntries(removeWorkbenchEntry(wbEntries, entry.id))}
+                          >
+                            删
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-acct-act"
+                            data-testid={`wb-entry-up-${entry.id}`}
+                            onClick={() => persistWbEntries(moveWorkbenchEntry(wbEntries, entry.id, -1))}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-acct-act"
+                            data-testid={`wb-entry-down-${entry.id}`}
+                            onClick={() => persistWbEntries(moveWorkbenchEntry(wbEntries, entry.id, 1))}
+                          >
+                            ↓
+                          </button>
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                })}
               </div>
+              <div
+                className="wb-entry-form"
+                data-testid="wb-entry-form"
+                style={{
+                  display: wbFormOpen ? 'flex' : 'none',
+                  gap: 8,
+                  marginTop: 12,
+                  flexWrap: 'wrap',
+                  alignItems: 'center'
+                }}
+              >
+                <input
+                  data-testid="wb-entry-name"
+                  value={wbForm.name}
+                  placeholder="名称（最多 80 字）"
+                  onChange={(e: ReactChangeEvent<HTMLInputElement>) =>
+                    setWbForm((f) => ({ ...f, name: e.target.value }))
+                  }
+                />
+                <input
+                  data-testid="wb-entry-url"
+                  value={wbForm.url}
+                  placeholder="https://…（最多 8192 字）"
+                  onChange={(e: ReactChangeEvent<HTMLInputElement>) =>
+                    setWbForm((f) => ({ ...f, url: e.target.value }))
+                  }
+                />
+                <button
+                  type="button"
+                  className="wb-acct-act"
+                  data-testid="wb-entry-save"
+                  onClick={submitWbEntry}
+                >
+                  保存
+                </button>
+                <button
+                  type="button"
+                  className="wb-acct-act"
+                  data-testid="wb-entry-cancel"
+                  onClick={() => {
+                    setWbFormOpen(false)
+                    setWbFormError('')
+                  }}
+                >
+                  取消
+                </button>
+                <span
+                  data-testid="wb-entry-error"
+                  style={{ fontSize: 'var(--fs-12)', color: 'var(--wb-danger, var(--accent))' }}
+                >
+                  {wbFormError}
+                </span>
+              </div>
+              <section className="wb-apps" data-testid="wb-apps" aria-label="远程插件应用">
+                <div className="wb-apps-title">远程插件应用</div>
+                <div className="wb-apps-note" data-testid="wb-apps-note">
+                  未接线 · 远程应用来源尚未接入，此处不展示任何应用条目
+                </div>
+              </section>
             </section>
           </div>
         ) : activeTab ? (
