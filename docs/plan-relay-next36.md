@@ -27,6 +27,19 @@
 - **确认后目标句（`-Target` 用这一句，逐字，单行，不换行；示例为候选 A）**：
   > C40 = 宿主写操作 click 类三终态与事件落盘闭环取证（本地受控页，不碰真实站点）：① 环 1 零产品码取证，逐面复核宿主 MCP 工具面（恒 27）中 click 是否已暴露及其参数形状、electron/main/write-guard.ts 的护栏是否对 click 生效（白名单 match×ops×ttl 的 ops 是否含 click）、electron/main/host-events.ts 是否对 click 产出 requested/executed/rejected/failed/timeout 事件并落盘、tools/suites 内既有 scroll 三终态族与 click 覆盖情况，并在 C:/Temp 下起一个自带的本地受控静态页（非淘宝、非真实站点）实测复现 click 的四终态（用户拒 → rejected、执行器抛错 → failed、超时不答复 → timeout 并 fail-closed、正常放行 → executed），逐条登记缺口、裁定最小可行边界、确切写集与可机检验收判据，产出 docs/relay/stage-1-inventory.md；若实测证明 click 已完整覆盖则写 blocked 停链并如实记录，不得为凑绿伪造缺口或放宽判定；② 环 2 实施，仅补齐环 1 证实的最小缺口（主进程 write-guard / host-bridge / host-events 三者之一或数个），零新增依赖、MCP 工具数恒 27、不改既有工具名与签名、不碰真实站点写操作；若环 1 证伪缺口则写 blocked 停链并如实记录；③ 环 3 断言与回归，向环 1 定名的既有宿主写操作族套件只增断言（四终态各一条 + 事件落盘各一条 + 白名单与超时口径），不放宽、不删改既有断言，受控页夹具只落 C:/Temp 不进仓库；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、9223 listeners 0；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.189 节与第 8 节与目录行 183 改 184 + task.md 第一百八十四阶段；不跑全量 L1）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 工具面与 preload，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰，不跑真站套件 phase3s 与 phase3q。
 
+### B33 裁决记录（激活会话追加 · 2026-12-08 10:56 +08:00）
+
+- **起链指令**：用户在本项目会话内明确指令「本轮 = 起 C40 链」（承接 `handoff-ecclaw-c40-next-2026-12-08.md`，
+  点名本计划文、`-MaxStages 4`、`-Runtime cc-haha`）。
+- **确认轮（恰一轮，B33）**：2026-12-08 10:5x 合并提问「C40 目标 = 候选 A / B / C ？」——
+  **超时自动选中「候选 A（推荐）」；超时自动选中 ≠ 用户裁决，未把超时当作用户作答**。
+- **代裁决依据**：用户常驻授权（2026-12-04「需要我裁决的事情，你来替我决策，继续推进」；
+  2026-12-05「需要我拍板的，根据你的推荐执行。立刻执行」）。授权范围 = 目标选择这类可逆裁决；
+  git commit / push / 台账 move 仍在授权外，留人工验收点。
+- **代裁决内容**：确认目标 = **候选 A**——「确认后目标句」一节上方逐字单行句，原样作启动器 `-Target`；
+  四环设计与红线照 §2 / §3 原文，**一字未改**。
+- **候选 B（密码管理器 · 敏感面）**：未经用户亲答不起；**候选 C（图标库）**：价值偏低不取。
+
 ## 1. 基线（C39 收官实测，供本链起点核对）
 
 | 项 | 基线 |

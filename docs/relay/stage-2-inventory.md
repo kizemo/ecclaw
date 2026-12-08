@@ -1,68 +1,64 @@
-# C39 · 环 2 实施 —— 文档预览 PDF 中文能力（cmaps / standard_fonts）
+# C40 环 2 · 实施（复核裁定）—— click 主进程面零缺口确认
 
-> 链：`relay-chain-20261207-212150` · 环 `relay-02of04` · 会话 `42b617b9-f056-4bdd-8e84-ac69fe8807a9` · 2026-12-07
-> 前置：环 1 `docs/relay/stage-1-inventory.md`（缺口实测成立，写集裁定）。
-> 旧同名产物（C38）已复制归档为 `docs/relay/stage-2-c38-inventory.md`（复制不删原件）。
-> **结论先行：实施完成，唯一改动 `electron/main/document-preview.ts`；`pnpm typecheck` RC0；环 2 验证探针 15/15 全绿（含用打包态 cmaps 目录真实抽取到「中文」）。**
+> 链 relay-chain-20261208-110121 · 环 2（会话 f2cb3a80-d273-4b94-8bae-e3d0f63173c1）· 2026-12-08
+> 基线 HEAD f2e6fc4（与环 1 相同，环间无提交）。
+> 同名旧产物（C39 环 2）已按先例**复制归档**为 `docs/relay/stage-2-c39-inventory.md`（原件未删）。
+> 环 1 裁定（stage-1-inventory.md §6）：**环 2 写集 = 空**——write-guard / host-bridge / host-events
+> 对 click 无证实缺口，缺口在断言面（归环 3）。本环职责 = 独立复核该裁定并如实记录。
 
-## 1. 改动内容（唯一文件）
+## 0. 结论先行
 
-`electron/main/document-preview.ts`：
+**复核通过，产品码零改动。** 环 1 §1-3 的静态结论逐条独立对拍全中（行号级一致）；
+四终态实测证据文件在盘且与环 1 §5 登记一致（run1 executed/rejected/failed，run2 timeout 600s
+fail-closed，JSONL 落盘计数吻合）。不停链（环 1 §0 裁定成立：缺口在断言面，链目标未闭合）。
 
-1. 新增 `pdfjsResourceUrl(kind: 'cmaps' | 'standard_fonts')`（:318）：
-   - 根 = `app.getAppPath()/node_modules/pdfjs-dist/<kind>`；开发态与打包态（`<install>/resources/app`）同一表达式；
-   - 反斜杠统一替换为正斜杠并补尾 `/` —— pdfjs `getFactoryUrlProp` 要求 baseUrl 以 `/` 结尾（环 1 已实测反斜杠结尾被拒）。
-2. 新增 `pdfDocumentOptions(data)`（:328）：`getDocument` 参数的**唯一构造入口**：
-   - 保留 `isEvalSupported:false` / `useSystemFonts:false` / `verbosity:0`；
-   - 新增 `cMapUrl` · `cMapPacked:true` · `standardFontDataUrl`。
-3. 两条路径改为共用该构造：
-   - 文本抽取：`:8636` `pdfjs.getDocument(pdfDocumentOptions(data))`；
-   - 位图渲染：`:8777` `openPdfDoc` 内 `pdfjs.getDocument(pdfDocumentOptions(data))`。
-   - 文件内**已无**任一裸 `getDocument({...})` 字面量调用（grep 实证）。
+## 1. 独立复核对拍（本环 grep/read 实测，非转抄）
 
-未改：`electron-builder.yml`（资源随包可达，环 1 已证）、IPC 契约、preload、画布、MCP 面、`docs/relay/*.ps1`、台账装置、`package.json` 依赖字段。零新增依赖。
+| 环 1 声明 | 本环复核位置 | 结果 |
+|---|---|---|
+| `ecclaw_click` 工具定义 | `resources/mcp/host-server.mjs:567` | ✅ 一致 |
+| 工具名声明恰 27 | 同文件 `name: '` 计数 = **27** | ✅ 一致 |
+| click 参数形状 selector 必填 + text/frame/timeoutMs/humanize + `additionalProperties:false` | `host-server.mjs:574-585` | ✅ 逐字段一致（timeoutMs 默认 15000 在描述中） |
+| `MUTATING_OPS = {'click','scroll'}` | `electron/main/write-guard.ts:66` | ✅ |
+| 非集合 op 直接放行 | `write-guard.ts:641`（另 :705 阻塞路径同构） | ✅ |
+| 白名单 ops 逐字判 `rule.ops === op` | `write-guard.ts:332` | ✅（ops=scroll 规则不放行 click 成立） |
+| `PENDING_TIMEOUT_MS = 10min` | `write-guard.ts:80`；:677 文案 / :690 定时器 | ✅ |
+| deferred 五产生点 requested/rejected/executed/failed/timeout | `write-guard.ts:673 / :568 / :593 / :608 / :679` | ✅ 行号级一致 |
+| 阻塞路径五 stage | `write-guard.ts:737 / :745 / :779 / :797` | ✅（环 1 另记 :765 rejected，与本环口径不冲突） |
+| `emitApprovalEvent → pushHostEvent({kind:'approval'})` | `write-guard.ts:472-474` | ✅ |
+| 事件落盘 JSONL | `electron/main/host-events.ts:209 appendToDisk`，:818 调用点 | ✅ |
+| loopback 桥 click 分发 | `electron/main/host-bridge.ts:210 case 'click'` | ✅ |
 
-## 2. 已验证（本条实测）
+## 2. 实测证据在盘复核（C:/Temp/ecclaw-c40/，不进仓库）
 
-- `pnpm typecheck` → **RC 0**（`tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit`，无错误输出）。
-- 环 2 验证探针 `C:/Temp/c39-probe/stage2-verify.mjs` → **STAGE2_VERIFY total=15 pass=15 fail=0**：
-  - 源码级：`two_call_sites_share_builder directLiteral=0 shared=2`；三键存在；旧三标志保留；URL 助手尾斜杠。
-  - 资源形状：dev / packed 两根 × cmaps / standard_fonts，URL 均 `/` 结尾、无反斜杠、目录存在。
-  - 计数：dev cmaps=**169** standard_fonts=**16**；packed 同名目录同为 **169 / 16**。
-  - **打包态真跑**：以 packed 根拼出的 `cMapUrl` 调 pdfjs 抽取 `C:/Temp/c39-probe/cjk-cid.pdf` →
-    `text="中文"`（`packed_cmaps_extract_chinese PASS`）。证明打包资源对 pdfjs 真实可读，不是只看目录存在。
-- 非中文不回归：环 1 探针 `probe-report.json` 的 `fixed` 列（与本环产品配置同形：`cMapUrl`+`cMapPacked`+`standardFontDataUrl`）
-  对 `cn.pdf`(106 字) / `plain.pdf` / `dummy.pdf` / `multipage.pdf` 文本与 `current` **逐字相等**；
-  `standard-font.pdf` 文本亦逐字不变（仅字形 ink 数值变化，不作判据）。
-  走真实 app → MCP 全链路的逐字断言由环 3 在构建产物上执行。
+- 目录清单完整：`fixture-server.mjs`、`probe.cjs`/`probe2.cjs`、`evidence.json`(8961B)、
+  `evidence2.json`(3439B)、`userdata/`。
+- `evidence.json`（run1）：A executed（requested+executed 事件 seq3/5）、B rejected（`"rejected": true`，
+  seq6/7）、C failed（`"failed": true`，seq8/9）——本环 grep 逐态命中。
+- `evidence2.json`（run2）：`toolListCount=27`；E1 干净 executed（计数 +1）；E2 timeout：
+  createdAt `03:18:35Z` → updatedAt `03:28:35Z`（恰 600s），`timedOut:true`，`failClosed:true`，
+  计数 1→1 不变，错误文案「用户未在 10 分钟内确认本次写操作（click）」；
+  `diskScan.clickByStage = {requested:2, executed:1, timeout:1}`，`replayClicks` 与票据逐一对应。
+- 与环 1 §5 登记内容零出入。
 
-## 3. 工作树状态（链环不做 git 写）
+## 3. 裁定与交接
 
-- 本环唯一修改：`electron/main/document-preview.ts`（`git status --porcelain` 已核）。
-- 5 个链前遗留 untracked（`electron/shared/clear-data.js`、`electron/shared/types.js`、`launch-ecclaw.vbs`、
-  `resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`）原样保留，未提交未删除。
-- 环 1 产物（`docs/relay/stage-1-inventory.md` 修改 + `c39-stage1-*.json` + `stage-1-c38-inventory.md`）原样保留。
-
-## 4. 交环 3 的明确指令（沿用环 1 裁定）
-
-- 定名套件：`tools/suites/phase50-e2e.cjs`（只增断言，不新建重叠套件，不放宽/删改既有断言）。
-- 夹具只落 `C:/Temp/c39-probe/`（`cjk-cid.pdf` 已在），不进仓库。
-- 断言三件：① `cjk-cid.pdf` 经真实 app → MCP 预览文本含 `中文`；② 非中文样本（`plain.pdf` 等）文本与基线逐字相等；
-  ③ 静态双路径覆盖：三键存在且两处 `getDocument` 均取自 `pdfDocumentOptions`。
-- 跑 e2e 前必须先 `pnpm build`（主进程 `main=./out/main/index.js`）。
-
-## 5. 环 4 门禁（沿用计划，不新增）
-
-capture .ps1 ≥215/0 · .cjs ≥231/0 · fixture-guard 52/0 · GUI 自测 ≥162/0 · regress-diff 185/0 ·
-chain-guard 46/46 · wiring-check 12 · `pnpm typecheck` 与 `pnpm build` RC0 · MCP 27 · 9223 listeners 0；
-不跑全量 L1。台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 5.188/§8/目录行 182→183 +
-`task.md` 第一百八十三阶段。
-
-## 6. 诚实口径
-
-- `standard_fonts` 的**文本缺口未被证明**（环 1 如实登记）；本环配置它是为统一未内嵌标准字体的字形来源，
-  回归判据只认文本逐字不变，不认 ink 数值。
-- 本轮未跑全量 L1；未做 git 写；9223 未碰；MCP 工具数未变（本环不碰 MCP 面）。
+- **环 2 产品码改动 = 0 文件**（无证实缺口可补；伪造缺口为计划文禁止项）。
+  硬约束天然满足：零新增依赖、MCP 恒 27（§1 复核）、工具名与签名未动、未碰真实站点、9223 未碰、无 git 写。
+- **不停链依据**：计划文 §②「环 1 证伪缺口 ⇒ blocked」指**整链缺口**被证伪；环 1 实证断言面缺口存在
+  （§4 表：既有套件无 click failed/timeout/事件落盘断言），链目标未闭合 ⇒ 链继续；
+  本环按环 1 §7 交接指示「写集为空 ⇒ 复核并如实记录」执行。
+- **环 3 写集**（沿环 1 §6，不变）：`tools/suites/two-stage-e2e.cjs` 只增断言——
+  ① executed 场景 `ecclaw_event_replay({kinds:['approval']})` 存在 approvalId 匹配的 op=click
+  requested+executed 两事件；② rejected 场景 requested+rejected；③ failed 场景
+  （批准但不存在 selector）approval_status=failed + mock 计数不变 + requested+failed；
+  ④ 无应答时票据恒 pending 且计数不变的 fail-closed 半程断言（**不实等 10min**，
+  10min→timeout 终态由环 1 §5 run2 证据背书）；⑤ 落盘回放与内存一致一条。
+  **串行单卡**（approval-watcher 应答全部可见卡片，并发挂多卡会互答）。不放宽、不删改既有断言。
+- **环 3 可机检判据**：two-stage-e2e PASS 只增不减、FAIL=0；allow/deny 两模式均跑。
+- **环 4 门禁**（沿用计划，不新增）：capture .ps1 ≥215/0 · .cjs ≥231/0 · fixture-guard 52/0 ·
+  GUI 自测 ≥162/0 · regress-diff 185/0 · chain-guard 46/46 · wiring-check 12 · typecheck/build RC0 ·
+  MCP 27 · 9223 listeners 0；不跑全量 L1。
 
 ## QUOTA RULING（逐字随 hand-off 传递）
 

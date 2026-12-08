@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（183 个阶段） | §5.x 各小节，§5.188 为最新 |
+| 逐阶段交付流水（184 个阶段） | §5.x 各小节，§5.189 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6680,6 +6680,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**（不在门禁行）；`standard_fonts` **文本缺口未证明**，本链只认「文本逐字不变」、**不认 ink 数值**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动、`electron-builder.yml` 未改；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面 **一个字节未改**；链前 5 个 untracked 不提交也不删；**9223 全程未碰**（自起沙箱实例 9238+）；夹具只在仓外，**不进仓库**。
 - **交付**：`electron/main/document-preview.ts` · `tools/suites/phase50-e2e.cjs`（只增断言）· `docs/relay/stage-{1,2,3,4}-inventory.md` + C38 归档 · `docs/relay/c39-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next35.md` · README §5.188 + §8 + 目录行（182→183）· task.md 第一百八十三阶段 · 本阶段。
 
+## 5.189 宿主写操作 click 四终态与事件落盘闭环取证（第一百八十四阶段 · 接力 C40 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261208-110121` / tag `1208-1101`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next36.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C39 同名产物已归档 `stage-{1,2,3,4}-c39-inventory.md`，先 copy 后覆盖）。
+
+- **目标**：宿主 MCP 写操作 `click` 的四终态（executed / rejected / failed / timeout）与审批事件落盘闭环取证——**本地受控页实测，不碰真实站点**（真站 click 有下单风险，铁律 3）。
+- **环 1（取证裁定 · 零产品码）**：工具面 `resources/mcp/host-server.mjs:567` `ecclaw_click`（selector 必填 + text/frame/timeoutMs/humanize，`additionalProperties:false`，运行时 `tools/list` 实测 27）；护栏面 `write-guard.ts:66` `MUTATING_OPS` 含 click、白名单 ops 逐字判定 `:332`、`PENDING_TIMEOUT_MS=10min` `:80`；事件面 deferred 五产生点 `:673/:568/:593/:608/:679` → `host-events.ts:209 appendToDisk` JSONL。`C:/Temp/ecclaw-c40/` 本地受控页（127.0.0.1:8899）实测**四终态全中**：executed / rejected / failed（run1）+ timeout 恰 600s **fail-closed**（run2，计数不变、无 executed 事件），每态 `requested+终态` 双事件落盘 ⇒ **产品码零缺口，缺口实证在断言面**（既有套件无 click failed/timeout/落盘断言；scroll 三终态族 phase3s/phase3q 真站禁跑）。
+- **环 2（实施=复核）**：环 1 静态结论**行号级独立对拍全中**，证据文件在盘吻合；**产品码改动 = 0 文件**。
+- **环 3（断言与回归）**：**只增** 8 条/轮断言到既有 `tools/suites/two-stage-e2e.cjs`（**129 insertions / 0 deletions**，既有 2 条断言一行未动）：主场景落盘回放 requested+终态 · 落盘与内存 seq 一致 · 反向场景（allow 轮拒 / deny 轮放）· failed（ghost selector）· timeout **半程 fail-closed**（票据恒 pending + 计数不变，**不实等 10min**，10min 终态由环 1 run2 背书）· 无应答票据落盘仅 requested。两模式均 **10 PASS / 0 FAIL**（allow 走跑批器、deny 手跑 RC0）。
+- **环 4（门禁与收尾）**：capture `.ps1` **215/0**（首跑 214/1，唯一红点 M1 显式超时用例计时敏感，三路自测并发负载所致；`.cjs` E1 内嵌 PS 套件同窗 0 FAIL 佐证 + 隔离复跑翻绿）· `.cjs` **231/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `relay-wiring-check` **`action=ok checks=12`** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0** · two-stage 复跑 **10/0**（连带 agent-two-stage 本轮 8/0，环 3 的 5 红为环境红转绿实证）。**未改阈值 / 门禁脚本 / 白名单**，`docs/relay/*.ps1` 一字未改。
+- **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**（不在门禁行）；真实站点 click 留人工；受控页夹具只在 `C:/Temp/ecclaw-c40/` **不进仓库**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面 / preload **一个字节未改**；链前 5 个 untracked 不提交也不删；**9223 全程未碰**；环 3 done patch 存档文件缺一件（台账状态机实证已按闸门提交，见 stage-4 §4）。
+- **交付**：`tools/suites/two-stage-e2e.cjs`（只增断言）· `docs/relay/stage-{1,2,3,4}-inventory.md` + C39 归档 · `docs/relay/c40-stage{1,2,3,4}-{append,done}.json`（7 件，环 3 done 件缺档见上）· `docs/plan-relay-next36.md` · README §5.189 + §8 + 目录行（183→184）· task.md 第一百八十四阶段 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6713,6 +6727,13 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-08 · C40）**：接力链 C40「宿主写操作 click 四终态与事件落盘闭环取证（本地受控页，不碰真实站点）」四环收官（§5.189 / 第一百八十四阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_RELEASED`。
+**取证结论**：`click` 的工具面 / 护栏面 / 事件面**代码层完整**（环 1 三面盘点 + 环 2 行号级复核），本地受控页 `C:/Temp/ecclaw-c40/` 实测**四终态全中**——executed / rejected / failed（run1）+ timeout 恰 600s **fail-closed**（run2，计数不变），每态 `requested+终态` 双事件落盘 JSONL；**产品码零改动**（无证实缺口可补，伪造缺口为计划文禁止项）。
+**断言落地**（唯一缺口面）：只增 8 条/轮到既有 `tools/suites/two-stage-e2e.cjs`（**129 insertions / 0 deletions**，既有 2 条未动）——落盘回放与内存 seq 一致 · 反向场景 · failed · timeout 半程 fail-closed（**不实等 10min**，10min 终态由环 1 实测背书）；allow/deny 两模式均 **10 PASS / 0 FAIL**。
+门禁 **215/0 · 231/0 · 52/0 · 162/0 · 185/0 · 46/46** · `relay-wiring-check` **`ok checks=12`** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0** · two-stage 复跑 **10/0**；capture `.ps1` 首跑 214/1（M1 计时敏感红，并发自测负载所致），**隔离复跑翻绿**，未改阈值。
+**如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**；真实站点 click 留人工；链内**零 git 写**（commit / push / 活台账 `docs/relay.json` move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面 / preload 一个字节未改；链前 5 个 untracked 不提交也不删；**9223 全程未碰**；夹具只在 `C:/Temp/ecclaw-c40/` 不进仓库。
 
 **当前状态（2026-12-08 · C39）**：接力链 C39「文档预览 PDF 中文能力取证与补全（cmaps / standard_fonts）」四环收官（§5.188 / 第一百八十三阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_RELEASED`。

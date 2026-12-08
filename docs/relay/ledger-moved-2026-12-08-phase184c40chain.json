@@ -1,0 +1,108 @@
+{
+  "goal": "C40 = 宿主写操作 click 类三终态与事件落盘闭环取证（本地受控页，不碰真实站点）：① 环 1 零产品码取证，逐面复核宿主 MCP 工具面（恒 27）中 click 是否已暴露及其参数形状、electron/main/write-guard.ts 的护栏是否对 click 生效（白名单 match×ops×ttl 的 ops 是否含 click）、electron/main/host-events.ts 是否对 click 产出 requested/executed/rejected/failed/timeout 事件并落盘、tools/suites 内既有 scroll 三终态族与 click 覆盖情况，并在 C:/Temp 下起一个自带的本地受控静态页（非淘宝、非真实站点）实测复现 click 的四终态（用户拒 → rejected、执行器抛错 → failed、超时不答复 → timeout 并 fail-closed、正常放行 → executed），逐条登记缺口、裁定最小可行边界、确切写集与可机检验收判据，产出 docs/relay/stage-1-inventory.md；若实测证明 click 已完整覆盖则写 blocked 停链并如实记录，不得为凑绿伪造缺口或放宽判定；② 环 2 实施，仅补齐环 1 证实的最小缺口（主进程 write-guard / host-bridge / host-events 三者之一或数个），零新增依赖、MCP 工具数恒 27、不改既有工具名与签名、不碰真实站点写操作；若环 1 证伪缺口则写 blocked 停链并如实记录；③ 环 3 断言与回归，向环 1 定名的既有宿主写操作族套件只增断言（四终态各一条 + 事件落盘各一条 + 白名单与超时口径），不放宽、不删改既有断言，受控页夹具只落 C:/Temp 不进仓库；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、9223 listeners 0；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.189 节与第 8 节与目录行 183 改 184 + task.md 第一百八十四阶段；不跑全量 L1）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 工具面与 preload，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰，不跑真站套件 phase3s 与 phase3q。",
+  "plan_doc": "docs\\plan-relay-next36.md",
+  "stage_titles": "1. 取证裁定（click 工具面/护栏面/事件面/既有覆盖盘点 + 本地受控页四终态实测）; 2. 实施（仅补环1证实的最小缺口）; 3. 断言与回归（既有宿主写操作族套件只增断言 + C:/Temp 受控页夹具）; 4. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/move + README 5.189 + task.md 第一百八十四阶段）",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261208-110121",
+  "chain_tag": "1208-1101",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-08T11:01:21.7874033+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C40 = 宿主写操作 click 类三终态与事件落盘闭环取证（本地受控页，不碰真实站点）：① 环 1 零产品码取证，逐面复核宿主 MCP 工具面（恒 27）中 click 是否已暴露及其参数形状、electron/main/write-guard.ts 的护栏是否对 click 生效（白名单 match×ops×ttl 的 ops 是否含 click）、electron/main/host-events.ts 是否对 click 产出 requested/executed/rejected/failed/timeout 事件并落盘、tools/suites 内既有 scroll 三终态族与 click 覆盖情况，并在 C:/Temp 下起一个自带的本地受控静态页（非淘宝、非真实站点）实测复现 click 的四终态（用户拒 → rejected、执行器抛错 → failed、超时不答复 → timeout 并 fail-closed、正常放行 → executed），逐条登记缺口、裁定最小可行边界、确切写集与可机检验收判据，产出 docs/relay/stage-1-inventory.md；若实测证明 click 已完整覆盖则写 blocked 停链并如实记录，不得为凑绿伪造缺口或放宽判定；② 环 2 实施，仅补齐环 1 证实的最小缺口（主进程 write-guard / host-bridge / host-events 三者之一或数个），零新增依赖、MCP 工具数恒 27、不改既有工具名与签名、不碰真实站点写操作；若环 1 证伪缺口则写 blocked 停链并如实记录；③ 环 3 断言与回归，向环 1 定名的既有宿主写操作族套件只增断言（四终态各一条 + 事件落盘各一条 + 白名单与超时口径），不放宽、不删改既有断言，受控页夹具只落 C:/Temp 不进仓库；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、9223 listeners 0；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.189 节与第 8 节与目录行 183 改 184 + task.md 第一百八十四阶段；不跑全量 L1）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 工具面与 preload，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰，不跑真站套件 phase3s 与 phase3q。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "Stage 1: evidence adjudication (click tool/guard/event/suite inventory + local controlled-page four terminal states)",
+      "deliverable": "docs/relay/stage-1-inventory.md",
+      "acceptance": "executed/rejected/failed/timeout(fail-closed) reproduced live on C:/Temp controlled page with per-stage approval events persisted to JSONL; tools/list=27; gaps, minimal boundary, exact write set and machine-checkable acceptance registered",
+      "status": "done",
+      "finished_at": "2026-12-08T11:31:40.1198508+08:00"
+    },
+    {
+      "id": 2,
+      "title": "Stage 2: implementation (ring-1 verified write set empty; independent re-check of tool/guard/event surfaces + evidence files)",
+      "deliverable": "docs/relay/stage-2-inventory.md",
+      "acceptance": "ring-1 static claims re-verified line-level; four-terminal-state evidence files on disk consistent with ring-1 log; zero product-code change; MCP count 27 unchanged",
+      "status": "done",
+      "finished_at": "2026-12-08T11:41:45.6605516+08:00"
+    },
+    {
+      "id": 3,
+      "title": "Stage 3: assertions & regression (two-stage-e2e add-only: four terminal states + disk replay parity, controlled fixtures stay local)",
+      "deliverable": "docs/relay/stage-3-inventory.md",
+      "acceptance": "two-stage-e2e.cjs PASS count increased (>=2 existing + 8 new per run) with FAIL=0 in both allow and deny modes; existing assertions untouched; no product-code change; timeout asserted as pending-half (no real 10min wait), 10min terminal backed by ring-1 evidence",
+      "status": "done",
+      "finished_at": "2026-12-08T12:13:03.8788451+08:00"
+    },
+    {
+      "id": 4,
+      "title": "Stage 4: gates green and closing handover (two ledger patches + lock release + human commit/push/move + README 5.189 + task.md phase 184)",
+      "deliverable": "docs/relay/stage-4-inventory.md",
+      "acceptance": "capture .ps1 >=215/0; .cjs >=231/0; fixture-guard 52/0; GUI selftest >=162/0; regress-diff 185/0; chain-guard 46/46; wiring-check ok checks=12; pnpm typecheck RC0; pnpm build RC0; MCP 27; 9223 listeners 0; two-stage suite rerun 10/0; no full L1 run; no 5th link started",
+      "status": "done",
+      "finished_at": "2026-12-08T12:31:01.9874431+08:00"
+    }
+  ],
+  "sessions": [
+    "551fb2ce-6652-4ca2-9638-5468f698c167",
+    "f2cb3a80-d273-4b94-8bae-e3d0f63173c1",
+    "354ab147-4f88-4a06-a041-35fbf1a1bcc0",
+    "7ad2f548-c38c-4826-9689-78ff73f048e8"
+  ],
+  "notes": [
+    "C40 stage 1 done: tool/guard/event surfaces complete for click (no product gap); four terminal states proven live on local fixture (run1 executed/rejected/failed + JSONL persistence; run2 clean executed + timeout 600s fail-closed with timeout event on disk); tools/list=27; gap = assertion surface only; ring-2 write set = empty; ring-3 suite = tools/suites/two-stage-e2e.cjs add-assertions-only (serial single-card caveat: approval-watcher answers all visible cards)",
+    "C40 stage 2 done: ring-1 zero-product-gap verdict independently re-verified line-level (host-server.mjs ecclaw_click:567 + tools count 27; write-guard.ts MUTATING_OPS:66 ops-equality:332 PENDING_TIMEOUT_MS:80 five deferred emit points:673/568/593/608/679; host-events appendToDisk:209; host-bridge case click:210); evidence.json/evidence2.json on disk match ring-1 log (run1 executed/rejected/failed, run2 timeout 600s fail-closed, JSONL clickByStage requested2/executed1/timeout1); product-code changes = 0 files; ring-3 write set unchanged = tools/suites/two-stage-e2e.cjs add-assertions-only serial-single-card",
+    "C40 stage 3 done: tools/suites/two-stage-e2e.cjs add-only 8 assertions per run (disk replay requested+terminal per approvalId; disk-vs-memory events_since seq parity; cross-mode executed/rejected scenario; failed ghost-selector scenario; timeout fail-closed half-way without real 10min wait; no-answer ticket only requested on disk); allow batch-run two-stage 10 PASS/0 FAIL, deny manual-run 10 PASS/0 FAIL RC0; existing 2 assertions untouched; product-code changes = 0 files; agent-two-stage 5 reds in batch = upstream agent subprocess TIMEOUT, unrelated to write set (ran before our suite, disjoint files)",
+    "C40 stage 4 done (final link): gates all green on isolated rerun - capture .ps1 215/0 (first run 214/1 timing-sensitive M1 assertion under concurrent selftest load, flipped green isolated; .cjs embedded E1 PS group 0 FAIL same window), .cjs 231/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff 185/0, chain-guard selftest 46/46, wiring-check ok checks=12, pnpm typecheck RC0, pnpm build RC0, MCP tools count 27 (static grep + ring-1 runtime tools/list), 9223 listeners 0, affected suite rerun two-stage 10/0 (agent-two-stage 8/0 this run: ring-3 5-reds confirmed environmental); zero product-code change this ring; two ledger patches c40-stage4-append -> c40-stage4-done; chain complete status=done, no 5th link; human closeout pending: per-file git add + commit + push + live ledger move (honest gap: c40-stage3-done.json patch file not on disk though ledger proves ring-3 committed via gate)"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-inventory.md",
+    "docs/relay/stage-1-c39-inventory.md",
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-2-c39-inventory.md",
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-3-c39-inventory.md",
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c39-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-08T12:31:02.0767116+08:00"
+}

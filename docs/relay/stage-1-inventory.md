@@ -1,107 +1,124 @@
-# C39 · 环 1 取证裁定 —— 文档预览 PDF 中文能力（cmaps / standard_fonts）
+# C40 环 1 · 取证裁定 —— 宿主写操作 click 三终态与事件落盘闭环
 
-> 链：`relay-chain-20261207-212150` · 环 `relay-01of04` · 会话 `80117946-8019-489b-acc8-7bfb44fd1f76` · 2026-12-07
-> 本文件只登记**实测证据与裁定**；环 1 零产品码改动。
-> 探针与夹具：`C:/Temp/c39-probe/`（`make-fixtures.mjs` / `probe.mjs` / `probe-report.json`）。
-> **结论先行：缺口已被实测证实**（预定义 CMap 的中文 PDF 在当前配置下抽取为空、渲染空白；配置 `cMapUrl` 后二者恢复）。环 2 实施有据，**不写 blocked**。
+> 链 relay-chain-20261208-110121 · 环 1（会话 551fb2ce-6652-4ca2-9638-5468f698c167）· 2026-12-08
+> 基线 HEAD f2e6fc4（C39 收官后）。环 1 零产品码改动、零 git 写。
+> 同名 C39 遗留文件已按裁定复制归档为 `stage-1-c39-inventory.md`（原件未删）。
+> 夹具与实测产物全部在 `C:/Temp/ecclaw-c40/`（不进仓库）。
 
-## 0. 当前产品配置（实测位置）
+## 0. 结论先行
 
-- `electron/main/document-preview.ts:8608`（文本抽取）与 `:8749`（`openPdfDoc`，位图渲染）两处调用：
-  ```ts
-  pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, verbosity: 0 })
-  ```
-  **无** `cMapUrl` / `cMapPacked` / `standardFontDataUrl`。
-- pdfjs 加载：`loadPdfjs()`（`:305`）经 `createRequire(app.getAppPath()/ecclaw-pdfjs-anchor.cjs)` 载入
-  `pdfjs-dist/legacy/build/pdf.mjs`；版本 **6.5.438**（`node_modules/pdfjs-dist/package.json` 实测）。
+工具面 / 护栏面 / 事件面对 click **代码层完整**（无伪造缺口必要）；缺口实证在**断言面**：
+click 的 **failed / timeout 终态**与**逐 stage 事件落盘**在任何既有套件中零断言，且 scroll 三终态族
+（phase3s/phase3q）是真站套件本链禁跑。⇒ **不停链**；环 2 改动集合 = 空（如实记录），
+实施价值收口在环 3 断言族。实测四终态证据见 §5（`C:/Temp/ecclaw-c40/evidence.json`）。
 
-## 1. 缺口复现（零依赖探针，同配置对拍）
+## 1. 工具面（MCP 恒 27）—— click 已暴露
 
-探针 `C:/Temp/c39-probe/probe.mjs`：`createRequire` 加载同一份 `pdfjs-dist` legacy 构建，
-对每个 PDF 做「页 1 文本抽取 + scale=1 位图渲染（@napi-rs/canvas，统计非白像素）」：
-- `current` = 产品现配置（上）。
-- `fixed` = current + `cMapUrl=<app>/node_modules/pdfjs-dist/cmaps/` + `cMapPacked:true`
-  + `standardFontDataUrl=<app>/node_modules/pdfjs-dist/standard_fonts/`。
+- `resources/mcp/host-server.mjs:567` 定义 `ecclaw_click`；同文件工具名声明恰 27 个（含
+  `ecclaw_scroll:588`、`ecclaw_approval_status:606`）；运行时 `tools/list` 计数见 §5 实测。
+- 参数形状（:574-585）：`{selector 必填, text?, frame?, timeoutMs?（默认 15000）, humanize?}`，
+  `additionalProperties:false`；描述逐字写明两段式 pending→轮询、rejected/timeout 不重试。
+- 与 scroll 差异：scroll 无必填参数（`deltaY` 默认 400）。
+- 调用链：MCP → loopback 桥 `host-bridge.ts:210 case 'click'` → `host-service.ts:204 hostWriteOp`
+  （mode 固定 `deferred`）→ `browser-host.ts:2046 case 'click'` → `requestWriteApproval('click',…)`。
+  执行器 `browser-host.ts:2133 click()`：CDP 真实鼠标事件，宿主页隐藏/零尺寸退化 DOM click（:2142）；
+  元素定位失败在 timeoutMs 后 throw（:2134/2144，→ failed 通道）。
 
-| 样本 | 性质 | current 文本 | fixed 文本 | current ink | fixed ink | 判定 |
-|---|---|---|---|---|---|---|
-| `C:/Temp/c39-probe/cjk-cid.pdf` | 中文「中文」；Type0 `/UniGB-UCS2-H`；CIDFontType2；**无 FontFile、无 ToUnicode** | `""`（0 字） | `"中文"`（2 字） | **0** | **232** | **缺口成立** |
-| `C:/Temp/c39-probe/standard-font.pdf` | Helvetica base-14，未内嵌 | `Hello Standard Font 123` | 同左 | 1875 | 1860 | 文本无差；仅字形替代差异 |
-| `tools/fixtures/cn.pdf` | 中文报价单（含 ToUnicode） | 106 字 | 106 字逐字相同 | 9639 | 9639 | 无影响（回归样本） |
-| `tools/fixtures/plain.pdf` | 英文单行 | `PHASE4F PAGE ONE` | 同左 | 2341 | 2288 | 文本无差 |
-| `tools/fixtures/dummy.pdf` | 英文 | `Dummy PDF file` | 同左 | 837 | 837 | 无差 |
-| `tools/fixtures/multipage.pdf` | 英文 | `PHASE4E PAGE ONE` | 同左 | 2372 | 2328 | 文本无差 |
+## 2. 护栏面（write-guard.ts）—— click 全量生效
 
-机读证据：`C:/Temp/c39-probe/probe-report.json`（逐样本 text/textLen/inkPixels/warnings）。
-- **中文缺口**：无 `cMapUrl` 时 pdfjs 取不到 `UniGB-UCS2-H.bcmap`，预定义 CMap 的 CID 字体字符串映射
-  与字形绘制同时失败 ⇒ 文本 `""` + 位图 0 ink；配置后恢复 `中文` + 232 ink。
-  `verbosity:0` 吞掉对应 warning（两配置 warnings 均空），故以**行为差**而非日志作判据。
-- **standard_fonts**：本轮样本**未证明文本/渲染缺口**；`standardFontDataUrl` 只造成非内嵌标准字体的
-  字形选择变化（ink 1875→1860 等），文本逐字不变。按目标句仍配置（统一 dev/打包字形来源、零依赖），
-  但回归判据只认**文本逐字不变**，不认 ink 数值。
+- `:66` `MUTATING_OPS = {'click','scroll'}`；非集合 op 直接放行（:641）。
+- 白名单四维 `match × ops × ttl × path`（:129-186）：`ops:'scroll'` 规则**只放行滚动，
+  click 仍弹卡**（`isSiteAllowed` :324-334 判 `rule.ops === op`）；`persistent-scroll` scope→`ops:'scroll'`（:172）。
+- 三档策略 ask/allow/deny；`deny` → failed 事件 + throw（:663-666）；`summarize()` click 专属文案（:821）。
 
-## 2. 资源可达性（node_modules 与打包产物）
+## 3. 事件面（host-events.ts）—— click 五 stage 齐备且落盘
 
-| 项 | 实测 |
-|---|---|
-| dev 资源 | `node_modules/pdfjs-dist/cmaps` = **169** 个文件；`standard_fonts` = **16** 个文件（pnpm 经 `.pnpm/pdfjs-dist@6.5.438` 软链） |
-| 打包产物 | `C:/Temp/ecclaw-pack/dist/win-unpacked/resources/app/node_modules/pdfjs-dist/{cmaps:169, standard_fonts:16}` 已存在（既有 v0.1.0 打包树，实测） |
-| 打包方式 | `electron-builder.yml`：`asar:false`、`files` 含 `node_modules/**/*`；`pdfjs-dist` / `@napi-rs/canvas` 均在 `dependencies` ⇒ 随包 |
-| app 根 | 开发态 `app.getAppPath()` = 仓库根；打包态 = `<install>/resources/app`。二者都含 `node_modules/pdfjs-dist` ⇒ 相对解析**同一表达式**通吃 |
-| 读取机制 | pdfjs 6.5.438 Node 侧 `NodeBinaryDataFactory` 用 `fs.readFile(`${baseUrl}${filename}`)`（`pdf.mjs:14286`），**不联网** |
-| 路径格式硬约束 | `getFactoryUrlProp` 要求 baseUrl **以 `/` 结尾**，反斜杠结尾直接抛 `Invalid factory url`（`pdf.mjs:13371`，探针实测撞到）。Windows 上须 `path.join(...).replace(/\\/g,'/') + '/'` |
+- `write-guard.ts:472 emitApprovalEvent` → `host-events.ts:798 pushHostEvent({kind:'approval'})`
+  → `:209 appendToDisk`（JSONL 按天分片）。事件管道对 op 无特判，click 与 scroll 同路。
+- deferred（MCP 实际路径）五产生点：requested `:673` · rejected `:568` · executed `:593` ·
+  failed `:608` · timeout `:679`（`PENDING_TIMEOUT_MS`=10min `:80`，fail-closed：runner 永不执行）。
+- 阻塞路径（平台包 IPC `platform-actions.ts:330`，40s `:73`）同五 stage（:737/:765/:779/:797）。
 
-**裁定**：无需改 `electron-builder.yml`（资源已在包内），无需新依赖；解析基准 `app.getAppPath()`。
+## 4. 既有覆盖（tools/suites/）—— 断言面缺口
 
-## 3. 环 2 写作边界（最小可行）
+| 套件 | click 断言 | 缺口 |
+|---|---|---|
+| `two-stage-e2e.cjs`（:107-149，真用 ecclaw_click + 8897 mock 计数） | pending 票据；allow→executed（echoCount+1）；deny→rejected（count 不变） | 无 failed、无 timeout、无事件落盘断言 |
+| `scope-e2e.cjs`（c1-c11） | 五档信任范围 × click/scroll | 只测白名单维度 |
+| `whitelist-e2e.cjs` | 一次授权一批 | 同上 |
+| `export-guard-e2e.cjs` / `phase3m-e2e.cjs` | click 驱动导出/趋势 | 不逐终态断言 |
+| `agent-guard-e2e / agent-two-stage-e2e` | 真 agent 经 MCP click | 只测放行路径 |
+| `phase3s / phase3q` | scroll 三终态 · **真站 · 本链禁跑**（铁律 3） | click 无本地族 |
 
-- **唯一改**：`electron/main/document-preview.ts`。
-  - 抽出**一个**共享 options 构造（如 `pdfOpenOptions(data)`），同时供 `:8608` 文本路径与
-    `:8749 openPdfDoc` 位图路径使用；保留 `isEvalSupported:false`、`useSystemFonts:false`、`verbosity:0`；
-    新增 `cMapUrl`、`cMapPacked:true`、`standardFontDataUrl`（尾部 `/`，正斜杠）。
-  - 资源根 = `path.join(app.getAppPath(), 'node_modules/pdfjs-dist/cmaps|standard_fonts')`。
-- **不改**：`electron-builder.yml`、IPC 契约、preload、画布、MCP 面（工具恒 27）、`docs/relay/*.ps1`、锁/台账装置。
-- 验收：`pnpm typecheck` RC0；探针级对拍同 §1 的 fixed 列。
+⇒ 环 3 插入点定名：**`tools/suites/two-stage-e2e.cjs`**（唯一以 click 为主角的既有本地套件，只增断言）。
 
-## 4. 环 3 断言登记（只增，不新建重叠套件）
+## 5. 受控页四终态实测（本地页 127.0.0.1:8899，非淘宝非真站）
 
-- **定名套件**：`tools/suites/phase50-e2e.cjs`（PDF 表格/正文族，已用 `cn.pdf` / `plain.pdf` 做逐字断言）。
-- 只增断言（夹具只落 `C:/Temp/c39-probe/`，**不进仓库**）：
-  1. **行为主证**：把 `C:/Temp/c39-probe/cjk-cid.pdf` 拷入文件库后 `ecclaw_document_preview` 的文本
-     必须包含 `中文`（证明 cMapUrl 经真实 app → MCP 全链路生效）。
-  2. **非中文不回归**：`plain.pdf` 预览文本与改动前基线**逐字相等**（stage 2 先跑一次旧产物记录基线，
-     再钉死为等值断言；至少保证 `[第 1 页]\nPHASE4F PAGE ONE` 形态不变）。
-  3. **配置双路径覆盖率（静态）**：读 `electron/main/document-preview.ts` 源文本，断言三个键存在且
-     两处 `getDocument` 调用都取自同一 options 构造（防止只改一条路径）。
-- 跑套件前必须 `pnpm build`（仓库 `main=./out/main/index.js`，e2e 经已构建主进程 + MCP host-server 桥）。
-- 不放宽、不删改既有断言；门禁阈值不动。
+装置：`C:/Temp/ecclaw-c40/fixture-server.mjs`（`#btn-increment` 服务端计数）+
+`C:/Temp/ecclaw-c40/probe.cjs`（隔离 profile 沙箱实例 CDP@9261；直跑仓内
+`resources/mcp/host-server.mjs` 经宿主桥；复用仓内 `tools/suites/approval-watcher.cjs` 点卡；
+timeout 场景故意无人应答，实等 10min）。9223 全程未碰。
 
-## 5. 环 4 门禁（沿用计划，不新增）
+（实测数据源 `evidence.json` / `evidence2.json`，不得伪造。run1 = probe.cjs 11:09:49–11:14:57；
+run2 = probe2.cjs 串行隔离 executed/timeout 两态，修 run1 探针缺陷后复测。）
 
-capture .ps1 ≥215/0 · .cjs ≥231/0 · fixture-guard 52/0 · GUI 自测 ≥162/0 · regress-diff 185/0 ·
-chain-guard 46/46 · wiring-check 12 · `pnpm typecheck` 与 `pnpm build` RC0 · MCP 27 · 9223 listeners 0；
-不跑全量 L1。台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 5.188/§8/目录行 182→183 +
-`task.md` 第一百八十三阶段。
+**run1 实测（evidence.json）**：
 
-## 6. 非目标与红线
+- tools/list 实测计数 = **27**；`ecclaw_click` inputSchema 实测与 §1 静态形状一致
+  （selector 必填 + text/frame/timeoutMs/humanize，additionalProperties:false）。
+- A executed ✅（票据 `w-mxe4g5go-2`）：approval_status 终态 `executed`，result
+  `{ok:true, mode:"dom-click"}`；事件 `requested(seq3)+executed(seq5)` 齐；fixture 计数增加。
+- B rejected ✅（票据 `w-mxe4i3ct-3`，判据 `rejected:true`）：终态 `rejected`，
+  error「用户拒绝了本次写操作」；事件 `requested(6)+rejected(7)`；计数不变。
+- C failed ✅（票据 `w-mxe4k1i2-4`，判据 `failed:true`）：批准不存在的 `#ghost-does-not-exist`，
+  终态 `failed`，error「点击失败：未找到元素」；事件 `requested(8)+failed(9)`；计数不变。
+- 事件落盘 JSONL ✅：`userdata/host-events/events-2026-12-08.jsonl` 内 op=click 分 stage：
+  `requested×4, executed×2, rejected×1, failed×1`（approvalTotal=8，全为 click，与四票据逐一对应）。
+- D timeout ❌ **run1 未取到**（探针缺陷，如实记录，非产品缺陷）：
+  ① `approval-watcher.cjs` 按按钮文本匹配、**应答当时可见的全部审批卡**，run1 故意让 D 卡挂起
+  与 A 卡并发 → A 的 watcher 把 D 卡也点了「允许」，D 提前 executed（seq4 即 D 票据的 executed 事件）；
+  ② 探针 D 等待段引用未声明变量（probe.cjs:235 `ReferenceError: d is not defined`），主流程提前收尾。
+  ⇒ 产品代码零改动结论不受影响；timeout 终态由 run2 隔离复测补证（见下）。
 
-- 非目标：HEIC、达笔连接器 2.0、真站写操作、PSD/视频、全量 L1。
-- 零新增依赖；不改 `AGENTS.md` / `CLAUDE.md` / `docs/relay/*.ps1` / `docs/relay/relay-runtime.json` /
-  `electron/main/canvas/**` / `electron/preload/**`；禁 `git add -A` / `git add .`；链环不做 git 写；
-  5 个链前 untracked 不动；9223 全程不碰。
-- 诚实口径：`standard_fonts` 缺口**未证明**，已在 §1 如实登记；不得把 ink 变化写成「修复中文」。
+**run2 实测（evidence2.json，串行：E1 干净 executed → E2 单卡无应答实等 10min）**：
 
-## 7. 证据索引
+- E1 executed ✅（票据 `w-mxe4ooaq-1`，判据 `executed:true`）：单卡应答，终态 `executed`，
+  result `{ok:true, mode:"dom-click"}`，计数增量恰 +1；事件 `requested(seq2)+executed(seq3)`。
+- E2 timeout ✅ **实等 10min 终态闭环**（票据 `w-mxe4qn2c-2`，判据 `timedOut:true, failClosed:true`）：
+  无任何 watcher 应答，createdAt `03:18:35Z` → updatedAt `03:28:35Z`（恰 600s），
+  终态 `timeout`，error「用户未在 10 分钟内确认本次写操作（click）」；计数 1→1 不变
+  （runner 从未执行 = fail-closed 实证）；事件 `requested(4)+timeout(5)`，无 executed 事件。
+- tools/list 复测 = 27；replayClicks 逐票据与内存事件一致（seq 2–5）。
+- 事件落盘 JSONL ✅（run2 独立 userdata）：op=click 分 stage `requested×2, executed×1, timeout×1`
+  （approvalTotal=4），timeout 事件同样落盘。
 
-- 探针：`C:/Temp/c39-probe/probe.mjs` · 报告 `C:/Temp/c39-probe/probe-report.json`
-- 夹具生成：`C:/Temp/c39-probe/make-fixtures.mjs`（`cjk-cid.pdf` / `standard-font.pdf`）
-- 既有夹具：`tools/fixtures/cn.pdf` · `plain.pdf` · `dummy.pdf` · `multipage.pdf`
-- 打包树实证：`C:/Temp/ecclaw-pack/dist/win-unpacked/resources/app/node_modules/pdfjs-dist/`
-- C38 旧同名产物已复制归档：`docs/relay/stage-1-c38-inventory.md`（原件内容复制，未删除）
+⇒ **四终态全部实锤**：executed（run1 A + run2 E1）、rejected（run1 B）、failed（run1 C）、
+timeout+fail-closed（run2 E2）；每态均有 `requested + 终态` 双事件且落盘 JSONL。
+附带发现（供环 3 参考，属探针/夹具使用口径而非产品缺陷）：`approval-watcher.cjs` 应答可见的
+**全部**审批卡（不按 approvalId 过滤）⇒ 套件内并发挂起多卡会互答，断言须串行单卡。
 
-## QUOTA RULING（逐字随 hand-off 传递）
+## 6. 裁定 · 最小可行边界 · 环 2/环 3 写集
 
-- You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
-- Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
-- If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
-- This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
+- **环 2 写集 = 空**：主进程 write-guard / host-bridge / host-events 对 click 无证实缺口
+  （§1-3 静态 + §5 实测）。零新增依赖、MCP 恒 27、不改工具名与签名 —— 全部天然满足。
+- **环 3 确切写集**：`tools/suites/two-stage-e2e.cjs`（只增断言，不放宽、不删改既有断言，不改阈值）。
+  新增断言（全部对既有 mock/本地夹具）：
+  1. executed 场景：`ecclaw_event_replay({kinds:['approval']})` 中存在 approvalId 匹配的
+     op=click `requested`+`executed` 两事件；
+  2. rejected 场景：存在 op=click `requested`+`rejected` 事件；
+  3. failed 场景（批准但 selector 不存在）：approval_status=failed、mock 计数不变、
+     存在 op=click `requested`+`failed` 事件；
+  4. timeout 口径：**不实等 10min**（PENDING_TIMEOUT_MS 硬编码，改它=产品码越界）——
+     套件断言「无应答时票据恒 pending 且计数不变（fail-closed 半程）」；10min→timeout 终态
+     由 §5 环 1 实测证据背书；
+  5. 白名单口径：ops=scroll 规则放行 scroll 不放行 click 的既有断言已由 scope-e2e 覆盖 ⇒ 不重复；
+     two-stage 内加「executed/rejected 事件在落盘 JSONL 中可回放（replay 与内存一致）」一条。
+- **可机检验收判据（环 3）**：two-stage-e2e PASS 只增不减、FAIL=0；allow/deny 两模式均跑。
+- **非目标**：真站 click、套件内实等 10min、改 write-guard/host-events 产品码（无缺口）、
+  新建重叠套件。
+
+## 7. 交接
+
+- 环 2：按 §6 写集为空 ⇒ 只需复核 §1-3 结论并如实记录（或按 prompt 直接空改动收尾）。
+- 环 3：实施 §6 断言。环 4：门禁全绿 + 收尾（阈值不变）。
+- 额度裁决四行随链传递（计划 §3）：reminder ≠ stop；只认真实 429 或真挂死；继续干活并在末环回复报告。
