@@ -100,6 +100,7 @@ function payload(msg) {
   const list = await send('tools/list', {})
   const tools = list.result?.tools ?? []
   const before = await stats()
+  const tStart = new Date().toISOString() // C40 环 3：事件回放窗口起点（只收本轮事件，躲历史截断）
 
   await send('tools/call', { name: 'ecclaw_open_page', arguments: { url: 'http://127.0.0.1:8897/' } })
 
@@ -153,6 +154,134 @@ function payload(msg) {
     ok2,
     `final=${final?.status} before=${before.echoCount} after=${after.echoCount}`
   )
+  /* ---- C40 环 3 新增断言（只增不改）：四终态事件落盘回放 + failed / 反向 / timeout 半程场景 ----
+     裁定与判据源 docs/relay/stage-1-inventory.md §6；串行单卡（approval-watcher 应答全部可见卡片，
+     环 1 §5 实测），每场景恰有一张在飞卡。timeout 不实等 10min（PENDING_TIMEOUT_MS 硬编码），
+     半程断言「无应答恒 pending + 计数不变」，10min→timeout 终态由环 1 run2 实测证据背书。 */
+  const normEvents = (r) => (Array.isArray(r) ? r : (r?.events ?? r?.items ?? []))
+  const approvalEvents = async (id) => {
+    if (!id) return []
+    const r = payload(await send('tools/call', {
+      name: 'ecclaw_event_replay',
+      arguments: { kinds: ['approval'], sinceAt: tStart, limit: 500 }
+    }))
+    return normEvents(r).filter(
+      (e) => e?.kind === 'approval' && e?.value?.approvalId === id && e?.value?.op === 'click'
+    )
+  }
+  const stagesOf = (evs) => evs.map((e) => e?.value?.stage).filter(Boolean).sort()
+  const pollFinal = async (id, maxIters = 60) => {
+    for (let i = 0; i < maxIters; i++) {
+      const rec = payload(await send('tools/call', { name: 'ecclaw_approval_status', arguments: { approvalId: id } }))
+      if (rec && rec.status !== 'pending' && rec.status !== 'approved') return rec
+      await sleep(800)
+    }
+    return null
+  }
+
+  // ① 主场景（本轮模式）终态事件落盘回放：op=click 且恰 requested+终态 两条
+  const wantMain = expectExecuted ? 'executed' : 'rejected'
+  const evMain = await approvalEvents(ticket.approvalId)
+  const stMain = stagesOf(evMain)
+  record(
+    `主场景落盘回放 · op=click requested+${wantMain}`,
+    stMain.length === 2 && stMain.includes('requested') && stMain.includes(wantMain),
+    `stages=[${stMain.join(',')}] approvalId=${ticket.approvalId}`
+  )
+
+  // ② 落盘回放与内存事件流一致（同票据同 seq 集合；replay 读盘、events_since 读内存环）
+  const seqDisk = evMain.map((e) => e.seq).sort((a, b) => a - b).join(',')
+  let okCons = false
+  let memSeq = ''
+  if (evMain.length) {
+    const mem = normEvents(payload(await send('tools/call', {
+      name: 'ecclaw_events_since',
+      arguments: { sinceSeq: Math.min(...evMain.map((e) => e.seq)) - 1, kinds: ['approval'], limit: 200 }
+    }))).filter((e) => e?.value?.approvalId === ticket.approvalId && e?.value?.op === 'click')
+    memSeq = mem.map((e) => e.seq).sort((a, b) => a - b).join(',')
+    okCons = memSeq === seqDisk
+  }
+  record('主场景 approval 事件落盘与内存 seq 一致', okCons, `disk=[${seqDisk}] mem=[${memSeq}]`)
+
+  // ③ 反向场景（allow 轮跑 rejected / deny 轮跑 executed）⇒ 每轮都覆盖四终态
+  const crossDeny = expectExecuted
+  const crossWant = crossDeny ? '拒绝' : '允许'
+  const beforeX = await stats()
+  const wX = spawn(process.execPath, [path.join(HERE, 'approval-watcher.cjs'), crossWant, '60'], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  await sleep(400)
+  const clickX = payload(await send('tools/call', { name: 'ecclaw_click', arguments: { selector: '#btn-increment' } }))
+  const finalX = await pollFinal(clickX?.approvalId)
+  wX.kill()
+  await sleep(300)
+  const afterX = await stats()
+  const xOk = crossDeny
+    ? finalX?.status === 'rejected' && afterX.echoCount === beforeX.echoCount
+    : finalX?.status === 'executed' && afterX.echoCount === beforeX.echoCount + 1
+  record(
+    crossDeny ? '反向场景 rejected 终态且 fixture 计数不变' : '反向场景 executed 终态且 fixture 计数 +1',
+    xOk,
+    `final=${finalX?.status} before=${beforeX?.echoCount} after=${afterX?.echoCount}`
+  )
+  const stX = stagesOf(await approvalEvents(clickX?.approvalId))
+  const crossTerm = crossDeny ? 'rejected' : 'executed'
+  record(
+    `反向场景落盘回放 · op=click requested+${crossTerm}`,
+    stX.length === 2 && stX.includes('requested') && stX.includes(crossTerm),
+    `stages=[${stX.join(',')}]`
+  )
+
+  // ④ failed 场景：批准 + 不存在 selector → 执行器抛错 → failed，计数不变
+  const beforeF = await stats()
+  const wF = spawn(process.execPath, [path.join(HERE, 'approval-watcher.cjs'), '允许', '60'], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  await sleep(400)
+  const clickF = payload(await send('tools/call', { name: 'ecclaw_click', arguments: { selector: '#ghost-c40-not-exist' } }))
+  const finalF = await pollFinal(clickF?.approvalId)
+  wF.kill()
+  await sleep(300)
+  const afterF = await stats()
+  record(
+    'failed 场景票据终态 failed 且 fixture 计数不变',
+    finalF?.status === 'failed' && afterF.echoCount === beforeF.echoCount,
+    `final=${finalF?.status} before=${beforeF?.echoCount} after=${afterF?.echoCount}`
+  )
+  const stF = stagesOf(await approvalEvents(clickF?.approvalId))
+  record(
+    'failed 场景落盘回放 · op=click requested+failed',
+    stF.length === 2 && stF.includes('requested') && stF.includes('failed'),
+    `stages=[${stF.join(',')}]`
+  )
+
+  // ⑤ timeout 半程（fail-closed）：无任何看门狗应答 → 票据恒 pending 且执行器从未执行
+  const beforeT = await stats()
+  const clickT = payload(await send('tools/call', { name: 'ecclaw_click', arguments: { selector: '#btn-increment' } }))
+  let pendingKept = clickT?.status === 'pending' && !!clickT?.approvalId
+  for (let i = 0; i < 6; i++) {
+    await sleep(2000)
+    const rec = payload(await send('tools/call', { name: 'ecclaw_approval_status', arguments: { approvalId: clickT?.approvalId } }))
+    if (rec?.status !== 'pending') pendingKept = false
+  }
+  const afterT = await stats()
+  record(
+    '无应答票据恒 pending 且 fixture 计数不变（timeout 半程，10min 终态由环 1 实测背书）',
+    pendingKept && afterT.echoCount === beforeT.echoCount,
+    `polls=6×2s pendingKept=${pendingKept} before=${beforeT?.echoCount} after=${afterT?.echoCount}`
+  )
+  const stT = stagesOf(await approvalEvents(clickT?.approvalId))
+  record(
+    '无应答票据落盘仅 requested 无终态事件',
+    stT.length === 1 && stT[0] === 'requested',
+    `stages=[${stT.join(',')}]`
+  )
+
+  // 收尾：就地拒绝仍在飞票据，防其后套件的看门狗误答（环 1 §5 串行单卡坑）
+  const wC = spawn(process.execPath, [path.join(HERE, 'approval-watcher.cjs'), '拒绝', '10'], { stdio: 'ignore' })
+  await sleep(6000)
+  wC.kill()
+
   const nPass = results.filter((r) => r.ok).length
   const nFail = results.length - nPass
   console.log(`断言合计：${nPass} PASS / ${nFail} FAIL`)
