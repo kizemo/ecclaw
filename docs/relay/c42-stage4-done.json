@@ -1,0 +1,17 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "verdict": "GATE SUITE NOT FULLY GREEN => status=blocked. Measured serial: 8 gates green (fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard 46/46, pnpm typecheck RC0, pnpm build RC0, MCP 27, all batch ports 9223/9231/9238/9245/9246/9247 zero-listening). 3 gates red with a SINGLE shared root cause: the user 2026-12-08 model ruling added '-Model auto' to the authoritative docs/relay/relay-runtime.json spawn_command (8->10 tokens after --), while the gate tools (relay-wiring-check.cjs:275 expectedArgs, capture selftest M1/E12/E13/N1 supervisor literals, all byte-identical to HEAD) still hardcode the pre-ruling 8-token supervisor form => relay-wiring-check len_10_expected_8, capture .cjs 218/13, capture .ps1 210/5. Red is 100% from the uncommitted runtime.json working-tree edit, NOT a C42 regression (git show HEAD passes all three). Stage 4 write set forbids editing relay-runtime.json and tools/, so it cannot honestly close this gate in-ring; house rules require blocked, not fabricated green. C42 substance already landed: ring 2 F-01 declarative FIXTURE_INSTANCES + per-instance env, ring 3 exclusive full L1 = 110 suites / 3268 PASS / 0 FAIL / 4 SKIP (exit 0, sha aa6c004306dcf4a4b47b96c43b6ad90c3323e7e68c30dd51fb039362ef8c08d3), true regression vs C23 = 0. Human: align the three gate tools to the new authoritative spawn_command, re-run to ok checks=12 / >=231/0 / >=215/0, then flip blocked->done.",
+    "batch_counts": "no full L1 batch in stage 4 (house rule: gate suites only). Gate run: 8 green / 3 red same root cause; typecheck RC0; build RC0; MCP 27; ports 9223/9231/9238/9245/9246/9247 all 0 listeners.",
+    "true_regression": 0
+  },
+  "ledger_docs_append": [
+    "docs/relay/stage-4-inventory.md"
+  ],
+  "blocked_on_append": [
+    "stage4 gate suite not fully green: relay-wiring-check (len_10_expected_8), capture .cjs (218/13), capture .ps1 (210/5) all fail because authoritative docs/relay/relay-runtime.json spawn_command now carries '-Model auto' (user model ruling 2026-12-08, 8->10 tokens after --) while the gate tools (relay-wiring-check.cjs:275 expectedArgs, capture selftest M1/E12/E13/N1 supervisor literals, unchanged at HEAD) still expect the pre-ruling 8-token supervisor form. Not a C42 code regression (git show HEAD passes all three). Stage 4 forbidden to edit relay-runtime.json or tools/ => human action needed: update the three gate tools to the new authoritative spawn_command (insert -Model/auto into expectedArgs and the supervisor literals), re-run gates to ok checks=12 / >=231/0 / >=215/0, then flip ledger status blocked->done through the gate."
+  ],
+  "bump_current_stage": true,
+  "next_session_id": "",
+  "set_status": "blocked"
+}

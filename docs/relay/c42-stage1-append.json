@@ -1,0 +1,24 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "Stage 1: evidence + reproduction (F-01 fixture-instance design + R-01 batch-context reproduction, zero product/tool code changes)",
+    "session_id": "db5c18c4-3967-4041-9aa3-d2be7a180416",
+    "model": "minimax/MiniMax-M3",
+    "artifact": "docs/relay/stage-1-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-inventory.md",
+      "docs/relay/stage-1-c41-inventory.md",
+      "docs/relay/c42-stage1-append.json",
+      "docs/relay/c42-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  },
+  "notes_append": [
+    "stage1 F-01 (confirmed): tools/run-gui-suites.cjs has three tables SELF=13 (:78-81) / ISOLATED=6 (:84-86) / REAL fallback=91 (:91) = 110 suites; phase182-image-assistant-e2e.cjs and phase183-commerce-penalty-e2e.cjs are classified into the REAL fallback and receive NO ECCLAW_IMAGE_ASSISTANT_FIXTURE=1 / ECCLAW_COMMERCE_PENALTY_FIXTURE=1 env (baseEnv :932-938 and REAL env :1105-1109 both lack them) => 21 stable false reds in every batch; phase184 is also REAL but starts its own instance on 9247 so it stays green",
+    "stage1 F-01 reuse (confirmed): tools/lib/launch-sandbox-instance.cjs exposes launchSandboxInstance (:48-98) / waitForCdpTarget (:108) / stopSandboxInstance + stopSandboxPort (:132-168) / resetTempDir (:205) and can start an independent user-data instance on an independent CDP port; the only gap is that there is no per-instance env injection API (tools/start-sandbox-electron.ps1 uses CreateProcess with env=NULL, so an instance inherits the runner environment)",
+    "stage1 batch (measured, one full batch, no concurrent batch): run 2026-12-08T09-18-24-341Z-547288 -> 110 suites / PASS=3244 / FAIL=21 / SKIP=5; gui-summary.txt sha256=4d491dbccd56749b0b39dd8bf6065033eda21305a83ca8cb2c596a0ca1061675; the only red points are phase182 (7) and phase183 (14); phase100 P19/F0; phase184 P27/F0; ZERO=0 / missing section=0 / exempt=10 (ENV_MISS) / SKIP_HEAVY=0; runner exit code 1",
+    "stage1 diff vs C23 baseline: C23 = 107 suites / PASS=3202 / FAIL=0 / SKIP=4 sha256=4be18d8f2718ca3f51eee42b30a2e83d11c5e931a9faeab7f09558e9ecd958e7 (source file untouched); 3 new suites; count changes phase50 39->46, two-stage 2->10, phase67 17->8, phase96 60/0/1->59/0/2; new_red_suites=[] (no new red suite vs C23)",
+    "stage1 R-01 (not reproduced, verdict = existing flake): the C41 crash (run 2026-12-08T08-23-14-979Z-108996, gui-phase100-e2e.log, TypeError: Cannot read properties of null reading 'disabled' at tools/suites/phase100-e2e.cjs:88 after 3 PASS / 6 FAIL) did not reproduce in this batch, in a single phase100 run, nor in a 3-instance contention probe; static root cause = the suite has no UI-ready gate (fixed sleep 1200 at :70, the click return value is never asserted so it no-ops silently) and dereferences a null wb-back at :88; host.tabs() still returned 0 tabs so the preload was alive and only the React shell was not mounted; no product-side defect evidence (19/19 green when the UI is ready)",
+    "stage1 R-23 (registered, not fixed in this chain): tools/suites/phase67-e2e.cjs points at out-of-repo absolute docx paths (F:/soft/v0.4-...docx at :154 and F:/soft/01design/ckeditor5-48.4.0/...docx at :104) that no longer exist, so its PASS count drifts 17->8 while FAIL stays 0 (still inside the 10-suite ENV_MISS exempt set); phase64-66 rime pptx fixtures are missing as well"
+  ]
+}

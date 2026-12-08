@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "Stage 3: full L1 re-run + green baseline landing (exclusive batch lock)",
+    "session_id": "4668ba81-d9fb-4d92-a2d7-5f54e6dd38bd",
+    "model": "auto",
+    "artifact": "docs/relay/stage-3-inventory.md",
+    "write_set": [
+      "docs/relay/l1-baseline-2026-12-08.md",
+      "docs/relay/stage-3-inventory.md",
+      "docs/relay/c42-stage3-append.json",
+      "docs/relay/c42-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  },
+  "sessions_append": ["4668ba81-d9fb-4d92-a2d7-5f54e6dd38bd"]
+}

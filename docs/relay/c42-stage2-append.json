@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "Stage 2: implementation (declarative fixture-instance family in the runner + R-01 assertion hardening, no product code)",
+    "session_id": "d92d0da9-75b3-402c-92dc-d97616eda195",
+    "model": "minimax/MiniMax-M3.1-Flash",
+    "artifact": "docs/relay/stage-2-inventory.md",
+    "write_set": [
+      "tools/run-gui-suites.cjs",
+      "tools/lib/launch-sandbox-instance.cjs",
+      "tools/suites/phase100-e2e.cjs",
+      "docs/relay/stage-2-inventory.md",
+      "docs/relay/c42-stage2-append.json",
+      "docs/relay/c42-stage2-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "verdict": "FULL L1 GREEN BASELINE LANDED. Fresh exclusive full batch (the dead prior link's run 2026-12-08T10-21-48-513Z-66020 was NOT reused): 110 suites / PASS=3268 / FAIL=0 / SKIP=4, runner exit 0. phase100 P21/F0 (19->21 recorded as ASSERTION-HARDENING count increase per stage-2 ruling, not a regression), phase182 P14/F0, phase183 P17/F0, phase184 P27/F0 => F-01's 21 stable false reds are gone in the full-batch context. Diff vs C23 closes arithmetically: 3202 + 58 (3 new suites) + 2 (phase100) + 7 (phase50 pre-existing C39) + 8 (two-stage pre-existing C40) - 9 (phase67 ENV_MISS R-23 drift) = 3268; SKIP 4 equals C23 (phase89=1, phase95=2, phase96=1; stage-1 batch's phase96 59/0/2 flake did not recur). True regression vs C23: 0. R-01 not reproduced in full batch (stage-2 hardening is defensive; C41 crash site never reproduced; fail-closed branch never exercised - both registered). Post-batch ports 9223/9231/9238/9245/9246/9247 all zero-listening; 9223 connect-only, never killed; pre-batch cleanup killed only the dead link's orphan sandbox electron on 9238. Zero product/suite/tools code changes in stage 3. New baseline written to docs/relay/l1-baseline-2026-12-08.md. R-23 stays open and out of this chain's scope.",
+    "batch_counts": "110 suites / PASS=3268 / FAIL=0 / SKIP=4; ZERO=0 / missing section=0 / exempt=10 (ENV_MISS) / SKIP_HEAVY=0; runner exit code 0; batch window 2026-12-08 19:10:46-19:40:04 local",
+    "batch_run_dir": "C:/Temp/ecclaw-verify/runs/2026-12-08T11-10-46-207Z-454592",
+    "batch_sha256": "aa6c004306dcf4a4b47b96c43b6ad90c3323e7e68c30dd51fb039362ef8c08d3",
+    "c23_baseline_sha256": "4be18d8f2718ca3f51eee42b30a2e83d11c5e931a9faeab7f09558e9ecd958e7",
+    "true_regression": 0,
+    "artifact": "docs/relay/stage-3-inventory.md"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "8f2e784b-2520-420f-97fe-39cf3f5b194c",
+  "ledger_docs_append": [
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/l1-baseline-2026-12-08.md"
+  ],
+  "notes_append": [
+    "stage3 batch (measured, exclusive, fresh after dead prior link): run 2026-12-08T11-10-46-207Z-454592 -> 110 suites / PASS=3268 / FAIL=0 / SKIP=4; gui-summary.txt sha256=aa6c004306dcf4a4b47b96c43b6ad90c3323e7e68c30dd51fb039362ef8c08d3; runner exit 0; stale run 2026-12-08T10-21-48-513Z-66020 NOT reused",
+    "stage3 diff vs C23: added phase182(14/0/0) phase183(17/0/0) phase184(27/0/0); phase100 19->21 = assertion-hardening count increase NOT regression; phase50 39->46 + two-stage 2->10 = pre-existing C39/C40 assertion increases (same values as stage-1 diff); phase67 17->8 rc=1 ENV_MISS = R-23 out-of-repo fixture drift still open out of chain scope; SKIP 4 == C24 baseline C23 SKIP 4 (phase89=1 phase95-e2e=2 phase96=1); arithmetic closure 3202+58+2+7+8-9=3268; true regression 0",
+    "stage3 hygiene: pre-batch Stop-Process on orphan sandbox electron PID 319012 @9238 (left by dead link 1be58e28; NOT 9223, NOT user profile); post-batch 9223/9231/9238/9245/9246/9247 all zero-listening; no application-data changes during batch window; zero product/suite/tools code edits in stage 3; temp artifacts only under C:/Temp/ecclaw-verify (console log stage3-batch-console.log)",
+    "stage3 R-01 corroboration: phase100 P21/F0 in full-batch context = first full-batch evidence for stage-2 hardening; does NOT claim the flake is eliminated (C41 crash site null.disabled never reproduced; UI-ready fail-closed branch never exercised); phase96 returned to C23 values 60/0/1 (stage-1 batch 59/0/2 did not recur)",
+    "stage3 artifact note: docs/relay/stage-3-inventory.md previously held the C40 chain stage-3 artifact and was OVERWRITTEN (stage-3 write set contains no archive path, same practice as stage 2); old text recoverable via git show HEAD:docs/relay/stage-3-inventory.md",
+    "stage3 new green baseline = docs/relay/l1-baseline-2026-12-08.md (110 suites / 3268 / 0 / 4, gui-summary sha256=aa6c004306dcf4a4b47b96c43b6ad90c3323e7e68c30dd51fb039362ef8c08d3, run dir 2026-12-08T11-10-46-207Z-454592); supersedes 'C23 = only green baseline' wording, C23 file kept as diff reference",
+    "stage4 scope reminder: gate suite (capture .ps1 >=215/0, .cjs >=231/0, fixture-guard 52/0, GUI selftest >=162/0, regress-diff 185/0, chain-guard 46/46, wiring-check 12, pnpm typecheck+build RC0, MCP 27, 9223 post-batch re-check), then closeout: ledger append+done two patches + lock release to human, human commit/push/live-ledger-move, README line 184->185 + section 5.190 + section 8, task.md stage 185 with honest C41-evidence + C42-fix two-paragraph wording; AGENTS.md:63 three-tables doc lag and R-23 stay on the human open-items list"
+  ]
+}

@@ -62,11 +62,12 @@
 > `source=defaults` 表示本节取值是安装器的**探测值**，不是用户确认值：起链前必须按
 > `docs/relay/adaptation-questions.md` 向用户逐项发问，拿到答案后用 `-AnswersFile` 重跑安装器。
 
-## 5. 模型与额度策略（source: defaults）
+## 5. 模型与额度策略（source: user ruling 2026-12-08）
 
-- 首选：`minimax/MiniMax-M3`
-- 日间回退：`custom_provider:provider-aa5659/auto`（08:00-19:00 Asia/Shanghai）
-- 夜间回退：`custom_provider:provider-aa5659/deepseek-v4.1-flash-1017`（19:01-08:00 Asia/Shanghai）
+- **用户裁决（2026-12-08）**：链环模型与交互会话一致 ⇒ 起环命令带 `-Model auto`（阿里云百炼 `auto`），
+  权威落点 = `docs/relay/relay-runtime.json` 的 `spawn_command`。原首选 `minimax/MiniMax-M3` 对 C42+ 链作废。
+- 首选：`auto`（与当前会话同模型，经 `relay-spawn.ps1 -Model auto` 透传 sidecar `--model auto`）
+- ~~日间回退~~ / ~~夜间回退~~：不再按 provider-aa5659 分档；如 auto 不可用，停下写 blocked 交人工，不得自选 minimax。
 - 上面两条 `custom_provider:provider-*` 是**本机 provider 注册 id**，属 device-specific, refill 项：换机器或换
   profile 必须重填，否则回退那一环会指向不存在的 provider，白烧一轮才暴露。`tool\scripts\install-relay.ps1`
   不会替你校验它（静态审计见 `tool\references\portability-audit-2026-11-25.md`）。

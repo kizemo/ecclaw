@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（184 个阶段） | §5.x 各小节，§5.189 为最新 |
+| 逐阶段交付流水（185 个阶段） | §5.x 各小节，§5.190 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6694,6 +6694,19 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**（不在门禁行）；真实站点 click 留人工；受控页夹具只在 `C:/Temp/ecclaw-c40/` **不进仓库**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面 / preload **一个字节未改**；链前 5 个 untracked 不提交也不删；**9223 全程未碰**；环 3 done patch 存档文件缺一件（台账状态机实证已按闸门提交，见 stage-4 §4）。
 - **交付**：`tools/suites/two-stage-e2e.cjs`（只增断言）· `docs/relay/stage-{1,2,3,4}-inventory.md` + C39 归档 · `docs/relay/c40-stage{1,2,3,4}-{append,done}.json`（7 件，环 3 done 件缺档见上）· `docs/plan-relay-next36.md` · README §5.189 + §8 + 目录行（183→184）· task.md 第一百八十四阶段 · 本阶段。
 
+## 5.190 跑批装置夹具实例缺口修复与全量 L1 绿色基线（第一百八十五阶段 · 接力 C42 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261208-171434` / tag `1208-1714`，环 1–3 done，**环 4 门禁受配置漂移未全绿 ⇒ 台账 `status=blocked`**，锁已释放）；
+> 计划 `docs/plan-relay-next38.md`；证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C41 环 1 同名件归档 `stage-1-c41-inventory.md`，原件保留）· `docs/relay/l1-baseline-2026-12-08.md`。
+
+- **目标**：收口 C41 环 1 停链未结项——跑批装置 `tools/run-gui-suites.cjs` 缺夹具实例机制（F-01：phase182/183 无 `ECCLAW_*_FIXTURE=1` env 与独立 CDP ⇒ 每批 21 条稳定假红），实施声明式夹具实例 → 全量 L1 复跑落绿色新基线 → 环 4 门禁收尾。
+- **环 1（取证复现 · 零产品码）**：实测三表 SELF 13（`:78-81`）/ ISOLATED 6（`:84-86`）/ REAL 兜底 91（`:91`）= 110；phase182/183 落 REAL 兜底但 baseEnv（`:932-938`）与 REAL env（`:1105-1109`）均缺两个夹具变量 ⇒ 21 条假红坐实。全量复跑 run `2026-12-08T09-18-24-341Z-547288` = 110 / 3244 / **21** / 5（红仅 phase182/183，phase100 P19/F0，phase184 P27/F0）。R-01 `null.disabled` 崩溃（C41 run `2026-12-08T08-23-14-979Z-108996`，phase100-e2e.cjs:88）本批/单跑/3 实例争用**均未复现** ⇒ 裁定既有抖动（无产品缺陷证据，环 2 只可断言加固）；静态根因＝无 UI-ready 闸门（固定 sleep :70）+ click 返回值未断言 + :88 解引用 null。R-23（phase67/64-66 仓外绝对夹具路径失效）登记不修。
+- **环 2（实施 · 跑批器夹具机制）**：`tools/run-gui-suites.cjs` 新增第四张声明表 `FIXTURE_INSTANCES`（phase182→`ECCLAW_IMAGE_ASSISTANT_FIXTURE=1` @9245、phase183→`ECCLAW_COMMERCE_PENALTY_FIXTURE=1` @9246，各独立 user-data；REAL 91→89，总套恒 110；含 `--only=fixture`、fail-closed、`ECCLAW_FIXTURE_INSTANCES=0` 急停）。`tools/lib/launch-sandbox-instance.cjs` 仅加可选 `opts.env`（缺省字节级不变；launcher `CreateProcess(env=NULL)` ⇒ 夹具变量只进该实例、不污染跑批进程 env）。`tools/suites/phase100-e2e.cjs` 只增断言加固（UI-ready 闸门 + click 生效断言 + 空安全 wb-back，期望值仍 `=== true`，既有 19 断言未删未放宽）。实测 `--only=fixture` phase182 P14/0·phase183 P17/0=31/0/0 exit0；phase100×3 均 P21/F0。**零产品码、零新增依赖、MCP 恒 27**。
+- **环 3（全量 L1 复跑 + 绿基线落盘）**：独占复跑 run `2026-12-08T11-10-46-207Z-454592` = **110 套 / PASS=3268 / FAIL=0 / SKIP=4**，runner exit 0，`gui-summary.txt` sha256 `aa6c0043…c08d3`；phase100 P21/F0（19→21＝断言加固计数增，非回归）、phase182 P14/0、phase183 P17/0、phase184 P27/0 ⇒ 21 假红尽消。对 C23（107/3202/0/4）算术闭合 `3202+58+2+7+8-9=3268`，真回归 **0**；SKIP 4＝C23（phase89=1/phase95=2/phase96=1）；phase67 17→8 rc=1 ENV_MISS＝R-23（FAIL 恒 0，10 套豁免集）。批后端口全零；仅杀死环遗留孤儿 sandbox electron @9238（非 9223、非用户 profile）。基线落 `docs/relay/l1-baseline-2026-12-08.md`。
+- **环 4（门禁实测 · 三红同因漂移）**：实跑 8 绿——`fixture-guard` 52/0 · `run-gui-suites-selftest` 162/0 · `regress-diff-selftest` 185/0 · `relay-chain-guard --selftest` 46/46 · `pnpm typecheck`/`pnpm build` RC0 · MCP 27 · 端口全零。三红同因——用户 2026-12-08 模型裁决给权威 `docs/relay/relay-runtime.json` `spawn_command` 加 `-Model auto`（`--` 后 8→10 参数），而门禁工具（HEAD，未改）仍硬编码裁决前 8 参数 supervisor 形态 ⇒ `relay-wiring-check` `len_10_expected_8`、capture `.cjs` 218/13、capture `.ps1` 210/5。**非 C42 代码回归**；本环禁改 runtime.json / tools/ 无法诚实闭环 ⇒ 台账按家规 `status=blocked`，交人工对齐（详见 `docs/relay/stage-4-inventory.md` §2/§7）。
+- **诚实清单**：全量 L1 绿基线属实（环 3 实测，环 4 未重跑 110 套）· **环 4 门禁未全绿**（三红 `-Model auto` 漂移）⇒ 链状态 blocked 非 done · R-01 **不宣称已消除**（崩溃现场未复现、fail-closed 分支未注入验证）· R-23 仍开放（仓外夹具漂移）· AGENTS.md:63 仍称「三表」（实为四表，本链禁改 AGENTS.md）· 链内零 git 写 · `docs/relay/*.ps1`/`AGENTS.md`/`CLAUDE.md`/`relay-runtime.json`/画布面/MCP 面/preload 环 4 一字未改 · 9223 全程未碰 · 链前 5 个 untracked 不提交也不删。
+- **交付**：`tools/run-gui-suites.cjs` · `tools/lib/launch-sandbox-instance.cjs` · `tools/suites/phase100-e2e.cjs`（环 2 唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md` + `stage-1-c41-inventory.md` 归档 · `docs/relay/l1-baseline-2026-12-08.md` · `docs/relay/c42-stage{1,2,3,4}-{append,done}.json` · `docs/plan-relay-next38.md` · README §5.190 + §8 + 目录行（184→185）· task.md 第一百八十五阶段 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6727,6 +6740,8 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-08 · C42 · `status=blocked`）**：接力链 C42「跑批装置夹具实例缺口修复与全量 L1 绿色基线」（§5.190 / 第一百八十五阶段），链 `relay-chain-20261208-171434`。**实质交付已完成并实测**：环 2 给 `tools/run-gui-suites.cjs` 落地第四张声明表 `FIXTURE_INSTANCES`（phase182/183 专用夹具实例，覆盖恒 110）消除 21 条稳定假红，`tools/lib/launch-sandbox-instance.cjs` 加可选 `opts.env`（缺省字节级不变），`tools/suites/phase100-e2e.cjs` 只增断言加固；环 3 独占全量复跑 **110 套 / 3268 PASS / 0 FAIL / 4 SKIP**（exit 0，sha `aa6c0043…c08d3`），绿色新基线落 `docs/relay/l1-baseline-2026-12-08.md`（对 C23 真回归 0）。**但环 4 门禁未全绿**：用户 2026-12-08 模型裁决把权威 `docs/relay/relay-runtime.json` `spawn_command` 加了 `-Model auto`（8→10 参数），而门禁工具（HEAD 未改、环 4 写集禁改 tools/）仍硬编码裁决前形态 ⇒ `relay-wiring-check` `len_10_expected_8`、capture `.cjs` 218/13、capture `.ps1` 210/5（**非 C42 代码回归**）；其余 8 门禁全绿（fixture-guard 52/0 · GUI 自测 162/0 · regress-diff 185/0 · chain-guard 46/46 · typecheck/build RC0 · MCP 27 · 端口全零）。本环无权改 runtime.json / tools/ 无法诚实闭环 ⇒ 台账如实 `status=blocked`，交人工对齐门禁工具到裁决后形态（`docs/relay/stage-4-inventory.md` §2/§7）后翻 done。**未跑全量 L1 于环 4**（沿环 3 基线）· 链内零 git 写 · 零新增依赖 · MCP 恒 27 · 9223 未碰。开放项：`-Model auto` 门禁漂移（阻塞终态）· R-23 仓外夹具漂移 · AGENTS.md:63 三表文档滞后 · R-01 fail-closed 分支未验证。
 
 **当前状态（2026-12-08 · C40）**：接力链 C40「宿主写操作 click 四终态与事件落盘闭环取证（本地受控页，不碰真实站点）」四环收官（§5.189 / 第一百八十四阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_RELEASED`。

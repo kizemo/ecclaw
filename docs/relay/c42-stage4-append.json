@@ -1,0 +1,25 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "Stage 4: gate suite + closeout handoff (gates measured serial; blocked on -Model auto spawn_command gate drift)",
+    "session_id": "8f2e784b-2520-420f-97fe-39cf3f5b194c",
+    "model": "auto",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-inventory.md",
+      "README.md",
+      "task.md",
+      "docs/relay/c42-stage4-append.json",
+      "docs/relay/c42-stage4-done.json"
+    ]
+  },
+  "sessions_append": [
+    "8f2e784b-2520-420f-97fe-39cf3f5b194c"
+  ],
+  "notes_append": [
+    "stage4 gate suite (measured, serial, no concurrency): GREEN 8 = fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, pnpm typecheck RC0, pnpm build RC0, MCP 27, ports 9223/9231/9238/9245/9246/9247 all 0. RED 3, single shared root cause: user model ruling 2026-12-08 added '-Model auto' to the authoritative docs/relay/relay-runtime.json spawn_command (8->10 tokens after the double dash), but the gate tools (relay-wiring-check.cjs:275 expectedArgs, and capture selftest M1/E12/E13/N1 supervisor literals) are at HEAD unchanged and still hardcode the pre-ruling 8-token supervisor form => relay-wiring-check 'len_10_expected_8', capture .cjs 218/13, capture .ps1 210/5.",
+    "stage4 root-cause proof: at HEAD relay-runtime.json spawn_command has 8 args and all three gates pass (git show HEAD:docs/relay/relay-runtime.json); the red is 100% from the uncommitted working-tree edit that added '-Model auto'. NOT a C42 code regression. The three red gate tools are byte-identical to HEAD (git diff --stat HEAD -- tools/relay-wiring-check.cjs tools/relay-capture-encoding-selftest.ps1 tools/relay-capture-encoding-selftest.cjs is empty). Stage 4 write set forbids editing relay-runtime.json and tools/, so the gate cannot be honestly closed in this ring; per house rules write status=blocked, never fabricate green, never edit around the gate.",
+    "stage4 human fix to unblock: update relay-wiring-check.cjs expectedArgs from 8 to 10 (insert '-Model','auto' after the -Runtime value) and the capture selftest supervisor literals + arg-count (M1/E12/E13/N1), then re-run the three gates to ok checks=12 / >=231/0 / >=215/0, then flip ledger blocked->done through the gate (final-state transition is a human checkpoint). C42 substance (F-01 fixture mechanism + green L1 baseline 110/3268/0/4) already landed in rings 1-3.",
+    "stage4 honest scope: no full L1 re-run in stage 4 (house rule: rings 4 runs gate suites only, do not re-run the 110-suite L1); the green baseline is ring 3 measured. R-01 not claimed eliminated (crash site never reproduced, UI-ready fail-closed branch never fault-injected, registered unverified). R-23 still open out of chain scope. AGENTS.md:63 still says three tables while the runner now has four (SELF/ISOLATED/FIXTURE/REAL), chain forbidden to edit AGENTS.md. Zero git writes; MCP stays 27; 9223 never touched; the 5 pre-chain untracked files left untouched."
+  ]
+}

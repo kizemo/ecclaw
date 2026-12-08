@@ -1,0 +1,22 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "verdict": "F-01 confirmed (runner starts no fixture instance for phase182/183 -> 21 stable false reds per batch); R-01 NOT reproduced in this batch, single run or 3-instance contention probe -> judged an existing flake (no product defect evidence), ring 2 may only harden assertions; R-23 registered and NOT fixed in this chain",
+    "batch_counts": "110 suites / PASS=3244 / FAIL=21 / SKIP=5",
+    "batch_run_dir": "C:/Temp/ecclaw-verify/runs/2026-12-08T09-18-24-341Z-547288",
+    "batch_sha256": "4d491dbccd56749b0b39dd8bf6065033eda21305a83ca8cb2c596a0ca1061675",
+    "c23_baseline_sha256": "4be18d8f2718ca3f51eee42b30a2e83d11c5e931a9faeab7f09558e9ecd958e7",
+    "true_regression": 0,
+    "artifact": "docs/relay/stage-1-inventory.md"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "d92d0da9-75b3-402c-92dc-d97616eda195",
+  "ledger_docs_append": [
+    "docs/relay/stage-1-c41-inventory.md"
+  ],
+  "notes_append": [
+    "stage1 outcome: both C41 open items adjudicated and written to docs/relay/stage-1-inventory.md (C41 copy archived as docs/relay/stage-1-c41-inventory.md, original kept); zero product code and zero tool code changed in stage 1",
+    "stage1 ring-2 write set (proposal, each file maps to a C41 open item): tools/run-gui-suites.cjs (F-01 declarative fixture-instance family: phase182 -> ECCLAW_IMAGE_ASSISTANT_FIXTURE=1 @9245, phase183 -> ECCLAW_COMMERCE_PENALTY_FIXTURE=1 @9246, own user-data, default off, no change to the other 108 suites) + tools/lib/launch-sandbox-instance.cjs (F-01: ADD an optional per-instance env parameter only, default behaviour unchanged) + tools/suites/phase100-e2e.cjs (R-01: add-only assertion hardening - UI-ready gate, assert the click took effect, null-safe wb-back lookup; no relaxation of the existing 19 assertions)",
+    "stage1 honest scope: the 21 reds are environmental, not product regressions; no green baseline may be claimed until ring 3 lands docs/relay/l1-baseline-2026-12-08.md; R-23 (phase67 out-of-repo docx fixtures) stays open and is explicitly out of this chain's scope"
+  ]
+}
