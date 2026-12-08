@@ -1,0 +1,86 @@
+{
+  "goal": "L1 全量回归基线刷新与累积回归差分判定（C23 基线 → 当轮新基线）：① 环 1 零产品码取证，先实测复核 C23 全量基线件 C:/Temp/ecclaw-verify/c23-stage5/l1/gui-summary.txt 存在且逐套计数复算为 107 套 / PASS=3202 / FAIL=0 / SKIP=4 并记录其 sha256，同时实测确认仓内套件表不含真站套件（phase3s 与 phase3q 零命中）与跑批器 SELF/ISOLATED/REAL 三表划分的实际套件数，然后起一次全量跑批（node tools/run-gui-suites.cjs，独占跑批锁，禁止并发跑批，跑批窗口内禁止改应用数据），产出本轮 gui-summary.txt，用既有差分器 node tools/regress-diff.cjs 对 C23 基线与本轮 summary 逐套差分（带 --logs 指本轮 run 目录），逐条登记新增红点、SKIP 变化、套件增减与计数口径差异，并把每条红点按 AGENTS.md 红点归属三档初判为真回归 / 环境性 / 既有抖动 / 套件新增，只出证据与判定表，零产品码改动，产出 docs/relay/stage-1-inventory.md，若跑批因环境原因无法产出 summary 则如实记录并写 blocked，不得伪造基线；② 环 2 实施，只修环 1 判为真回归且属本仓可修的红点，改动面以最小闭环为准（每个改动文件都能对应到某条真回归），零新增依赖、MCP 工具数恒 27、不改既有工具名与签名、不跑真站套件、不动门禁阈值与白名单，若环 1 未证实任何真回归则写 blocked 停链并如实记录；③ 环 3 断言加固与受影响族 L0 复跑，只针对环 2 实际改过的族复跑并把脆弱断言（固定等待改轮询至多 3s 等期望状态、补期望状态断言）改为可机检口径，只增断言不放宽不删改既有断言，新增断言并入既有相关套件不新建重叠套件，受影响套件复跑必须 PASS 且 FAIL=0；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、跑批后 9223 无残留监听、当轮全量 L1 新基线落盘并记录逐套计数与 sha256；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.190 节与第 8 节与目录行 184 改 185 + task.md 第一百八十五阶段；不得把未跑或未跑全量写成已跑）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 工具面与 preload，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，不改用户真实 profile 数据，只读探针与临时产物只落 C:/Temp/ecclaw-verify。",
+  "plan_doc": "docs\\plan-relay-next37.md",
+  "stage_titles": "1. 取证裁定（C23 基线保全 + 全量跑批 + 逐套差分 + 红点归属初判，零产品码改动）; 2. 实施（只修判为真回归的红点，最小闭环）; 3. 断言加固与受影响族 L0 复跑（只增断言，不新建重叠套件）; 4. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/move + README 5.190 + task.md 第一百八十五阶段）",
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261208-161945",
+  "chain_tag": "1208-1619",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "current_stage": 1,
+  "max_stages": 4,
+  "started_at": "2026-12-08T16:19:48.472016+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "L1 全量回归基线刷新与累积回归差分判定（C23 基线 → 当轮新基线）：① 环 1 零产品码取证，先实测复核 C23 全量基线件 C:/Temp/ecclaw-verify/c23-stage5/l1/gui-summary.txt 存在且逐套计数复算为 107 套 / PASS=3202 / FAIL=0 / SKIP=4 并记录其 sha256，同时实测确认仓内套件表不含真站套件（phase3s 与 phase3q 零命中）与跑批器 SELF/ISOLATED/REAL 三表划分的实际套件数，然后起一次全量跑批（node tools/run-gui-suites.cjs，独占跑批锁，禁止并发跑批，跑批窗口内禁止改应用数据），产出本轮 gui-summary.txt，用既有差分器 node tools/regress-diff.cjs 对 C23 基线与本轮 summary 逐套差分（带 --logs 指本轮 run 目录），逐条登记新增红点、SKIP 变化、套件增减与计数口径差异，并把每条红点按 AGENTS.md 红点归属三档初判为真回归 / 环境性 / 既有抖动 / 套件新增，只出证据与判定表，零产品码改动，产出 docs/relay/stage-1-inventory.md，若跑批因环境原因无法产出 summary 则如实记录并写 blocked，不得伪造基线；② 环 2 实施，只修环 1 判为真回归且属本仓可修的红点，改动面以最小闭环为准（每个改动文件都能对应到某条真回归），零新增依赖、MCP 工具数恒 27、不改既有工具名与签名、不跑真站套件、不动门禁阈值与白名单，若环 1 未证实任何真回归则写 blocked 停链并如实记录；③ 环 3 断言加固与受影响族 L0 复跑，只针对环 2 实际改过的族复跑并把脆弱断言（固定等待改轮询至多 3s 等期望状态、补期望状态断言）改为可机检口径，只增断言不放宽不删改既有断言，新增断言并入既有相关套件不新建重叠套件，受影响套件复跑必须 PASS 且 FAIL=0；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、跑批后 9223 无残留监听、当轮全量 L1 新基线落盘并记录逐套计数与 sha256；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.190 节与第 8 节与目录行 184 改 185 + task.md 第一百八十五阶段；不得把未跑或未跑全量写成已跑）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 工具面与 preload，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，不改用户真实 profile 数据，只读探针与临时产物只落 C:/Temp/ecclaw-verify。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "Stage 1 evidence verdict: C23 baseline preservation + full L1 batch + per-suite diff + red-point attribution",
+      "session_id": "fbf5bad8-b7a6-4bac-b21e-74b2be1a04d2",
+      "model": "minimax/MiniMax-M3",
+      "verdict": "no true regression found",
+      "red_points_total": 27,
+      "true_regression": 0,
+      "new_baseline_counts": "110 suites / PASS=3228 / FAIL=27 / SKIP=5",
+      "new_baseline_sha256": "1c3603f636fbaa8553e42e3d727221a41cc0a11229b3fa2e720729b3a8eb60bd",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "status": "done",
+      "finished_at": "2026-12-08T17:08:33.0133921+08:00"
+    }
+  ],
+  "sessions": [
+    "fbf5bad8-b7a6-4bac-b21e-74b2be1a04d2"
+  ],
+  "notes": [
+    "stage1 baseline: C23 gui-summary verified 107 suites / PASS=3202 / FAIL=0 / SKIP=4 sha256=4be18d8f2718ca3f51eee42b30a2e83d11c5e931a9faeab7f09558e9ecd958e7 (source file untouched)",
+    "stage1 batch: run 2026-12-08T08-23-14-979Z-108996 -> 110 suites / PASS=3228 / FAIL=27 / SKIP=5 summary sha256=1c3603f636fbaa8553e42e3d727221a41cc0a11229b3fa2e720729b3a8eb60bd",
+    "stage1 scope: zero product-code changes; real-site suites phase3s/phase3q zero hits in repo; runner three-table split SELF=13 ISOLATED=6 REAL=91 total=110; one full batch, no concurrent batch",
+    "stage1 outcome: chain blocked on purpose - 27 reds = 6 batch-window flakes (phase100) + 21 fixture-env reds (phase182/183, new suites) + 1 PASS-count drift (phase67, ENV_MISS); artifact docs/relay/stage-1-inventory.md holds the full evidence and per-suite table"
+  ],
+  "blocked_on": [
+    "stage 2 has no in-scope work: stage 1 proved 0 true regressions, so per the target book section 2 fallback the chain writes blocked and stops instead of inventing a change surface",
+    "R-01 phase100-e2e.cjs 6 reds in the full batch only (TypeError: Cannot read properties of null reading disabled); single-run P19/F0 and SELF-family batch P19/F0 -> existing flake; next batch should reproduce it under full-batch context before any product change",
+    "R-02..R-08 phase182-image-assistant-e2e.cjs 7 reds: runner starts no ECCLAW_IMAGE_ASSISTANT_FIXTURE=1 instance (suite needs CDP 9245); fixture re-run P14/F0 -> environmental",
+    "R-09..R-22 phase183-commerce-penalty-e2e.cjs 14 reds: runner starts no ECCLAW_COMMERCE_PENALTY_FIXTURE=1 instance (suite needs CDP 9246); fixture re-run P17/F0 -> environmental",
+    "R-23 phase67-e2e.cjs PASS 17->8 with FAIL constant 0: out-of-repo docx fixture path drifted, ENV_MISS exempt; next batch should move that fixture in-repo",
+    "F-01 harness gap for the next batch: tools/run-gui-suites.cjs injects no fixture instance for phase182/phase183, so every full L1 batch reproduces 21 false reds and no green baseline can be landed (fix: dedicated fixture instances with env + CDP 9245/9246 + own user-data, or move both suites out of the L1 batch scope)"
+  ],
+  "status": "blocked",
+  "next_session_id": "",
+  "updated_at": "2026-12-08T17:08:33.0630675+08:00"
+}
