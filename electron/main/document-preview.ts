@@ -310,6 +310,34 @@ function loadPdfjs(): PdfjsModule {
 }
 
 /**
+ * pdfjs 资源目录 URL（cmaps / standard_fonts）。
+ * 开发态与打包态都以 app.getAppPath() 为根：打包后 = <install>/resources/app，
+ * node_modules 随包（asar:false），同一表达式通吃。
+ * pdfjs 的 getFactoryUrlProp 要求 baseUrl 以 "/" 结尾，Windows 反斜杠结尾会被拒 ⇒ 统一正斜杠。
+ */
+function pdfjsResourceUrl(kind: 'cmaps' | 'standard_fonts'): string {
+  return path.join(app.getAppPath(), 'node_modules', 'pdfjs-dist', kind).replace(/\\/g, '/') + '/'
+}
+
+/**
+ * PDF 打开参数的唯一构造入口：文本抽取与位图渲染两条路径共用（防止只改一条）。
+ * C39：中文 PDF 若依赖预定义 CMap（如 UniGB-UCS2-H），不配 cMapUrl 时文本抽取为空、渲染空白
+ * （环 1 零依赖探针实测）；standardFontDataUrl 统一未内嵌标准字体的字形来源。
+ * 资源全部来自随包 pdfjs-dist，零联网、零新增依赖。
+ */
+function pdfDocumentOptions(data: Uint8Array): Record<string, unknown> {
+  return {
+    data,
+    isEvalSupported: false,
+    useSystemFonts: false,
+    verbosity: 0,
+    cMapUrl: pdfjsResourceUrl('cmaps'),
+    cMapPacked: true,
+    standardFontDataUrl: pdfjsResourceUrl('standard_fonts')
+  }
+}
+
+/**
  * 页面画了多少张图片（按绘制指令数，同一张图重复绘制只算一张）。
  * 只在**整页抽不出文字**时才调用：那多半是扫描件 / 纯图示页，
  * 不说一声 agent 会把「没字」误判成解析失败（与第六十三阶段的截断提示同一思路）。
@@ -8605,7 +8633,7 @@ export async function previewDocument(input: DocumentPreviewInput): Promise<Docu
     const data = new Uint8Array(fs.readFileSync(resolved))
     // catalog 的 /Lang 与 /ViewerPreferences 必须先扫：pdfjs 会把 data 的底层缓冲区转移走
     const catalogLines = pdfCatalogInfoLines(data)
-    const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise
+    const doc = await pdfjs.getDocument(pdfDocumentOptions(data)).promise
     const total = doc.numPages
     // 文档元数据（Info 字典）→ 置顶一行（没有 getMetadata 的实现就跳过）
     const infoLine = await pdfMetadataLine(doc)
@@ -8746,7 +8774,7 @@ export interface DocumentPageImageInput {
 async function openPdfDoc(filePath: string): Promise<PdfDocument> {
   const pdfjs = loadPdfjs()
   const data = new Uint8Array(fs.readFileSync(filePath))
-  return pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise
+  return pdfjs.getDocument(pdfDocumentOptions(data)).promise
 }
 
 /** 把 PDF 的某一页渲染成 PNG（只给界面看；agent 读文本即可） */

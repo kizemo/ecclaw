@@ -152,6 +152,35 @@ async function main() {
   const plainCh = await preview(`${W}/plainchart.xlsx`, 'plainchart.xlsx')
   record('红线 · 普通图逐字不变', !plainCh.includes('[图表类型]') && !plainCh.includes('[图表标签]') && plainCh.includes('[图表系列] 销售额: 1月=120, 2月=150, 3月=180'))
 
+  /* ---------- 10) C39 · PDF 中文（pdfjs cmaps / standard_fonts） ---------- */
+  // 夹具在仓外（C:/Temp/c39-probe/，由 make-fixtures.mjs 离线生成），不进仓库。
+  // 只增断言：既有的第 1–9 段一行未动。
+  const C39_CJK = 'C:/Temp/c39-probe/cjk-cid.pdf'
+  if (!fs.existsSync(C39_CJK)) {
+    record('C39 · 仓外中文夹具存在（cjk-cid.pdf）', false, `missing=${C39_CJK}`)
+  } else {
+    record('C39 · 仓外中文夹具存在（cjk-cid.pdf）', true, C39_CJK)
+    // 预定义 CMap（/UniGB-UCS2-H）且不内嵌字体：没有 cMapUrl 时 pdfjs 抽不出字符串。
+    const cjk = await preview(C39_CJK, 'cjk-cid.pdf')
+    record('C39 · 预定义 CMap 中文 PDF 抽出中文', cjk.includes('中文'), JSON.stringify(cjk))
+    record('C39 · 中文 PDF 页定位标记在位', cjk.includes('[第 1 页]'), JSON.stringify(cjk))
+  }
+  // 非中文样本逐字不变：与改动前基线（环 1 探针 current 列 = 改动前产品配置）逐字相等。
+  // 基线取自真实 app → MCP 全链路的预览输出（三页全文 + 页面尺寸行）。
+  const C39_PLAIN_BASELINE =
+    '[页面尺寸] A4 纵向(595×842pt) · 共 3 页\n[第 1 页]\nPHASE4F PAGE ONE\n\n[第 2 页]\nPHASE4F PAGE TWO\n\n[第 3 页]\nPHASE4F PAGE THREE'
+  record('C39 · 非中文样本逐字不变（plain.pdf 基线）', plain === C39_PLAIN_BASELINE, JSON.stringify(plain))
+  // 静态：三条 pdfjs 配置键齐全，且文本/位图两条路径共用同一 options 构造。
+  const SRC = path.join(__dirname, '..', '..', 'electron', 'main', 'document-preview.ts')
+  const srcText = fs.readFileSync(SRC, 'utf8')
+  record('C39 · pdfjs 配置三键齐全（cMapUrl/cMapPacked/standardFontDataUrl）',
+    srcText.includes('cMapUrl') && srcText.includes('cMapPacked') && srcText.includes('standardFontDataUrl'))
+  const callSites = srcText.split(/\r?\n/).filter((l) => l.includes('pdfjs.getDocument('))
+  record('C39 · 两处 getDocument 均取自同一 options 构造',
+    callSites.length === 2 && callSites.every((l) => l.includes('pdfDocumentOptions(')),
+    JSON.stringify(callSites))
+  record('C39 · 无裸 getDocument({...}) 字面量', !/pdfjs\.getDocument\(\s*\{/.test(srcText))
+
   console.log(`phase50 e2e: ${n - fails}/${n} 通过`)
   child.kill()
   process.exit(fails ? 1 : 0)
