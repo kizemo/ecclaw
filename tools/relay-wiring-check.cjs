@@ -272,8 +272,11 @@ function checkWiring(options) {
   pushCheck(checks, 'spawn_command_shape', true)
 
   const repoSlash = normalizeSlashes(repo).replace(/\/+$/, '')
+  // 2026-12-08 user model ruling: the authoritative spawn_command carries
+  // "-Model auto" after the runtime flag, so the driver needs ten tokens.
   const expectedArgs = [
     '-Runtime', DEFAULT_RUNTIME,
+    '-Model', 'auto',
     '-PromptFile', repoSlash + '/' + DEFAULT_PROMPT_REL,
     '-WorkspaceDir', repoSlash,
     '-Execute', '-AdoptLock'

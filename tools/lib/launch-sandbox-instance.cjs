@@ -43,6 +43,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  * @param {string} [opts.userDataDir] 隔离的 --user-data-dir（不传 = 用默认 profile）
  * @param {string} [opts.localPackagesDir] 平台包目录（透传给主进程）
  * @param {number} [opts.timeoutMs] 启动脚本超时
+ * @param {object} [opts.env] **只给这一个实例**追加的环境变量（C42 · F-01）
+ *   不传 ⇒ 行为与从前逐字不变（实例继承跑批器进程环境）。
+ *   传了 ⇒ 只有这个实例带这些变量，**不污染**跑批器进程环境，
+ *   也不外溢到别的实例（REAL / ISOLATED 族实例不受影响）。
  * @returns {{ pid: number, port: number, desktopName: string, userDataDir: string }}
  */
 function launchSandboxInstance(opts) {
@@ -54,6 +58,12 @@ function launchSandboxInstance(opts) {
 
   // 主进程读这个环境变量决定去哪找平台包；CreateProcess(env=NULL) 继承本进程环境 → 设这里即可透传
   if (opts.localPackagesDir) process.env.ECCLAW_LOCAL_PACKAGES_DIR = opts.localPackagesDir
+
+  // C42 · F-01：**单实例** env 注入（可选）。
+  // 启动器 start-sandbox-electron.ps1 用 CreateProcess(env=NULL) ⇒ Electron 继承
+  // 这个 powershell 子进程的环境 ⇒ 把变量放进子进程 env 即等于「只给这一个实例」。
+  // 不传 opts.env 时 env 为 undefined ⇒ 子进程继承父环境（行为与从前逐字不变）。
+  const envOverride = opts.env && typeof opts.env === 'object' ? { ...process.env, ...opts.env } : undefined
 
   const args = [
     '-ExecutionPolicy',
@@ -77,7 +87,8 @@ function launchSandboxInstance(opts) {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: opts.timeoutMs || 120000,
       windowsHide: true,
-      maxBuffer: PS_MAX_BUFFER
+      maxBuffer: PS_MAX_BUFFER,
+      env: envOverride
     })
   } catch (e) {
     const stderrText = decodePsStderr(e)

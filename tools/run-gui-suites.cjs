@@ -21,6 +21,11 @@
  *             连**真实 profile** 实例：优先复用用户已开着的 9223；没有就自己起一个
  *             真实 profile 的虚拟桌面实例（端口 9238，避开用户的 9223），跑完必须停。
  *
+ *   FIXTURE   声明式夹具实例族（C42 · F-01）—— 套件需要**产品启动期**的夹具钩子
+ *             （主进程启动时读 env），REAL / ISOLATED 实例都不带这些变量 ⇒ 夹具不可达。
+ *             每条声明 = 套件（按 suiteKey 前缀匹配）+ 该实例专属 env + 独立 CDP 端口
+ *             + 独立 user-data ⇒ 只有该实例带夹具 env，不外溢到别的实例。
+ *
  * 判读铁律：某套件 PASS 突然掉到 2~3 且 rc=2（日志 FATAL 在第 2~3 条断言）=
  * **环境缺夹具**，不是产品缺陷 → 先看日志首条 FATAL 的报错文案。
  * ---------------------------------------------------------------------------
@@ -83,6 +88,26 @@ const SELF = [
 /** 隔离 profile 共享实例族（自己造夹具；跑批器起一个隔离实例给全族连） */
 const ISOLATED = [
   'phase88', 'phase89', 'phase92-gui', 'phase93-gui', 'phase93-r2-gui', 'phase94-snap'
+]
+
+/**
+ * 声明式夹具实例族（C42 · F-01）。
+ *
+ * **为什么必须有第四张表**：产品侧两个夹具钩子在**主进程启动时**读 env，默认关 ——
+ *   - electron/main/browser-image-assistant.ts:76  `ECCLAW_IMAGE_ASSISTANT_FIXTURE !== '1'`
+ *   - electron/main/browser-commerce-penalty.ts:71  `ECCLAW_COMMERCE_PENALTY_FIXTURE !== '1'`
+ * REAL 族实例（9223 / 9238）**不注入**这两个变量 ⇒ phase182 / phase183 连的是普通实例
+ * ⇒ 夹具页不可达 ⇒ 每轮全量稳定复现 21 条**环境性假红**（C41 / C42 环 1 取证）。
+ *
+ * 口径（覆盖不减 · 产品码零改动）：
+ *   - 每条声明 = 一个专用实例：**专属 env + 独立 CDP 端口 + 独立 user-data**；
+ *   - 只有该实例带夹具 env ⇒ REAL / ISOLATED 实例与用户真实 profile **一律不受影响**；
+ *   - 夹具 env 只在**这个实例**里生效 ⇒ 产品侧钩子默认仍关（生产行为零变化）；
+ *   - 急停开关：`ECCLAW_FIXTURE_INSTANCES=0` ⇒ 跳过本族（并显著告警「预期红」）。
+ */
+const FIXTURE_INSTANCES = [
+  { key: 'phase182', env: { ECCLAW_IMAGE_ASSISTANT_FIXTURE: '1' }, port: 9245 },
+  { key: 'phase183', env: { ECCLAW_COMMERCE_PENALTY_FIXTURE: '1' }, port: 9246 }
 ]
 
 /**
@@ -574,6 +599,24 @@ function suiteKey(file) {
   return file.replace(/-e2e\.cjs$/, '')
 }
 
+/**
+ * 套件属于哪个夹具实例声明（C42 · F-01）。
+ *
+ * 匹配口径：suiteKey 与声明 key **逐字相等**，或 suiteKey 以 `key + '-'` 开头
+ * （`phase182-image-assistant-e2e.cjs` → suiteKey `phase182-image-assistant`
+ *  ⇒ 命中声明 key `phase182`）。
+ *
+ * @param {string} file 套件文件名
+ * @returns {object|null} 命中的声明（未命中 = null）
+ */
+function fixtureEntryFor(file) {
+  const key = suiteKey(file)
+  for (const entry of FIXTURE_INSTANCES) {
+    if (key === entry.key || key.startsWith(entry.key + '-')) return entry
+  }
+  return null
+}
+
 /* ---------------- 纯函数（C15：提升到模块顶层，供 tools/run-gui-suites-selftest.cjs require） ---------------- */
 
 /**
@@ -802,9 +845,16 @@ async function main() {
   if (args.includes('--list')) {
     const self = all.filter((f) => SELF.includes(suiteKey(f)))
     const iso = all.filter((f) => ISOLATED.includes(suiteKey(f)))
-    const real = all.filter((f) => !SELF.includes(suiteKey(f)) && !ISOLATED.includes(suiteKey(f)))
+    const fix = all.filter((f) => !!fixtureEntryFor(f))
+    const real = all.filter(
+      (f) =>
+        !SELF.includes(suiteKey(f)) &&
+        !ISOLATED.includes(suiteKey(f)) &&
+        !fixtureEntryFor(f)
+    )
     console.log(`SELF(${self.length}): ${self.map(suiteKey).join(', ')}`)
     console.log(`ISOLATED(${iso.length}): ${iso.map(suiteKey).join(', ')}`)
+    console.log(`FIXTURE(${fix.length}): ${fix.map(suiteKey).join(', ')}`)
     console.log(`REAL(${real.length}): ${real.map(suiteKey).join(', ')}`)
     return
   }
@@ -843,29 +893,39 @@ async function main() {
     `${path.join(dirs.runDir, 'gui-summary.txt')} --logs=${dirs.runDir}`
   )
 
-  // `--only=self|isolated|real` 只跑一张表（第一百三十阶段：分表补跑时省时间）
+  // `--only=self|isolated|real|fixture` 只跑一张表（第一百三十阶段：分表补跑时省时间）
   const onlyArg = args.find((a) => a.startsWith('--only='))
-  const only = onlyArg ? onlyArg.slice('--only='.length) : ''
+  const onlyRaw = onlyArg ? onlyArg.slice('--only='.length) : ''
+  // 未知取值按「不限表」处理（与从前一致：老用法只有三种合法值，别的值等于全跑）
+  const only = ['self', 'isolated', 'real', 'fixture'].includes(onlyRaw) ? onlyRaw : ''
 
-  const selfSuites = only === 'real' || only === 'isolated'
+  const selfSuites = only && only !== 'self'
     ? []
     : all.filter((f) => SELF.includes(suiteKey(f)) && match(f))
-  const isoSuites = only === 'self' || only === 'real'
+  const isoSuites = only && only !== 'isolated'
     ? []
     : all.filter((f) => ISOLATED.includes(suiteKey(f)) && match(f))
-  const realSuites = only === 'self' || only === 'isolated'
+  // 夹具实例族（C42 · F-01）：从 REAL 族**移出**，改由专用实例承载
+  const fixtureSuites = only && only !== 'fixture'
+    ? []
+    : all.filter((f) => !!fixtureEntryFor(f) && match(f))
+  const realSuites = only && only !== 'real'
     ? []
     : all.filter(
-        (f) => !SELF.includes(suiteKey(f)) && !ISOLATED.includes(suiteKey(f)) && match(f)
+        (f) =>
+          !SELF.includes(suiteKey(f)) &&
+          !ISOLATED.includes(suiteKey(f)) &&
+          !fixtureEntryFor(f) &&
+          match(f)
       )
 
-  if (!selfSuites.length && !isoSuites.length && !realSuites.length) {
+  if (!selfSuites.length && !isoSuites.length && !fixtureSuites.length && !realSuites.length) {
     console.error('没有匹配的套件：' + picked.join(', '))
     process.exit(2)
   }
 
   // 本轮「计划跑」与「实际跑」（C16 · C15-F4 数据源）
-  const selectedSuites = [...selfSuites, ...isoSuites, ...realSuites]
+  const selectedSuites = [...selfSuites, ...isoSuites, ...fixtureSuites, ...realSuites]
   const ranSuites = []
 
   /* ★ 夹具世代 preflight（C18 · Stage 1 §8.1）
@@ -1054,6 +1114,93 @@ async function main() {
     }
   }
 
+  /* ---- ②' 夹具实例族（C42 · F-01）：每个声明起一个专用实例 ----
+   *
+   * 契约（与 ISOLATED 族同构，差别只在「env 只给这一个实例」）：
+   *   ① 端口预检（绝不碰 9223）→ 起实例（专属 env + 独立端口 + 独立 user-data）；
+   *   ② 等 CDP 目标就绪（套件自带的 findTarget 只有 16 s 窗口 ⇒ 起完必须等）；
+   *   ③ 套件环境 = baseEnv + 声明 env + ECCLAW_CDP_PORT=该实例端口；
+   *   ④ 收尾：停进程 + 等端口释放 + 残留告警（环境态，不计红）；
+   *   ⑤ 起实例失败 ⇒ **fail-closed**：该族套件记红（不得静默跳过，否则又是假绿）。
+   */
+  const fixtureDisabled = String(process.env.ECCLAW_FIXTURE_INSTANCES || '').trim() === '0'
+  if (fixtureSuites.length && fixtureDisabled) {
+    console.log(
+      '!! 夹具实例族已关闭（ECCLAW_FIXTURE_INSTANCES=0）⇒ 跳过本族套件' +
+      `（${fixtureSuites.map((f) => suiteKey(f)).join(', ')} 预期红：夹具钩子未启用）`
+    )
+  }
+  for (const entry of FIXTURE_INSTANCES) {
+    const suites = fixtureSuites.filter((f) => fixtureEntryFor(f) === entry)
+    if (!suites.length) continue
+    if (fixtureDisabled) continue
+    const {
+      launchSandboxInstance,
+      stopSandboxInstance,
+      resetTempDir,
+      waitForCdpTarget
+    } = require(path.join(LIB_DIR, 'launch-sandbox-instance.cjs'))
+    const userData = path.join(
+      process.env.ECCLAW_TEMP_ROOT || 'C:/Temp/ecclaw-verify',
+      `l1-fixture-${entry.key}-userdata`
+    )
+    let pid = 0
+    console.log(
+      `\n===== 夹具实例族 ${entry.key} @${entry.port}` +
+      `（env: ${Object.keys(entry.env).join(', ')} · 独立 user-data） =====`
+    )
+    try {
+      // 开跑前端口占用预检（上一轮残留会静默抢走端口 → 夹具实例绑不上 → 假红）
+      await precleanPort(entry.port, `夹具实例自起前 ${entry.key}`, { record: recordPortResidue })
+      resetTempDir(userData)
+      pid = launchSandboxInstance({
+        port: entry.port,
+        desktopName: 'ecclaw-t' + entry.port,
+        downloadsDir: process.env.ECCLAW_DOWNLOADS_DIR || '',
+        userDataDir: userData,
+        // 只给这一个实例的 env（不污染跑批器进程环境、不外溢到 REAL / ISOLATED 实例）
+        env: {
+          ...entry.env,
+          ECCLAW_SANDBOX: '1',
+          ECCLAW_LOCAL_PACKAGES_DIR: baseEnv.ECCLAW_LOCAL_PACKAGES_DIR
+        }
+      }).pid
+      // 等渲染层就绪（套件自带的 CDP 目标等待只有 16 s ⇒ 起完必须等）
+      await waitForCdpTarget(entry.port, 'out/renderer/index.html', { timeoutMs: 90000 })
+      for (const f of suites) {
+        const env = { ...baseEnv, ...entry.env, ECCLAW_CDP_PORT: String(entry.port) }
+        console.log(`\n===== ${f}（夹具实例 @${entry.port}） =====`)
+        finishSuite(f, [execSuite(f, env, [])], null)
+      }
+    } catch (e) {
+      // fail-closed：实例起不来 ⇒ 该族套件记红并写明原因（不静默跳过）
+      const msg = e && e.message ? String(e.message) : String(e)
+      console.log(`!! 夹具实例 ${entry.key} @${entry.port} 不可用：${msg}`)
+      for (const f of suites) {
+        finishSuite(
+          f,
+          [
+            {
+              pass: 0,
+              fail: 1,
+              skip: 0,
+              rc: 2,
+              out: `[*] FAIL 夹具实例不可用（${entry.key} @${entry.port}）：${msg}\n`,
+              timedOut: false
+            }
+          ],
+          null
+        )
+      }
+    } finally {
+      if (pid) {
+        stopSandboxInstance(pid)
+        const rel = await releasePortWithFallback(entry.port)
+        recordPortResidue(rel, `夹具族收尾 ${entry.key}`)
+      }
+    }
+  }
+
   /* ---- ③ 真实 profile 族：连真实实例（优先复用用户的 9223） ---- */
   let realPid = 0
   let realPort = USER_CDP_PORT
@@ -1226,6 +1373,9 @@ module.exports = {
   DEFAULT_LOG_ROOT,
   buildRunScope,
   writeRunScope,
+  // C42 · F-01：声明式夹具实例族（纯函数 / 可注入 ⇒ 自测不起 Electron）
+  FIXTURE_INSTANCES,
+  fixtureEntryFor,
   // C18 · 夹具世代 preflight 接入点（纯函数 / 可注入 ⇒ 自测不起 Electron）
   detectFixturePorts,
   // C17 · 端口释放核验（纯函数 / 可注入 ⇒ 自测不起 Electron）

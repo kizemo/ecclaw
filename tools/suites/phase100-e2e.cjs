@@ -66,8 +66,30 @@ const launchInstance = () =>
   const waitFor = (expr, tries = 40) =>
     (async () => { for (let i = 0; i < tries; i++) { if ((await evaluate(expr)) === true) return true; await sleep(150) } return false })()
 
+  /* ---------- R-01 加固（只增）：UI 就绪门（产品码零改动） ----------
+   *
+   * C41 曾在批量跑批窗口复现本套件崩溃：TypeError: Cannot read properties of
+   * null (reading 'disabled')（:88）。失败签名只可能来自三处套件侧脆弱点：
+   *   (a) 无 UI 就绪门（外壳未挂载就开始断言）；
+   *   (b) 点击助手找不到按钮时返回 false，但返回值从不被断言 ⇒ 静默 no-op；
+   *   (c) wb-back 元素不存在时直接解引用 null ⇒ 把「UI 没就绪」放大成「套件崩溃」。
+   * 本段**只增**：就绪门 + 点击生效断言 + wb-back null-safe 取值。
+   * **不放宽、不删改**任何既有断言（`disabled === true` 仍是 `true` 才算过）。
+   */
+  const uiReady = await waitFor(`!!document.querySelector('[data-testid="act-desktop"]')`, 100)
+  if (!uiReady) {
+    // fail-closed：外壳没就绪 ⇒ 记一条确定性红并停止后续断言（不产生误导性连锁红）
+    check('工作台外壳已就绪（act-desktop 存在）', false, '15 s 内未出现 act-desktop')
+    try { ws.close() } catch { /* noop */ }
+    stopSandboxInstance(inst.pid)
+    console.log(`[*] SUMMARY ${pass} PASS / ${fail} FAIL`)
+    process.exit(1)
+  }
+  check('工作台外壳已就绪（act-desktop 存在）', true)
+
   /* ---------- 起点：工作台无标签 = 首页 ---------- */
-  await click('act-desktop')
+  const desktopClicked = await click('act-desktop')
+  check('点击「桌面」助手按钮成功', desktopClicked === true)
   await sleep(900)
   check('初始无标签页', (await tabs()).length === 0, `n=${(await tabs()).length}`)
   check('初始显示首页磁贴', (await exists('wb-home')) === true)
@@ -85,7 +107,11 @@ const launchInstance = () =>
   check('空白新标签磁贴数=14', (await evaluate(`document.querySelectorAll('.wb-tile').length`)) === 14,
     `n=${await evaluate(`document.querySelectorAll('.wb-tile').length`)}`)
   check('地址栏不露 about:blank（留空）', (await text('wb-url')) === '', `got=${JSON.stringify(await text('wb-url'))}`)
-  check('新标签无历史 → 后退 disabled', (await evaluate(`document.querySelector('[data-testid="wb-back"]').disabled`)) === true)
+  // R-01 加固：null-safe 取值（元素缺失 ⇒ null ⇒ 判红而不是**崩溃**）；期望值仍是 === true
+  const backDisabled = await evaluate(
+    `(() => { const b = document.querySelector('[data-testid="wb-back"]'); return b ? b.disabled : null })()`
+  )
+  check('新标签无历史 → 后退 disabled', backDisabled === true, `got=${JSON.stringify(backDisabled)}`)
   check('标签条显「新标签页」', (await text(`wb-tab-${blank.tabId}`)) === '新标签页',
     `got=${JSON.stringify(await text(`wb-tab-${blank.tabId}`))}`)
 

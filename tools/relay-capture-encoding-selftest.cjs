@@ -776,7 +776,7 @@ function main() {
     try { runtimeJson = JSON.parse(fs.readFileSync(runtimeJsonPath, 'utf8')) } catch { runtimeJson = null }
     check(g, 'the run time descriptor is readable json',
       runtimeJson !== null && typeof runtimeJson === 'object', runtimeJsonPath)
-    const expectSpawnCommand = 'node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+    const expectSpawnCommand = 'node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
     check(g, 'the spawn command of the descriptor is the supervisor form, byte for byte',
       runtimeJson !== null && runtimeJson.spawn_command === expectSpawnCommand,
       runtimeJson === null ? '' : runtimeJson.spawn_command)
@@ -800,15 +800,15 @@ function main() {
       .split('{RUNTIME}').join('cc-haha')
       .replace(/\\/g, '/')
     const expectRendered = 'node ' + repoSlash +
-      '/tools/relay-supervisor.cjs -- -Runtime cc-haha -PromptFile ' +
+      '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile ' +
       repoSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' +
       repoSlash + ' -Execute -AdoptLock'
     check(g, 'the rendered run time command is the supervisor form',
       rendered === expectRendered, rendered)
     check(g, 'the rendered run time command names the supervisor of this repo',
       fs.existsSync(path.join(__dirname, 'relay-supervisor.cjs')), '')
-    check(g, 'the driver arguments after the double dash are the eight the driver needs',
-      rendered.split(' -- ')[1] === '-Runtime cc-haha -PromptFile ' + repoSlash +
+    check(g, 'the driver arguments after the double dash are the ten the driver needs',
+      rendered.split(' -- ')[1] === '-Runtime cc-haha -Model auto -PromptFile ' + repoSlash +
         '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + repoSlash + ' -Execute -AdoptLock',
       rendered.split(' -- ')[1])
   }
