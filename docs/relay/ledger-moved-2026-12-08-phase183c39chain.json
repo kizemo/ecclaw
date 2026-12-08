@@ -1,0 +1,112 @@
+{
+  "goal": "C39 = 文档预览 PDF 中文能力取证与补全（对齐达笔 3.0.28 随包的 CJK cmaps 与 standard_fonts）：① 环 1 零产品码取证，用零依赖探针在 C:/Temp/c39-probe 复现 ecclaw 当前 pdfjs getDocument 配置（data、isEvalSupported:false、useSystemFonts:false、verbosity:0，且无 cMapUrl 与 standardFontDataUrl）在含中文且字体未内嵌的 PDF 样本上的文本抽取与位图渲染缺口，核对 pdfjs-dist 6.5.438 的 cmaps 与 standard_fonts 在 node_modules 与打包产物中的可达路径，逐件裁定最小可行边界、确切写集与可机检验收判据并产出 docs/relay/stage-1-inventory.md；② 环 2 实施，仅改 electron/main/document-preview.ts 为 pdfjs 配置 cMapUrl、cMapPacked、standardFontDataUrl（文本与位图两条路径共用同一配置），资源解析兼容开发态与打包态，零新增依赖、MCP 工具数恒 27、不改 IPC 契约；若环 1 证伪缺口则写 blocked 停链并如实记录，不得为凑绿伪造样本或放宽判定；③ 环 3 断言与回归，向环 1 定名的既有 document/PDF 预览族套件只增断言（用 C:/Temp 离线中文 PDF 夹具，断言抽取文本含预期中文、非中文样本逐字不变、配置生效），不放宽、不删改既有断言；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、9223 listeners 0；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.188 节与第 8 节与目录行 182 改 183 + task.md 第一百八十三阶段；不跑全量 L1）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 面，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰。",
+  "plan_doc": "docs\\plan-relay-next35.md",
+  "stage_titles": "1. 取证裁定（复现 PDF 中文缺口 + cmaps/standard_fonts 可达性 + 写集与判据登记）; 2. 实施（document-preview.ts 配置 cMapUrl/standardFontDataUrl + 打包资源兜底）; 3. 断言与回归（既有 PDF/文档套件只增断言 + C:/Temp 中文夹具）; 4. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/move + README 5.188 + task.md 第一百八十三阶段）",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261207-212150",
+  "chain_tag": "1207-2121",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-07T21:21:51.2726228+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C39 = 文档预览 PDF 中文能力取证与补全（对齐达笔 3.0.28 随包的 CJK cmaps 与 standard_fonts）：① 环 1 零产品码取证，用零依赖探针在 C:/Temp/c39-probe 复现 ecclaw 当前 pdfjs getDocument 配置（data、isEvalSupported:false、useSystemFonts:false、verbosity:0，且无 cMapUrl 与 standardFontDataUrl）在含中文且字体未内嵌的 PDF 样本上的文本抽取与位图渲染缺口，核对 pdfjs-dist 6.5.438 的 cmaps 与 standard_fonts 在 node_modules 与打包产物中的可达路径，逐件裁定最小可行边界、确切写集与可机检验收判据并产出 docs/relay/stage-1-inventory.md；② 环 2 实施，仅改 electron/main/document-preview.ts 为 pdfjs 配置 cMapUrl、cMapPacked、standardFontDataUrl（文本与位图两条路径共用同一配置），资源解析兼容开发态与打包态，零新增依赖、MCP 工具数恒 27、不改 IPC 契约；若环 1 证伪缺口则写 blocked 停链并如实记录，不得为凑绿伪造样本或放宽判定；③ 环 3 断言与回归，向环 1 定名的既有 document/PDF 预览族套件只增断言（用 C:/Temp 离线中文 PDF 夹具，断言抽取文本含预期中文、非中文样本逐字不变、配置生效），不放宽、不删改既有断言；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、9223 listeners 0；台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 第 5.188 节与第 8 节与目录行 182 改 183 + task.md 第一百八十三阶段；不跑全量 L1）；⑤ 贯穿全链硬约束：不改 docs/relay 下 ps1、AGENTS.md、CLAUDE.md、docs/relay/relay-runtime.json、画布与 MCP 面，零新增依赖，禁 git add -A 与 git add .，链环不做 git 写，5 个链前遗留 untracked 不提交也不删，9223 全程不碰。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "Stage 1: evidence adjudication (PDF CJK gap + cmaps/standard_fonts reachability + write set)",
+      "deliverable": "docs/relay/stage-1-inventory.md",
+      "acceptance": "CJK CMap gap reproduced by zero-dep probe; resource reachability in dev and packaged tree verified; stage 2/3 write set and machine-checkable acceptance registered",
+      "status": "done",
+      "finished_at": "2026-12-07T21:29:06.7907938+08:00"
+    },
+    {
+      "id": 2,
+      "title": "Stage 2: implementation (document-preview.ts cMapUrl/cMapPacked/standardFontDataUrl shared by text and bitmap paths)",
+      "deliverable": "docs/relay/stage-2-inventory.md",
+      "acceptance": "electron/main/document-preview.ts configures cMapUrl/cMapPacked/standardFontDataUrl shared by text and bitmap paths; dev and packaged resource resolution verified; typecheck RC0",
+      "status": "done",
+      "finished_at": "2026-12-07T21:41:35.1823111+08:00"
+    },
+    {
+      "id": 3,
+      "title": "Stage 3: assertions and regression (existing PDF/document preview suite, additions only + offline Chinese PDF fixtures)",
+      "deliverable": "docs/relay/stage-3-inventory.md",
+      "acceptance": "only assertions added to the existing PDF/document preview suite named in stage 1 (tools/suites/phase50-e2e.cjs); Chinese sample extraction contains the expected CJK text; non-Chinese sample text unchanged; the pdfjs configuration is observed to be in effect; no existing assertion relaxed, deleted or rewritten; fixtures stay outside the repository",
+      "status": "done",
+      "finished_at": "2026-12-08T01:34:17.9277699+08:00"
+    },
+    {
+      "id": 4,
+      "title": "Stage 4: gates green and closing handover",
+      "deliverable": "docs/relay/stage-4-inventory.md",
+      "acceptance": "every gate in the TARGET line is green and recorded, README section 5.188 and section 8 updated, task.md stage 183 written, two ledger patches committed, lock released",
+      "status": "done",
+      "finished_at": "2026-12-08T02:04:34.0978784+08:00"
+    }
+  ],
+  "sessions": [
+    "80117946-8019-489b-acc8-7bfb44fd1f76",
+    "42b617b9-f056-4bdd-8e84-ac69fe8807a9",
+    "d8b6b601-7e02-47d5-88dd-36fd17eb6dd7",
+    "165476b5-e745-4840-8e5f-202507f7a1f6"
+  ],
+  "notes": [
+    "C39 stage 1 done: CJK CMaps gap proven (cjk-cid.pdf empty text/blank render -> 中文 with cMapUrl); standard_fonts gap not proven; write set = electron/main/document-preview.ts only; suite = tools/suites/phase50-e2e.cjs",
+    "C39 stage 2 done: electron/main/document-preview.ts shared pdfDocumentOptions (cMapUrl/cMapPacked/standardFontDataUrl, app.getAppPath() based, forward slash trailing); typecheck RC0; STAGE2_VERIFY 15/15 incl packed cmaps real extraction of expected CJK text",
+    "C39 stage 3 done: 7 assertions only added to tools/suites/phase50-e2e.cjs (29 insertions, 0 deletions, no existing assertion touched); phase50 e2e 46 PASS/0 FAIL/0 SKIP via real app + MCP bridge; cjk-cid.pdf (predefined CMap, no embedded font) extracts 中文 end to end; plain.pdf baseline byte-identical; probe stage3-baseline allIdentical=true (only internal fontName differs)",
+    "C39 stage 4 opened (final link relay-04of04): the stage 4 declaration (id=4, title 'Stage 4: gates green and closing handover', deliverable docs/relay/stage-4-inventory.md, acceptance as specified) is ALREADY present in the ledger - it was appended upstream when stage 3 closed - so the duplicate append_stage was not issued (gate refused it with append_stage_duplicate_id id=4, exit 3, and the ledger was NOT edited by hand). This patch records the opening of the final link instead; the terminal patch (c39-stage4-done.json) carries stage_done=4 + bump_current_stage + set_status=done + next_session_id empty + ledger_docs_append + notes_append with the gate numbers. Gates re-verified green before closing: capture .ps1 215/0, .cjs 231/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, relay-wiring-check action=ok checks=12, pnpm typecheck RC0, pnpm build RC0, MCP tools 27, 9223 listeners 0, phase50 e2e 46 PASS/0 FAIL/0 SKIP.",
+    "C39 stage 4 done (final link): gates green - capture .ps1 215/0, .cjs 231/0, fixture-guard 52/0, run-gui-suites-selftest 162/0, regress-diff-selftest 185/0, relay-chain-guard --selftest 46/46, relay-wiring-check action=ok checks=12, pnpm typecheck RC0, pnpm build RC0, MCP tools 27, 9223 listeners 0, phase50 e2e 46 PASS/0 FAIL/0 SKIP (real app @9238 sandbox, 9223 untouched); first-run reds .ps1 212/3 + .cjs 222/9 + wiring prompt_command_missing all caused by the final-link prompt missing the launcher completionRule line (chain scaffolding file, gitignored) - restored that line per the C38 stage-5 precedent, annotated as not-executed, no threshold/script/whitelist changed; ps-decode selftest NOT run; full L1 NOT run (baseline C23 = 3202 PASS/0 FAIL/4 SKIP); zero git writes (commit/push/ledger move are human items); zero new dependencies; MCP stays 27; no product code touched in this stage; 5 pre-chain untracked left untouched"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-inventory.md",
+    "docs/relay/stage-1-c38-inventory.md",
+    "docs/relay/stage-2-inventory.md",
+    "docs/relay/stage-3-inventory.md",
+    "docs/relay/stage-4-inventory.md",
+    "docs/relay/stage-4-c38-inventory.md",
+    "docs/plan-relay-next35.md",
+    "README.md",
+    "task.md",
+    "docs/relay/c39-stage4-append.json",
+    "docs/relay/c39-stage4-done.json"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-08T02:04:34.2760454+08:00"
+}

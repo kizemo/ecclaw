@@ -1,128 +1,72 @@
-# Stage 2 inventory — C38 / relay-02of05
+# C39 · 环 2 实施 —— 文档预览 PDF 中文能力（cmaps / standard_fonts）
 
-Chain `relay-chain-20261207-100858` (tag `1207-1008`), stage 2 of 5.
-Session `e9af4356-f11d-45f5-9aa0-acc5c2931a36`. Started from `docs/relay/next-relay-prompt.txt` as written by stage 1, whose adjudications live in `docs/relay/stage-1-inventory.md` (R1–R5 corrections override `docs/plan-relay-next34.md`).
+> 链：`relay-chain-20261207-212150` · 环 `relay-02of04` · 会话 `42b617b9-f056-4bdd-8e84-ac69fe8807a9` · 2026-12-07
+> 前置：环 1 `docs/relay/stage-1-inventory.md`（缺口实测成立，写集裁定）。
+> 旧同名产物（C38）已复制归档为 `docs/relay/stage-2-c38-inventory.md`（复制不删原件）。
+> **结论先行：实施完成，唯一改动 `electron/main/document-preview.ts`；`pnpm typecheck` RC0；环 2 验证探针 15/15 全绿（含用打包态 cmaps 目录真实抽取到「中文」）。**
 
-The previous `stage-2-inventory.md` (C37) was copied to `docs/relay/stage-2-c37-inventory.md` (10187 B) before this file replaced it; the copy is kept.
+## 1. 改动内容（唯一文件）
 
-## 0. Ledger validation (before any work)
+`electron/main/document-preview.ts`：
 
-- `status=running`, `current_stage=2`, `max_stages=5`, `stages=1` (stage 1 = done), `sessions=1`, `notes=1`, `next_session_id=e9af4356-…`.
-- sha256 at start: `258F481BC1E854CF8550846A6478BC2E42C3C4EC508AFAC8EE6464C1433A52D6`.
-- Lock renewed before work; holder = this session id.
+1. 新增 `pdfjsResourceUrl(kind: 'cmaps' | 'standard_fonts')`（:318）：
+   - 根 = `app.getAppPath()/node_modules/pdfjs-dist/<kind>`；开发态与打包态（`<install>/resources/app`）同一表达式；
+   - 反斜杠统一替换为正斜杠并补尾 `/` —— pdfjs `getFactoryUrlProp` 要求 baseUrl 以 `/` 结尾（环 1 已实测反斜杠结尾被拒）。
+2. 新增 `pdfDocumentOptions(data)`（:328）：`getDocument` 参数的**唯一构造入口**：
+   - 保留 `isEvalSupported:false` / `useSystemFonts:false` / `verbosity:0`；
+   - 新增 `cMapUrl` · `cMapPacked:true` · `standardFontDataUrl`。
+3. 两条路径改为共用该构造：
+   - 文本抽取：`:8636` `pdfjs.getDocument(pdfDocumentOptions(data))`；
+   - 位图渲染：`:8777` `openPdfDoc` 内 `pdfjs.getDocument(pdfDocumentOptions(data))`。
+   - 文件内**已无**任一裸 `getDocument({...})` 字面量调用（grep 实证）。
 
-## 1. Delivered (all on disk, uncommitted by design — chain links do no git writes)
+未改：`electron-builder.yml`（资源随包可达，环 1 已证）、IPC 契约、preload、画布、MCP 面、`docs/relay/*.ps1`、台账装置、`package.json` 依赖字段。零新增依赖。
 
-### 1.1 New `electron/main/browser-image-assistant.ts`
+## 2. 已验证（本条实测）
 
-Exports:
+- `pnpm typecheck` → **RC 0**（`tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit`，无错误输出）。
+- 环 2 验证探针 `C:/Temp/c39-probe/stage2-verify.mjs` → **STAGE2_VERIFY total=15 pass=15 fail=0**：
+  - 源码级：`two_call_sites_share_builder directLiteral=0 shared=2`；三键存在；旧三标志保留；URL 助手尾斜杠。
+  - 资源形状：dev / packed 两根 × cmaps / standard_fonts，URL 均 `/` 结尾、无反斜杠、目录存在。
+  - 计数：dev cmaps=**169** standard_fonts=**16**；packed 同名目录同为 **169 / 16**。
+  - **打包态真跑**：以 packed 根拼出的 `cMapUrl` 调 pdfjs 抽取 `C:/Temp/c39-probe/cjk-cid.pdf` →
+    `text="中文"`（`packed_cmaps_extract_chinese PASS`）。证明打包资源对 pdfjs 真实可读，不是只看目录存在。
+- 非中文不回归：环 1 探针 `probe-report.json` 的 `fixed` 列（与本环产品配置同形：`cMapUrl`+`cMapPacked`+`standardFontDataUrl`）
+  对 `cn.pdf`(106 字) / `plain.pdf` / `dummy.pdf` / `multipage.pdf` 文本与 `current` **逐字相等**；
+  `standard-font.pdf` 文本亦逐字不变（仅字形 ink 数值变化，不作判据）。
+  走真实 app → MCP 全链路的逐字断言由环 3 在构建产物上执行。
 
-- `ImageAssistantCard { identity, imageUrl }`
-- `ImageAssistantCaptureResult { ok, reason?, message, documentId?, documentTitle?, added, failed, nodeIds }`
-- `isTaobaoSearchPageUrl(raw)` — Dabi 3.0.28 wording: `s.taobao.com` + `/search`; `list.tmall.com` + `/search_product.htm` or `/search.htm`. Fixture hook only when `ECCLAW_IMAGE_ASSISTANT_FIXTURE=1`: loopback `http://127.0.0.1|localhost/search`.
-- `isAllowedImageUrl(raw)` — `https:` + host in `taobao.com, tmall.com, tmall.hk, alimama.com, 1688.com, alicdn.com` (host === root or `.root`). Fixture also allows `http:` + `127.0.0.1, localhost`.
-- `normalizeCards(input)` — re-validates every page-reported card at the main-process boundary; dedupes by URL; caps at `MAX_CARDS = 20`.
-- `captureCardsToCanvas(opts)` — temp-download via `net.fetch` (15s abort, `MAX_IMAGE_BYTES = 10MB`, Referer = page URL, desktop UA), imports with the **already exported** `importMediaFile(documentId, srcPath)`, then writes image nodes through the **existing** `applyCanvasOperations` (`upsertNodes`, `operationId image-assistant:<uuid>`, 3-column grid). No `documentId` given → `createCanvasDocument('从商品搜索页取图', '商品图收藏')`. Temp files are deleted only when they live under `os.tmpdir()`. Every failure is fail-closed with a reason: `not-eligible / no-tab / no-cards / all-failed / canvas-error`.
+## 3. 工作树状态（链环不做 git 写）
 
-Type import is `../shared/types` (from `electron/main/`).
+- 本环唯一修改：`electron/main/document-preview.ts`（`git status --porcelain` 已核）。
+- 5 个链前遗留 untracked（`electron/shared/clear-data.js`、`electron/shared/types.js`、`launch-ecclaw.vbs`、
+  `resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`）原样保留，未提交未删除。
+- 环 1 产物（`docs/relay/stage-1-inventory.md` 修改 + `c39-stage1-*.json` + `stage-1-c38-inventory.md`）原样保留。
 
-### 1.2 `electron/preload/browser-tab.ts` (rewritten)
+## 4. 交环 3 的明确指令（沿用环 1 裁定）
 
-- First line `/// <reference lib="dom" />` (node tsconfig has no DOM lib).
-- Kept `__certWarning.proceed/goBack`.
-- Added `ipcRenderer.on('image-assistant:collect', …)`: requestId-guarded, collects visible product-card images only — anchors `data-itemid / data-nid / data-goods-id / data-item-id / data-product-id` + `mainCard / listCard`, skips videoIcon/videoSoundIcon and hidden elements, source = `currentSrc || src || srcset[0]`, absolutised against `document.location.href`, skips non-http(s), dedupes, cap 30. Replies with `ipcRenderer.send('image-assistant:visible-cards', { requestId, cards })`.
+- 定名套件：`tools/suites/phase50-e2e.cjs`（只增断言，不新建重叠套件，不放宽/删改既有断言）。
+- 夹具只落 `C:/Temp/c39-probe/`（`cjk-cid.pdf` 已在），不进仓库。
+- 断言三件：① `cjk-cid.pdf` 经真实 app → MCP 预览文本含 `中文`；② 非中文样本（`plain.pdf` 等）文本与基线逐字相等；
+  ③ 静态双路径覆盖：三键存在且两处 `getDocument` 均取自 `pdfDocumentOptions`。
+- 跑 e2e 前必须先 `pnpm build`（主进程 `main=./out/main/index.js`）。
 
-### 1.3 `electron/main/browser-host.ts` (wired)
+## 5. 环 4 门禁（沿用计划，不新增）
 
-- Imports `ipcMain` and the image-assistant module.
-- Class field `imageAssistantPending` (requestId → resolver).
-- `registerImageAssistantIpc()` called at constructor end:
-  - `ipcMain.on('image-assistant:visible-cards')` — accepted only from this host's tab webContents.
-  - `ipcMain.handle('image-assistant:capture')` — accepted only from the host window webContents.
-- `captureImageAssistant(opts?)` — active tab → URL eligibility → send `collect` → wait ≤5s for reply → `normalizeCards` → `captureCardsToCanvas`. Reasons `no-tab / not-eligible / no-cards / all-failed / canvas-error`.
-- **`electron/main/canvas/index.ts` and `electron/main/canvas/media.ts` are byte-unchanged** (verified via git status).
+capture .ps1 ≥215/0 · .cjs ≥231/0 · fixture-guard 52/0 · GUI 自测 ≥162/0 · regress-diff 185/0 ·
+chain-guard 46/46 · wiring-check 12 · `pnpm typecheck` 与 `pnpm build` RC0 · MCP 27 · 9223 listeners 0；
+不跑全量 L1。台账两笔 patch + 放锁 + 交人工 commit/push/活台账 move + README 5.188/§8/目录行 182→183 +
+`task.md` 第一百八十三阶段。
 
-### 1.4 `electron/preload/index.ts` (wired)
+## 6. 诚实口径
 
-- The exposed `api` type gained `host.captureImages?: (opts?) => Promise<unknown>` via a local intersection type; **`electron/shared/types.ts` was not modified**.
-- `captureImages: (opts?) => ipcRenderer.invoke('image-assistant:capture', opts ?? {})` inserted before `accounts:`.
+- `standard_fonts` 的**文本缺口未被证明**（环 1 如实登记）；本环配置它是为统一未内嵌标准字体的字形来源，
+  回归判据只认文本逐字不变，不认 ink 数值。
+- 本轮未跑全量 L1；未做 git 写；9223 未碰；MCP 工具数未变（本环不碰 MCP 面）。
 
-### 1.5 `src/views/Workbench.tsx` (UI entry)
-
-- New state `captureStatus`, `capturing` and callback `captureImagesToCanvas` (local cast of `api.host.captureImages`; shows `res.message`, error → `取图失败：…`).
-- Toolbar button `data-testid="wb-image-assistant"` (title 商品图送画布, text 图, disabled while capturing or no active tab) and `span[data-testid="wb-image-assistant-status"]`.
-
-### 1.6 New `tools/suites/phase182-image-assistant-e2e.cjs`
-
-Offline CDP suite (port `ECCLAW_CDP_PORT || 9245`). Local http fixture:
-
-- `/search` — 5 cards (`data-itemid/data-nid/data-goods-id/data-item-id/data-product-id`) + one `listCard/listMainPicWrapper`; `/img/<n>.png` returns a 1×1 PNG.
-- `/search?empty=1` — page with no product images.
-- `/other` — non-search path.
-
-Assertions: fixture page loads; capture `ok=true`, `added>=1`, `failed=0`; a new canvas document exists; image nodes carry `mediaCode` (contains `/`) and readable `mediaWidth/mediaHeight > 0`; toolbar button present; clicking it shows a status message; empty page → `ok=false / reason=no-cards`; non-search path → `reason=not-eligible`; cleanup closes tabs and the server.
-
-## 2. Evidence
-
-| Gate | Command / environment | Result |
-|---|---|---|
-| Typecheck | `pnpm typecheck` (node + web) | RC 0 |
-| Build | `pnpm build` (electron-vite) | RC 0, `out/` regenerated |
-| phase182 e2e | sandboxed app with `ECCLAW_IMAGE_ASSISTANT_FIXTURE=1`, CDP 9245 | `[phase182] RESULT pass=14 fail=0` |
-| Encoding selftest `.cjs` | `node tools/relay-capture-encoding-selftest.cjs` | `自测结果：PASS 210 / FAIL 0` (baseline ≥206) |
-| Canvas files unchanged | `git status` | `canvas/index.ts`, `canvas/media.ts` absent from diff |
-
-Sandbox instance on 9245 was stopped afterwards (`stop-sandbox-electron.ps1 9245`).
-
-Not run this stage (and why): full L1 / older suites (not touched, not in the affected family); MCP tool-count gate (no MCP registration surface touched — stage 5 re-checks 27); 9223 listeners (port never used).
-
-## 3. Write set and deviations
-
-Declared write set as executed:
-
-- `electron/main/browser-image-assistant.ts` (new)
-- `electron/preload/browser-tab.ts`
-- `electron/main/browser-host.ts`
-- `electron/preload/index.ts` ← **deviation**: authorized by plan §3 but not listed in stage 1's write-set table
-- `src/views/Workbench.tsx` ← **deviation**: same as above
-- `tools/suites/phase182-image-assistant-e2e.cjs` (new)
-- `tools/relay-capture-encoding-selftest.cjs` (4 assertions appended only, group label `I`)
-- `docs/relay/stage-2-inventory.md` (this file)
-
-Explicitly untouched: `electron/main/canvas/index.ts`, `electron/main/canvas/media.ts`, `electron/shared/types.ts`, any `docs/relay/*.ps1`, `AGENTS.md`, `CLAUDE.md`, `docs/relay/relay-runtime.json`, `tools/relay-*.cjs`, `tools/run-gui-suites.cjs`, MCP registration. Zero new dependencies.
-
-`tools/relay-capture-encoding-selftest.ps1` was **not** extended (its 8 capture-point census stays at baseline).
-
-## 4. Honest boundaries
-
-- **No real Taobao/Tmall run.** Real image-host Referer/anti-bot behaviour (403, login walls) is unproven; the code fails closed when downloads fail (`all-failed`). Verification is the offline fixture plus static assertions.
-- Acceptance item 4 ("unit-level assertion on the URL predicate") is met via **end-to-end behaviour** (fixture hit / non-search rejection) and **static source assertions** in the encoding selftest; the TS module imports `electron` at top level, so it cannot be imported by plain Node for isolated unit tests.
-- The two write-set deviations above are recorded here for the human reviewer; ring 3 should treat the stage 1 table as extended by this list.
-
-## 5. Pointers for stage 3
-
-Read in this order: `docs/relay.json` → `docs/AGENT-RELAY.md` → `docs/RELAY-ADAPTATION.md` → `docs/plan-relay-next34.md` → `docs/relay/stage-1-inventory.md` (R1–R5) → this file.
-
-Stage 3 = **电商账号处罚与访问风险检测**, still under the plan's corrections:
-
-- New `electron/main/browser-commerce-penalty.ts` + `tools/suites/phase183-commerce-penalty-e2e.cjs`.
-- Three orthogonal axes (NOT seven states; `INVALID_FILES` is irrelevant here):
-  - `risk_type = RISK_CAPTCHA | RISK_VERIFICATION | RISK_ACCOUNT_PENALTY`
-  - `punish_reason = ACCESS_ABNORMAL | UNAUTHORIZED_DATA_ACCESS | UNKNOWN`
-  - `punish_severity = RESTRICTED | ESCALATABLE`
-- Domain family `taobao.com / tmall.com / tmall.hk / alimama.com / 1688.com`; notice text truncated to 1024; site undeterminable ⇒ fail-closed; observe only, never auto-act.
-- No new dependencies, MCP stays 27, no git writes in the link.
-
-## 6. QUOTA RULING (verbatim — carry forward unchanged)
+## QUOTA RULING（逐字随 hand-off 传递）
 
 - You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
 - Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
 - If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
 - This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
-
-## 7. Hand-off state
-
-- Stage 2 acceptance: met (evidence in §2).
-- Ledger next: append stage 2, then `stage_done=2` + `bump_current_stage` + fresh `next_session_id`.
-- Next link: stage 3, artifact `docs/relay/stage-3-inventory.md`, prompt rewritten one step forward.
-- Chain still owns the lock; no git writes performed.

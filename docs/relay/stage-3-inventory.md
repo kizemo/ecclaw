@@ -1,109 +1,129 @@
-# C38 环 3 · 电商账号处罚与访问风险检测（三叉正交轴 + fail-closed + 只观察）
+# C39 · 环 3 断言与回归 —— 文档预览 PDF 中文能力（cmaps / standard_fonts）
 
-> 链 `relay-chain-20261207-100858` · tag `1207-1008` · 环 `relay-03of05` · 会话 `19d9bbbb-9b6e-4671-a938-e2b3e8a541d2`
-> 上游：`docs/relay/stage-1-inventory.md` R1 表与 §3（环 3 边界）。计划真源：`docs/plan-relay-next34.md` §2 环 3。
-> C37 同名产物已先复制为 `docs/relay/stage-3-c37-inventory.md`（内容原样，未改一字），随后本文件才覆盖 `stage-3-inventory.md`。
-> 本环落产品码；画布通道零改动（`electron/main/canvas/**` 未出现在 `git diff --stat` 中）。
+> 链：`relay-chain-20261207-212150` · 环 `relay-03of04` · 会话 `d8b6b601-7e02-47d5-88dd-36fd17eb6dd7` · 2026-12-08
+> 前置：环 1 `docs/relay/stage-1-inventory.md`（缺口裁定）、环 2 `docs/relay/stage-2-inventory.md`（实施完成）。
+> 旧同名产物（C38）已复制归档为 `docs/relay/stage-3-c38-inventory.md`（复制不删原件）。
+> **结论先行：只增 7 条断言到 `tools/suites/phase50-e2e.cjs`（diff = 29 insertions / 0 deletions，既有断言一行未动）；套件实测 46 PASS / 0 FAIL / 0 SKIP；中文 PDF 经真实 app → MCP 全链路抽出「中文」；非中文样本在改动前后配置下抽取文本逐字相同。**
 
-## 1. 结论（一句话）
+## 1. 改动内容（唯一文件）
 
-按 stage-1 R1 的**三条正交轴**落地（不是七态）：`riskType` / `punishReason` / `punishSeverity`；非电商域族与无标记页面一律 fail-closed（`null`、不弹条）；Workbench 只读展示、无任何自动处置按钮。离线夹具 e2e **17/0**，捕获编码自测 **218/0**，`typecheck` / `build` RC0，宿主 MCP 工具面恒 27。
+`tools/suites/phase50-e2e.cjs`：在既有第 9 段「红线」之后、汇总行之前**新增**第 10 段
+`/* ---------- 10) C39 · PDF 中文（pdfjs cmaps / standard_fonts） ---------- */`，共 7 条断言。
 
-## 2. 口径（对齐 R1，覆盖 relay.json 目标文里「七态」与 `INVALID_FILES` 的错误表述）
+既有第 1–9 段（含既有 PDF 表格结构段的 `cn.pdf` / `plain.pdf` 断言）与汇总输出行**逐字未动**。
 
-| 轴 | 取值 | 本环实际 |
+## 2. 新增断言清单
+
+| # | 断言 | 判据 |
 |---|---|---|
-| `riskType` | `RISK_CAPTCHA` / `RISK_VERIFICATION` / `RISK_ACCOUNT_PENALTY` | 夹具覆盖 Captcha 与账号处罚；`RISK_VERIFICATION` 仅代码路径，夹具未覆盖 |
-| `punishReason` | `ACCESS_ABNORMAL` / `UNAUTHORIZED_DATA_ACCESS` / `UNKNOWN` | 两条具体原因均有夹具；`UNKNOWN` 为兜底 |
-| `punishSeverity` | `RESTRICTED` / `ESCALATABLE` | 两条均有夹具（授权访问无「升级处置」⇒ RESTRICTED） |
-| `domain` | `taobao` / `tmall` / `alimama` / `alibaba_1688` / `fixture` | 域族根：`taobao.com` / `tmall.com` / `tmall.hk` / `alimama.com` / `1688.com`；`tmall.hk` 归 `tmall` |
-| `notice` | string ≤ 1024 | 统一换行后 trim，超长截断（`COMMERCE_PENALTY_NOTICE_MAX_CHARS`） |
+| 1 | 仓外中文夹具存在 | `C:/Temp/c39-probe/cjk-cid.pdf` 存在（缺失即 FAIL，不静默跳过） |
+| 2 | 预定义 CMap 中文 PDF 抽出中文 | 真实 app → MCP `ecclaw_document_preview` 返回文本含 `中文` |
+| 3 | 中文 PDF 页定位标记在位 | 返回文本含 `[第 1 页]`（页码定位未因 cMap 生效而丢失） |
+| 4 | 非中文样本逐字不变（plain.pdf 基线） | 返回文本 **全等** 基线常量（三页全文 + 页面尺寸行），非 `includes` |
+| 5 | pdfjs 配置三键齐全 | 源文本含 `cMapUrl` / `cMapPacked` / `standardFontDataUrl` |
+| 6 | 两处 getDocument 均取自同一 options 构造 | 源文本里 `pdfjs.getDocument(` 恰 2 处，且每处都含 `pdfDocumentOptions(` |
+| 7 | 无裸 getDocument({...}) 字面量 | 源文本不含 `pdfjs.getDocument({` |
 
-不变式：
+夹具纪律：中文夹具**只在仓外** `C:/Temp/c39-probe/`（环 1 的 `make-fixtures.mjs` 离线生成），
+不进仓库；非中文回归复用仓内只读夹具 `tools/fixtures/plain.pdf`。
 
-- `INVALID_FILES` 属插件文件选择器，与处罚无关；本环不产出也不消费。
-- 非域族页面、拿不到页面文本、或命中拦截标记但认不出类型 ⇒ `null`（fail-closed，不猜）。
-- 只观测不处置：preload 只回传 `{requestId, url, text}`，判定全部在主进程；不改 DOM、不点按钮、不自动申诉。
-- 夹具钩子 `ECCLAW_COMMERCE_PENALTY_FIXTURE=1` 仅 e2e 使用，生产默认关闭；开启后只额外接受回环地址的 `/commerce-fixture*`。
+## 3. 实测证据（本条真跑）
 
-## 3. 交付清单（实际写入）
+### 3.1 套件
 
-| 文件 | 动作 | 内容 |
-|---|---|---|
-| `electron/main/browser-commerce-penalty.ts` | 新增 | 三轴类型、域族表、`commerceDomainForUrl`、`isCommercePenaltyEligible`、`normalizeNotice`（1024）、`judgeCommercePenalty` |
-| `electron/preload/browser-tab.ts` | 修改 | 监听 `commerce-penalty:scan`，回传可见文本证据 `commerce-penalty:evidence`；不做判定 |
-| `electron/main/browser-host.ts` | 修改 | 注册 IPC；`commercePenaltyByTab` / `commercePenaltyPending`；`activeCommercePenalty` / `emitCommercePenalty` / `scanCommercePenalty`；`did-finish-load` 后 1200ms 检测、`did-navigate` 清空、切页广播、关页丢弃；证据 4s 超时 |
-| `electron/preload/index.ts` | 修改 | `host.commercePenalty()`、`host.onCommercePenaltyChanged(cb)` |
-| `src/views/Workbench.tsx` | 修改 | 订阅 + 切页重取；状态条 `wb-commerce-penalty`（域/风险/原因/严重度子节点），文案「请自行决定处理方式」，`title` 写明「只观测不处置」；无按钮 |
-| `tools/suites/phase183-commerce-penalty-e2e.cjs` | 新增 | 离线夹具 4 页 + 17 条断言 |
-| `tools/relay-capture-encoding-selftest.cjs` | 修改 | 追加 J 组 8 条结构断言（模块/三轴/域族/1024/双端接线/UI） |
+- 跑批器：`node tools/run-gui-suites.cjs phase50` → REAL 族**自起沙箱实例 @9238**（真实 profile · 虚拟桌面）。
+  **9223 全程未碰**（本次连都没连）。
+- 结果：`phase50-e2e.cjs: PASS=46 FAIL=0 SKIP=0`（套件汇总行 `phase50 e2e: 46/46 通过`）。
+- 日志：`C:/Temp/ecclaw-verify/runs/2026-12-07T17-30-05-411Z-615956/gui-phase50-e2e.log`
+  （前一轮 45/1 的对照日志：`.../2026-12-07T17-27-56-877Z-689092/gui-phase50-e2e.log`）。
+- 关键断言原文（真实全链路输出）：
 
-`docs/relay/*.ps1` 未动（PS 捕获点普查基线恒为 8）。
+  ```
+  [*] PASS · C39 · 预定义 CMap 中文 PDF 抽出中文 · "[页面尺寸] A4 纵向(595×842pt) · 共 1 页\n[第 1 页]\n中文"
+  [*] PASS · C39 · 非中文样本逐字不变（plain.pdf 基线） · "[页面尺寸] A4 纵向(595×842pt) · 共 3 页\n[第 1 页]\nPHASE4F PAGE ONE\n\n[第 2 页]\nPHASE4F PAGE TWO\n\n[第 3 页]\nPHASE4F PAGE THREE"
+  [*] PASS · C39 · 两处 getDocument 均取自同一 options 构造 · ["    const doc = await pdfjs.getDocument(pdfDocumentOptions(data)).promise","  return pdfjs.getDocument(pdfDocumentOptions(data)).promise"]
+  ```
 
-## 4. 证据（本环亲跑）
+- 既有断言一条未放宽：套件第 79 行「MCP 工具数仍 = 27」等 39 条既有断言本轮**全部 PASS**（46 = 39 + 7）。
+- 首轮那条 FAIL 是**我自己新加的基线断言写错了期望值**（只写了页 1，没写三页全文与尺寸行），
+  不是产品红；按实测输出钉死基线后复跑 46/0。此处如实登记，不把首轮红藏起来。
 
-| 项 | 命令 | 结果 |
-|---|---|---|
-| 类型 | `pnpm typecheck` | RC **0** |
-| 构建 | `pnpm build` | RC **0** |
-| 结构自测 | `node tools/relay-capture-encoding-selftest.cjs` | **PASS 218 / FAIL 0**（含 I/J 组；J 组 8 条全绿） |
-| 行为 e2e | `node tools/suites/phase183-commerce-penalty-e2e.cjs` | **pass=17 fail=0** |
-| MCP | `TOOLS` 顶层工具定义计数 | **27**（`resources/mcp/host-server.mjs` 第 247–653 行；文件内 `name:` 原始出现 30 处，另 3 处为输入 schema 属性、`tools/call` 映射与 `serverInfo.name`，不计为工具） |
-| 画布零改动 | `git diff --stat` | 未列出 `electron/main/canvas/**`（`index.ts` / `media.ts` 字节不变） |
+### 3.2 探针（基线的「改动前后等价」证据）
 
-e2e 运行条件：沙箱 Electron，CDP `9246`，独立 user-data 目录，应用以 `ECCLAW_COMMERCE_PENALTY_FIXTURE=1` 启动；夹具 HTTP 服务只监听 `127.0.0.1` 随机端口。跑后 `stop-sandbox-electron.ps1 9246` 关停（killed 783868、781420）。
+`C:/Temp/c39-probe/stage3-baseline.mjs`（本环新增，零依赖）→ `C:/Temp/c39-probe/stage3-baseline.json`：
+对每个**非中文**样本，用「改动前产品配置」（`data` + `isEvalSupported:false` + `useSystemFonts:false` + `verbosity:0`）
+与「改动后产品配置」（+ `cMapUrl` + `cMapPacked` + `standardFontDataUrl`）各开一次文档，
+**逐页逐 item** 比对 `str / hasEOL / transform / dir / w / h`：
 
-### 4.1 断言覆盖（phase183，17 条）
+| 样本 | 页数 | item 数 | 产品可见文本（str+hasEOL） | 全 item 严格相同 | 差异字段 |
+|---|---|---|---|---|---|
+| `tools/fixtures/plain.pdf` | 3 | 3 | 逐字相同 | 否 | 仅 `fontName` ×3 |
+| `tools/fixtures/cn.pdf` | 1 | 40 | 逐字相同 | 否 | 仅 `fontName` ×40 |
+| `tools/fixtures/dummy.pdf` | 1 | 1 | 逐字相同 | 否 | 仅 `fontName` ×1 |
+| `tools/fixtures/multipage.pdf` | 30 | 30 | 逐字相同 | 否 | 仅 `fontName` ×30 |
+| `C:/Temp/c39-probe/standard-font.pdf` | 1 | 1 | 逐字相同 | 否 | 仅 `fontName` ×1 |
 
-1. 处罚① 产生状态
-2. 处罚① `domain=fixture`
-3. 处罚① `riskType=RISK_ACCOUNT_PENALTY`
-4. 处罚① `punishReason=ACCESS_ABNORMAL`
-5. 处罚① `punishSeverity=ESCALATABLE`
-6. 处罚① `notice` 非空且 ≤1024
-7. UI 状态条可见且含 `fixture`
-8. UI 状态条含 `ACCESS_ABNORMAL`
-9. UI 状态条含 `ESCALATABLE`
-10. UI 状态条没有 `button` / `[role=button]`
-11. 处罚② `punishReason=UNAUTHORIZED_DATA_ACCESS`
-12. 处罚② `punishSeverity=RESTRICTED`
-13. 处罚② `riskType=RISK_ACCOUNT_PENALTY`
-14. 风险③ `riskType=RISK_CAPTCHA`
-15. 风险③ 不带处罚轴（`punishReason` / `punishSeverity` 均 undefined）
-16. 普通页面状态为 `null`（fail-closed）
-17. 普通页面不显示状态条
+`STAGE3_BASELINE allIdentical=true`。
 
-### 4.2 自测 J 组（8 条）
+**诚实口径**：唯一差异字段 `fontName` 是 pdfjs 内部的字体资源标签（形如 `g_d0_f1`），
+**不进入产品输出**（`itemsToText` 只用 `str` / `hasEOL` / `transform`）；
+所以「改动前后抽取文本逐字相同」成立，而「item 对象逐字节相同」不成立 —— 两者都如实登记。
 
-phase183 套件存在；检测模块存在；模块含三轴；模块含五个域族根；截断为 1024；preload 上报证据通道；host 接线 scan/get；Workbench 渲染状态条。
+### 3.3 基线取法（为什么这条等值断言算「改动前基线」）
 
-## 5. 写集核对
+- 断言里的基线常量取自**真实 app → MCP 全链路**的预览输出（`plain.pdf` 三页全文 + `[页面尺寸]` 行）。
+- 「它等于改动前的输出」由 3.2 的探针给出：改动前配置与改动后配置在**同一份 PDF** 上抽出的
+  产品可见文本逐字相同 ⇒ 端到端预览文本逐字相同 ⇒ 该常量就是改动前基线。
+- 探针另证：`cn.pdf`（含中文、有 ToUnicode）改动前后同样 106 字逐字相同 —— 中文既有样本不受影响。
 
-实际写入：`electron/main/browser-commerce-penalty.ts`（新）· `electron/preload/browser-tab.ts` · `electron/main/browser-host.ts` · `electron/preload/index.ts` · `src/views/Workbench.tsx` · `tools/suites/phase183-commerce-penalty-e2e.cjs`（新）· `tools/relay-capture-encoding-selftest.cjs` · `docs/relay/stage-3-inventory.md` · `docs/relay/stage-3-c37-inventory.md`（复制）· 台账补丁 JSON 两份 · `docs/relay/next-relay-prompt.txt`（+ `C:/Temp` 临时件）。
+## 4. 工作树状态（链环不做 git 写）
 
-未触碰：`electron/main/canvas/**`、`docs/relay/*.ps1`、`AGENTS.md`、`CLAUDE.md`、`docs/relay/relay-runtime.json`、`package.json`、MCP 注册与 9223；零新增依赖；未做任何 git 写。
+- 本环唯一修改：`tools/suites/phase50-e2e.cjs`（`git diff --shortstat` = **1 file changed, 29 insertions(+)**，0 deletions）。
+- 环 2 产物（`electron/main/document-preview.ts`）、环 1/2 产物（`docs/relay/stage-1-inventory.md`、
+  `docs/relay/stage-2-inventory.md`）原样保留，本环未再动产品码。
+- 5 个链前遗留 untracked（`electron/shared/clear-data.js`、`electron/shared/types.js`、`launch-ecclaw.vbs`、
+  `resources/mcp/canvas-server.mjs`、`src/logo_ec.psd`）未提交未删除。
+- 零新增依赖；MCP 工具数恒 27（既有断言实测 PASS）；IPC 契约未动。
 
-## 6. 诚实清单
+## 5. 环境副作用（如实登记）
 
-- 只用离线夹具，**没有连真实淘宝/天猫**：判据是本地文案启发式（访问异常 / 商业信息 / 升级处置 / 滑动验证等），不等于平台真实风控语义。
-- 扫描只在 `did-finish-load` 后 1200ms 跑一次，并在 `did-navigate` 清空；不做持续轮询，晚出现的弹层可能漏判（保守方向：漏判 ⇒ 不误报）。
-- `RISK_VERIFICATION` 与 `punishReason=UNKNOWN` 有代码路径但本环无夹具覆盖，不声明为已实测。
-- 未跑全量 L1；基线沿用 C23（107 套 / 3202 PASS / 0 FAIL / 4 SKIP），本链不宣称无回归。
-- 台账两笔 patch 由本环提交；git commit/push/tag 与活台账 move 属人工验收点，本链不执行。
+本环开局误把 `node tools/run-gui-suites.cjs --help` 当作查用法（该跑批器**没有** `--help` 开关），
+它按「跑全部」启动了 GUI 跑批器（SELF 族 phase128 沙箱实例 @9237，隔离 profile `C:/Temp/ecclaw-verify/ph128-userdata`）。
+发现后**立即终止**该跑批器及其自起的沙箱实例（未碰 9223，未碰真实 profile 的 REAL 族），
+残留运行目录留在 `C:/Temp/ecclaw-verify/runs/2026-12-07T17-23-59-144Z-617128/`（仓外临时区）。
+仓库工作树无任何副作用（`git status` 核对：仅本环那一个文件变化）。
+随后本环的两轮验证都走**单套件筛选**（`phase50`）。
 
-## 7. 环 4 brief（可编辑工作台应用列表）
+## 6. 交环 4 的明确指令
 
-必做（对齐 stage-1 R5 与计划）：新增 `src/lib/workbench-entries.ts`（条目模型 + 持久化，上限 `name 80 / url 8192 / entry 500`）；`src/views/Workbench.tsx` 的 `wb-launch` 由固定九宫格改为可增删改排序；图标运行时取 favicon，不打包第三方商标素材；远程插件应用来源只做只读留位，不伪造数据源；新断言并入 `tools/suites/phase184-*`，不新建重叠套件。仍禁：git 写、改 `.ps1` / AGENTS / CLAUDE / relay-runtime.json、零新增依赖、MCP 恒 27、9223 不碰。
+- 门禁照计划跑（capture .ps1 ≥215/0 · .cjs ≥231/0 · fixture-guard 52/0 · GUI 自测 ≥162/0 ·
+  regress-diff 185/0 · chain-guard 46/46 · wiring-check 12 · `pnpm typecheck` 与 `pnpm build` RC0 ·
+  MCP 27 · 9223 listeners 0；不跑全量 L1）。
+- `.cjs` 门禁（≥231/0）已含本环新增的 7 条断言；单套件复验命令：`node tools/run-gui-suites.cjs phase50`（当前 46/0）。
+- 中文夹具在仓外 `C:/Temp/c39-probe/`；若换机复验需先跑 `make-fixtures.mjs` 重新生成
+  （`cjk-cid.pdf` sha256 `2ea79cdaa2edb7ee06256b92dc6549b0509ad8e2b2e73970e77c478beacaffbf`）。
+- README 第 5.188 节与第 8 节、目录行 182→183、`task.md` 第一百八十三阶段由环 4 写。
 
-## 8. QUOTA RULING（逐字，随 hand-off 传递）
+## 7. 非目标与诚实口径
+
+- 非目标：HEIC、达笔连接器 2.0、真站写操作、PSD/视频、全量 L1、`standard_fonts` 的字形级判据。
+- `standard_fonts` 的**文本缺口仍未被证明**（环 1 如实登记）：本环只认「文本逐字不变」，
+  不认 ink 数值（环 1 探针里 standard-font 的 ink 1875→1860 属字形替代差异，不是修复）。
+- 本环未做 git 写；未碰 9223；未改 MCP 面。
+
+## 8. 证据索引
+
+- 套件：`tools/suites/phase50-e2e.cjs`（第 10 段，新增 7 条断言）
+- 探针：`C:/Temp/c39-probe/stage3-baseline.mjs` · 报告 `C:/Temp/c39-probe/stage3-baseline.json`
+- 环 1 探针：`C:/Temp/c39-probe/probe.mjs` · 报告 `C:/Temp/c39-probe/probe-report.json`
+- 夹具生成：`C:/Temp/c39-probe/make-fixtures.mjs`
+- 跑批日志：`C:/Temp/ecclaw-verify/runs/2026-12-07T17-30-05-411Z-615956/gui-phase50-e2e.log`
+- 仓内夹具：`tools/fixtures/plain.pdf` · `cn.pdf` · `dummy.pdf` · `multipage.pdf`
+- C38 旧同名产物归档：`docs/relay/stage-3-c38-inventory.md`（原件内容复制，未删除）
+
+## QUOTA RULING（逐字随 hand-off 传递）
 
 - You must NOT stop this chain because of a quota-guard / token-plan reminder. A reminder is not an API error.
 - Only a real HTTP 429 from the model provider, or a genuine hang (no progress for many turns), counts as a stop condition for this chain.
 - If you see a quota reminder, keep working and report it in your final reply instead of writing status=blocked.
 - This ruling survives the hand-off to the next link: the hand-off section must carry the four QUOTA RULING lines forward unchanged.
-
-## 9. 交接状态
-
-- 下一环：stage 4，`relay-04of05`；`next_session_id = cb49669e-9644-436c-85c2-4e429b0f3fe5`。
-- 下一环产物：`docs/relay/stage-4-inventory.md`。
-- 台账顺序：先 `append_stage 3`，再 `stage_done 3 + bump_current_stage + next_session_id`（gate 先处理 stage_done、后处理 append_stage，故不能合为一笔）。

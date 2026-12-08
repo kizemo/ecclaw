@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（182 个阶段） | §5.x 各小节，§5.187 为最新 |
+| 逐阶段交付流水（183 个阶段） | §5.x 各小节，§5.188 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6666,6 +6666,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：环 5 **未重跑** phase182/183/184（各自环内 14/0 / 17/0 / 27/0）；**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；真实淘宝/天猫未连、图片下载反爬行为未实证（失败一律 fail-closed）；离线 favicon 位图受渲染侧 CSP 限制只验证地址接线；链内**零 git 写**、零新增依赖、MCP 恒 27、`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` 未改；链前 5 个 untracked 不提交也不删；9223 全程未碰。
 - **交付**：`electron/main/browser-image-assistant.ts` · `electron/main/browser-commerce-penalty.ts` · `electron/preload/browser-tab.ts` · `electron/main/browser-host.ts` · `electron/preload/index.ts` · `src/lib/workbench-entries.ts` · `src/views/Workbench.tsx` · `tools/suites/phase{182,183,184}-*-e2e.cjs` · `tools/relay-capture-encoding-selftest.cjs`（只增断言）· `docs/relay/stage-{1..5}-inventory.md` + C37/C23 归档 · `docs/plan-relay-next34.md` · README §5.187 + §8 + 目录行 · 本阶段。
 
+## 5.188 文档预览 PDF 中文能力取证与补全：cmaps / standard_fonts（第一百八十三阶段 · 接力 C39 链 Stage 1–4）
+
+> **接力链 stage 1–4**（链 `relay-chain-20261207-212150` / tag `1207-2121`，4/4 done，锁已释放）；
+> 计划 `docs/plan-relay-next35.md`；
+> 证据 `docs/relay/stage-{1,2,3,4}-inventory.md`（C38 同名产物已归档 `stage-{1,2,3,4}-c38-inventory.md`，先 copy 后覆盖）。
+
+- **目标**：对齐达笔 3.0.28 随包的 CJK `cmaps` 与 `standard_fonts`，补齐 ecclaw 文档预览 PDF 的中文能力。`electron/main/document-preview.ts` 原先两处 `pdfjs.getDocument({ data, isEvalSupported:false, useSystemFonts:false, verbosity:0 })` **未配** `cMapUrl` / `cMapPacked` / `standardFontDataUrl`。
+- **环 1（取证裁定 · 零产品码）**：零依赖探针 `C:/Temp/c39-probe/probe.mjs` 对拍「现配置 vs 补配置」，样本 `cjk-cid.pdf`（Type0 `/UniGB-UCS2-H` · CIDFontType2 · **无 FontFile、无 ToUnicode**）：现配置抽取文本 **0 字**、位图 ink **0**；补 `cMapUrl` 后抽出 **「中文」**、ink **232** ⇒ **缺口成立**。`standard-font.pdf`（base-14 未内嵌）文本两配置**逐字相同**，仅 ink 1875→1860（字形替代差异，**不是修复**）⇒ **`standard_fonts` 的文本缺口未被证明**。裁定写集 = 仅 `electron/main/document-preview.ts`，套件 = `tools/suites/phase50-e2e.cjs`，夹具**只落仓外** `C:/Temp/c39-probe/`。
+- **环 2（实施）**：`electron/main/document-preview.ts` 新增共享 `pdfDocumentOptions(data)`（`cMapUrl` + `cMapPacked:true` + `standardFontDataUrl`），**文本抽取与位图渲染两条路径共用同一配置**；资源根 = `app.getAppPath()/node_modules/pdfjs-dist/<kind>`，开发态与打包态（`<install>/resources/app`）**同一表达式**，正斜杠 + 尾斜杠；`isEvalSupported:false` / `useSystemFonts:false` / `verbosity:0` 保持不变。`electron-builder.yml` **未改**（资源随包可达，环 1 已证）。探针 `stage2-verify.mjs` **STAGE2_VERIFY 15/15**（含用**打包态** cmaps 目录真实抽出「中文」）；`pnpm typecheck` RC0。
+- **环 3（断言与回归）**：**只增** 7 条断言到既有 `tools/suites/phase50-e2e.cjs`（diff = **29 insertions / 0 deletions**，既有断言一行未动）：中文夹具存在 · 预定义 CMap 中文 PDF 抽出中文 · 页定位标记在位 · **非中文样本逐字不变**（`plain.pdf` 三页全文全等，非 `includes`）· 配置三键齐全 · 两处 `getDocument` 取自同一 options 构造 · 无裸 `getDocument({...})` 字面量。phase50 e2e **46 PASS / 0 FAIL / 0 SKIP**（真实 app → MCP 全链路）。
+- **环 4（门禁与收尾）**：capture `.ps1` **215/0** · 同名 `.cjs` **231/0** · `fixture-guard` **52/0** · `run-gui-suites-selftest` **162/0** · `regress-diff-selftest` **185/0** · `relay-chain-guard --selftest` **46/46** · `relay-wiring-check` **`action=ok checks=12`** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0** · phase50 e2e **46/0**。首跑 `.ps1` 212/3、`.cjs` 222/9、wiring `prompt_command_missing` 全因末环 prompt 删去 `completionRule` 触发接线检查族假红；**照 C38 链环 5 先例**补回该行（标注**不执行**）后全绿，**未改阈值 / 门禁脚本 / 白名单**。
+- **诚实清单**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**（不在门禁行）；`standard_fonts` **文本缺口未证明**，本链只认「文本逐字不变」、**不认 ink 数值**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动、`electron-builder.yml` 未改；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面 **一个字节未改**；链前 5 个 untracked 不提交也不删；**9223 全程未碰**（自起沙箱实例 9238+）；夹具只在仓外，**不进仓库**。
+- **交付**：`electron/main/document-preview.ts` · `tools/suites/phase50-e2e.cjs`（只增断言）· `docs/relay/stage-{1,2,3,4}-inventory.md` + C38 归档 · `docs/relay/c39-stage{1,2,3,4}-{append,done}.json`（8 笔台账 patch）· `docs/plan-relay-next35.md` · README §5.188 + §8 + 目录行（182→183）· task.md 第一百八十三阶段 · 本阶段。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6699,6 +6713,14 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-08 · C39）**：接力链 C39「文档预览 PDF 中文能力取证与补全（cmaps / standard_fonts）」四环收官（§5.188 / 第一百八十三阶段），
+台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_RELEASED`。
+**缺口已被实测证实并修复**：改前 `pdfjs.getDocument` 未配 `cMapUrl` / `cMapPacked` / `standardFontDataUrl`，预定义 CMap 的中文 PDF（`cjk-cid.pdf`：Type0 `/UniGB-UCS2-H` · 无 FontFile · 无 ToUnicode）抽取文本 **0 字**、位图 **空白**；改后真实 app → MCP 全链路抽出 **「中文」**。
+**实施**：仅改 `electron/main/document-preview.ts` —— 新增共享 `pdfDocumentOptions(data)`，`cMapUrl` + `cMapPacked:true` + `standardFontDataUrl`，**文本与位图两条路径共用同一配置**；资源根 `app.getAppPath()/node_modules/pdfjs-dist/<kind>`，开发态与打包态同一表达式；`electron-builder.yml` 未改（资源随包可达）。
+**断言**：只增 7 条到既有 `tools/suites/phase50-e2e.cjs`（**29 insertions / 0 deletions**，既有断言一行未动）——中文抽出「中文」· **非中文样本逐字不变**（`plain.pdf` 三页全等）· 配置三键齐全 · 两处 `getDocument` 同源；phase50 e2e **46 PASS / 0 FAIL / 0 SKIP**。
+门禁 **215/0 · 231/0 · 52/0 · 162/0 · 185/0 · 46/46** · `relay-wiring-check` **`ok checks=12`** · `pnpm typecheck` / `pnpm build` RC0 · MCP **27** · 9223 listeners **0**；首跑 `.ps1` 212/3、`.cjs` 222/9、wiring `prompt_command_missing` 全因末环 prompt 删去 `completionRule` 触发接线检查族假红，**照 C38 链环 5 先例**补回该行（标注**不执行**）后全绿，**未改阈值**。
+**如实登记**：**未跑全量 L1**（基线沿用 C23 = 3202 PASS / 0 FAIL / 4 SKIP）⇒ 不得宣称无回归；`ps-decode` 自测**未跑**；`standard_fonts` **文本缺口未证明**（本链只认「文本逐字不变」，**不认 ink 数值**）；链内**零 git 写**（commit / push / 活台账 `docs/relay.json` move 属人工验收点）；零新增依赖、MCP 恒 27、IPC 契约未动；`docs/relay/*.ps1` / `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / 画布面 / MCP 面一个字节未改；链前 5 个 untracked 不提交也不删；**9223 全程未碰**。
 
 **当前状态（2026-12-06 · C37）**：接力链 C37「接线首验与固化（supervisor 真正跑起来的第一链）」四环收官（§5.186 / 第一百八十一阶段），
 台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁 `LOCK_FREE`。

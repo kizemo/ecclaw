@@ -1,0 +1,1 @@
+{"append_stage":{"id":1,"title":"Stage 1: evidence adjudication (PDF CJK gap + cmaps/standard_fonts reachability + write set)","deliverable":"docs/relay/stage-1-inventory.md","acceptance":"CJK CMap gap reproduced by zero-dep probe; resource reachability in dev and packaged tree verified; stage 2/3 write set and machine-checkable acceptance registered","status":"pending"}}
