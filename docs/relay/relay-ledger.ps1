@@ -115,7 +115,7 @@ if ([string]::IsNullOrWhiteSpace($LockPath)) { $LockPath = Join-Path $repoRoot '
 $protectedArrays = @('stages', 'sessions', 'notes', 'ledger_docs', 'blocked_on', 'human_checkpoints', 'stop_conditions')
 $scalarAllowlist = @('status', 'current_stage', 'next_session_id', 'updated_at')
 $gateOwnedKeys = @($scalarAllowlist + $protectedArrays)   # the gate may create these itself
-$patchKeys = @('stage_done', 'stage_fields', 'append_stage', 'sessions_append', 'notes_append',
+$patchKeys = @('stage_done', 'stage_fields', 'stage_session_id', 'append_stage', 'sessions_append', 'notes_append',
   'ledger_docs_append', 'blocked_on_append', 'set_status', 'bump_current_stage', 'next_session_id')
 
 function Ser($value) {
@@ -384,6 +384,26 @@ if ($Action -eq 'doctor') {
           Say ("DANGLING stage_id=" + $sid + " reason=duplicate_stage_id count=" + $seen[$sid])
         }
       }
+      # A restarted link runs under a fresh session id, because the sidecar keeps
+      # the dead id's transcript and refuses to reuse it. If the stage entry still
+      # carries the dead id, the ledger names two sessions for one stage: the
+      # stage points at one session and next_session_id at another, so every
+      # consumer that groups by stage shows that stage twice.
+      if ($statusText -eq 'running' -and $curNum -gt 0) {
+        $liveSession = ([string]$l.next_session_id).Trim()
+        if ($liveSession -ne '') {
+          foreach ($s in $stageList) {
+            $sidNum = 0
+            if (-not [int]::TryParse(([string]$s.id).Trim(), [ref]$sidNum)) { continue }
+            if ($sidNum -ne $curNum) { continue }
+            $boundSession = ([string]$s.session_id).Trim()
+            if ($boundSession -ne '' -and $boundSession -ne $liveSession) {
+              $findings++
+              Say ("DANGLING stage=" + $curNum + " session_id=" + $boundSession + " next_session_id=" + $liveSession + " reason=stage_session_mismatch")
+            }
+          }
+        }
+      }
     }
   }
 
@@ -606,6 +626,58 @@ try {
   }
   if ($null -ne $p.stage_fields -and $ownedIndex -lt 0) {
     Fail 'stage_fields_without_stage_done' 'hint=stage_fields_only_applies_to_the_stage_named_by_stage_done' 2
+  }
+
+  # --- rule 4b: rebind the running stage to the session that actually runs it -----
+  # A link that dies mid-stage (a 429, a killed process) is restarted with a
+  # fresh session id, because the sidecar keeps the dead id's transcript. The
+  # stage entry kept carrying the dead id, so the ledger named two sessions for
+  # one stage: stages[i].session_id said one thing and next_session_id said
+  # another, and every consumer that groups by stage showed that stage twice.
+  # stage_session_id rebinds the RUNNING stage to the session that runs it.
+  # It never touches the stage status (stage_done still closes a stage) and it
+  # never rewrites a closed stage: history stays what it was.
+  $rebindIndex = -1
+  if ($null -ne $p.stage_session_id) {
+    $rebindId = ([string]$p.stage_session_id).Trim()
+    if ($rebindId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+      Fail 'stage_session_id_invalid' ("value=" + $rebindId + ' hint=stage_session_id_is_a_uuid') 2
+    }
+    $chainState = ([string]$old.status).Trim().ToLowerInvariant()
+    if ($chainState -ne 'running') {
+      Fail 'stage_session_rebind_not_running' ("status=" + [string]$old.status) 2
+    }
+    $curStageNum = 0
+    if (-not [int]::TryParse(([string]$old.current_stage).Trim(), [ref]$curStageNum)) {
+      Fail 'stage_session_rebind_no_current_stage' ("current_stage=" + [string]$old.current_stage) 2
+    }
+    $rebindRef = @($new.stages)
+    for ($i = 0; $i -lt $rebindRef.Count; $i++) {
+      $sidNum = 0
+      if (-not [int]::TryParse(([string]$rebindRef[$i].id).Trim(), [ref]$sidNum)) { continue }
+      if ($sidNum -eq $curStageNum) { $rebindIndex = $i; break }
+    }
+    if ($rebindIndex -lt 0) {
+      Fail 'stage_session_rebind_stage_not_found' ("current_stage=" + $curStageNum) 2
+    }
+    $targetEntry = @($new.stages)[$rebindIndex]
+    $targetStatus = ([string]$targetEntry.status).Trim().ToLowerInvariant()
+    if ($targetStatus -eq 'done') {
+      Fail 'stage_session_rebind_closed_stage' ("stage=" + $curStageNum) 2
+    }
+    $beforeId = ([string]$targetEntry.session_id).Trim()
+    if ($beforeId -eq $rebindId) {
+      Fail 'stage_session_id_unchanged' ("stage=" + $curStageNum + " session_id=" + $rebindId) 2
+    }
+    foreach ($other in @(Get-Elements $new.stages)) {
+      $otherId = ([string]$other.id).Trim()
+      if ($otherId -eq [string]$curStageNum) { continue }
+      if (([string]$other.session_id).Trim() -eq $rebindId) {
+        Fail 'stage_session_id_in_use' ("session_id=" + $rebindId + " stage=" + $otherId) 2
+      }
+    }
+    Set-NoteProp -Target $targetEntry -Name 'session_id' -Value $rebindId
+    Say ("LEDGER_STAGE_SESSION_REBOUND stage=" + $curStageNum + " before=" + $beforeId + " after=" + $rebindId)
   }
 
   if ($ownedIndex -ge 0) {
@@ -837,7 +909,7 @@ try {
     $newList = @(Get-Elements $new.$field)
     if ($newList.Count -lt $oldList.Count) { Fail 'rule_shrunk_array' ("field=" + $field + " before=" + $oldList.Count + " after=" + $newList.Count) }
     for ($i = 0; $i -lt $oldList.Count; $i++) {
-      if ($field -eq 'stages' -and $i -eq $ownedIndex) {
+      if ($field -eq 'stages' -and ($i -eq $ownedIndex -or $i -eq $rebindIndex)) {
         $oldEntry = $oldList[$i]
         $newEntry = $newList[$i]
         # @($oldEntry) enumerates the object itself (one element whose .Name is
@@ -847,6 +919,8 @@ try {
         foreach ($prop in @($oldEntry.PSObject.Properties)) {
           if ($stageFieldNames -contains $prop.Name) { continue }
           if ($prop.Name -eq 'status') { continue }
+          # The one field the rebind may change on a stage it does not close.
+          if ($i -eq $rebindIndex -and $prop.Name -eq 'session_id') { continue }
           if ((Ser $prop.Value) -ne (Ser $newEntry.($prop.Name))) {
             Fail 'rule_edited_own_stage_key' ("stage_id=" + [string]$oldEntry.id + " key=" + $prop.Name)
           }

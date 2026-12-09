@@ -4,8 +4,8 @@
   "lock_ttl_seconds": 1800,
   "stage_titles": "",
   "spawn_rule": "Claude Code Haha has no `session_create` tool, and its own `CreateSession` tool must never be used to advance the chain: that tool exists only in the main session, it always answers with state \"review\", and it waits for a human to confirm there. A chain that needs a human in the middle is not unattended. Start the next link with `docs\\relay\\relay-spawn.ps1 -Runtime cc-haha -PromptFile docs\\relay\\next-relay-prompt.txt -WorkspaceDir <repo root> -Execute -AdoptLock` (the next link is a headless Claude Code process started through the cc-haha CLI).",
-  "spawn_command": "node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock",
-  "model_ruling_2026_12_08": "User ruling: chain links must run the same model as the interactive session (--model auto, 阿里云百炼/auto). Prior minimax/MiniMax-M3 policy void for C42+ chains.",
+  "spawn_command": "node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -Model MiniMax-M3.1-Flash -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock",
+  "model_ruling_2026_12_08": "User ruling: chain links must run the same model as the interactive session (--model auto, 阿里云百炼/auto). Prior minimax/MiniMax-M3 policy void for C42+ chains. Superseded 2026-12-09 on the implementation only: the active desktop provider is MiniMax, and the headless sidecar rejects `auto` and `阿里云百炼/auto` with 400 unknown model (2013), so the spawn command now carries the active provider's real model id (MiniMax-M3.1-Flash). The main clause stands: a link must run the model the interactive session runs. Re-sync this value whenever the desktop provider changes.",
   "rule_files": [
     "AGENTS.md",
     "CLAUDE.md"

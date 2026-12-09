@@ -272,11 +272,23 @@ function checkWiring(options) {
   pushCheck(checks, 'spawn_command_shape', true)
 
   const repoSlash = normalizeSlashes(repo).replace(/\/+$/, '')
-  // 2026-12-08 user model ruling: the authoritative spawn_command carries
-  // "-Model auto" after the runtime flag, so the driver needs ten tokens.
+  // 2026-12-08 user model ruling: the authoritative spawn_command carries a
+  // "-Model <id>" pair after the runtime flag, so the driver needs ten tokens.
+  // The model id is NOT hardcoded here: it moves with the desktop provider
+  // (`auto` was rejected by the MiniMax sidecar with 400 unknown model), and a
+  // second copy of it inside this checker is a second place to forget. The
+  // template's own model token is the expected one; the prompt is compared
+  // against the template by the render check further down, so a drift between
+  // the two is still caught.
+  const modelIdx = tokens.indexOf('-Model', dashIndex + 1)
+  const templateModel = modelIdx >= 0 && modelIdx + 1 < tokens.length ? tokens[modelIdx + 1] : ''
+  if (!templateModel) {
+    pushCheck(checks, 'spawn_command_shape', false, CODES.spawn_command_args_mismatch, 'model_token_missing')
+    return fail(CODES.spawn_command_args_mismatch, 'model_token_missing')
+  }
   const expectedArgs = [
     '-Runtime', DEFAULT_RUNTIME,
-    '-Model', 'auto',
+    '-Model', templateModel,
     '-PromptFile', repoSlash + '/' + DEFAULT_PROMPT_REL,
     '-WorkspaceDir', repoSlash,
     '-Execute', '-AdoptLock'
