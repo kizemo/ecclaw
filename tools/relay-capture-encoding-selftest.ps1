@@ -1154,12 +1154,22 @@ if (Test-Path -LiteralPath $mRuntimeJson -PathType Leaf) {
   try { $mRuntimeObj = [IO.File]::ReadAllText($mRuntimeJson) | ConvertFrom-Json } catch { $mRuntimeObj = $null }
 }
 Check 'M1' 'the run time descriptor is readable json' ($null -ne $mRuntimeObj) $mRuntimeJson
-$mExpectSpawn = 'node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+# F7 (C43 close-out): the model id lives in the descriptor only. The headless
+# sidecar rejects `auto` (400 unknown model) and the value moves with the active
+# provider, so a second hardcoded copy here is a second place to forget. Read
+# the token from spawn_command and pin everything else byte for byte.
+$mModel = ''
+if ($null -ne $mRuntimeObj) {
+  $mTokens = @(([string]$mRuntimeObj.spawn_command).Trim() -split '\s+')
+  $mModelIdx = [Array]::IndexOf($mTokens, '-Model')
+  if ($mModelIdx -ge 0 -and ($mModelIdx + 1) -lt $mTokens.Count) { $mModel = [string]$mTokens[$mModelIdx + 1] }
+}
+$mExpectSpawn = 'node {REPO}\tools\relay-supervisor.cjs -- -Runtime cc-haha -Model ' + $mModel + ' -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
 Check 'M1' 'the spawn command of the descriptor is the supervisor form, byte for byte' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.spawn_command -eq $mExpectSpawn)) ([string]$mRuntimeObj.spawn_command)
 $mRepoWin = [string]$repoRoot
 $mSlash = $mRepoWin.Replace('\', '/')
 $mRendered = ([string]$mRuntimeObj.spawn_command).Replace('{REPO}', $mRepoWin).Replace('{RUNTIME}', 'cc-haha').Replace('\', '/')
-$mExpectRendered = 'node ' + $mSlash + '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile ' + $mSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + $mSlash + ' -Execute -AdoptLock'
+$mExpectRendered = 'node ' + $mSlash + '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model ' + $mModel + ' -PromptFile ' + $mSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + $mSlash + ' -Execute -AdoptLock'
 Check 'M1' 'the rendered run time command is the supervisor form' ($mRendered -eq $mExpectRendered) $mRendered
 Check 'M1' 'the rendered command names a supervisor that exists' (Test-Path -LiteralPath (Join-Path $repoRoot 'tools\relay-supervisor.cjs') -PathType Leaf) ''
 Check 'M1' 'the descriptor keeps every other field' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.runtime -eq 'cc-haha') -and ([string]$mRuntimeObj.next_link_mode -eq 'cli_driver') -and ([int]$mRuntimeObj.lock_ttl_seconds -eq 1800) -and (@($mRuntimeObj.rule_files).Count -eq 2)) ''

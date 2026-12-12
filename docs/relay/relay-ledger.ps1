@@ -349,11 +349,17 @@ if ($Action -eq 'doctor') {
   $maxNum = 0
   $curOk = [int]::TryParse([string]$l.current_stage, [ref]$curNum)
   $maxOk = [int]::TryParse([string]$l.max_stages, [ref]$maxNum)
+  # F3 (C43 close-out): a finished chain parks current_stage at max+1 and has no
+  # stage entry for that number by design. When every declared stage is done and
+  # the chain is done/blocked, that shape is terminal, not dangling; otherwise
+  # every close-out gate turns red exactly when the chain finishes.
+  $allStagesDone = ($stageKeys.Count -gt 0) -and (@($stageKeys | Where-Object { $_.status -ne 'done' }).Count -eq 0)
+  $terminal = $curOk -and $maxOk -and ($curNum -gt $maxNum) -and $allStagesDone -and (@('done', 'blocked') -contains $statusText)
   if (-not $curOk) {
     $findings++
     Say ("DANGLING current_stage=" + [string]$l.current_stage + " reason=not_an_integer")
   } else {
-    if ($maxOk -and $curNum -gt $maxNum) {
+    if ($maxOk -and $curNum -gt $maxNum -and -not $terminal) {
       $findings++
       Say ("DANGLING current_stage=" + $curNum + " max_stages=" + $maxNum + " reason=beyond_stage_cap")
     }
@@ -365,7 +371,7 @@ if ($Action -eq 'doctor') {
       foreach ($sk in $stageKeys) {
         if ($sk.key -ne '' -and $sk.key -eq [string]$curNum) { $hit = $true; break }
       }
-      if (-not $hit) {
+      if (-not $hit -and -not $terminal) {
         $findings++
         Say ("DANGLING current_stage=" + $curNum + " stage_missing=" + $curNum)
       }

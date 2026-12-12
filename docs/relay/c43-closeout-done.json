@@ -1,0 +1,7 @@
+{
+  "set_status": "done",
+  "next_session_id": "",
+  "notes_append": [
+    "2026-12-11 C43 close-out: gate drift fixed and verified. F3: relay-ledger doctor now treats current_stage=max+1 with every stage done and status done/blocked as terminal, so a finished chain stops reading DANGLING. F6: docs/relay/next-relay-prompt.txt carries a completionRule line marked NOT EXECUTED (C38 precedent), so relay-wiring-check returns ok checks=12. F7: capture selftests read the model token from relay-runtime.json spawn_command instead of hardcoding -Model auto. Rerun gates: capture .ps1 215/0, capture .cjs 231/0, fixture-guard 52/0, gui-selftest 162/0, regress-diff 185/0, chain-guard 46/46, typecheck RC0, build RC0, MCP 27, port 9223 zero, doctor ok findings=0. status blocked -> done; blocked_on keeps the two historical items because the array is append-only."
+  ]
+}

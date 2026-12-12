@@ -776,7 +776,15 @@ function main() {
     try { runtimeJson = JSON.parse(fs.readFileSync(runtimeJsonPath, 'utf8')) } catch { runtimeJson = null }
     check(g, 'the run time descriptor is readable json',
       runtimeJson !== null && typeof runtimeJson === 'object', runtimeJsonPath)
-    const expectSpawnCommand = 'node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
+    // F7 (C43 close-out): the model id has one source, the descriptor. The
+    // headless sidecar rejects `auto` and the value moves with the active
+    // provider, so read the token from spawn_command and pin the rest.
+    const modelTokens = runtimeJson !== null && typeof runtimeJson.spawn_command === 'string'
+      ? runtimeJson.spawn_command.trim().split(/\s+/)
+      : []
+    const modelIdx = modelTokens.indexOf('-Model')
+    const modelToken = modelIdx >= 0 && modelIdx + 1 < modelTokens.length ? modelTokens[modelIdx + 1] : ''
+    const expectSpawnCommand = 'node {REPO}\\tools\\relay-supervisor.cjs -- -Runtime cc-haha -Model ' + modelToken + ' -PromptFile {REPO}\\docs\\relay\\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock'
     check(g, 'the spawn command of the descriptor is the supervisor form, byte for byte',
       runtimeJson !== null && runtimeJson.spawn_command === expectSpawnCommand,
       runtimeJson === null ? '' : runtimeJson.spawn_command)
@@ -800,7 +808,7 @@ function main() {
       .split('{RUNTIME}').join('cc-haha')
       .replace(/\\/g, '/')
     const expectRendered = 'node ' + repoSlash +
-      '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model auto -PromptFile ' +
+      '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model ' + modelToken + ' -PromptFile ' +
       repoSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' +
       repoSlash + ' -Execute -AdoptLock'
     check(g, 'the rendered run time command is the supervisor form',
@@ -808,7 +816,7 @@ function main() {
     check(g, 'the rendered run time command names the supervisor of this repo',
       fs.existsSync(path.join(__dirname, 'relay-supervisor.cjs')), '')
     check(g, 'the driver arguments after the double dash are the ten the driver needs',
-      rendered.split(' -- ')[1] === '-Runtime cc-haha -Model auto -PromptFile ' + repoSlash +
+      rendered.split(' -- ')[1] === '-Runtime cc-haha -Model ' + modelToken + ' -PromptFile ' + repoSlash +
         '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + repoSlash + ' -Execute -AdoptLock',
       rendered.split(' -- ')[1])
   }
