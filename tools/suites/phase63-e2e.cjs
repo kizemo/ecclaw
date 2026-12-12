@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { zipSync, strToU8 } = require(path.join(path.join(__dirname, '..', '..'), 'node_modules', 'fflate'))
 const USERDATA = require('../lib/suite-paths.cjs').USERDATA
+const V = require('../lib/suite-paths.cjs').FIXTURES
 const script = path.join(USERDATA, 'openclaw', '.openclaw', 'mcp', 'host-server.mjs')
 const bridgeFile = path.join(USERDATA, 'openclaw', '.openclaw', 'host-bridge.json')
 const LIB_DIR = path.join(USERDATA, 'openclaw', '.openclaw', 'file-library', 'files')
@@ -107,7 +108,7 @@ async function main() {
   if (mb) record('合成 XLSX · 字符账目自洽', +mb[3] + +mb[5] === +mb[1] && +mb[4] + +mb[6] === +mb[2], `m=${mb.slice(1)}`)
 
   /* ---------- 3) 自定义小 maxChars 同样受提示保护 ---------- */
-  const v4 = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx', { maxChars: 3000 })
+  const v4 = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx', { maxChars: 3000 })
   const mv = MARKER_RE.exec(v4.text || '')
   record('DOCX · maxChars=3000 → 截断+提示', v4.truncated === true && !!mv, (v4.text || '').slice(-60))
   if (mv) record('DOCX · 提示报保留 ≤3000 字符且账目自洽', +mv[3] <= 3000 && +mv[1] > 3000 && +mv[3] + +mv[5] === +mv[1] && +mv[4] + +mv[6] === +mv[2], `m=${mv.slice(1)}`)
@@ -115,10 +116,10 @@ async function main() {
   /* ---------- 4) 未撞上限：输出无提示、行为不变（回归） ---------- */
   const spec = await previewFull('F:/soft/手表/Ma31(M-Rex4)Specs.xlsx', 'ma31spec.xlsx')
   record('回归 · 小 XLSX 无提示不截断（长度 3349 不变）', spec.truncated === false && spec.text.length === 3349 && !/\[注意/.test(spec.text), `len=${spec.text.length}`)
-  const v5 = await previewFull('F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx', 'v05.docx')
-  record('回归 · 真实 DOCX 不截断（6339 字符）', v5.truncated === false && v5.text.length === 6339 && !/\[注意/.test(v5.text), `len=${v5.text.length}`)
-  const v4full = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04full.docx')
-  record('回归 · v0.4 全文不截断 · 字号标记 57 仍在', v4full.truncated === false && (v4full.text.match(/字号[\d.]+pt/g) || []).length === 57)
+  const v5 = await previewFull(`${V}/phase57/synthetic-v05-sales-diagnosis.docx`, 'v05.docx')
+  record('回归 · 合成 DOCX 不截断（6339 字符）', v5.truncated === false && v5.text.length === 6339 && !/\[注意/.test(v5.text), `len=${v5.text.length}`)
+  const v4full = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04full.docx')
+  record('回归 · 合成质检档 全文不截断 · 字号标记 57 仍在', v4full.truncated === false && (v4full.text.match(/字号[\d.]+pt/g) || []).length === 57)
   const list = await callRaw('ecclaw_document_preview', {})
   record('回归 · 清单模式不受影响（无 path/name 返回数组清单）', Array.isArray(list) && list.some((d) => String(d.name).startsWith('ecclaw-phase63-')), `条数=${Array.isArray(list) ? list.length : typeof list}`)
 

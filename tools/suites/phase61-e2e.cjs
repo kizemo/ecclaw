@@ -127,18 +127,18 @@ async function main() {
   record('负例 · 无字号文档不出字号标记', count(plain, /字号[\d.]+pt/g) === 0, plain.slice(0, 60))
   record('负例 · 无字体文档不出字体标记', count(plain, /字体:[^\]]+/g) === 0, plain.slice(0, 60))
 
-  /* ---------- 3) 真实档（只读） ---------- */
-  const v4 = await preview('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
+  /* ---------- 3) 合成档 + 在盘真实档（只读） ---------- */
+  const v4 = await preview(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
   const n4 = count(v4, /字号[\d.]+pt/g)
-  record('真实 DOCX · v0.4 字号标记数 = 57', n4 === 57, `实际 ${n4}`)
-  record('真实 DOCX · v0.4 字体标记数 = 0', count(v4, /字体:[^\]]+/g) === 0, `实际 ${count(v4, /字体:[^\]]+/g)}`)
-  record('真实 DOCX · v0.4 大标题标 18pt', /字号18pt/.test(v4))
-  record('真实 DOCX · v0.4 章节标题标 14pt', /字号14pt/.test(v4))
-  record('真实 DOCX · v0.4 正文 10pt 不标', !/字号10pt/.test(v4))
-  record('真实 DOCX · v0.4 表格 9pt 不标', !/字号9pt/.test(v4))
-  const v5 = await preview('F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx', 'v05.docx')
-  record('真实 DOCX · v0.5 字号标记数 = 15', count(v5, /字号[\d.]+pt/g) === 15, `实际 ${count(v5, /字号[\d.]+pt/g)}`)
-  record('真实 DOCX · v0.5 字体标记数 = 0', count(v5, /字体:[^\]]+/g) === 0, `实际 ${count(v5, /字体:[^\]]+/g)}`)
+  record('合成 DOCX · 合成质检档 字号标记数 = 57', n4 === 57, `实际 ${n4}`)
+  record('合成 DOCX · 合成质检档 字体标记数 = 0', count(v4, /字体:[^\]]+/g) === 0, `实际 ${count(v4, /字体:[^\]]+/g)}`)
+  record('合成 DOCX · 合成质检档 大标题标 18pt', /字号18pt/.test(v4))
+  record('合成 DOCX · 合成质检档 章节标题标 14pt', /字号14pt/.test(v4))
+  record('合成 DOCX · 合成质检档 正文 10pt 不标', !/字号10pt/.test(v4))
+  record('合成 DOCX · 合成质检档 表格 9pt 不标', !/字号9pt/.test(v4))
+  const v5 = await preview(`${V}/phase57/synthetic-v05-sales-diagnosis.docx`, 'v05.docx')
+  record('合成 DOCX · 合成诊断档 字号标记数 = 15', count(v5, /字号[\d.]+pt/g) === 15, `实际 ${count(v5, /字号[\d.]+pt/g)}`)
+  record('合成 DOCX · 合成诊断档 字体标记数 = 0', count(v5, /字体:[^\]]+/g) === 0, `实际 ${count(v5, /字体:[^\]]+/g)}`)
   const yw = await preview(
     'F:/soft/09hardware/易网络系列EG105GW产品EG_3.0 B11P35/易网络产品升级教程.docx',
     'yiwanglu.docx'
@@ -147,7 +147,7 @@ async function main() {
   record('真实 DOCX · 易网络 字体标记数 = 0', count(yw, /字体:[^\]]+/g) === 0, `实际 ${count(yw, /字体:[^\]]+/g)}`)
 
   /* ---------- 4) 旁路回归：第六十/五十九阶段特性仍在 ---------- */
-  record('回归 · DOCX 底纹仍在（v0.4 = 70）', count(v4, /底纹:/g) === 70, `实际 ${count(v4, /底纹:/g)}`)
+  record('回归 · DOCX 底纹仍在（合成质检档 = 70）', count(v4, /底纹:/g) === 70, `实际 ${count(v4, /底纹:/g)}`)
   record('回归 · DOCX 评级「不合格」仍标红', /不合格 \[底纹:红\]/.test(v4))
   const ma = await preview('F:/soft/Ma31(M-Rex4)规格表-中文版.xlsx', 'ma31cn.xlsx')
   record('回归 · XLSX 仍出 [单元格对齐]', /^\[单元格对齐\]/m.test(ma), (ma.match(/^\[单元格对齐\].*$/m) || [''])[0])

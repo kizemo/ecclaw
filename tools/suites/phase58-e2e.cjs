@@ -83,8 +83,8 @@ async function main() {
 
   /* ---------- 2) DOCX 显式分页符 ---------- */
   record('真实 DOCX · 1.教程 3 处分页', count(t1, /\[分页\]/g) === 3, `分页=${count(t1, /\[分页\]/g)}`)
-  const v04 = await preview('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
-  record('真实 DOCX · v0.4 3 处分页', count(v04, /\[分页\]/g) === 3, `分页=${count(v04, /\[分页\]/g)}`)
+  const v04 = await preview(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
+  record('合成 DOCX · 合成质检档 3 处分页', count(v04, /\[分页\]/g) === 3, `分页=${count(v04, /\[分页\]/g)}`)
 
   /* ---------- 3) DOCX 夹具：裁剪边界 + 分页 ---------- */
   const crop = await preview(`${V}/phase58/crop.docx`, 'crop.docx')

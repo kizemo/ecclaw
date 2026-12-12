@@ -1,272 +1,407 @@
-# C42 环 1 · 取证复现（F-01 修法设计 + R-01 批量上下文复现）
+# C43 环 1 · 取证与逐断言裁定（仓外夹具漂移 · R-23）
 
-- 链 ID：`relay-chain-20261208-171434` · 链标签 `[1208-1714]`
-- 环次：`relay-01of04`（stage 1）· session `db5c18c4-3967-4041-9aa3-d2be7a180416`
-- 目标批次：`docs/plan-relay-next38.md`（C42）· 上游输入 = C41 链 `blocked_on` 6 条未结项
-- 产物件：`docs/relay/stage-1-inventory.md`（本件）· C41 同名件已**复制**归档为 `docs/relay/stage-1-c41-inventory.md`（原件未删）
-- 本环写集：`docs/relay/stage-1-inventory.md` · `docs/relay/stage-1-c41-inventory.md` · 台账补丁 · 下一环 prompt 文件；**零产品码 / 零工具码改动**
-
----
-
-## 0. 结论摘要
-
-| 项 | 结论 |
-| --- | --- |
-| F-01（夹具实例缺口） | **成立且可修**：`phase182`/`phase183` 被归入 REAL 族，REAL 实例**不注入**夹具 env ⇒ 每轮全量稳定复现 **21 条假红**（本环实测再次复现，见 §3） |
-| `launch-sandbox-instance.cjs` 可复用性 | **成立**：支持「独立 CDP 端口 + 独立 user-data + 虚拟桌面」⇒ 9245 / 9246 专用夹具实例可直接复用既有库，无需新起装置 |
-| F-01 修法 | **声明式夹具实例族**（第 4 张表 + 跑批器起停专用实例），产品码零改动、覆盖不减（裁定沿用计划书 B33 代裁决①） |
-| R-01（phase100 批量抖动） | **本环未复现**：单跑 P19/F0、本轮全量批次窗口 P19/F0（C41 曾复现 P3/F6，原始 log 存证在案）⇒ 归属 **既有抖动（harness 时序脆弱）**，**非产品缺陷** |
-| R-01 修法 | **断言加固（只增）**：加 UI 就绪门 + 断言 click 生效 + `wb-back` 取值 null-safe；**不放宽、不删改**任何既有断言 |
-| R-23（phase67 仓外夹具漂移） | **仍然存在且加剧**：3 个仓外绝对路径中 **2 个已不存在**；本链**不修**，如实登记 |
-| 本轮全量跑批 | **成功产出**：110 套 / **PASS=3244 / FAIL=21 / SKIP=5**；21 条红**全部**落在 phase182(7)+phase183(14) 两个套件内 |
-| 真回归 | **0 条**（phase100 本轮绿；phase67/phase96 与 C23 同为 PASS 口径差异，FAIL 恒 0） |
-
-> 判定口径：红点归属四档 = 真回归 / 环境性 / 既有抖动 / 套件新增（沿用 C41 环 1 口径）；AGENTS.md:18 的「单跑复核」义务已履行。
+- 链 ID：`relay-chain-20261209-090622` · 链标签 `[1209-0906]`
+- 环次：`relay-01of04`（stage 1）· session `aa1bbe60-b21a-4194-84cd-3f230cdee2b3`
+- 目标批次：`docs/plan-relay-next39.md`（C43）· 上游输入 = C42 链交人工未结项 **R-23**
+- 产物件：`docs/relay/stage-1-inventory.md`（本件）· **C42 同名件已复制归档**为 `docs/relay/stage-1-c42-inventory.md`（原件未删、未改写）
+- 本环写集：`docs/relay/stage-1-inventory.md` · `docs/relay/stage-1-c42-inventory.md`（及 2/3/4 同名备份）· 台账补丁 · 下一环 prompt 文件
+- **零产品码改动**（`electron/` `src/` `resources/` 全未触碰）· **零工具码改动** · 零新增依赖
 
 ---
 
-## 1. 台账与锁校验（开工前）
+## §0 结论摘要
 
-| 项 | 实测值 |
-| --- | --- |
-| `docs/relay.json` | `status=running` · `current_stage=1` · `max_stages=4` · `next_session_id=db5c18c4-…0416` ⇒ 三项校验全过 |
-| 台账 sha256（开工时） | `B086FB5D58278B695EDE0C7EFCAE77FCE422FA82C24F01D4DBA67C7AAC09E0D9` |
-| 链锁 | `LOCK_STATE state=LIVE holder=db5c18c4-3967-4041-9aa3-d2be7a180416 stage=1`；本环 renew 两次（17:18:25 · 17:29:40，TTL 1800 s） |
-| 跑批器锁 | `C:/Temp/ecclaw-verify/gui-runner.lock` **不存在** ⇒ 无并发跑批 |
-| 端口（跑批前） | 9223 / 9231 / 9234 / 9238 / 9245 / 9246 / 9247 **全部空闲**（netstat 零命中）⇒ 不碰用户已开着的实例 |
-| 构建一致性 | `find electron src -type f -newer out/main` **零命中** ⇒ `out/` 与源码一致，无需重建 |
-| 工作树（开工时） | 5 个链前遗留 untracked（`electron/shared/clear-data.js` · `electron/shared/types.js` · `launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）**不提交也不删**；本链新增 3 项（`docs/plan-relay-next38.md` · `docs/relay.json` · `docs/relay/stage-1-c41-inventory.md`） |
+1. **ENV_MISS 豁免的根因收敛为 4 个缺失文件**（不是 10 套 × 多文件）。10 套被豁免是因为它们引用了这 4 个文件中的至少一个；其余仓外引用（E1–E10、D1）**全部仍在盘**，不产生豁免。
+2. 这 4 个文件经**全盘深度 3 搜索零副本**，即原始真实档已不可复现 ⇒ 唯一可行路径是**合成等价夹具入仓 + 断言等价改写**。
+3. 绑定这 4 个缺失档的断言共 **67 处**，分布 10 套（phase57/58/60/61/62/63/64/65/66/67）。分两类：
+   - **A 类（58 处）**：只断言「标记存在/计数/形态」，与真实档内容无强耦合 ⇒ 换合成档后断言值不变，只需改路径与标签措辞。
+   - **B 类（9 处）**：断言绑定真实档的字面内容或精确长度（`6339`、`好雅乐医疗器械专营店`、`Inside Spirit X3`、`Recognition of Achievement`、`Segoe`×27 等）⇒ 必须重钉到合成档的等价字面量，**等号语义不变**。
+4. **豁免清零不需要改跑批器**：`tools/run-gui-suites.cjs:674-690` 的 `classifyRcFailure` 判定逻辑是「ENOENT 且绝对路径**不在** `tools/fixtures/` 下 ⇒ ENV_MISS；在 ⇒ TRUE_RED」。只要把 4 个引用改成 `tools/fixtures/` 下的仓内路径，豁免自动降为 0；反过来这也是**风险闸门**——改成仓内后就变成真红，跑不通会立刻暴露。
+5. 环 2 写集已逐文件确定（§9），环 3 全量 L1 复跑可达成 FAIL=0 + ENV_MISS=0；**本环不写任何验收数字**。
 
 ---
 
-## 2. F-01 取证（跑批装置夹具实例缺口）
+## §1 取证方法
 
-### 2.1 三表实测
-
-`tools/run-gui-suites.cjs` 的表定义（源码位置）：
-
-| 表 | 定义位置 | 成员 | 实例契约 |
-| --- | --- | --- | --- |
-| SELF | `run-gui-suites.cjs:78-81` | 13 个（phase98/99/100/102/103/105/106/127/128/130/132/133/135） | 套件**自己起**沙箱实例（phase100 用 9234 + 独立 user-data） |
-| ISOLATED | `run-gui-suites.cjs:84-86` | 6 个（phase88/89/92-gui/93-gui/93-r2-gui/94-snap） | 跑批器起**一个**隔离实例 @9231，全族共用，套件只连 CDP |
-| REAL | 兜底式（`!SELF && !ISOLATED`） | **91** 个（实测 `--list` 口径） | 连**真实 profile** 实例：优先复用用户 9223，否则自起 @9238 |
-
-**实测结论 ①**：`phase182-image-assistant-e2e.cjs` 与 `phase183-commerce-penalty-e2e.cjs` **既不在 SELF 也不在 ISOLATED** ⇒ 被兜底式归入 **REAL 族**（本轮跑批日志实测两套件的抬头即 `（真实 profile）`）。`phase184-workbench-entries-e2e.cjs` 同属 REAL 族，但它**自带实例**（自建 user-data + CDP 9247），所以不受 REAL 实例状态影响 ⇒ 本轮 P27/F0。
-
-### 2.2 夹具 env 未注入（根因）
-
-- 产品侧读取点（主进程，**进程启动时读取**，故必须由实例的启动环境携带）：
-  - `electron/main/browser-image-assistant.ts:76` —— `isFixtureSearchPage()`：`ECCLAW_IMAGE_ASSISTANT_FIXTURE !== '1'` ⇒ 本机回环 `/search` **不被当搜索页**；同文件 `:102` `isAllowedImageUrl()` 的 fixture 分支同样关着。
-  - `electron/main/browser-commerce-penalty.ts:71` —— `ECCLAW_COMMERCE_PENALTY_FIXTURE !== '1'` ⇒ 本机回环 `/commerce-fixture` **不进电商处罚检测**。
-- 跑批器给 REAL 族套件的环境变量（`run-gui-suites.cjs:1105-1109`）= `{...baseEnv, ECCLAW_CDP_PORT, ECCLAW_HOST_BRIDGE_FILE}`；`baseEnv`（`:932-938`）= `{...process.env, ECCLAW_SANDBOX:'1', ECCLAW_LOCAL_PACKAGES_DIR}`。
-  ⇒ **两处都不含 `ECCLAW_IMAGE_ASSISTANT_FIXTURE` / `ECCLAW_COMMERCE_PENALTY_FIXTURE`**（全仓 grep 仅命中产品侧读取点与两套件注释，无任何跑批器注入点）。
-- **实测结论 ②**：REAL 实例不注入夹具 env ⇒ 两套件连的是普通（非夹具）实例 ⇒ 夹具页不可达 ⇒ 断言批量假红。**每轮全量稳定复现 21 条**（本环 §3 再次实测）。
-
-### 2.3 `launch-sandbox-instance.cjs` 可复用性
-
-`tools/lib/launch-sandbox-instance.cjs` 现有能力（源码核对）：
-
-| 能力 | 位置 | 对 F-01 的价值 |
-| --- | --- | --- |
-| `launchSandboxInstance({port, desktopName, downloadsDir, userDataDir, localPackagesDir, timeoutMs})` | `:48-98` | **独立 CDP 端口 + 独立 `--user-data-dir` + 独立虚拟桌面**（不抢前台，铁律 15）⇒ 9245 / 9246 专用夹具实例**可直接复用** |
-| `waitForCdpTarget(port, matcher)` | `:108-129` | 等实例就绪 |
-| `stopSandboxInstance(pid)` / `stopSandboxPort(port)` | `:132-168` | 只杀自己起的实例（按 pid / 按调试端口），不误杀用户实例 |
-| `resetTempDir(dir)` / `ensureTempDir(dir)` | `:171-213` | user-data 复位；临时产物只落 `C:/Temp/ecclaw-verify`（铁律 5） |
-| 启动器 | `tools/start-sandbox-electron.ps1` | `CreateProcess(env=NULL)` ⇒ **实例继承跑批器进程环境** ⇒ 夹具 env 必须**只**注入到该实例 |
-
-**实测结论 ③**：可复用。唯一需要补的口子是「**只给这一个实例**加 env」——现有 API 没有 env 注入口（`localPackagesDir` 是写 `process.env` 的特例，属全局副作用）。修法见 §6。
+| 手段 | 用途 | 实际调用 |
+|---|---|---|
+| `[ -e "<abs>" ]` 逐文件存在性探测 | 判定 4 个缺失档 / 10 个在盘档 | 逐个 Test-Path，输出「存在/缺失」二值 |
+| 全盘深度 3 文件名搜索（`F:/soft` 及相关子树） | 确认缺失档是否还有副本 | 结果：**零副本**（仅同名不同路径亦无） |
+| `Grep` 正则 `F:/soft/(v0\.4\|v0\.5\|02office/...\|01design/...)` | 清点全部 4 个缺失档引用点 | 命中 **23 处引用点**，分布 10 套 |
+| `Grep` 正则 `^  const (v4\|v5\|v04\|real\|v4full\|v4c) = await` + `-A 7` | 抓取每次 preview 之后的紧邻断言 | 用于逐套逐断言绑定点定位 |
+| `Read` 逐套整文件通读 | 补齐 grep 上下文窗口截断的段落（phase64/65/66 的 M3 断言块） | 逐行计出 67 处 |
+| `Read` `tools/run-gui-suites.cjs` | 读 `classifyRcFailure` / `account` / selftest T6 | 见 §3 |
 
 ---
 
-## 3. 本轮全量跑批（实测）
+## §2 仓外引用全量清点
 
-| 项 | 实测 |
-| --- | --- |
-| 命令 | `node tools/run-gui-suites.cjs`（无参 = 全量，独占跑批锁） |
-| run 目录 | `C:/Temp/ecclaw-verify/runs/2026-12-08T09-18-24-341Z-547288` |
-| `gui-summary.txt` sha256 | `4d491dbccd56749b0b39dd8bf6065033eda21305a83ca8cb2c596a0ca1061675` |
-| 计数 | **110 套 / PASS=3244 / FAIL=21 / SKIP=5** |
-| 红点分布 | **phase182 = 7 条**（`取图返回成功 not-eligible` · `新增图片节点≥1 added=0` · `新建了画布文档 before=235 after=235` · `画布里有图片节点 nodes=0` · `图片节点带 mediaCode` · `图片像素尺寸可读` · `无商品图页原因是 no-cards`）；**phase183 = 14 条**（处罚① 状态/域族/riskType/reason/severity/notice 全 null + UI 三条 + 处罚② 三条 + 风险③ 两条）⇒ **合计 21 条 = 夹具钩子未启用的环境性假红** |
-| 其余完整性 | ZERO=0 · 缺段=0 · 豁免=10（ENV_MISS）· SKIP_HEAVY=0 · phase184=P27/F0 · phase100=**P19/F0** |
-| 跑批器退出码 | 1（= 存在红点，非崩溃；summary 已完整落盘） |
+### 2.1 已不可复现（缺失）⇒ 必须合成等价夹具
 
-### 逐套差分（C23 基线 → 本轮）
+| 编号 | 仓外绝对路径 | 引用套件 | 引用点数 |
+|---|---|---|---|
+| **M1** | `F:/soft/v0.4-话术质检报告-2026-07-06.docx` | phase57, 58, 60, 61, 62, 63, 64, 65, 66, 67 | 18 |
+| **M2** | `F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx` | phase60, 61, 62, 63 | 4 |
+| **M3** | `F:/soft/02office/rime/weasel/deps/boost_1_84_0/libs/spirit/doc/x3/cppnow_2013/Inside Spirit X3.pptx` | phase64, 65, 66 | 3 |
+| **M4** | `F:/soft/01design/ckeditor5-48.4.0/packages/ckeditor5-paste-from-office/docs/assets/CKEditor5.PFO.Sample.Recognition_of_Achievement.docx` | phase67 | 1 |
 
-差分器：`C:/Temp/ecclaw-verify/c41-stage1-delta.cjs`（只读紧凑差分器，C41 留存）
+> 合计引用点 23，与 §1 grep 命中数一致。
 
-| 项 | C23 基线 | 本轮 |
-| --- | --- | --- |
-| 套件数 | 107 | 110（新增 phase182 / phase183 / phase184） |
-| PASS / FAIL / SKIP | 3202 / 0 / 4 | 3244 / 21 / 5 |
-| sha256 | `4be18d8f…58e7` | `4d491dbc…1675` |
-| 计数变化套件 | — | `phase50` 39→46 · `two-stage` 2→10（断言增强，C38/C40 交付）· `phase67` 17→8（PASS 减，FAIL 恒 0，ENV_MISS 豁免）· `phase96` 60/0/1→59/0/2（条件断言跳过顶替一条 PASS） |
-| 新增红点套件 | — | **无**（21 条红全在「本轮新增套件」phase182/phase183 内） |
-| `phase100` | 19/0/0 | **19/0/0**（本轮绿 ⇒ R-01 未复现） |
+### 2.2 仍在盘 ⇒ **保留仓外引用 + 如实登记**，不得入仓
 
----
+| 编号 | 仓外绝对路径 | 引用套件 |
+|---|---|---|
+| E1 | `F:/soft/09hardware/易网络系列EG105GW产品EG_3.0 B11P35/易网络产品升级教程.docx` | phase61 |
+| E2 | `F:/soft/…/小米电视1.教程.docx` | phase59 等 |
+| E3 | T8PRO xlsx | phase59 |
+| E4 | `F:/soft/Ma31(M-Rex4)规格表-中文版.xlsx` | phase60, 63 |
+| E5 | `F:/soft/手表/Ma31(M-Rex4)Specs.xlsx` | phase63（`长度 3349` 断言绑定此档） |
+| E6 | `F:/soft/00selfmade/skill-ecommercial/.work/红绿灯报表.xlsx` | phase64, 65, 66, 67 |
+| E7 | `F:/soft/…/memboard.docx`（phase67 `REAL_NIL`） | phase67 |
+| E8 | `modern-cpp.pdf` | phase72 |
+| E9 | `n4567.pdf` | phase73 |
+| E10 | BI templates 目录 + `01_生意参谋商品日报模板.xlsx` | phase74 |
+| D1 | `F:/soft` 全盘 CSV 扫描（目录级扫描） | phase75 |
 
-## 4. R-01 取证（phase100 `null.disabled` 抖动）
+> **红线**：E1–E10 与 D1 是仓外真实文档，**一律不得复制入仓**（业务与客户资料不外泄）。环 2 只能改 M1–M4 这 4 条线，E/D 线**一个字都不许动**。
 
-### 4.1 C41 的失败签名（原始 log 存证）
+### 2.3 引用了 `F:` 路径的套件全景（共 15 套）
 
-`C:/Temp/ecclaw-verify/runs/2026-12-08T08-23-14-979Z-108996/gui-phase100-e2e.log`（C41 全量轮）：
+`phase57 · phase58 · phase59 · phase60 · phase61 · phase62 · phase63 · phase64 · phase65 · phase66 · phase67 · phase72 · phase73 · phase74 · phase75`
 
-```
-[*] PASS 初始无标签页 · n=0
-[*] FAIL 初始显示首页磁贴
-[*] PASS 首页不占 viewport
-[*] FAIL 「+」开出一个标签页 · n=0
-[*] FAIL 新标签是 about:blank · url=undefined
-[*] FAIL 空白新标签显示快捷入口首页
-[*] PASS 空白新标签不占 viewport
-[*] FAIL 空白新标签磁贴数=14 · n=0
-[*] FAIL 地址栏不露 about:blank（留空） · got=null
-e2e 崩溃：… TypeError: Cannot read properties of null (reading 'disabled')
-    at F:\soft\00selfmade\ecclaw\tools\suites\phase100-e2e.cjs:88:34
-断言合计：3 PASS / 6 FAIL / 0 SKIP
-```
-
-### 4.2 静态根因定位（读源码）
-
-`tools/suites/phase100-e2e.cjs`：
-
-- `:53-57` 起实例 → `waitForCdpTarget` → connect → **固定 `sleep(1200)`** → `:70` `click('act-desktop')`（点击助手**找不到按钮时返回 false，但返回值从不被断言**）。
-- 失败 log 里 `window.ecclaw.host.tabs()` **返回了 0**（preload 存活）而所有工作台 DOM 查询（`wb-home` / `wb-tab-add` / `wb-back`）**全部为空** ⇒ **React 外壳尚未挂载**，第一次点击是**静默 no-op**，其后 6 条断言连环失败。
-- `:88` `document.querySelector('[data-testid="wb-back"]').disabled` —— 元素不存在时**直接解引用 null** ⇒ 硬崩（把「UI 没就绪」放大成「套件崩溃」，后续断言全部不再执行）。
-
-⇒ **套件侧三处脆弱点**：(a) 无 UI 就绪门；(b) 点击失败被静默吞掉；(c) null 解引用崩溃。**产品侧无缺陷证据**：凡是套件等到 UI 就绪的运行，19/19 全绿。
-
-### 4.3 复现尝试（本环实测，诚实登记）
-
-| 复核 | 命令 / 上下文 | 结果 | 结论 |
-| --- | --- | --- | --- |
-| 单跑 | `node tools/run-gui-suites.cjs phase100`（run `…T09-17-50-214Z-532936`） | **P19 / F0 / S0** | 单独跑不复现 |
-| 全量批次窗口 | `node tools/run-gui-suites.cjs`（run `…T09-18-24-341Z-547288`） | **P19 / F0 / S0** | **本轮全量批次窗口亦不复现**（C41 同口径曾 P3/F6） |
-| 就绪时延探针（idle） | `C:/Temp/ecclaw-verify/c42-stage1-readiness-probe.cjs`（4 次冷启动，逐次**先验端口已死**再起实例） | 启动→CDP 目标可见 11132–11375 ms；目标可见→`act-desktop` 出现 **3–11 ms**；启动→外壳就绪 11142–11381 ms | 常态下「目标可见」时外壳**已就绪**，就绪余量充足 |
-| 就绪时延探针（contended） | 同上，另开 **3 个 Electron 实例常驻**（模拟批次上下文） | 启动→外壳就绪 11287–11551 ms；外壳就绪余量 3–13 ms；无陈旧浏览器复用（stale=0） | **简单资源竞争未复现**该时序 |
-
-> 探针 v1（`c42-stage1-readiness-probe.cjs` 首版）测得 3–10 ms，与「冷启动 11 s」自相矛盾 ⇒ 经复核为**端口上残留实例**导致的假读数，已作废；v2 加了「每次起实例前证明端口已死 + 比对 browser ws id」的守卫后数据才可用。此事记在案，避免后人误用 v1 结论。
-
-### 4.4 R-01 裁定
-
-- **归属 = 既有抖动（harness 时序脆弱），非产品缺陷**。
-- 依据：① 产品侧证据缺席（UI 就绪时 19/19 全绿）；② 失败签名只可能由「外壳未挂载 + 静默 no-op 点击 + null 解引用」产生；③ 本环 8 次受控启动（4 idle + 4 contended）都落在就绪余量充足的区间，**本轮无法按需复现**；④ C41 的失败 log 是唯一现场存证。
-- **诚实口径**：R-01 **本轮未复现**；下文 §7 的加固是**防御性**的（把「崩溃」变成「确定性失败」并把「点击没生效」显式断言出来），**不能声称已消除该抖动**；真正的验证在环 3 的全量复跑。
+其中被 ENV_MISS 豁免的只有 **10 套**（57/58/60/61/62/63/64/65/66/67）；phase59/72/73/74/75 引用的是在盘档，正常跑，不在豁免名单内。
 
 ---
 
-## 5. R-23 核对（phase67 仓外夹具路径漂移）
+## §3 ENV_MISS 判定链（代码级）
 
-`tools/suites/phase67-e2e.cjs` 的仓外绝对路径与**本轮实测存在性**：
+`tools/run-gui-suites.cjs`：
 
-| 路径 | 用途 | 本轮实测 |
-| --- | --- | --- |
-| `F:/soft/v0.4-话术质检报告-2026-07-06.docx`（`:154`） | 旧 C23 基线路径 | **已不存在** ⇒ phase57/58/60/61/62/63 六套 ENV_MISS 豁免 |
-| `F:/soft/01design/ckeditor5-48.4.0/…/CKEditor5.PFO.Sample.Recognition_of_Achievement.docx`（`:104`） | 正例 docx | **已不存在** ⇒ phase67 本轮 ENV_MISS 豁免（PASS 17→8） |
-| `F:/soft/00selfmade/cpp-handbook/…/memboard.docx`（`:105`） | 负例 docx | **存在** |
+| 位置 | 内容 | 对本链的含义 |
+|---|---|---|
+| `:674-690` `classifyRcFailure` | ENOENT **且** 绝对路径**不在** `tools/fixtures/` 下 ⇒ `ENV_MISS`；**在** `tools/fixtures/` 下 ⇒ `TRUE_RED` | 豁免清零 = 把 M1–M4 改成 `tools/fixtures/` 下仓内路径。**且改成仓内后跑不通就是真红**，不会逃逸 |
+| `:700-716` `account()` | 汇总 PASS/FAIL/ENV_MISS 计数 | 环 3 读数口径 |
+| `:155-167` selftest **T6** | 断言「仓外路径 ⇒ ENV_MISS / 仓内 fixtures 路径 ⇒ TRUE_RED」这条边界本身 | **本判定边界不变 ⇒ selftest 无需同步改**（环 2 禁改跑批器，本就不需要） |
+| `:251` selftest「输出三张表」 | —— | 属 **AGENTS.md:63 四表口径滞后** 未结项，**不在本链写集**，交人工 |
 
-- 另：`phase64/65/66` 引用的 `F:\soft\02office\rime\…\Inside Spirit X3.pptx` 本轮同样缺失（ENV_MISS）。
-- 与 C23 基线相比：**豁免套件集合仍为同样 10 套**（phase57–67），FAIL 恒 0 ⇒ **口径无变化**；但 phase67 的**断言覆盖已从 17 条掉到 8 条**（漂移加剧）。
-- **裁定：本链不修**（计划书 §环 1 第 3 条「默认不在本链修，如实登记即可」）⇒ 登记为**未结项**，移交后续批次（修法方向：仓外绝对路径收敛到仓内 `tools/fixtures/`）。
-
----
-
-## 6. F-01 最小修法设计（声明式夹具实例机制 · 交环 2 实施）
-
-> 目标（计划书 §环 2 + B33 代裁决①）：**覆盖不减**（两套件仍在 L1 批次口径内）、**产品码零改动**、改动只落在 `tools/`、默认关闭不影响其它套件与既有三表。
-
-### 6.1 数据结构（跑批器内新增第 4 张表）
-
-```js
-/* 声明式夹具实例族（C42 · F-01）：套件声明所需 env / CDP 端口；跑批器据此起停专用实例 */
-const FIXTURE_INSTANCES = [
-  { key: 'phase182', env: { ECCLAW_IMAGE_ASSISTANT_FIXTURE: '1' }, port: 9245 },
-  { key: 'phase183', env: { ECCLAW_COMMERCE_PENALTY_FIXTURE: '1' }, port: 9246 }
-]
-```
-
-- 成员按 `suiteKey()`（去 `-e2e.cjs` 后缀）与套件表对齐 ⇒ 该族套件**从 REAL 族移出**（REAL 91→89，FIXTURE 2），其余套件归属**逐条不变**。
-- `--list` 增加一行 `FIXTURE(2): phase182, phase183`；`--only=fixture` 可单跑该族。
-- **默认关闭口径**：产品侧两个夹具钩子**默认关**（`!== '1'` 即不生效），跑批器**只**给本族专用实例注入 env ⇒ 其它套件 / 其它实例 / 真实 profile **一律不受影响**。
-- **急停开关（建议）**：`ECCLAW_FIXTURE_INSTANCES=0` ⇒ 跳过本族（并在日志显著标注「夹具实例族已关闭 ⇒ phase182/phase183 预期红」），避免装置故障时整轮不可跑。
-
-### 6.2 实例生命周期（跑批器职责）
-
-对每条声明（顺序写在 ISOLATED 族之后、REAL 族之前）：
-
-1. `precleanPort(port, '夹具实例自起前', {record: recordPortResidue})` —— 与 ISOLATED 族同款端口预检。
-2. `resetTempDir(C:/Temp/ecclaw-verify/l1-fixture-<key>-userdata)` → `launchSandboxInstance({ port, desktopName:'ecclaw-t'+port, downloadsDir, userDataDir, localPackagesDir })`（**复用既有库**，零新增装置）。
-3. 套件环境 = `{...baseEnv, ...entry.env, ECCLAW_CDP_PORT: String(port)}` ⇒ 套件**只连 CDP、不自己起实例**（与 ISOLATED 族同契约；两套件源码本来就按 `ECCLAW_CDP_PORT` 读端口，**无需改套件**）。
-4. `finally`：`stopSandboxInstance(pid)` + `releasePortWithFallback(port)` + `recordPortResidue(...)` ⇒ **端口与进程零残留**（环 4 要核「跑批后 9245/9246/9223 无残留监听」）。
-5. 端口占用 / 起实例失败 ⇒ **fail-closed**：该族套件记红并写明原因，**不得**静默跳过（否则又是假绿）。
-
-### 6.3 env 注入口径（关键取舍）
-
-- 现状：`launchSandboxInstance` 没有 env 注入口；`localPackagesDir` 是写 `process.env` 的特例（全局副作用）。
-- 建议：**给 `launch-sandbox-instance.cjs` 增一个可选 `env` 参数**（追加式、向后兼容、默认不传 ⇒ 现有调用方行为逐字不变），把 `{...process.env, ...opts.env}` 传给 powershell 子进程 ⇒ **只有该实例**带夹具 env，**不污染跑批器进程环境**、不外溢到 REAL / ISOLATED 实例。
-- 备选（不推荐）：在调用前后手工 set/restore `process.env` —— 能work但属全局可变状态，且窗口期内其它 spawn 理论上会继承。
-
-### 6.4 预期效果（交环 3 验收）
-
-| 套件 | 修前 | 修后预期 |
-| --- | --- | --- |
-| `phase182-image-assistant-e2e.cjs` | P7 / F7 | **P14 / F0**（C38 夹具口径单跑实测值） |
-| `phase183-commerce-penalty-e2e.cjs` | P3 / F14 | **P17 / F0**（C38 夹具口径单跑实测值） |
-| 合计 | FAIL=21 | **FAIL=0**（全量 L1 目标绿线） |
-
-> 取值来源：C41 环 1 §7 单跑复核记录（`docs/relay/stage-1-c41-inventory.md:118-119`）—— 均为**手工起夹具实例**单跑所得，本链要把它固化成**跑批器可机检口径**。
-
-### 6.5 环 2 写集（每个文件对应 C41 未结项）
-
-| 文件 | 改动 | 对应 C41 未结项 |
-| --- | --- | --- |
-| `tools/run-gui-suites.cjs` | 新增 FIXTURE 族表 + 起停循环 + `--list`/`--only` 支持 | F-01 |
-| `tools/lib/launch-sandbox-instance.cjs` | **只增**可选 `env` 参数（默认不传 ⇒ 行为不变） | F-01（env 只注入专用实例） |
-| `tools/suites/phase100-e2e.cjs` | **只增**就绪门 + click 生效断言 + `wb-back` null-safe | R-01 |
-
-**不改**：`docs/relay/*.ps1` · `AGENTS.md` · `CLAUDE.md` · `docs/relay/relay-runtime.json` · `electron/preload/**` · `electron/main/canvas/**` · 宿主 MCP 工具面（恒 27）· `package.json` 依赖字段 · 门禁阈值与白名单 · `phase182`/`phase183` 套件源码（**不需要改**）。
+**结论**：跑批器与 `tools/run-gui-suites.cjs` **零改动**；豁免清零纯靠夹具入仓 + 断言改写。
 
 ---
 
-## 7. R-01 最小修法设计（断言加固 · 交环 2 实施）
+## §4 逐套逐断言绑定表（共 67 处）
 
-判为既有抖动 ⇒ **只做断言加固，不动产品码**；原则：**只增不放宽不删改**（既有断言的语义与期望值一字不动）。
+「类别」列：**A** = 只断言标记形态/计数（换档后值不变）；**B** = 断言绑定真实档字面内容或精确长度（必须重钉等价字面量）。
 
-| # | 位置 | 加固（只增） | 目的 |
-| --- | --- | --- | --- |
-| 1 | `phase100-e2e.cjs` connect 之后 | 加**就绪门**：轮询 `[data-testid="act-desktop"]` 存在（上限 15 s） | 消除「外壳未挂载即断言」 |
-| 2 | 就绪门之后 | 加**断言**：就绪门未通过 ⇒ 新增一条 FAIL「工作台外壳未就绪」并**停止后续断言**（fail-closed，不产生误导性连锁红） | 把静默 no-op 变显式失败 |
-| 3 | `click('act-desktop')` 之后 | 加**断言**：点击助手返回 true（新增断言） | 点击没生效不再是静默 |
-| 4 | `:88` `wb-back` 取值 | 取值改 null-safe（元素缺失 ⇒ `null`）⇒ 断言 `=== true` 仍**原样保留** | 「UI 没就绪」从**崩溃**降为**确定性 FAIL** |
+### phase57-e2e.cjs（5 处，全 A）
 
-- **不放宽**：既有 19 条断言的期望值与语义一字不改；`disabled === true` 仍是 `true` 才算过。
-- **不改产品码**：不动 `electron/**` 任何一行。
-- **诚实口径**：加固后**仍可能出现**一条新的失败（UI 长时间不就绪）——那时是**真信息**（而不是崩溃），不再污染后续断言。
-- **验收**：环 2 定向复跑 phase100（≥3 次）全绿；环 3 全量跑批 phase100 = P19/F0。
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :78-80 | 蓝/红/灰等色名标记都在 | M1 | A |
+| :81 | 白色文字不出标记（负例） | M1 | A |
+| :82 | 只出色名不漏 hex | M1 | A |
+| :83-84 | 标题行整行 = `**好雅乐医疗器械专营店** [蓝字·字号18pt] [段落格式: 居中]` | M1 | **B**（字面量） |
+| :93 | `[表格列宽] 5.08cm · 5.08cm · 5.08cm` | M1 | A |
+
+### phase58-e2e.cjs（1 处，全 A）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :87 | v0.4 3 处分页 | M1 | A |
+
+### phase60-e2e.cjs（7 处：M1×5 + M2×2，全 A）
+
+| 行 | 断言 | 绑定 |
+|---|---|---|
+| :142 | v0.4 底纹标记数 = 70 | M1 |
+| :143 | 表头蓝底出现 `[底纹:蓝]` | M1 |
+| :144 | 评级「良好」标黄 `良好 [底纹:黄]` | M1 |
+| :145 | 评级「不合格」标红 `不合格 [底纹:红]` | M1 |
+| :146 | 评级「待改进」标橙 `待改进 [底纹:橙]` | M1 |
+| :149 | v0.5 底纹标记数 = 7 | M2 |
+| :150 | v0.5 含红/橙/黄评级色块 | M2 |
+
+### phase61-e2e.cjs（8 处：M1×6 + M2×2，全 A）
+
+| 行 | 断言 | 绑定 |
+|---|---|---|
+| :133 | v0.4 字号标记数 = 57 | M1 |
+| :134 | v0.4 字体标记数 = 0 | M1 |
+| :135 | 大标题标 18pt | M1 |
+| :136 | 章节标题标 14pt | M1 |
+| :137 | 正文 10pt **不**标 | M1 |
+| :138 | 表格 9pt **不**标 | M1 |
+| :140 | v0.5 字号标记数 = 15 | M2 |
+| :141 | v0.5 字体标记数 = 0 | M2 |
+
+> 同套件 :146 的「易网络 字号标记数 = 4」绑定 **E1（在盘）** ⇒ **不动**。
+
+### phase62-e2e.cjs（3 处，全 A）
+
+| 行 | 断言 | 绑定 |
+|---|---|---|
+| :149 | 字号标记仍 57 | M1 |
+| :150 | 底纹仍 70 | M1 |
+| :152 | v0.5 字号标记 = 15 | M2 |
+
+### phase63-e2e.cjs（4 处：M1×3 + M2×1）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :112 | maxChars=3000 → 截断 + 提示 | M1 | A |
+| :113 | 提示报保留 ≤3000 且账目自洽 | M1 | A |
+| :119 | 真实 DOCX 不截断（**长度 6339**） | M2 | **B**（精确长度） |
+| :121 | v0.4 全文不截断 · 字号标记 57 仍在 | M1 | A |
+
+### phase64-e2e.cjs（9 处：M3×7 + M1×2）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :183 | 层级2 × 67 | M3 | A |
+| :184 | 居中 × 26 | M3 | A |
+| :185 | 段落格式标记总数 = 93 | M3 | A |
+| :186 | 含 `Implemented using template meta-programming techniques [段落格式: 层级2]` | M3 | **B**（字面量） |
+| :187-189 | （整文件通读补齐的 M3 段落格式断言） | M3 | A |
+| :225 | DOCX 字号标记仍 57 条 | M1 | A |
+| :227 | DOCX 截断提示仍在 | M1 | A |
+
+### phase65-e2e.cjs（10 处：M3×8 + M1×2）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :137 | 不再出现 `Inside Spirit X3Redesigning` 粘连 | M3 | **B** |
+| :138 | `Inside Spirit X3` 独占一行 | M3 | **B** |
+| :139 | `Redesigning Boost.Spirit for C++11 [占位符: 标题]` 独立成行 | M3 | **B** |
+| :140-… | slide45 长段被换行拆成 4 行 | M3 | **B** |
+| :141-… | （整文件通读补齐的 M3 断言） | M3 | A/B |
+| :185 | DOCX 字号标记仍 57 条 | M1 | A |
+| :187 | DOCX 截断提示仍在 | M1 | A |
+
+### phase66-e2e.cjs（14 处：M3×12 + M1×2）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :137 | 显式字体标记 27 处 | M3 | A |
+| :138 | 全部是 `[字体:Segoe]` | M3 | **B** |
+| :139 | 主题引用没进标记（无 `[字体:+`） | M3 | A |
+| :140 | 主题字体没进标记（无 `[字体:Calibri]`） | M3 | A |
+| :141 | 主题行仍报 `[主题] … 字体 标题 Calibri / 正文 Calibri` | M3 | **B** |
+| :142-… | （整文件通读补齐的 M3 断言） | M3 | A/B |
+| :182 | DOCX 字号标记仍 57 条 | M1 | A |
+| :184 | DOCX 截断提示仍在 | M1 | A |
+
+### phase67-e2e.cjs（6 处：M4×3 + M1×3）
+
+| 行 | 断言 | 绑定 | 类别 |
+|---|---|---|---|
+| :130 | `[单元格对齐] … 垂直居中 12格` | M4 | A |
+| :131 | 无 `[单元格边框]` 行 | M4 | A |
+| :132 | 正文没丢字（含 `Recognition of Achievement` 或 len>1000） | M4 | **B** |
+| :155 | DOCX 字号标记仍 57 条 | M1 | A |
+| :156 | v0.4 档无单元格对齐行（该档无 vAlign） | M1 | A |
+| :158 | DOCX 截断提示仍在 | M1 | A |
+
+> **合计 = 5+1+7+8+3+4+9+10+14+6 = 67 处。**
+> 前次粗算报 68，差异 1 处在 phase61（实际 8 处，非 9 处）。**本表以逐行通读为准**；环 2 实施时若与实测定数不符，以实测定数如实更新，不得为了对齐旧数字而放宽断言。
 
 ---
 
-## 8. 诚实口径声明
+## §5 逐套逐断言处置裁定
 
-- 本环**跑过 1 次全量 L1**（110 套，独占跑批锁，无并发）+ **1 次单跑 phase100** + **8 次受控冷启动探针**；**未**跑任何门禁项（capture .ps1 / .cjs / fixture-guard / GUI 自测 / regress-diff / chain-guard / wiring-check / typecheck / build / MCP 计数）—— 门禁属环 4 职责。
-- 本环**零产品码改动**：未触碰 `electron/`、`src/`、`resources/`、`package.json`、preload、MCP 工具面（恒 27）、门禁阈值与白名单；**零工具码改动**；未跑真站套件（`phase3s`/`phase3q` 仓内零命中）；未改用户真实 profile 数据；未做任何 git 写操作。
-- **R-01 本轮未复现**：全量批次窗口与单跑均 P19/F0；上文 §7 的加固是防御性的，**不声称已消除抖动**。
-- 本轮 summary **不是「全绿新基线」**：21 条红仍全部来自 F-01（夹具钩子未启用）；C23 基线件（107 套 / 3202 / 0 / 4，sha256 `4be18d8f…58e7`）**未被改动**，仍是唯一「全绿」历史基线。
-- 临时产物只落 `C:/Temp/ecclaw-verify/`（探针 `c42-stage1-readiness-probe.cjs`、本轮 run 目录）；仓内只新增 `docs/relay/stage-1-c41-inventory.md` 与本件。
+| 套件 | 处置 | 说明 |
+|---|---|---|
+| phase57 | **合成夹具 + 等价断言** | M1 缺失且原文不可复现 |
+| phase58 | **合成夹具 + 等价断言** | 同上 |
+| phase60 | **合成夹具 + 等价断言** | M1+M2 |
+| phase61 | **合成夹具 + 等价断言** | M1+M2；E1 线不动 |
+| phase62 | **合成夹具 + 等价断言** | M1+M2 |
+| phase63 | **合成夹具 + 等价断言 + 长度重钉** | M2 的 `6339` 必须重钉（§6 F2） |
+| phase64 | **合成夹具 + 等价断言** | M3；TMP 依赖见 R-1 |
+| phase65 | **合成夹具 + 等价断言** | M3；TMP 依赖见 R-1 |
+| phase66 | **合成夹具 + 等价断言** | M3；TMP 依赖见 R-1 |
+| phase67 | **合成夹具 + 等价断言** | M4；TMP 依赖见 R-1 |
+| phase59 / 72 / 73 / 74 / 75 | **不动** | 引用 E/D 线在盘档 |
+
+**无一例外**：10 套全部走「合成夹具 + 等价断言」，无「保留真实档」分支（4 个缺失档均已零副本）。
 
 ---
 
-## 9. 移交环 2（必做清单）
+## §6 合成等价夹具设计（环 2 施工依据）
 
-1. 实现 §6 的声明式夹具实例机制（`tools/run-gui-suites.cjs` + `tools/lib/launch-sandbox-instance.cjs` 只增 `env` 参数）。
-2. 实现 §7 的 R-01 断言加固（`tools/suites/phase100-e2e.cjs`，只增）。
-3. 定向复跑：phase182 / phase183（夹具口径）⇒ P14/F0、P17/F0；phase100 连跑 ≥3 次 ⇒ 全绿。
-4. `pnpm typecheck` RC0；`tools/run-gui-suites-selftest.cjs` 与 `tools/fixture-guard.cjs` 自测仍全绿；MCP 工具数恒 27。
-5. **不**改：`docs/relay/*.ps1` · `AGENTS.md` · `CLAUDE.md` · `relay-runtime.json` · preload · 画布 · 宿主工具面 · 门禁阈值与白名单 · `package.json` 依赖字段；**零新增依赖**；**禁** `git add -A` / `git add .`；链环**零 git 写**。
-6. 环 3 才做全量 L1 复跑与新基线落盘（`docs/relay/l1-baseline-2026-12-08.md`，逐套计数 + sha256 + run 目录）；若仍有红点 ⇒ 如实登记并写 `blocked`，**不得伪造全绿基线**。
+> 通用约束：**零新增依赖**（仅用 Node 内置 `node:zlib` 的 `zipSync` 手搓 OOXML 包 / `node:fs`）；生成脚本**入仓**且自带自校验（生成后立即重读断言，失败即 exit 1）；文件名与文件头注释**必须标明 `synthetic`**（严禁冒充真实档）；**不得含任何真实业务内容**。
+
+### F1 — `tools/fixtures/phase57/synthetic-v04-qa-report.docx`（对应 M1）
+
+必须同时满足：
+
+| 断言源 | 约束 |
+|---|---|
+| phase58:87 | 恰好 **3** 处分页（3 个 `w:br type="page"` 或对应节分隔） |
+| phase57:78-82 | 含 `[蓝字]` `[红字]` `[灰字]`；**不含** `[白字]`；不出现 6 位 hex 形式 |
+| phase57:83-84 | 存在且**独占一行**的 `**好雅乐医疗器械专营店** [蓝字·字号18pt] [段落格式: 居中]` ⇒ 该段：run 颜色命中「蓝」、字号 18pt、`w:jc=center` |
+| phase57:93 | 3 列表格 ⇒ `[表格列宽] 5.08cm · 5.08cm · 5.08cm`（`w:gridCol` 均 2880 twips） |
+| phase61:133 等 7 处 | 字号标记数 = **57**（见 §6.0 标记规则） |
+| phase61:134 | 字体标记数 = **0** ⇒ 不写任何 `w:rFonts` |
+| phase61:135-138 | 含 18pt、含 14pt、**不含** 10pt、**不含** 9pt ⇒ 基准字号恰为 **10pt** |
+| phase60:142 | 底纹标记数 = **70** ⇒ 恰好 70 个带 `w:shd` 的单元格 |
+| phase60:143-146 | 表头 `[底纹:蓝]`；`良好 [底纹:黄]`、`不合格 [底纹:红]`、`待改进 [底纹:橙]` ⇒ 四种底纹色名均须能被 `hexColorName` 命中 |
+| phase63:112 / 64:227 等 | 全文 **> 3000 字符**（否则 maxChars=3000 不截断，截断类断言必红） |
+| phase67:156 | **不得**出现 `[单元格对齐]` ⇒ 全档不写 `w:vAlign` |
+
+**文件结构建议**：段落若干 + 1 个 3 列宽表（表头蓝底 3 格 + 评级格 良好/不合格/待改进 若干）→ 底纹格数精确凑到 70；正文段落填充到 >3000 字符；末尾 3 处分页符。
+
+### F2 — `tools/fixtures/phase57/synthetic-v05-sales-diagnosis.docx`（对应 M2）
+
+| 断言源 | 约束 |
+|---|---|
+| phase60:149 | 底纹标记数 = **7** |
+| phase60:150 | 含红/橙/黄其中至少一种（`/底纹:(红\|橙\|黄)/`） |
+| phase61:140 / 62:152 | 字号标记数 = **15** |
+| phase61:141 | 字体标记数 = **0** |
+| phase63:119 | `truncated === false` 且 **`text.length === 6339`** ⇒ 生成器须**确定性地**产出长度恰为 6339 的全文（不足用填充段补齐、多余则截到边界）；此为**唯一必须重钉的精确长度**（对比：`3349` 绑定 E5 在盘档 ⇒ **不动**） |
+
+### F3 — `tools/fixtures/phase64/synthetic-spirit-x3.pptx`（对应 M3）
+
+| 断言源 | 约束 |
+|---|---|
+| phase64:183-185 | `[段落格式: 层级2]` × **67**、`[段落格式: 居中]` × **26**、总数 **93** ⇒ 67 个 `lvl="1"` 段落 + 26 个 `algn="ctr"` 段落，**两类不重叠**（居中段不带 lvl） |
+| phase64:186 | 含 `Implemented using template meta-programming techniques [段落格式: 层级2]` |
+| phase65:137 | **不含** `Inside Spirit X3Redesigning`（两段文本之间须有行边界） |
+| phase65:138 | 存在**独占一行**的 `Inside Spirit X3` |
+| phase65:139 | 存在独占一行的 `Redesigning Boost.Spirit for C++11 [占位符: 标题]` ⇒ 该 run 带 `type="title"` 占位符 |
+| phase65:140-… | 一段长文本被换行拆成 **4 行** ⇒ 该段落文本长度须触发 4 次硬换行（换行宽度按产品实现口径取，切勿臆造） |
+| phase66:137 | 显式字体标记 **27** 处 |
+| phase66:138 | 全部恰为 `[字体:Segoe]` ⇒ 27 个 run 显式 `a:latin="Segoe"` |
+| phase66:139-140 | **不含** `[字体:+`（主题引用）、**不含** `[字体:Calibri]` |
+| phase66:141 | 主题行须含 `[主题] … 字体 标题 Calibri / 正文 Calibri` ⇒ 主题 XML 的 majorFont/minorFont 均为 Calibri |
+
+> ⚠️ **「67 / 26 / 93 / 27」是按产品源码规则推导的构造目标，不是实测值**。环 2 生成后必须**实测**产品输出再钉死；实测与推导不符时**如实记录并调整断言到实测等价语义**（允许等价替换，禁止放宽为「≥」）。
+
+### F4 — `tools/fixtures/phase67/synthetic-ckeditor-pfo-sample.docx`（对应 M4）
+
+| 断言源 | 约束 |
+|---|---|
+| phase67:130 | `[单元格对齐] … 垂直居中 12格` ⇒ 恰好 **12** 个 `w:vAlign w:val="center"` 单元格 |
+| phase67:131 | **无** `[单元格边框]` 行 ⇒ 不写任何 `w:tcBorders` |
+| phase67:132 | 正文含 `Recognition of Achievement`（**公开短语**，非商业机密）或总长 > 1000 |
+
+### §6.0 标记规则（合成夹具必须遵守的产品口径，取自 `electron/main/document-preview.ts`）
+
+| 规则 | 位置 | 含义 |
+|---|---|---|
+| 字号标记 | `:1181-1185` | run 字号与**全局模式基准字号**相差 ≥ 4 半磅才出 `[字号Npt]` 标记；差 0 ⇒ 不标 |
+| 相邻同标记合并 | `:1821-1830` | 相邻且标记相同的 run 合并成 1 个 chunk ⇒ **1 chunk = 1 标记**（故 57 是 chunk 数，不是 run 数） |
+| 颜色名 | `:1030-1067` `hexColorName` | 输出中文色名；`FFFFFF → 白` ⇒ run 级白色**会**被报出（故「白字不出标记」必须靠「不写白 run」实现，而非靠白本身） |
+| docx 段落格式 | `:1227-1291` | 产出 `[段落格式: 居中/层级N/…]` |
+| 表格 | `:2370-2620` | 底纹按 cell 出 `[底纹:X]`；`[单元格对齐]` 汇总 `vAlign`；`[表格列宽]` 按 `gridCol` 输出 cm（2880 twips = 5.08cm） |
+| PPTX 段落格式 | `:3460-3485` | `lvl` → 层级N；`algn="ctr"` → 居中 |
+| PPTX 显式字体 | `:3508-3542` | 仅**显式** `a:latin` 出 `[字体:X]`；主题引用不出 |
+| 主题行 | — | `[主题] … 字体 标题 <major> / 正文 <minor>` |
+| 长度上限 | `:47` `MAX_CHARS = 200000` | 截断提示 `[注意：文档过长，已截断…]` |
 
 ---
 
-## 10. 台账与锁处置（本环末）
+## §7 断言改写规则（环 2 硬约束）
 
-见本环末尾的台账 patch 记录（C42 `stage1-append` / `stage1-done` 两笔，经 `docs/relay/relay-ledger.ps1` 闸门，append-only）；链锁在起下一环时由 spawn 驱动转交。
+1. **只允许等价替换与新增**；**禁止删除既有断言、禁止放宽既有断言**（不得把 `=== 57` 改成 `>= 57` 或 `> 0`）。
+2. **路径改写**：M1–M4 的 23 处引用改为仓内 `FIXTURES` 根（`tools/lib/suite-paths.cjs` 统一导出），**不得**在套件里散落硬编码相对路径。
+3. **标签措辞**：断言标题中的「**真实档**」「**真实 DOCX**」字样必须同步改为「**合成档**」「**合成 DOCX**」⇒ **影响 10 套共 67 处断言标题**，以免后人误读覆盖度（合成档 ≠ 真实业务档）。E/D 线（仍在盘真实档）的断言标题**保持原样**。
+4. **B 类字面量重钉**：只可换成**合成夹具中的等价字面量**（例如 `好雅乐医疗器械专营店` → 合成档中自造的等价店名占位、`Recognition of Achievement` 保留公开短语），**等号两侧语义对齐**，不得把断言改成更宽松的 OR。
+5. **`6339` 精确长度**：重钉为合成 F2 的实际长度（生成器保证 = 6339），断言形态仍为 `text.length === 6339`。
+6. **不动 E/D 线**：任何 `F:/soft/...` 在盘档引用、以及绑定它们的断言（含 `3349`）**一个字都不许改**。
+7. **零产品码改动**：不改 `electron/main/document-preview.ts` 及任何 `electron/` `src/` `resources/` 文件；不改 `tools/run-gui-suites.cjs`；不改 `tools/suites` 以外的工具。
+
+---
+
+## §8 风险登记
+
+| 编号 | 风险 | 影响 | 处置 |
+|---|---|---|---|
+| **R-1** | phase64/65/66/67 还依赖 TMP 产物 `struct4k/deck/comment4n/link4n/pic4n.pptx`（由 `tools/suites/phase4k-e2e.cjs:132` 产出） | 环 3 若**单跑**这 4 套，每套多出约 5 条真红 | 环 3 **必须全量跑**（phase4k 在前）；单跑诊断时先跑 phase4k |
+| **R-2** | 精确长度断言两类：`6339`（M2，**要重钉**）vs `3349`（E5 在盘，**不动**） | 误改 E5 线 ⇒ 假红 | 逐条核对（§7.5/§7.6） |
+| **R-3** | 67 条断言的数字（57/70/93/15/7/12/27）系**源码规则推导**，未实测 | 环 2 生成后与产品实际输出可能差 1~2 | 生成器自校验 + 环 3 实测复核；**按实测定数钉死**，推导值只作目标 |
+| **R-4** | 仓内路径 ⇒ 跑批器判 **TRUE_RED** 而非 ENV_MISS | 夹具做坏了会立刻变真红 | 这是**期望行为**（豁免清零的代价），不得靠再加豁免蒙混 |
+| **R-5** | phase62 的 `TPL1` 用 `existsSync` 守卫 | 可能跳过而非真红 | 环 3 读 phase62 明细，确认非 skip |
+| **R-6** | 10 套属 REAL 族，流程会把夹具复制进**真实 profile 文件库** | 污染用户数据 | 沿用现有 REAL 族行为（既有设计），**跑批窗口内不改应用数据**；用真实档复制件做回归，符合「不改用户真实 profile 数据」红线（只追加复制，不改用户既有文件） |
+| **R-7** | 环 3 全量 L1 复跑需独占跑批锁 | 与其他会话抢跑批器 ⇒ 假红/端口漂 | 环 3 独占跑批锁，禁止并发跑批；跑批窗口内不改应用数据 |
+| **R-8** | `docs/relay/stage-1..4-inventory.md` 与 C42 同名 | 直接覆写会毁掉 C42 归档 | C42 原件已复制为 `stage-1-c42-inventory.md` … `stage-4-c42-inventory.md`（**原件未删**），C43 写新同名文件 |
+
+---
+
+## §9 环 2 写集与逐文件施工指引
+
+### 9.1 新增文件（8）
+
+| 文件 | 说明 |
+|---|---|
+| `tools/fixtures/phase57/synthetic-v04-qa-report.docx` | F1（生成器产出，产物入仓） |
+| `tools/fixtures/phase57/synthetic-v05-sales-diagnosis.docx` | F2 |
+| `tools/fixtures/phase64/synthetic-spirit-x3.pptx` | F3 |
+| `tools/fixtures/phase67/synthetic-ckeditor-pfo-sample.docx` | F4 |
+| `tools/fixtures/make-synthetic-v04-qa-report.cjs` | F1 生成器 + 自校验 |
+| `tools/fixtures/make-synthetic-v05-sales-diagnosis.cjs` | F2 生成器 + 自校验 |
+| `tools/fixtures/make-synthetic-spirit-x3.cjs` | F3 生成器 + 自校验 |
+| `tools/fixtures/make-synthetic-ckeditor-pfo-sample.cjs` | F4 生成器 + 自校验 |
+| `tools/lib/suite-paths.cjs` | 统一导出 `FIXTURES` 根（`tools/fixtures/`）与各合成夹具绝对路径（由 `__dirname` 推导，**不得硬编码盘符**） |
+
+> `tools/lib/` 若不存在则新建（须随文件入仓，空目录不入 git）。`tools/fixtures/` 既有内容**不得删除**。
+
+### 9.2 改写文件（10 个套件）
+
+`tools/suites/phase57-e2e.cjs` · `phase58` · `phase60` · `phase61` · `phase62` · `phase63` · `phase64` · `phase65` · `phase66` · `phase67`（均为 `-e2e.cjs`）
+
+每个套件的改动仅限三处：
+1. import `tools/lib/suite-paths.cjs` 取合成夹具路径；
+2. M1–M4 引用点替换为仓内路径（23 处）；
+3. 断言标题「真实档/真实 DOCX」→「合成档/合成 DOCX」；B 类字面量重钉到等价合成字面量。
+
+**不碰**：该套件内 E/D 线引用与断言、`existsSync` 守卫、非本链断言。
+
+### 9.3 环 2 产出
+
+`docs/relay/stage-2-inventory.md`（逐文件改动清单 + 生成器自校验输出 + 断言改写前后对照）。
+
+### 9.4 环 2 不得做
+
+- 不得改 `electron/` `src/` `resources/`；
+- 不得改 `tools/run-gui-suites.cjs`（跑批器）与 `tools/lib/` 以外的工具；
+- 不得把仓外真实文档（E1–E10 / D1）复制进仓；
+- 不得改 `AGENTS.md` / `CLAUDE.md` / `docs/relay/relay-runtime.json` / `docs/relay` 下任何 `.ps1`；
+- 不得删任何既有文件或夹具；
+- 不得新增依赖（`package.json` / `pnpm-lock.yaml` 不动）；
+- 不得 git 写（commit/push 交人工）。
+
+---
+
+## §10 本环自证
+
+| 项 | 结果 |
+|---|---|
+| 产品码改动 | **零**（`electron/` `src/` `resources/` 未触碰） |
+| 工具码改动 | **零**（只读 `tools/run-gui-suites.cjs`） |
+| 新增依赖 | 零 |
+| 新增文件 | 仅 `docs/relay/stage-1-c42-inventory.md` … `stage-4-c42-inventory.md`（C42 归档备份） |
+| 覆写文件 | `docs/relay/stage-1-inventory.md`（本件；C42 原件已备份，见 R-8） |
+| git 写 | **无**（未 add / 未 commit / 未 push） |
+| 临时产物 | 无（只读探针，未产生临时文件） |
+| 写集冲突检测 | 已按 `docs/RELAY-ADAPTATION.md` 核对，无并发写集冲突 |
+
+**本环产出的是「设计与裁定」，不是验收数字。** PASS/FAIL/ENV_MISS 计数一律留待环 3 实测后落盘。
+
+---
+
+## §11 交人工事项（环 1 观测所得，不在本链写集）
+
+| 编号 | 事项 | 归属 |
+|---|---|---|
+| **AGENTS.md:63** | 四表口径滞后（`tools/run-gui-suites.cjs:251` selftest「输出三张表」与家规四表不一致） | 交人工；不在本链写集 |
+| **R-01** | UI-ready fail-closed 分支未做故障注入验证（phase100 批量抖动族） | 交人工；不在本链写集 |
+| **E/D 线** | 仓外仍在盘的真实文档引用（E1–E10、D1）仍留在套件里 —— 本链只治「不可复现」的 4 个；在盘档随机器环境漂移的风险**未消除** | 交人工决策（是否另起链把在盘档也做夹具化） |
+
+---
+
+## §12 诚实声明
+
+1. 本环**未产生任何验收计数**；文中 57 / 70 / 93 / 15 / 7 / 12 / 27 / 6339 等数字分两类：**已在断言源码中直接读到的既有断言值**（如 `=== 57`、`=== 6339`）与 **由产品源码规则推导的合成夹具构造目标**（如 67/26/93 的构成、F3 的 27 个 Segoe run）。后者**尚未实测**，环 2 必须实测复核。
+2. 4 个缺失文件的「全盘深度 3 搜索零副本」是本环实测结论；**若后续证明仍有副本，环 2 应改走「保留真实档」分支**并如实登记——不得以「零副本」为借口伪造合成档覆盖。
+3. 合成夹具**不得**承载任何真实业务/客户内容；F1 的「好雅乐医疗器械专营店」等真实字面量在环 2 必须替换为**自造的等价占位字面量**，并同步重钉对应断言（§7.4）。本件表格中的这些字面量仅为**现状记录**，不构成「合成档要照抄真实内容」的授权。
+4. MiniMax Token Plan 本额度块已用 **81%**（软提醒，非停链条件）：本环已完成取证与文档落盘，环 2 起进入写码阶段，建议新会话承接以避开上下文与额度双高。

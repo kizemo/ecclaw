@@ -1,0 +1,11 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "product_code_changed": false,
+    "gate": "8 green / 3 red: capture .ps1 210/5, capture .cjs 219/12, relay-wiring-check prompt_command_missing; green: fixture-guard 52/0, gui-selftest 162/0, regress-diff 185/0, chain-guard 46/46, typecheck/build RC0, MCP 27, port 9223 zero",
+    "evidence": "docs/relay/stage-4-inventory.md"
+  },
+  "notes_append": [
+    "C43 stage 4 (final link): gates 8 green / 3 red; both red groups are pre-existing device drift (capture selftests pin -Model auto vs authoritative deepseek-v4.1-flash-1017; final-link prompt has no completionRule marker), not C43 code regressions. Chain recorded blocked for human gate alignment; see docs/relay/stage-4-inventory.md section 2 and 6.1."
+  ]
+}

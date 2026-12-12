@@ -136,18 +136,18 @@ async function main() {
   const plain = await preview(plainFix, 'plain.docx')
   record('负例 · 无表格文档不出任何底纹标记', !plain.includes('底纹:'), plain.slice(0, 60))
 
-  /* ---------- 3) 真实档（只读） ---------- */
-  const v4 = await preview('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
+  /* ---------- 3) 合成档（只读） ---------- */
+  const v4 = await preview(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
   const n4 = count(v4, /底纹:/g)
-  record('真实 DOCX · v0.4 底纹标记数 = 70', n4 === 70, `实际 ${n4}`)
-  record('真实 DOCX · v0.4 表头蓝底出现 [底纹:蓝]', v4.includes('[底纹:蓝]'))
-  record('真实 DOCX · v0.4 评级「良好」标黄', /良好 \[底纹:黄\]/.test(v4))
-  record('真实 DOCX · v0.4 评级「不合格」标红', /不合格 \[底纹:红\]/.test(v4))
-  record('真实 DOCX · v0.4 评级「待改进」标橙', /待改进 \[底纹:橙\]/.test(v4))
-  const v5 = await preview('F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx', 'v05.docx')
+  record('合成 DOCX · 合成质检档 底纹标记数 = 70', n4 === 70, `实际 ${n4}`)
+  record('合成 DOCX · 合成质检档 表头蓝底出现 [底纹:蓝]', v4.includes('[底纹:蓝]'))
+  record('合成 DOCX · 合成质检档 评级「良好」标黄', /良好 \[底纹:黄\]/.test(v4))
+  record('合成 DOCX · 合成质检档 评级「不合格」标红', /不合格 \[底纹:红\]/.test(v4))
+  record('合成 DOCX · 合成质检档 评级「待改进」标橙', /待改进 \[底纹:橙\]/.test(v4))
+  const v5 = await preview(`${V}/phase57/synthetic-v05-sales-diagnosis.docx`, 'v05.docx')
   const n5 = count(v5, /底纹:/g)
-  record('真实 DOCX · v0.5 底纹标记数 = 7', n5 === 7, `实际 ${n5}`)
-  record('真实 DOCX · v0.5 含红/橙/黄评级色块', /底纹:(红|橙|黄)/.test(v5))
+  record('合成 DOCX · 合成诊断档 底纹标记数 = 7', n5 === 7, `实际 ${n5}`)
+  record('合成 DOCX · 合成诊断档 含红/橙/黄评级色块', /底纹:(红|橙|黄)/.test(v5))
 
   /* ---------- 4) 旁路回归：第五十九阶段特性仍在 ---------- */
   const ma = await preview('F:/soft/Ma31(M-Rex4)规格表-中文版.xlsx', 'ma31cn.xlsx')

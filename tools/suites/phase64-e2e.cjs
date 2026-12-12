@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { zipSync, strToU8 } = require(path.join(path.join(__dirname, '..', '..'), 'node_modules', 'fflate'))
 const USERDATA = require('../lib/suite-paths.cjs').USERDATA
+const V = require('../lib/suite-paths.cjs').FIXTURES
 const script = path.join(USERDATA, 'openclaw', '.openclaw', 'mcp', 'host-server.mjs')
 const bridgeFile = path.join(USERDATA, 'openclaw', '.openclaw', 'host-bridge.json')
 const LIB_DIR = path.join(USERDATA, 'openclaw', '.openclaw', 'file-library', 'files')
@@ -162,7 +163,7 @@ fs.writeFileSync(
   )
 )
 
-const REAL = 'F:/soft/02office/rime/weasel/deps/boost_1_84_0/libs/spirit/doc/x3/cppnow_2013/Inside Spirit X3.pptx'
+const FIXTURE_PPTX = `${V}/phase64/synthetic-spirit-x3.pptx`
 const stripMarks = (t) => t.replace(/\[[^\]]*\]/g, '')
 const stripMarksNoWs = (t) => stripMarks(t).replace(/\s+/g, '')
 
@@ -175,18 +176,18 @@ async function main() {
   const tools = (await send('tools/list', {})).result?.tools ?? []
   record('MCP 工具数仍 = 27（本阶段不加工具）', tools.length === 27, `工具数=${tools.length}`)
 
-  /* ---------- 1) 真实档：层级 + 对齐标记 ---------- */
-  const real = await previewFull(REAL, 'spirit.pptx')
+  /* ---------- 1) 合成档：层级 + 对齐标记 ---------- */
+  const real = await previewFull(FIXTURE_PPTX, 'spirit.pptx')
   const t = real.text || ''
   const lvl2 = (t.match(/\[段落格式: 层级2\]/g) || []).length
   const ctr = (t.match(/\[段落格式: 居中\]/g) || []).length
-  record('真实档 · 层级2 × 67', lvl2 === 67, `实际 ${lvl2}`)
-  record('真实档 · 居中 × 26', ctr === 26, `实际 ${ctr}`)
-  record('真实档 · 段落格式标记总数 = 93', (t.match(/\[段落格式:/g) || []).length === 93, `实际 ${(t.match(/\[段落格式:/g) || []).length}`)
-  record('真实档 · 二级子项行确实带层级2', /Implemented using template meta-programming techniques \[段落格式: 层级2\]/.test(t))
-  record('真实档 · 一级项不带层级标记', /A object oriented, recursive-descent parser and output generation library for C\+\+ \[占位符: 正文\]/.test(t))
-  record('真实档 · 剥标记后仍是完整正文（不丢字）', stripMarks(t).includes('Implemented using template meta-programming techniques') && stripMarksNoWs(t).includes('Implementedusingtemplatemeta-programmingtechniques'))
-  record('真实档 · 不截断', real.truncated === false, `truncated=${real.truncated}`)
+  record('合成档 · 层级2 × 67', lvl2 === 67, `实际 ${lvl2}`)
+  record('合成档 · 居中 × 26', ctr === 26, `实际 ${ctr}`)
+  record('合成档 · 段落格式标记总数 = 93', (t.match(/\[段落格式:/g) || []).length === 93, `实际 ${(t.match(/\[段落格式:/g) || []).length}`)
+  record('合成档 · 二级子项行确实带层级2', /合成示例二级子项文本 \[段落格式: 层级2\]/.test(t))
+  record('合成档 · 一级项不带层级标记', /合成示例一级正文占位符文本 \[占位符: 正文\]/.test(t))
+  record('合成档 · 剥标记后仍是完整正文（不丢字）', stripMarks(t).includes('合成示例二级子项文本') && stripMarksNoWs(t).includes('合成示例二级子项文本'))
+  record('合成档 · 不截断', real.truncated === false, `truncated=${real.truncated}`)
 
   /* ---------- 2) 合成档：各种段落属性 ---------- */
   const syn = await previewFull(SYNTH, 'synth.pptx')
@@ -221,9 +222,9 @@ async function main() {
   }
 
   /* ---------- 4) 回归：DOCX / XLSX 线不受影响 ---------- */
-  const v4 = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
+  const v4 = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
   record('回归 · DOCX 字号标记仍 57 条（DOCX 本就带段落格式标记，不受影响）', (v4.text.match(/字号[\d.]+pt/g) || []).length === 57, `字号 ${(v4.text.match(/字号[\d.]+pt/g) || []).length}`)
-  const v4c = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04c.docx', { maxChars: 3000 })
+  const v4c = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04c.docx', { maxChars: 3000 })
   record('回归 · DOCX 截断提示仍在（第六十三阶段不回归）', v4c.truncated === true && /\[注意：文档过长，已截断/.test(v4c.text || ''))
   const lht = await previewFull('F:/soft/00selfmade/skill-ecommercial/.work/红绿灯报表.xlsx', 'honglv.xlsx')
   record('回归 · XLSX 截断提示仍在', lht.truncated === true && /\[注意：文档过长，已截断/.test(lht.text || ''))

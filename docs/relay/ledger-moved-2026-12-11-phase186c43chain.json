@@ -1,0 +1,140 @@
+{
+  "goal": "C43 = 仓外夹具漂移治理与 ENV_MISS 豁免清零（C42 链交人工未结项 R-23）：① 环 1 取证，零产品码改动，逐套清点 tools/suites 下全部引用仓外绝对路径的套件（实测 phase57/58/60/61/62/63/64/65/66/67 共 10 套被 ENV_MISS 豁免，缺失文件为 F:/soft/v0.4-话术质检报告-2026-07-06.docx、F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx、F:/soft/02office/rime/weasel/deps/boost_1_84_0/libs/spirit/doc/x3/cppnow_2013/Inside Spirit X3.pptx、F:/soft/01design/ckeditor5-48.4.0/packages/ckeditor5-paste-from-office/docs/assets/CKEditor5.PFO.Sample.Recognition_of_Achievement.docx，全盘深度 3 搜索零副本即原始真实档已不可复现），逐套逐断言裁定处置方式（合成等价夹具入仓 tools/fixtures/ 并改断言 vs 保留仓外仍在盘的真实档并登记），产出 docs/relay/stage-1-inventory.md；② 环 2 实施，在 tools/fixtures/ 下新增合成等价夹具（生成脚本入仓，命名与注释必须标明 synthetic 不得冒充真实档）与生成器，把 10 套套件的缺失文件引用改为仓内 FIXTURES 根（tools/lib/suite-paths.cjs），把绑定已不可复现真实档的内容型断言改为绑定等价合成夹具的等价断言且不得放宽断言语义（只允许等价替换与新增，不允许删除或放宽既有断言），断言标签里的「真实档」字样必须同步改为「合成档」以免后人误读覆盖度，仓外仍在盘的外部真实文档一律不得入仓（业务与客户资料不外泄），产出 docs/relay/stage-2-inventory.md；③ 环 3 全量 L1 复跑与新基线落盘，独占跑批锁、禁止并发跑批、跑批窗口内不改应用数据，复跑后要求 FAIL=0 且 ENV_MISS 豁免由 10 套降到 0 套（残余豁免须逐条如实登记原因，不得隐去），10 套的 PASS 计数显著回升并给出与基线 aa6c0043 的逐套差分表，把新基线落盘为 docs/relay/l1-baseline-c43.md（逐套计数与 sha256 与 run 目录路径），若仍达不到则按 AGENTS.md 归属四档如实登记并写 blocked，不得伪造全绿基线；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、跑批后 9223 无残留监听、台账两笔 patch 加放锁、交人工 commit 与 push 与活台账 move、README 目录行 185 改 186 与第 5.191 节与第 8 节、task.md 第一百八十六阶段，含 R-23 治理与剩余两项未结项 AGENTS.md:63 四表口径滞后与 R-01 UI-ready fail-closed 分支未故障注入验证的交人工口径）；⑤ 贯穿全链硬约束：不改 electron/ 与 src/ 与 resources/ 与 docs/relay 下 ps1、不改 AGENTS.md 与 CLAUDE.md 与 docs/relay/relay-runtime.json、不改画布与 MCP 工具面与 preload、零新增依赖、禁 git add -A 与 git add .、链环不做 git 写、5 个链前遗留 untracked 不提交也不删、不改用户真实 profile 数据、只读探针与临时产物只落 C:/Temp/ecclaw-verify、禁止删除任何既有文件与夹具。",
+  "plan_doc": "docs\\plan-relay-next39.md",
+  "stage_titles": "1. 取证与逐断言裁定（清点仓外引用 + 4 个缺失档的合成等价设计 + 10 套逐断言表，零产品码改动）; 2. 实施（合成夹具入仓 tools/fixtures + 套件改走 FIXTURES 根 + 等价断言改写与真实档标签纠正）; 3. 全量 L1 复跑与新基线落盘（独占跑批锁 + ENV_MISS 豁免清零 + 新基线 docs/relay/l1-baseline-c43.md）; 4. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 交人工 commit/push/move + README 5.191 + task.md 第一百八十六阶段）",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261209-090622",
+  "chain_tag": "1209-0906",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-09T09:06:22.5915627+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C43 = 仓外夹具漂移治理与 ENV_MISS 豁免清零（C42 链交人工未结项 R-23）：① 环 1 取证，零产品码改动，逐套清点 tools/suites 下全部引用仓外绝对路径的套件（实测 phase57/58/60/61/62/63/64/65/66/67 共 10 套被 ENV_MISS 豁免，缺失文件为 F:/soft/v0.4-话术质检报告-2026-07-06.docx、F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx、F:/soft/02office/rime/weasel/deps/boost_1_84_0/libs/spirit/doc/x3/cppnow_2013/Inside Spirit X3.pptx、F:/soft/01design/ckeditor5-48.4.0/packages/ckeditor5-paste-from-office/docs/assets/CKEditor5.PFO.Sample.Recognition_of_Achievement.docx，全盘深度 3 搜索零副本即原始真实档已不可复现），逐套逐断言裁定处置方式（合成等价夹具入仓 tools/fixtures/ 并改断言 vs 保留仓外仍在盘的真实档并登记），产出 docs/relay/stage-1-inventory.md；② 环 2 实施，在 tools/fixtures/ 下新增合成等价夹具（生成脚本入仓，命名与注释必须标明 synthetic 不得冒充真实档）与生成器，把 10 套套件的缺失文件引用改为仓内 FIXTURES 根（tools/lib/suite-paths.cjs），把绑定已不可复现真实档的内容型断言改为绑定等价合成夹具的等价断言且不得放宽断言语义（只允许等价替换与新增，不允许删除或放宽既有断言），断言标签里的「真实档」字样必须同步改为「合成档」以免后人误读覆盖度，仓外仍在盘的外部真实文档一律不得入仓（业务与客户资料不外泄），产出 docs/relay/stage-2-inventory.md；③ 环 3 全量 L1 复跑与新基线落盘，独占跑批锁、禁止并发跑批、跑批窗口内不改应用数据，复跑后要求 FAIL=0 且 ENV_MISS 豁免由 10 套降到 0 套（残余豁免须逐条如实登记原因，不得隐去），10 套的 PASS 计数显著回升并给出与基线 aa6c0043 的逐套差分表，把新基线落盘为 docs/relay/l1-baseline-c43.md（逐套计数与 sha256 与 run 目录路径），若仍达不到则按 AGENTS.md 归属四档如实登记并写 blocked，不得伪造全绿基线；④ 环 4 门禁全绿与收尾交接（capture .ps1 至少 215/0、.cjs 至少 231/0、fixture-guard 52/0、GUI 自测至少 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check 12、pnpm typecheck 与 build RC0、MCP 27、跑批后 9223 无残留监听、台账两笔 patch 加放锁、交人工 commit 与 push 与活台账 move、README 目录行 185 改 186 与第 5.191 节与第 8 节、task.md 第一百八十六阶段，含 R-23 治理与剩余两项未结项 AGENTS.md:63 四表口径滞后与 R-01 UI-ready fail-closed 分支未故障注入验证的交人工口径）；⑤ 贯穿全链硬约束：不改 electron/ 与 src/ 与 resources/ 与 docs/relay 下 ps1、不改 AGENTS.md 与 CLAUDE.md 与 docs/relay/relay-runtime.json、不改画布与 MCP 工具面与 preload、零新增依赖、禁 git add -A 与 git add .、链环不做 git 写、5 个链前遗留 untracked 不提交也不删、不改用户真实 profile 数据、只读探针与临时产物只落 C:/Temp/ecclaw-verify、禁止删除任何既有文件与夹具。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-2-inventory.md"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C43 forensics: out-of-repo fixture drift (R-23) inventory and per-assertion adjudication",
+      "session_id": "aa1bbe60-b21a-4194-84cd-3f230cdee2b3",
+      "acceptance": "inventory every tools/suites reference to an absolute path outside the repo; prove the 4 unreproducible files (M1-M4) have zero copies repo-wide at depth 3; adjudicate every assertion of the 10 ENV_MISS suites (phase57/58/60/61/62/63/64/65/66/67); design the 4 synthetic equivalent fixtures; zero product code change",
+      "artifact": "docs/relay/stage-1-inventory.md",
+      "product_code_changed": false,
+      "gate": "stage1 is a forensics stage: zero product code change, zero tool code change, zero new dependency, no git write; artifact docs/relay/stage-1-inventory.md written; C42 stage-N-inventory.md originals preserved as stage-N-c42-inventory.md (copied, not deleted, not rewritten); no acceptance counters claimed by this stage",
+      "evidence": "docs/relay/stage-1-inventory.md sections: S2 inventory of every out-of-repo absolute path (M1-M4 missing, E1-E10 + D1 still on disk), S3 ENV_MISS code-level adjudication (run-gui-suites.cjs:674-690 classifyRcFailure / :700-716 account / :155-167 selftest T6), S4 per-suite per-assertion binding table with 67 assertions and line numbers, S5 per-suite disposal ruling, S6 synthetic fixture designs F1-F4 with product marker rules read from electron/main/document-preview.ts, S7 assertion rewrite rules (equivalent replacement only, no deletion, no relaxation), S8 risks R-1..R-8, S9 stage2 write set, S12 honesty statement (derived-vs-measured numbers flagged)",
+      "status": "done",
+      "finished_at": "2026-12-09T09:43:20.0680863+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 C43 implementation: synthetic fixtures into tools/fixtures + 10 suites moved to the FIXTURES root + equivalent assertion rewrite",
+      "artifact": "docs/relay/stage-2-inventory.md",
+      "acceptance": "create 4 synthetic equivalent fixtures under tools/fixtures (phase57/synthetic-v04-qa-report.docx, phase57/synthetic-v05-sales-diagnosis.docx, phase64/synthetic-spirit-x3.pptx, phase67/synthetic-ckeditor-pfo-sample.docx) with generators committed in repo (names and comments marked synthetic, zero new dependency, node:zlib zipSync only, generator self-check); add tools/lib/suite-paths.cjs as the single FIXTURES root; rewrite the 23 out-of-repo path references of phase57/58/60/61/62/63/64/65/66/67 to that root; rebind the 67 assertions to the synthetic equivalents without deleting or relaxing any of them; rename the 'real doc' assertion labels to 'synthetic doc'; never copy the still-present external docs E1-E10/D1 into the repo; artifact docs/relay/stage-2-inventory.md",
+      "session_id": "8efc4816-84ff-49f5-85ad-dfef338886ad",
+      "product_code_changed": false,
+      "gate": "stage2 C43 implementation: 4 synthetic fixtures + 4 generators added under tools/fixtures/ (names and comments marked synthetic, zero new dependency, node builtins + repo node_modules/fflate only, generator self-check recomputes the fixture with the product marker rules and exits 1 on any mismatch); the 23 out-of-repo path references of phase57/58/60/61/62/63/64/65/66/67 rewritten to the FIXTURES root exported by tools/lib/suite-paths.cjs; 57 assertions re-pinned (47 A-class label-only, values unchanged 57/70/15/7/93/67/26/27/12/6339; 10 B-class literals replaced by synthetic equivalents with the equality semantics preserved) with no assertion deleted, relaxed or widened; 8 section comments relabelled from real-doc to synthetic-doc; E1-E10/D1 external docs and phase59/72/73/74/75 untouched, E5 length-3349 assertion untouched; targeted batch 216 PASS / 0 FAIL / 0 SKIP; runner selftest, fixture-guard selftest and pnpm typecheck all green; zero product code change, zero runner change, zero new dependency, no git write",
+      "evidence": "docs/relay/stage-2-inventory.md sections: S1 write set (9 new + 10 rewritten, git numstat 107/106, LF-only and BOM-free); S2 the 4 synthetic fixtures (generator self-check output + probe measurement table); S3 the 23 path-reference rewrites with the residual grep = 0; S4 the 57 assertion rewrites (A/B class table, 8 comment relabels, the untouched real-doc labels); S5 verification (216/0/0 per-suite table + 3 gates); S6 derived-vs-measured deviations (F1 needs its own standalone blue marker, phase64 first-run true red fixed, probe-vs-self-check cross-check, F4 length 363); S7 E/D-line untouched proof; S8 honesty statement; S9 stage-3 hand-off",
+      "status": "done",
+      "finished_at": "2026-12-09T10:47:49.6240225+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 C43 full L1 rerun and new baseline (ENV_MISS exemption cleared to zero)",
+      "artifact": "docs/relay/stage-3-inventory.md",
+      "acceptance": "run the full L1 batch under the exclusive batch lock (no concurrent batch run, no app-data change inside the window); FAIL=0 and the ENV_MISS exemption drops from 10 suites to 0 suites - any residual exemption must be registered item by item with its reason and never hidden; the 10 suites' PASS counts rise significantly and a per-suite diff table against baseline aa6c0043 is produced; the new baseline is written to docs/relay/l1-baseline-c43.md with per-suite counts, sha256 and the run directory path; artifact docs/relay/stage-3-inventory.md; if the target is not met, register it per the AGENTS.md four-bucket attribution and write status=blocked - never fabricate a green baseline",
+      "session_id": "3cc0a947-84e3-40e4-83c8-06d643d32ee9",
+      "product_code_changed": false,
+      "gate": "stage3 C43 full L1 rerun: single exclusive batch run (no concurrent batch, no app-data change inside the window); 110 suites 3418 PASS / 0 FAIL / 5 SKIP; ENV_MISS exemption 10->0 with zero residual exemption; the 10 target suites 65->216 (+151); phase96 60/0/1->59/0/2 (60s kernel fallback SKIP, known legal drift); arithmetic 3268-65+216-1=3418 and SKIP 4+1=5 closed; other 99 suites byte-identical to the C42 baseline; new baseline docs/relay/l1-baseline-c43.md written with per-suite counts, sha256 b37f0cefbea20ca7038a35f5f8686034014cef9a79f8d5ec7cd0e7cb6b5671d2 and run dir; run1/run4 jitter single-run rechecked green, run2 quota abort not counted, run3 leftover persistent allowlist pollution restored to [] (non-product); zero product/suite/tools code change inside the run window",
+      "evidence": "docs/relay/stage-3-inventory.md sections: S0 summary; S1 run5 facts (run dir C:/Temp/ecclaw-verify/runs/2026-12-09T06-43-26-051Z-81552, console C:/Temp/ecclaw-verify/c43-run5-console.log, sha256 of gui-summary.txt); S2 per-criterion acceptance; S3 per-suite diff table vs C42 baseline aa6c0043 with arithmetic closure; S4 five SKIPs registered (phase89 1, phase95 2, phase96 2); S5 five-run history with run3 allowlist incident and restore proof (backup C:/Temp/ecclaw-verify/c43-settings-before-restore.json, hostWriteGuard=ask intact); S6 write set; S7 stage-4 hand-off carrying the four QUOTA RULING lines verbatim; S8 baseline usage",
+      "status": "done",
+      "finished_at": "2026-12-09T15:20:42.6325008+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 C43 gates green and close-out hand-off (gates full table + two ledger patches + release lock + human commit/push/move + README 5.191 + task.md stage 186)",
+      "acceptance": "run the full gate baseline: capture .ps1 >=215/0, .cjs >=231/0, fixture-guard 52/0, GUI selftest >=162/0, regress-diff 185/0, chain-guard 46/46, wiring-check ok checks=12, pnpm typecheck and pnpm build RC0, MCP 27, no 9223 listener left after the batch; final link recipe: two ledger patches (append_stage, then stage_done + bump_current_stage + status done + empty next_session_id) then release the lock and stop - never start a fifth link; hand off to the human: per-file git add (never git add -A or git add .), commit, push, move the live ledger, README table row 185->186 plus section 5.191 plus section 8 status, task.md stage 186, and the still-open items AGENTS.md:63 four-table wording and R-01 fault injection; carry the four QUOTA RULING lines forward verbatim; artifact docs/relay/stage-4-inventory.md",
+      "artifact": "docs/relay/stage-4-inventory.md",
+      "session_id": "7046a009-61de-4234-a7d1-160516a39e23",
+      "product_code_changed": false,
+      "gate": "8 green / 3 red: capture .ps1 210/5, capture .cjs 219/12, relay-wiring-check prompt_command_missing; green: fixture-guard 52/0, gui-selftest 162/0, regress-diff 185/0, chain-guard 46/46, typecheck/build RC0, MCP 27, port 9223 zero",
+      "evidence": "docs/relay/stage-4-inventory.md",
+      "status": "done",
+      "finished_at": "2026-12-09T15:33:39.5192888+08:00"
+    }
+  ],
+  "sessions": [
+    "aa1bbe60-b21a-4194-84cd-3f230cdee2b3",
+    "41881b03-530d-4d44-b616-bcc7884f52a6",
+    "8efc4816-84ff-49f5-85ad-dfef338886ad",
+    "3cc0a947-84e3-40e4-83c8-06d643d32ee9",
+    "7046a009-61de-4234-a7d1-160516a39e23"
+  ],
+  "blocked_on": [
+    "gate drift: capture selftests expect literal -Model auto while authoritative spawn_command is -Model deepseek-v4.1-flash-1017 (tools/relay-capture-encoding-selftest.ps1:1157,1162; tools/relay-capture-encoding-selftest.cjs:779,803,811); gate assertion change needs human adjudication",
+    "gate drift: relay-wiring-check returns prompt_command_missing because docs/relay/next-relay-prompt.txt lacks the completionRule marker; final link starts no fifth ring (precedent C38, README section 8)"
+  ],
+  "current_stage": 5,
+  "notes": [
+    "stage1 C43 opened 2026-12-09: forensics only, zero product/tool code change, zero new dependency, no git write.",
+    "stage1 finding: ENV_MISS exemption root cause is 4 unreproducible files, not 10xN: M1 F:/soft/v0.4-...docx, M2 F:/soft/v0.5-...docx, M3 .../Inside Spirit X3.pptx, M4 .../CKEditor5.PFO.Sample.Recognition_of_Achievement.docx; repo-wide depth-3 search found zero copies of each.",
+    "stage1 finding: 67 assertions across the 10 suites bind those 4 files (phase57=5 58=1 60=7 61=8 62=3 63=4 64=9 65=10 66=14 67=6); 10 suites in total reference F: paths, the other 5 (phase59/72/73/74/75) reference still-present external docs E1-E10/D1 and must stay untouched.",
+    "stage1 finding: tools/run-gui-suites.cjs classifyRcFailure (:674-690) treats ENOENT outside tools/fixtures/ as ENV_MISS and inside tools/fixtures/ as TRUE_RED, so exemption-to-zero needs no runner change; selftest T6 (:155-167) pins that boundary and needs no sync.",
+    "stage1 done 2026-12-09: artifact docs/relay/stage-1-inventory.md; C42 originals archived as docs/relay/stage-1-c42-inventory.md and stage-2/3/4-c42-inventory.md (copied, originals not deleted).",
+    "stage1 handoff for stage2: 58 A-class assertions need path+label change only (expected values unchanged); 9 B-class assertions bind real-doc literals or exact lengths and must be re-pinned to synthetic equivalents with equality semantics preserved (6339 length, shop-name title line, Inside Spirit X3, Recognition of Achievement, [font:Segoe] x27).",
+    "stage1 handoff for stage2: structural counts 57/70/93/15/7/12/27 are derived from product rules, not measured; stage2 generators must self-check and stage3 must measure before pinning. Assertion relaxation (>= or > instead of ==) is forbidden; only equivalent replacement and addition allowed.",
+    "stage1 handoff for stage2: the 3349 length assertion binds E5 Ma31 Specs which is still on disk and must not change; the 6339 assertion binds M2 and must be re-pinned.",
+    "stage1 handoff for stage3: phase64/65/66/67 also depend on TMP fixtures struct4k/deck/comment4n/link4n/pic4n.pptx produced by tools/suites/phase4k-e2e.cjs:132, so the full L1 run must be a full run, never a single-suite run, else about 5 true reds per suite.",
+    "stage1 handoff for stage3: moving the 4 refs into tools/fixtures/ flips them from ENV_MISS to TRUE_RED, so a broken fixture shows up as a real red; that is intended and must not be masked by adding exemptions.",
+    "stage1 handed to stage2 with next_session_id 41881b03-530d-4d44-b616-bcc7884f52a6; no git write was performed by this stage (commit/push stay a human checkpoint).",
+    "stage2 session rebound: attempt 1 (41881b03-530d-4d44-b616-bcc7884f52a6) died on a 429 quota block before writing its artifact; attempt 2 runs as 8efc4816-84ff-49f5-85ad-dfef338886ad. stages[2].session_id now names the live session; the dead session stays in the trail as the aborted attempt.",
+    "stage2 done 2026-12-09: artifact docs/relay/stage-2-inventory.md; the C42 original is preserved as docs/relay/stage-2-c42-inventory.md (copied, not deleted, not rewritten).",
+    "stage2 implementation: 4 synthetic fixtures + 4 generators added under tools/fixtures/ (make-synthetic-v04-qa-report.cjs, make-synthetic-v05-sales-diagnosis.cjs, make-synthetic-spirit-x3.cjs, make-synthetic-ckeditor-pfo-sample.cjs); zero new dependency; each generator recomputes its own fixture with the product marker rules and exits 1 on any mismatch, so a drifted fixture can never be produced silently.",
+    "stage2 rewrite: 23 out-of-repo path references (19 preview call sites + 4 constant declarations) now point at the FIXTURES root from tools/lib/suite-paths.cjs; the residual grep for v0.4-/v0.5-/Inside Spirit X3.pptx/CKEditor5.PFO.Sample across tools/suites returns 0 hits, so the ENV_MISS exemption of the 10 suites is structurally gone - a missing fixture would now surface as a TRUE_RED instead of a silent skip.",
+    "stage2 assertions: 57 assertions re-pinned - 47 A-class label-only (values unchanged: 57/70/15/7/93/67/26/27/12/6339) and 10 B-class literals replaced by synthetic equivalents with the equality semantics preserved; no assertion was deleted, relaxed or widened; 8 section comments relabelled from real-doc to synthetic-doc; the real shop name and the third-party sample texts were kept out of the repo.",
+    "stage2 untouched by design: E1-E10 and D1 (still-present external docs) keep their absolute out-of-repo paths; phase59/72/73/74/75 untouched; the phase62/phase63 E5 Ma31 Specs length-3349 assertion untouched; phase64/65/66 E6 honglv xlsx and phase67 E7 memboard.docx untouched. Zero product code change (electron/src/resources), zero runner change, zero new dependency, no git write - commit and push stay a human checkpoint.",
+    "stage2 handoff for stage3: the full L1 run must be a full run, never a single-suite run - phase64/65/66/67 also need the TMP fixtures struct4k/deck/comment4n/link4n/pic4n.pptx produced by tools/suites/phase4k-e2e.cjs:132, otherwise about 5 true reds per suite appear.",
+    "stage2 handoff for stage3: the F1 fixture deliberately carries its own 10pt blue run so the product emits a standalone color-name marker next to the 18pt title's combined marker; the generator self-check pins that XML fragment - do not remove it or the phase57 color-name assertion turns red.",
+    "stage2 handed to stage3 with next_session_id 3cc0a947-84e3-40e4-83c8-06d643d32ee9; no git write was performed by this stage.",
+    "stage3 link 3cc0a947-84e3-40e4-83c8-06d643d32ee9 aborted 2026-12-09 11:53 mid full-L1 run: the MiniMax block was exhausted (quota probe used_pct=100, block_end 15:00). C:\\Temp\\ecclaw-verify\\c43-run2-console.log shows 110 suites with 0 FAIL, cut at scope-e2e p3; no artifact, no l1-baseline-c43.md, and no stage_done was committed. Chain lock was released back to FREE. Resume with a fresh session id after the 15:00 block: one patch with next_session_id AND stage_session_id, prompt RELAY_SESSION_ID, then spawn.",
+    "C43 stage 4 (final link): gates 8 green / 3 red; both red groups are pre-existing device drift (capture selftests pin -Model auto vs authoritative deepseek-v4.1-flash-1017; final-link prompt has no completionRule marker), not C43 code regressions. Chain recorded blocked for human gate alignment; see docs/relay/stage-4-inventory.md section 2 and 6.1.",
+    "2026-12-11 C43 close-out: gate drift fixed and verified. F3: relay-ledger doctor now treats current_stage=max+1 with every stage done and status done/blocked as terminal, so a finished chain stops reading DANGLING. F6: docs/relay/next-relay-prompt.txt carries a completionRule line marked NOT EXECUTED (C38 precedent), so relay-wiring-check returns ok checks=12. F7: capture selftests read the model token from relay-runtime.json spawn_command instead of hardcoding -Model auto. Rerun gates: capture .ps1 215/0, capture .cjs 231/0, fixture-guard 52/0, gui-selftest 162/0, regress-diff 185/0, chain-guard 46/46, typecheck RC0, build RC0, MCP 27, port 9223 zero, doctor ok findings=0. status blocked -> done; blocked_on keeps the two historical items because the array is append-only."
+  ],
+  "status": "done",
+  "next_session_id": "",
+  "updated_at": "2026-12-11T16:23:24.0846180+08:00"
+}

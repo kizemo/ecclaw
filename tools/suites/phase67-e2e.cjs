@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { zipSync, strToU8 } = require(path.join(path.join(__dirname, '..', '..'), 'node_modules', 'fflate'))
 const USERDATA = require('../lib/suite-paths.cjs').USERDATA
+const V = require('../lib/suite-paths.cjs').FIXTURES
 const script = process.argv[2] || path.join(USERDATA, 'openclaw', '.openclaw', 'mcp', 'host-server.mjs')
 const bridgeFile = process.argv[3] || path.join(USERDATA, 'openclaw', '.openclaw', 'host-bridge.json')
 const LIB_DIR = path.join(USERDATA, 'openclaw', '.openclaw', 'file-library', 'files')
@@ -101,7 +102,7 @@ fs.writeFileSync(
   )
 )
 
-const REAL_V = 'F:/soft/01design/ckeditor5-48.4.0/packages/ckeditor5-paste-from-office/docs/assets/CKEditor5.PFO.Sample.Recognition_of_Achievement.docx'
+const FIXTURE_DOCX = `${V}/phase67/synthetic-ckeditor-pfo-sample.docx`
 const REAL_NIL = 'F:/soft/00selfmade/cpp-handbook/knowlege/11-real-time-cpp/examples/chapter10_08a/src/mcal/avr/memboard.docx'
 
 async function main() {
@@ -124,12 +125,12 @@ async function main() {
   record('合成 · 汇总行在表格之前', s.indexOf('[单元格对齐]') < s.indexOf('| 居中格 |'), s.slice(0, 200))
   record('合成 · 表格正文完整', s.includes('| 居中格 | 顶对齐格 |') && s.includes('| 四边框格 | 无属性格 |'), s.slice(0, 300))
 
-  /* ---------- 2) 真实档：vAlign 12 格 ---------- */
-  const real = await previewFull(REAL_V, 'ckeditor.docx')
-  const t = real.text || ''
-  record('真实档 · 出 [单元格对齐] 垂直居中 12 格', /\[单元格对齐\][^\n]*垂直居中 12格/.test(t), (t.match(/\[单元格对齐\][^\n]*/g) || []).join(' | '))
-  record('真实档 · 无 [单元格边框] 行（真实档边框全是 nil）', !/\[单元格边框\]/.test(t), (t.match(/\[单元格边框\][^\n]*/g) || []).join(' | '))
-  record('真实档 · 正文没丢字', t.includes('Recognition of Achievement') || t.length > 1000, `长度 ${t.length}`)
+  /* ---------- 2) 合成档：vAlign 12 格 ---------- */
+  const fix = await previewFull(FIXTURE_DOCX, 'ckeditor.docx')
+  const t = fix.text || ''
+  record('合成档 · 出 [单元格对齐] 垂直居中 12 格', /\[单元格对齐\][^\n]*垂直居中 12格/.test(t), (t.match(/\[单元格对齐\][^\n]*/g) || []).join(' | '))
+  record('合成档 · 无 [单元格边框] 行（合成档不写边框）', !/\[单元格边框\]/.test(t), (t.match(/\[单元格边框\][^\n]*/g) || []).join(' | '))
+  record('合成档 · 正文没丢字', t.includes('合成示例成就识别文本') || t.length > 1000, `长度 ${t.length}`)
 
   /* ---------- 3) 负例：全 nil 边框档不报边框 ---------- */
   const nilDoc = await previewFull(REAL_NIL, 'memboard.docx')
@@ -151,10 +152,10 @@ async function main() {
   }
 
   /* ---------- 5) 回归：DOCX / XLSX 线不受影响 ---------- */
-  const v4 = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
+  const v4 = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
   record('回归 · DOCX 字号标记仍 57 条', (v4.text.match(/字号[\d.]+pt/g) || []).length === 57, `字号 ${(v4.text.match(/字号[\d.]+pt/g) || []).length}`)
-  record('回归 · v0.4 档无单元格对齐行（该档无 vAlign）', !/\[单元格对齐\]/.test(v4.text || ''), (v4.text || '').slice(0, 200))
-  const v4c = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04c.docx', { maxChars: 3000 })
+  record('回归 · 合成质检档无单元格对齐行（该档无 vAlign）', !/\[单元格对齐\]/.test(v4.text || ''), (v4.text || '').slice(0, 200))
+  const v4c = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04c.docx', { maxChars: 3000 })
   record('回归 · DOCX 截断提示仍在', v4c.truncated === true && /\[注意：文档过长，已截断/.test(v4c.text || ''))
   const lht = await previewFull('F:/soft/00selfmade/skill-ecommercial/.work/红绿灯报表.xlsx', 'honglv.xlsx')
   record('回归 · XLSX 截断提示仍在', lht.truncated === true && /\[注意：文档过长，已截断/.test(lht.text || ''))

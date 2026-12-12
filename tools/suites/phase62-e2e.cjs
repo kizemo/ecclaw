@@ -137,7 +137,7 @@ async function main() {
     record('真实 XLSX · 前缀模板存在', false, TPL1)
   }
 
-  /* ---------- 3) 回归：无前缀真实档输出不变 ---------- */
+  /* ---------- 3) 回归：无前缀档输出不变 ---------- */
   const ma = await preview('F:/soft/Ma31(M-Rex4)规格表-中文版.xlsx', 'ma31cn.xlsx')
   record('回归 · XLSX 仍出 [单元格对齐]', /^\[单元格对齐\]/m.test(ma), (ma.match(/^\[单元格对齐\].*$/m) || [''])[0])
   record('回归 · XLSX 仍出 [单元格边框]', /^\[单元格边框\]/m.test(ma), (ma.match(/^\[单元格边框\].*$/m) || [''])[0])
@@ -145,11 +145,11 @@ async function main() {
   record('回归 · 无前缀 xlsx 长度不变（3349）', spec.length === 3349, `实际 ${spec.length}`)
 
   /* ---------- 4) 旁路回归：上一阶段（DOCX 字号/字体、底纹）仍在 ---------- */
-  const v4 = await preview('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
-  record('回归 · DOCX 字号标记仍在（v0.4 = 57）', count(v4, /字号[\d.]+pt/g) === 57, `实际 ${count(v4, /字号[\d.]+pt/g)}`)
-  record('回归 · DOCX 底纹仍在（v0.4 = 70）', count(v4, /底纹:/g) === 70, `实际 ${count(v4, /底纹:/g)}`)
-  const v5 = await preview('F:/soft/v0.5-小新-销售话术诊断-2026-07-06.docx', 'v05.docx')
-  record('回归 · DOCX v0.5 字号标记 = 15', count(v5, /字号[\d.]+pt/g) === 15, `实际 ${count(v5, /字号[\d.]+pt/g)}`)
+  const v4 = await preview(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
+  record('回归 · DOCX 字号标记仍在（合成质检档 = 57）', count(v4, /字号[\d.]+pt/g) === 57, `实际 ${count(v4, /字号[\d.]+pt/g)}`)
+  record('回归 · DOCX 底纹仍在（合成质检档 = 70）', count(v4, /底纹:/g) === 70, `实际 ${count(v4, /底纹:/g)}`)
+  const v5 = await preview(`${V}/phase57/synthetic-v05-sales-diagnosis.docx`, 'v05.docx')
+  record('回归 · DOCX 合成诊断档 字号标记 = 15', count(v5, /字号[\d.]+pt/g) === 15, `实际 ${count(v5, /字号[\d.]+pt/g)}`)
 
   console.log(`\n${n - fails}/${n} 通过`)
   child.kill()

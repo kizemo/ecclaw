@@ -1,0 +1,9 @@
+{
+  "blocked_on_append": [
+    "gate drift: capture selftests expect literal -Model auto while authoritative spawn_command is -Model deepseek-v4.1-flash-1017 (tools/relay-capture-encoding-selftest.ps1:1157,1162; tools/relay-capture-encoding-selftest.cjs:779,803,811); gate assertion change needs human adjudication",
+    "gate drift: relay-wiring-check returns prompt_command_missing because docs/relay/next-relay-prompt.txt lacks the completionRule marker; final link starts no fifth ring (precedent C38, README section 8)"
+  ],
+  "bump_current_stage": true,
+  "set_status": "blocked",
+  "next_session_id": ""
+}

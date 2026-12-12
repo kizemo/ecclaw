@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { zipSync, strToU8 } = require(path.join(path.join(__dirname, '..', '..'), 'node_modules', 'fflate'))
 const USERDATA = require('../lib/suite-paths.cjs').USERDATA
+const V = require('../lib/suite-paths.cjs').FIXTURES
 const script = process.argv[2] || path.join(USERDATA, 'openclaw', '.openclaw', 'mcp', 'host-server.mjs')
 const bridgeFile = process.argv[3] || path.join(USERDATA, 'openclaw', '.openclaw', 'host-bridge.json')
 const LIB_DIR = path.join(USERDATA, 'openclaw', '.openclaw', 'file-library', 'files')
@@ -117,7 +118,7 @@ fs.writeFileSync(
   )
 )
 
-const REAL = 'F:/soft/02office/rime/weasel/deps/boost_1_84_0/libs/spirit/doc/x3/cppnow_2013/Inside Spirit X3.pptx'
+const FIXTURE_PPTX = `${V}/phase64/synthetic-spirit-x3.pptx`
 const stripMarks = (t) => t.replace(/\[[^\]]*\]/g, '')
 const stripMarksNoWs = (t) => stripMarks(t).replace(/\s+/g, '')
 
@@ -130,29 +131,29 @@ async function main() {
   const tools = (await send('tools/list', {})).result?.tools ?? []
   record('MCP 工具数仍 = 27（本阶段不加工具）', tools.length === 27, `工具数=${tools.length}`)
 
-  /* ---------- 1) 真实档：换行恢复 ---------- */
-  const real = await previewFull(REAL, 'spirit.pptx')
+  /* ---------- 1) 合成档：换行恢复 ---------- */
+  const real = await previewFull(FIXTURE_PPTX, 'spirit.pptx')
   const t = real.text || ''
   const rl = t.split('\n')
-  record('真实档 · 不再出现 Inside Spirit X3Redesigning 粘连', !t.includes('Inside Spirit X3Redesigning'))
-  record('真实档 · Inside Spirit X3 独占一行', rl.includes('Inside Spirit X3'))
-  record('真实档 · Redesigning Boost.Spirit for C++11 独立成行', rl.includes('Redesigning Boost.Spirit for C++11 [占位符: 标题]'))
+  record('合成档 · 不再出现 a:br 换行处粘连', !t.includes('合成结果<甲>→ 合成结果乙'))
+  record('合成档 · 合成标题独占一行', rl.includes('合成示例 Spirit 解析器'))
+  record('合成档 · 标题占位符独立成行', rl.includes('合成示例标题占位符文本 [占位符: 标题]'))
   record(
-    '真实档 · slide45 长段被换行拆成 4 行',
-    rl.includes('(a >> b) := vector<T> → a := T, b := T') &&
-      rl.includes('→ a := vector<T>, b := T') &&
-      rl.includes('→ a := T, b := vector<T>') &&
-      rl.includes('→ a := vector<T>, b := vector<T> [段落格式: 层级2]')
+    '合成档 · 长段被换行拆成 4 行',
+    rl.includes('合成推导第1行 → 合成结果<甲>') &&
+      rl.includes('→ 合成结果乙') &&
+      rl.includes('→ 合成结果丙') &&
+      rl.includes('→ 合成结果丁 [段落格式: 层级2]')
   )
   record(
-    '真实档 · 剥标记去空白后内容完整（不丢字）',
-    stripMarksNoWs(t).includes('Implementedusingtemplatemeta-programmingtechniques') &&
-      stripMarksNoWs(t).includes('InsideSpiritX3RedesigningBoost.SpiritforC++11')
+    '合成档 · 剥标记去空白后内容完整（不丢字）',
+    stripMarksNoWs(t).includes('合成示例二级子项文本') &&
+      stripMarksNoWs(t).includes('合成推导第1行→合成结果<甲>')
   )
-  record('真实档 · 不截断', real.truncated === false, `truncated=${real.truncated}`)
+  record('合成档 · 不截断', real.truncated === false, `truncated=${real.truncated}`)
   // 第六十四阶段口径不变
-  record('真实档 · 段落格式标记总数仍 = 93', (t.match(/\[段落格式:/g) || []).length === 93, `实际 ${(t.match(/\[段落格式:/g) || []).length}`)
-  record('真实档 · 层级2 × 67', (t.match(/\[段落格式: 层级2\]/g) || []).length === 67, `实际 ${(t.match(/\[段落格式: 层级2\]/g) || []).length}`)
+  record('合成档 · 段落格式标记总数仍 = 93', (t.match(/\[段落格式:/g) || []).length === 93, `实际 ${(t.match(/\[段落格式:/g) || []).length}`)
+  record('合成档 · 层级2 × 67', (t.match(/\[段落格式: 层级2\]/g) || []).length === 67, `实际 ${(t.match(/\[段落格式: 层级2\]/g) || []).length}`)
 
   /* ---------- 2) 合成档：三种 a:br 写法 ---------- */
   const syn = await previewFull(SYNTH, 'synth.pptx')
@@ -181,9 +182,9 @@ async function main() {
   }
 
   /* ---------- 4) 回归：DOCX / XLSX 线不受影响 ---------- */
-  const v4 = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
+  const v4 = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
   record('回归 · DOCX 字号标记仍 57 条', (v4.text.match(/字号[\d.]+pt/g) || []).length === 57, `字号 ${(v4.text.match(/字号[\d.]+pt/g) || []).length}`)
-  const v4c = await previewFull('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04c.docx', { maxChars: 3000 })
+  const v4c = await previewFull(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04c.docx', { maxChars: 3000 })
   record('回归 · DOCX 截断提示仍在', v4c.truncated === true && /\[注意：文档过长，已截断/.test(v4c.text || ''))
   const lht = await previewFull('F:/soft/00selfmade/skill-ecommercial/.work/红绿灯报表.xlsx', 'honglv.xlsx')
   record('回归 · XLSX 截断提示仍在', lht.truncated === true && /\[注意：文档过长，已截断/.test(lht.text || ''))

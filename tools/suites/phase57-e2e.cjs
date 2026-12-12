@@ -73,15 +73,15 @@ async function main() {
   const tools = (await send('tools/list', {})).result?.tools ?? []
   record('MCP 工具数仍 = 27（本阶段不加工具）', tools.length === 27, `工具数=${tools.length}`)
 
-  /* ---------- 1) DOCX 字符级强调（真实 Word 文档） ---------- */
-  const v04 = await preview('F:/soft/v0.4-话术质检报告-2026-07-06.docx', 'v04.docx')
-  record('真实 DOCX · 蓝/红/灰等色名标记都在',
+  /* ---------- 1) DOCX 字符级强调（合成 Word 文档） ---------- */
+  const v04 = await preview(`${V}/phase57/synthetic-v04-qa-report.docx`, 'v04.docx')
+  record('合成 DOCX · 蓝/红/灰等色名标记都在',
     v04.includes('[蓝字]') && v04.includes('[红字]') && v04.includes('[灰字]'),
     `蓝=${(v04.match(/\[蓝字\]/g) || []).length} 红=${(v04.match(/\[红字\]/g) || []).length} 灰=${(v04.match(/\[灰字\]/g) || []).length}`)
-  record('真实 DOCX · 白色文字不出标记（负例）', !v04.includes('[白字]'))
-  record('真实 DOCX · 只出色名不漏 hex', !/\[(?:[0-9A-Fa-f]{6})\]/.test(v04))
-  record('真实 DOCX · 标题行标注入射在行尾',
-    v04.split('\n').includes('**好雅乐医疗器械专营店** [蓝字·字号18pt] [段落格式: 居中]'))
+  record('合成 DOCX · 白色文字不出标记（负例）', !v04.includes('[白字]'))
+  record('合成 DOCX · 只出色名不漏 hex', !/\[(?:[0-9A-Fa-f]{6})\]/.test(v04))
+  record('合成 DOCX · 标题行标注入射在行尾',
+    v04.split('\n').includes('**合成示例医疗器械专营店** [蓝字·字号18pt] [段落格式: 居中]'))
 
   /* ---------- 2) 颜色 + 下划线 + 标点不留脏空格 ---------- */
   const easy = await preview('F:/soft/09hardware/易网络系列EG105GW产品EG_3.0 B11P35/易网络产品升级教程.docx', 'easy.docx')
@@ -90,7 +90,7 @@ async function main() {
   record('真实 DOCX · 标记后紧跟标点不留空格', easy.includes('**注意**[红字]:有新版本的时候'), '标点前不应有空格')
 
   /* ---------- 3) DOCX 表格列宽 ---------- */
-  record('真实 DOCX · 表格列宽行', v04.includes('[表格列宽] 5.08cm · 5.08cm · 5.08cm'))
+  record('合成 DOCX · 表格列宽行', v04.includes('[表格列宽] 5.08cm · 5.08cm · 5.08cm'))
   const ctrl = await preview(`${V}/phase56/ctrl56.docx`, 'ctrl56.docx')
   record('DOCX 夹具 · ctrl56 出表格列宽行', ctrl.includes('[表格列宽] 7.62cm · 7.62cm'))
   record('DOCX 夹具 · ctrl56 表格内容逐字不变', ctrl.includes('| h1 | h2 |') && ctrl.includes('| a | b |'))

@@ -265,7 +265,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（185 个阶段） | §5.x 各小节，§5.190 为最新 |
+| 逐阶段交付流水（186 个阶段） | §5.x 各小节，§5.191 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6707,6 +6707,14 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：全量 L1 绿基线属实（环 3 实测，环 4 未重跑 110 套）· **环 4 门禁未全绿**（三红 `-Model auto` 漂移）⇒ 链状态 blocked 非 done · R-01 **不宣称已消除**（崩溃现场未复现、fail-closed 分支未注入验证）· R-23 仍开放（仓外夹具漂移）· AGENTS.md:63 仍称「三表」（实为四表，本链禁改 AGENTS.md）· 链内零 git 写 · `docs/relay/*.ps1`/`AGENTS.md`/`CLAUDE.md`/`relay-runtime.json`/画布面/MCP 面/preload 环 4 一字未改 · 9223 全程未碰 · 链前 5 个 untracked 不提交也不删。
 - **交付**：`tools/run-gui-suites.cjs` · `tools/lib/launch-sandbox-instance.cjs` · `tools/suites/phase100-e2e.cjs`（环 2 唯一代码改动）· `docs/relay/stage-{1,2,3,4}-inventory.md` + `stage-1-c41-inventory.md` 归档 · `docs/relay/l1-baseline-2026-12-08.md` · `docs/relay/c42-stage{1,2,3,4}-{append,done}.json` · `docs/plan-relay-next38.md` · README §5.190 + §8 + 目录行（184→185）· task.md 第一百八十五阶段 · 本阶段。
 
+## 5.191 仓外夹具漂移治理与 ENV_MISS 豁免清零（第一百八十六阶段 · 接力 C43 链 Stage 1–4）
+
+- **环 1 取证**：清点 `tools/suites` 全部仓外绝对路径引用，实测 phase57/58/60/61/62/63/64/65/66/67 共 10 套依赖 4 个全盘零副本的原始真实档（v0.4 话术质检报告 / v0.5 小新-销售话术诊断 / Inside Spirit X3.pptx / CKEditor5.PFO.Sample.docx），逐套逐断言裁定 67 条绑外断言；产物 `docs/relay/stage-1-inventory.md`。
+- **环 2 实施**：`tools/fixtures/` 新增 4 个带 `synthetic` 标识的合成等价夹具 + 4 个可重跑生成器，`tools/lib/suite-paths.cjs` 统一 FIXTURES 根，10 套 23 处仓外路径改仓内、57 条断言等价重钉（47 A 类仅改标签、10 B 类字面量等价替换），未删未放宽任何断言、零新增依赖、仓外业务与客户真实档一律未入仓；产物 `docs/relay/stage-2-inventory.md`。
+- **环 3 验收**：独占全量 L1 复跑 **110 套 / 3418 PASS / 0 FAIL / 5 SKIP**，**ENV_MISS 豁免 10 套 → 0 套（零残余）**，10 套 PASS 65 → 216（+151），算术闭合 `3268−65+216−1=3418`；新基线 `docs/relay/l1-baseline-c43.md`（sha256 `b37f0cef…71d2`，run `C:/Temp/ecclaw-verify/runs/2026-12-09T06-43-26-051Z-81552`）。
+- **环 4 门禁**：实跑 8 绿 3 红——`fixture-guard` 52/0 · `run-gui-suites-selftest` 162/0 · `regress-diff-selftest` 185/0 · `relay-chain-guard --selftest` 46/46 · `pnpm typecheck`/`pnpm build` RC0 · MCP 27 · 端口全零。三红为既有装置漂移、**非 C43 回归**：capture 自测期望字面量仍钉 `-Model auto`（`.ps1` 210/5、`.cjs` 219/12），而权威 `spawn_command` 已是 `deepseek-v4.1-flash-1017`（`auto` 被 headless sidecar 400 拒）；`relay-wiring-check` 因末环 prompt 无 completionRule 标记返回 `prompt_command_missing`。红线禁改 runtime.json 与门禁断言 ⇒ 台账如实 `status=blocked` 交人工（详见 `docs/relay/stage-4-inventory.md` §2/§6）。
+- **交付**：`tools/fixtures/phase{57,64,67}/**`（4 合成夹具）· `tools/fixtures/make-synthetic-*.cjs`（4 生成器）· `tools/suites/phase{57,58,60,61,62,63,64,65,66,67}-e2e.cjs`（10 改写）· `tools/lib/suite-paths.cjs` · `docs/relay/stage-{1,2,3,4}-inventory.md` + `*-c42-inventory.md` 归档 · `docs/relay/l1-baseline-c43.md` · `docs/plan-relay-next39.md` · README §5.191 + §8 + 目录行（185→186）· task.md 第一百八十六阶段 · 本阶段。链内零 git 写。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6740,6 +6748,8 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-11 · C43 · `status=done`）**：接力链 C43「仓外夹具漂移治理与 ENV_MISS 豁免清零」（§5.191 / 第一百八十六阶段），链 `relay-chain-20261209-090622`。**实质交付已完成并实测**：环 2 以 4 个 `synthetic` 合成夹具 + `tools/lib/suite-paths.cjs` 统一夹具根替换 10 套（phase57/58/60/61/62/63/64/65/66/67）的仓外引用，57 条断言等价重钉、未删未放宽；环 3 独占全量复跑 **110 套 / 3418 PASS / 0 FAIL / 5 SKIP**，**ENV_MISS 豁免 10 → 0（零残余）**，10 套 65 → 216（+151），绿色新基线 `docs/relay/l1-baseline-c43.md`（sha256 `b37f0cef…71d2`）。**环 4 三红已于 2026-12-11 人工收尾中修复**（详见 `docs/relay/stage-4-inventory.md` §9）：F7 capture 两份自测改为从 `relay-runtime.json` 的 `spawn_command` 读取模型 token（不再钉死 `-Model auto`）；F6 末环 prompt 按 C38 先例补回标注「不执行」的 completionRule；F3 `relay-ledger` doctor 增加终态豁免。复跑 **capture .ps1 215/0 · .cjs 231/0 · wiring-check ok checks=12**，其余 8 门禁仍全绿（fixture-guard 52/0 · GUI 自测 162/0 · regress-diff 185/0 · chain-guard 46/46 · typecheck/build RC0 · MCP 27 · 端口全零 · doctor ok findings=0），台账 `blocked → done`。**环 4 未重跑全量 L1**（沿环 3 基线）· 零新增依赖 · MCP 恒 27 · 9223 未碰。开放项：AGENTS.md:63 四表口径滞后 · R-01 fail-closed 分支未验证 · 仓外仍在盘真实档引用清单（只登记不改）。
 
 **当前状态（2026-12-08 · C42 · `status=blocked`）**：接力链 C42「跑批装置夹具实例缺口修复与全量 L1 绿色基线」（§5.190 / 第一百八十五阶段），链 `relay-chain-20261208-171434`。**实质交付已完成并实测**：环 2 给 `tools/run-gui-suites.cjs` 落地第四张声明表 `FIXTURE_INSTANCES`（phase182/183 专用夹具实例，覆盖恒 110）消除 21 条稳定假红，`tools/lib/launch-sandbox-instance.cjs` 加可选 `opts.env`（缺省字节级不变），`tools/suites/phase100-e2e.cjs` 只增断言加固；环 3 独占全量复跑 **110 套 / 3268 PASS / 0 FAIL / 4 SKIP**（exit 0，sha `aa6c0043…c08d3`），绿色新基线落 `docs/relay/l1-baseline-2026-12-08.md`（对 C23 真回归 0）。**但环 4 门禁未全绿**：用户 2026-12-08 模型裁决把权威 `docs/relay/relay-runtime.json` `spawn_command` 加了 `-Model auto`（8→10 参数），而门禁工具（HEAD 未改、环 4 写集禁改 tools/）仍硬编码裁决前形态 ⇒ `relay-wiring-check` `len_10_expected_8`、capture `.cjs` 218/13、capture `.ps1` 210/5（**非 C42 代码回归**）；其余 8 门禁全绿（fixture-guard 52/0 · GUI 自测 162/0 · regress-diff 185/0 · chain-guard 46/46 · typecheck/build RC0 · MCP 27 · 端口全零）。本环无权改 runtime.json / tools/ 无法诚实闭环 ⇒ 台账如实 `status=blocked`，交人工对齐门禁工具到裁决后形态（`docs/relay/stage-4-inventory.md` §2/§7）后翻 done。**未跑全量 L1 于环 4**（沿环 3 基线）· 链内零 git 写 · 零新增依赖 · MCP 恒 27 · 9223 未碰。开放项：`-Model auto` 门禁漂移（阻塞终态）· R-23 仓外夹具漂移 · AGENTS.md:63 三表文档滞后 · R-01 fail-closed 分支未验证。
 

@@ -1,0 +1,17 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "product_code_changed": false,
+    "gate": "stage3 C43 full L1 rerun: single exclusive batch run (no concurrent batch, no app-data change inside the window); 110 suites 3418 PASS / 0 FAIL / 5 SKIP; ENV_MISS exemption 10->0 with zero residual exemption; the 10 target suites 65->216 (+151); phase96 60/0/1->59/0/2 (60s kernel fallback SKIP, known legal drift); arithmetic 3268-65+216-1=3418 and SKIP 4+1=5 closed; other 99 suites byte-identical to the C42 baseline; new baseline docs/relay/l1-baseline-c43.md written with per-suite counts, sha256 b37f0cefbea20ca7038a35f5f8686034014cef9a79f8d5ec7cd0e7cb6b5671d2 and run dir; run1/run4 jitter single-run rechecked green, run2 quota abort not counted, run3 leftover persistent allowlist pollution restored to [] (non-product); zero product/suite/tools code change inside the run window",
+    "evidence": "docs/relay/stage-3-inventory.md sections: S0 summary; S1 run5 facts (run dir C:/Temp/ecclaw-verify/runs/2026-12-09T06-43-26-051Z-81552, console C:/Temp/ecclaw-verify/c43-run5-console.log, sha256 of gui-summary.txt); S2 per-criterion acceptance; S3 per-suite diff table vs C42 baseline aa6c0043 with arithmetic closure; S4 five SKIPs registered (phase89 1, phase95 2, phase96 2); S5 five-run history with run3 allowlist incident and restore proof (backup C:/Temp/ecclaw-verify/c43-settings-before-restore.json, hostWriteGuard=ask intact); S6 write set; S7 stage-4 hand-off carrying the four QUOTA RULING lines verbatim; S8 baseline usage"
+  },
+  "append_stage": {
+    "id": 4,
+    "title": "stage 4 C43 gates green and close-out hand-off (gates full table + two ledger patches + release lock + human commit/push/move + README 5.191 + task.md stage 186)",
+    "acceptance": "run the full gate baseline: capture .ps1 >=215/0, .cjs >=231/0, fixture-guard 52/0, GUI selftest >=162/0, regress-diff 185/0, chain-guard 46/46, wiring-check ok checks=12, pnpm typecheck and pnpm build RC0, MCP 27, no 9223 listener left after the batch; final link recipe: two ledger patches (append_stage, then stage_done + bump_current_stage + status done + empty next_session_id) then release the lock and stop - never start a fifth link; hand off to the human: per-file git add (never git add -A or git add .), commit, push, move the live ledger, README table row 185->186 plus section 5.191 plus section 8 status, task.md stage 186, and the still-open items AGENTS.md:63 four-table wording and R-01 fault injection; carry the four QUOTA RULING lines forward verbatim; artifact docs/relay/stage-4-inventory.md",
+    "artifact": "docs/relay/stage-4-inventory.md",
+    "session_id": "7046a009-61de-4234-a7d1-160516a39e23"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "7046a009-61de-4234-a7d1-160516a39e23"
+}
