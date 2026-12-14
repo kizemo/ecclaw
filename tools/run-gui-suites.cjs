@@ -4,10 +4,10 @@
  * 跑法：
  *   node tools/run-gui-suites.cjs            → 跑全部
  *   node tools/run-gui-suites.cjs phase130   → 只跑名字里含 phase130 的套件
- *   node tools/run-gui-suites.cjs --list     → 只列三张表，不跑
+ *   node tools/run-gui-suites.cjs --list     → 只列四张表，不跑
  *
  * ---------------------------------------------------------------------------
- * 三张表（AGENTS.md 铁律 20：**套件该连哪种 profile**）
+ * 四张表（AGENTS.md 铁律 20：**套件该连哪种 profile**）
  *
  *   SELF      自带实例族 —— 套件自己起沙箱实例（独立虚拟桌面 + 隔离 profile + 独立端口）。
  *             直接跑，不吃 ECCLAW_CDP_PORT。
@@ -77,7 +77,7 @@ const REAL_STATE = path.join(
   '.openclaw'
 )
 
-/* ---------------- 三张表 ---------------- */
+/* ---------------- 四张表 ---------------- */
 
 /** 自带实例族（套件自己起沙箱实例） */
 const SELF = [

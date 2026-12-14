@@ -1,0 +1,15 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "model": "MiniMax-M3.1-Flash",
+    "artifact": "docs/relay/stage-4-c44-inventory.md",
+    "tool_calls": "gate table in one serial pass via C:/Temp/ecclaw-verify/c44-stage4-gates.ps1",
+    "verdict": "C44 stage 4 done: the 11 item gate table was re-run serially and every item is green (capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, gui runner selftest 162/0, regress-diff 185/0, chain-guard 46/46, wiring-check action=ok checks=12, pnpm typecheck RC0, pnpm build RC0, host MCP tool surface 27, port 9223 listeners 0, plus doctor ok findings=0 exit 0). README directory line 186 to 187 with a new section 5.193 and a new section 8 lead paragraph, task.md phase 187 and the stage 4 inventory were written. No full L1 batch was run in this stage (zero product code change in this chain, affected family empty, nothing to diff against docs/relay/l1-baseline-c43.md) and this is stated as such. No git write was performed, no file was deleted, the upstream repository was not touched and every temporary product lives under C:/Temp/ecclaw-verify.",
+    "gate_table": "capture ps1 215/0; capture cjs 231/0; fixture-guard 52/0; gui runner selftest 162/0; regress-diff selftest 185/0; chain-guard 46/46; wiring-check ok checks=12; pnpm typecheck RC0; pnpm build RC0; host MCP tool surface 27; port 9223 listeners 0; doctor ok findings=0 exit 0",
+    "human_handover": "file by file git add (git add -A and git add . forbidden) then git commit and git push; move the live ledger docs/relay.json to docs/relay/ledger-moved-2026-12-14-phase187c44chain.json (move, not copy); upstream agentask-relay B45 commit and push stays a human item; still open: R-01 UI-ready fail-closed fault injection, the out-of-repo reference list and the AGENT-RELAY.md section numbering deviation D-1",
+    "deviations": "D-16 the README section number is 5.193 as written in the plan text, so the file has no 5.192 section (the C43 closeout was folded into 5.191 and section 8); the numbering gap is registered here rather than renumbered silently. D-17 the full L1 batch was not run in stage 4 either, for the same reason as in stage 3. D-18 the plan recipe 'first append_stage, then stage_done' could not be executed literally for stage 4 because stage 3 had already appended the stage 4 record, so append_stage of id 4 would be refused as a duplicate id; the first patch is therefore the append-only notes_append plus ledger_docs_append, and the second patch closes stage 4 and writes the terminal state."
+  },
+  "bump_current_stage": true,
+  "set_status": "done",
+  "next_session_id": ""
+}

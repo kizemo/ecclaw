@@ -1,0 +1,14 @@
+{
+  "notes_append": [
+    "stage4 (measured 2026-12-14): C44 stage 4 re-ran the full 11 item gate table serially in one pass (runner C:/Temp/ecclaw-verify/c44-stage4-gates.ps1, report C:/Temp/ecclaw-verify/c44-stage4-gates.txt, run_at 2026-12-14T16:37:53). Every item is green: capture ps1 PASS 215 FAIL 0; capture cjs PASS 231 FAIL 0; fixture-guard 52/0; gui runner selftest 162/0; regress-diff selftest 185/0; chain-guard 46/46; wiring-check WIRING_CHECK action=ok checks=12; pnpm typecheck RC0; pnpm build RC0; host MCP tool surface 27; port 9223 listeners 0; plus doctor DOCTOR_VERDICT ok findings=0 exit 0 (ledger sha 17CC064D51FAF0A8125AB6741FAB2BFF02A1BA311C0333546E64F56E6D59FDFB, status=running current_stage=4 max_stages=4 stages=4 sessions=3 notes=34).",
+    "stage4 scope honesty: the full L1 batch was NOT run in this stage either (zero product code change in this chain, affected family empty, so there is nothing to diff against docs/relay/l1-baseline-c43.md = 110 suites / PASS 3418 / FAIL 0 / SKIP 5, sha b37f0cef). This must not be read as 'the full L1 ran green'. The working tree also carries unrelated pre-chain uncommitted wording changes (AGENTS.md three tables to four tables and the same wording in tools/run-gui-suites.cjs and tools/run-gui-suites-selftest.cjs) which are not this chain's write set and were not authored by this link.",
+    "stage4 deliverables: docs/relay/stage-4-c44-inventory.md (this stage artifact), README.md (directory line 186 to 187 plus new section 5.193 plus a new section 8 lead paragraph), task.md (phase 187), docs/relay/next-relay-prompt.txt (final link marker, completion rule kept and marked NOT EXECUTED), and the two ledger patch files docs/relay/c44-stage4-append.json and docs/relay/c44-stage4-done.json.",
+    "stage4 human handover (chain performs no git write): git add must be done file by file (git add -A and git add . are forbidden), then git commit and git push; the live ledger docs/relay.json must be MOVED (not copied) to docs/relay/ledger-moved-2026-12-14-phase187c44chain.json to free the slot for the next chain; the upstream agentask-relay repository B45 commit and push stays a human item in the other repository.",
+    "stage4 no next link: RELAY_STAGE 4 equals max_stages 4, so this is the final link. The next link is NOT started. The completion rule line was kept verbatim in docs/relay/next-relay-prompt.txt and marked as not to be executed, so the phrase 'then start the next link with' stays in the file and the wiring check keeps passing (C38 precedent)."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-2-c44-inventory.md",
+    "docs/relay/stage-3-c44-inventory.md",
+    "docs/relay/stage-4-c44-inventory.md"
+  ]
+}

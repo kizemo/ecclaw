@@ -59,8 +59,8 @@
     - 旧套件跑批口径 = 连真实 profile 实例 + 真实 APPDATA 桥接文件 + `ECCLAW_SANDBOX=1`（抢前台动作跳过）+ 下载目录指向该实例启动时的那个；**端口仍要避让用户实例**（旧套件的 CDP 常量已改读 `ECCLAW_CDP_PORT`，不设则默认 9223）。
     - **判读铁律**：`PASS` 数突然从几十掉到 2~3 且 `rc=2`（日志 FATAL 于第 2~3 条断言）= **环境缺夹具**，不是产品缺陷；先看日志首条 FATAL 的报错文案，再决定是补夹具还是改产品。
 
-21. **旧套件全量入仓 + 三表分流（第一百三十阶段）**：旧套件（原先只在 `C:/Temp/ecclaw-verify/*-e2e.cjs`）已全部迁进 `tools/suites/`，只读夹具进 `tools/fixtures/`；套件里**不再写死路径** —— 统一用 `tools/lib/suite-paths.cjs` 的三个根：`USERDATA`（真实 profile，可被 `ECCLAW_USERDATA_DIR` 覆盖）、`FIXTURES`（仓内只读夹具）、`TMP`（运行期产物，铁律 5，可被 `ECCLAW_VERIFY_DIR` 覆盖）。
-    - 跑批器 `tools/run-gui-suites.cjs` 按**三张表**分流：`SELF`（自带实例，直接跑）/ `ISOLATED`（跑批器起**一个**隔离 profile 沙箱实例给全族连）/ `REAL`（连**真实 profile** 实例：优先复用用户已开着的 9223，没有就自起一个真实 profile 的虚拟桌面实例、跑完必停；MCP 宿主桥的套件还要显式收 `host-server.mjs` + `host-bridge.json` 两个参）。
+21. **旧套件全量入仓 + 四表分流（第一百三十阶段）**：旧套件（原先只在 `C:/Temp/ecclaw-verify/*-e2e.cjs`）已全部迁进 `tools/suites/`，只读夹具进 `tools/fixtures/`；套件里**不再写死路径** —— 统一用 `tools/lib/suite-paths.cjs` 的三个根：`USERDATA`（真实 profile，可被 `ECCLAW_USERDATA_DIR` 覆盖）、`FIXTURES`（仓内只读夹具）、`TMP`（运行期产物，铁律 5，可被 `ECCLAW_VERIFY_DIR` 覆盖）。
+    - 跑批器 `tools/run-gui-suites.cjs` 按**四张表**分流：`SELF`（自带实例，直接跑）/ `ISOLATED`（跑批器起**一个**隔离 profile 沙箱实例给全族连）/ `FIXTURE_INSTANCES`（声明式夹具实例族：每条声明 = 专属 env + 独立 CDP 端口 + 独立 user-data，夹具 env 只在该实例生效 ⇒ REAL / ISOLATED 实例与用户真实 profile 一律不受影响；急停开关 `ECCLAW_FIXTURE_INSTANCES=0` 跳过本族）/ `REAL`（连**真实 profile** 实例：优先复用用户已开着的 9223，没有就自起一个真实 profile 的虚拟桌面实例、跑完必停；MCP 宿主桥的套件还要显式收 `host-server.mjs` + `host-bridge.json` 两个参）。
     - 新增/改写套件一律照这三个根写，**别再写死** `C:/Users/...` 与 `C:/Temp/ecclaw-verify`（自检：`grep -n "AppData\|ecclaw-verify" tools/suites/*.cjs` 应无命中）。
 
 22. **画布图层顺序 = 文档 `nodes` 数组下标（第一百三十阶段）**：**数组下标越大 = 画得越靠上**（后画的压前面）→ 渲染侧 `zIndex: idx`、导出侧 `computeDrawOrder`（**父节点一定先于子节点**，否则老文档里排在父前的子节点会被分组底色盖住）。

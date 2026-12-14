@@ -1,0 +1,23 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "C44 stage 2: implementation (backup 13 files to C:/Temp/ecclaw-verify/c44-backup with per-file sha256; replace the five docs/relay device files byte for byte with upstream agentask-relay device/; merge back the repo-private changes P1/P2/P3; keep upstream only for P4/P5/P6; relay-runtime.json lock_ttl_seconds 5400; AGENTS.md, CLAUDE.md and docs/RELAY-ADAPTATION.md semantically untouched)",
+    "session_id": "42736d57-cd32-4227-b657-a6899384ea9f",
+    "model": "MiniMax-M3.1-Flash",
+    "artifact": "docs/relay/stage-2-c44-inventory.md",
+    "write_set": [
+      "docs/relay/relay-lock.ps1",
+      "docs/relay/relay-spawn.ps1",
+      "docs/relay/relay-watch.ps1",
+      "docs/relay/relay-ledger.ps1",
+      "docs/relay/start-relay.ps1",
+      "docs/relay/relay-runtime.json",
+      "docs/relay/stage-2-c44-inventory.md"
+    ]
+  },
+  "notes_append": [
+    "stage2 write set (from docs/relay/stage-1-c44-inventory.md sections 2, 3 and 6): the five device files are docs/relay/relay-lock.ps1 (repo 25728 bytes), relay-ledger.ps1 (50185), relay-spawn.ps1 (41231), relay-watch.ps1 (16322) and start-relay.ps1 (64249); the upstream published copies are upstream agentask-relay device/ (37116/55335/37353/21333/65625) and upstream tool/templates/ is byte-identical to it 5/5 by sha256; stage 2 must copy the upstream bytes and must NOT hand-transcribe the upstream diff",
+    "stage2 merge order: (1) back up 13 files to C:/Temp/ecclaw-verify/c44-backup and record the sha256 of each; (2) replace the five device files with the upstream bytes; (3) merge back P1 (relay-spawn.ps1 C28 byte-faithful capture helpers, 162 lines), P2 (relay-spawn.ps1 C29 prompt RELAY_SESSION_ID fallback) and P3 (relay-watch.ps1 -MaxSilenceMinutes, -KeepRunnerLeftovers, Get-RunnerLeftoverPids); (4) take upstream only for P4 ($chainTerminal), P5 (doctor stage_session_mismatch) and P6 (rule 4b rebind); (5) relay-runtime.json: lock_ttl_seconds 1800 -> 5400, keep the real model id MiniMax-M3.1-Flash, keep spawn_rule and spawn_command semantics; (6) P8 (the F7 fixes in tools/relay-capture-encoding-selftest ps1 and cjs that read relay-runtime.json) must not be reverted",
+    "stage2 hard constraints carried forward: never run install-relay.ps1 (with -Force it replaces docs/RELAY-ADAPTATION.md, content-replaces the AGENTS.md and CLAUDE.md managed blocks and rewrites docs/relay/relay-runtime.json unconditionally; without -Force the device files are only kept and are not upgraded); the five device files must be upgraded atomically because the B43 in-flight actions span relay-lock, relay-spawn, relay-watch and relay-ledger; AGENTS.md, CLAUDE.md and docs/RELAY-ADAPTATION.md may only be restored whole, never reworded; no change to electron/, src/, resources/, electron/preload or the host MCP tool surface (always 27); zero new dependencies; no git write in any link; no deleting any existing file or fixture; the 5 chain-preexisting untracked files are neither committed nor deleted; the upstream agentask-relay repository is not touched; temporary products only under C:/Temp/ecclaw-verify"
+  ]
+}

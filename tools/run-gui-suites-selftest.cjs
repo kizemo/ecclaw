@@ -248,7 +248,7 @@ console.log('')
     out = String(e.stdout || '') + String(e.stderr || '')
   }
   check(g, '--list 退出码 0（老用法不变）', rc === 0, 'rc=' + rc)
-  check(g, '--list 输出三张表', out.includes('SELF(') && out.includes('ISOLATED(') && out.includes('REAL('), out.slice(0, 200))
+  check(g, '--list 输出四张表', out.includes('SELF(') && out.includes('ISOLATED(') && out.includes('REAL('), out.slice(0, 200))
   const lockAfter = fs.existsSync(path.join(logDir, 'gui-runner.lock'))
   check(g, 'require + --list 全程不抢跑批器锁', lockBefore === lockAfter, `before=${lockBefore} after=${lockAfter}`)
 }

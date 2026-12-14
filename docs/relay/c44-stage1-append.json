@@ -1,0 +1,32 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C44 stage 1: evidence and upgrade plan (zero change; byte-level diff of the five device files; upstream-new list; repo-private list; -Force breakage surface; 13-item backup list; upstream provenance)",
+    "session_id": "fc673f15-4433-4356-a603-bcdb4ba86c71",
+    "model": "MiniMax-M3.1-Flash",
+    "artifact": "docs/relay/stage-1-c44-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-c44-inventory.md",
+      "docs/relay/c44-stage1-append.json",
+      "docs/relay/c44-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  },
+  "ledger_docs_append": [
+    "docs/relay/stage-1-c44-inventory.md"
+  ],
+  "notes_append": [
+    "stage1 (measured 2026-12-14): all five device files differ from upstream device/ on both sides (repo 25728/50185/41231/16322/64249 bytes, upstream 37116/55335/37353/21333/65625); upstream device/ and tool/templates/ are byte-identical 5/5 (sha256 pairs equal); upstream files are ASCII without BOM (first 3 bytes 3c 23 0a)",
+    "stage1 upstream-new list (F1 watchdog full build; F2 lock TTL 5400 + renew_after field; F3 terminal exemption as $chainTerminal; F4 stage_session_id rebind B45-F4 plus doctor stage_session_mismatch; F5 rerun budget; F6 LAST STAGE recipe; plus B43 in-flight ledger four actions and B44 doctor dead-link rule) - full detail in docs/relay/stage-1-c44-inventory.md section 2",
+    "stage1 repo-private list (must be merged back after the verbatim upgrade): P1 relay-spawn.ps1 C28 byte-faithful capture helpers (162 lines, upstream has none, upstream captures text via 2>&1 so CJK output would become mojibake); P2 relay-spawn.ps1 C29 prompt RELAY_SESSION_ID fallback; P3 relay-watch.ps1 -MaxSilenceMinutes plus -KeepRunnerLeftovers plus Get-RunnerLeftoverPids (ecclaw specific, stops fixture electron instances under C:/Temp/ecclaw-verify that hold the CDP ports)",
+    "stage1 repo-private items that must NOT be merged back (take upstream only): P4 $terminal vs $chainTerminal (proved semantically equal: both derive $allStagesDone from the same $stageList to $stageKeys block, byte-identical in repo relay-ledger.ps1:334-346 and upstream device/relay-ledger.ps1:336-350); P5 doctor stage_session_mismatch (upstream also requires the stage not done); P6 rule 4b rebind (upstream is stricter: forbids co-pack with stage_done, registers the new id in the sessions trail, supports legacy stage keys)",
+    "stage1 -Force breakage surface (source-read in upstream tool/scripts/install-relay.ps1): Install-File at :281-293 keeps an existing different file when -Force is absent, so device files do NOT upgrade without -Force; with -Force docs/RELAY-ADAPTATION.md is replaced wholesale (:844-858), the AGENTS.md and CLAUDE.md managed blocks are content-replaced (:924), and docs/relay/relay-runtime.json is rewritten unconditionally (:1036-1051, outside Install-File) => the installer path is unusable in this repo; upgrade path (b) is final: copy upstream device/ five files byte for byte, never run the installer",
+    "stage1 atomicity requirement: the five files must be upgraded together - the B43 in-flight actions span relay-lock (implementation), relay-spawn (claim and record), relay-watch (open attempt, close attempt) and relay-ledger (doctor calls inflight-check); a partial upgrade silently disables the dead-chain detection that is the point of this chain",
+    "stage1 backup list: 13 files (the plan says 11 but enumerates 13; D-3) with per-file sha256 recorded in docs/relay/stage-1-c44-inventory.md section 6, landing at C:/Temp/ecclaw-verify/c44-backup (append only)",
+    "stage1 upstream provenance: upstream repo F:/soft/00selfmade/agentask-relay, branch main, HEAD 37a5ac9478ac02aabae549e7fffab2dd16c5439f == origin/main; the working tree has 10 modified and 2 untracked files (B45 written but not committed); device/relay-ledger.ps1 and device/start-relay.ps1 are part of that uncommitted set, so upstream published here means the current bytes of upstream device/; all three installed skill roots (C:, D:, E: .claude/skills/agentask-relay) carry the same sha16 cbc2e6b5c265a40b for templates/relay-lock.ps1",
+    "stage1 deviation D-1: repo docs/AGENT-RELAY.md has 14 sections (46265 bytes) while upstream protocol/AGENT-RELAY.md has 18 (60019 bytes; 15 in-flight ledger, 16 watchdog F1 plus doctor terminal exemption F3, 17 rerun budget F5 plus model id single source F7, 18 session identity rebind F4); the protocol file is read-only by the plan red line and no tool under tools/ references it, so the upgrade leaves the upstream prompt text pointing at a section this repo does not have - registered for human decision",
+    "stage1 deviation D-2: the declared RELAY_ARTIFACT docs/relay/stage-1-inventory.md is already occupied by the C43 file and is git tracked; plan section 5 forbids rewriting the C43 archived files and the global red line forbids deleting or overwriting existing files, so the C44 artifact is written to docs/relay/stage-1-c44-inventory.md and the C43 file is left byte identical (sha256 c41b16f92d202225a41e485b415414709ed67f032da102ce280e307a74c5410e); stage 2 to 4 use the stage-N-c44-inventory.md names",
+    "stage1 deviation D-3: the plan says 11 backup targets but enumerates 13; 13 were used; D-4: upstream B45 is not committed (human item); D-5: partial upgrade silently disables the B43/B44 dead-link detection",
+    "stage1 scope honesty: zero changes to any existing repo file; the only new file is docs/relay/stage-1-c44-inventory.md plus this ledger patch; no gate was run in stage 1; no installer was run; the upstream repo was not touched; no git write was performed; the chain lock was renewed during the stage (holder fc673f15-4433-4356-a603-bcdb4ba86c71, ttl_s=1800 ttl_source=recorded, which is the old TTL that this chain fixes)"
+  ]
+}
