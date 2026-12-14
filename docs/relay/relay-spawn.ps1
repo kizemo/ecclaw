@@ -71,6 +71,10 @@ param(
   # Session id to use for the new link. Must be a UUID on claude-code.
   [string]$SessionId = '',
   [int]$MaxTurns = 0,
+  # The stage this spawn creates (B43). It is the idempotency key: while an
+  # attempt of this stage is alive, a second spawn of it is refused by the
+  # driver, before any process is started.
+  [int]$Stage = 0,
   [switch]$Execute,
   [switch]$AdoptLock,
   # Ephemeral workspace (B22): the workspace is a throwaway fixture, not a real
@@ -474,6 +478,108 @@ if ($spawnLedgerStatus -ne 'absent' -and $spawnLedgerStatus -ne 'running') {
   Say ("WARN reason=chain_not_running " + $chainWhy + " (dry_run_would_not_execute)")
 }
 
+# --- 2a-bis. the in-flight gate: one stage, one live attempt --------------------
+# The four gates of the kit stop two sessions from writing the same project at
+# the same time. They do NOT stop the same stage of the same chain from being
+# started twice: a permit only guarantees ONE consumption, and a second spawn
+# takes a FRESH permit. The in-flight ledger is the record that closes that
+# hole. Every attempt of a stage is written there BEFORE the child process
+# starts, and a second attempt of the same stage is refused while the first one
+# is still alive.
+#
+# Two keys are checked: the stage number and the session id. The session id is
+# always known (the ledger writes it before the spawn), and it is exactly the id
+# the old driver handed to a second CLI when a stage was retried: two processes
+# with one session id write one transcript.
+$lockScript = Join-Path $PSScriptRoot 'relay-lock.ps1'
+if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) {
+  Say ("FAIL reason=lock_script_missing path=" + $lockScript)
+  exit 2
+}
+# The stage the new link runs is read from the prompt header (RELAY_STAGE=N).
+# The spawn command is the same text in every stage of the chain, so the number
+# cannot be baked into it: a driver that was started by hand, or a chain that
+# was resumed in the middle, still names the stage it is really starting.
+$resolvedStage = $Stage
+$stageSource = 'parameter'
+if ($resolvedStage -le 0) {
+  $stageMatch = [regex]::Match($promptText, '(?m)^RELAY_STAGE=(\d+)\s*$')
+  if ($stageMatch.Success) {
+    $resolvedStage = [int]$stageMatch.Groups[1].Value
+    $stageSource = 'prompt'
+  }
+}
+if ($resolvedStage -le 0) {
+  # The ledger names the running stage too. It is the last resort, used only
+  # when the prompt carries no header at all.
+  try {
+    if (Test-Path -LiteralPath $spawnLedgerFile -PathType Leaf) {
+      $stageLedger = Get-Content -LiteralPath $spawnLedgerFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      $stageNum = 0
+      if ([int]::TryParse([string]$stageLedger.current_stage, [ref]$stageNum)) {
+        $resolvedStage = $stageNum
+        $stageSource = 'ledger'
+      }
+    }
+  } catch {
+  }
+}
+Say ("SPAWN_STAGE stage=" + $resolvedStage + " source=" + $stageSource)
+# The session key of the gate is the id of the link that is about to start. On
+# claude-code it is the id the driver hands to the CLI. Codex has no
+# --session-id, but the ledger still names the link that was meant to start, and
+# that name is the second key of the gate.
+$inflightSessionId = $requestedSessionId
+if ([string]::IsNullOrWhiteSpace($inflightSessionId)) {
+  try {
+    if (Test-Path -LiteralPath $spawnLedgerFile -PathType Leaf) {
+      $sidLedger = Get-Content -LiteralPath $spawnLedgerFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      if (-not [string]::IsNullOrWhiteSpace([string]$sidLedger.next_session_id)) {
+        $inflightSessionId = [string]$sidLedger.next_session_id
+      }
+    }
+  } catch {
+  }
+}
+$outDir = Join-Path $WorkspaceDir 'docs\relay\relay-spawn-output'
+$outFileStem = $inflightSessionId
+if ([string]::IsNullOrWhiteSpace($outFileStem)) { $outFileStem = 'stage-' + [string]$resolvedStage }
+$inflightOutputFile = Join-Path $outDir ($outFileStem + '.txt')
+$inflightAttemptId = ''
+$claimArgs = @('-Action', 'inflight-claim', '-Stage', [string]$resolvedStage, '-SessionId', $inflightSessionId, '-OutputFile', $inflightOutputFile, '-Runtime', $Runtime, '-Model', $Model)
+if (-not $Execute) {
+  # A dry run reports the state of the gate but claims nothing: nothing runs.
+  $claimArgs[1] = 'inflight-check'
+}
+$claimOut = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript @claimArgs 2>&1 | ForEach-Object { [string]$_ })
+$claimExit = $LASTEXITCODE
+foreach ($claimLine in $claimOut) {
+  Say ("SPAWN_GATE " + $claimLine)
+  if ($claimLine -match 'SPAWN_INFLIGHT_CLAIMED attempt=(\S+)') { $inflightAttemptId = $matches[1] }
+}
+if ($claimExit -ne 0) {
+  $gateStale = (($claimOut -join "`n") -match 'SPAWN_INFLIGHT stale')
+  $gateWhy = if ($gateStale) { 'stage_already_spawned_stale' } else { 'stage_already_spawned' }
+  if (-not $Execute) {
+    Say ("WARN reason=" + $gateWhy + " stage=" + $resolvedStage + " sid=" + $inflightSessionId + " (dry_run_would_not_execute)")
+  } else {
+    Say ("FAIL reason=" + $gateWhy + " stage=" + $resolvedStage + " sid=" + $inflightSessionId)
+    Say 'HINT=an attempt of this stage is registered and was not closed; do not start a second writer. Inspect it with relay-lock.ps1 -Action inflight-check -Stage <n>, and clear it with -Action inflight-clear only after the previous run is provably dead.'
+    exit 3
+  }
+}
+
+# Closing the attempt is what makes a retry legal: a finished or failed attempt
+# is history, and only a live one blocks the next attempt of the stage.
+function Close-Attempt([string]$AttemptState) {
+  if ($inflightAttemptId -eq '') { return }
+  if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) { return }
+  & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action inflight-record -AttemptId $inflightAttemptId -State $AttemptState -SessionId $inflightSessionId | Out-Null
+  if ($LASTEXITCODE -eq 0) {
+    Say ("SPAWN_INFLIGHT_CLOSED attempt=" + $inflightAttemptId + " state=" + $AttemptState)
+  }
+}
+
 # A headless link cannot answer a question, and a question nobody answers turns
 # into a multi-minute stall in the middle of a stage.
 #
@@ -618,6 +724,7 @@ if ($isClaudeCli) {
     [IO.File]::WriteAllText($settingsFile, $headlessSettings, [Text.UTF8Encoding]::new($false))
     Say ("SPAWN_SETTINGS_FILE path=" + $settingsFile + " bytes=" + (Get-Item -LiteralPath $settingsFile).Length)
   } catch {
+    Close-Attempt 'failed'
     Say ("FAIL reason=settings_write_failed path=" + $settingsFile + " error=" + $_.Exception.Message)
     exit 3
   }
@@ -632,6 +739,7 @@ $preAdopted = $false
 if ($AdoptLock) {
   $lockScript = Join-Path $PSScriptRoot 'relay-lock.ps1'
   if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) {
+    Close-Attempt 'failed'
     Say ("FAIL reason=lock_script_missing path=" + $lockScript)
     exit 2
   }
@@ -681,11 +789,13 @@ if ($AdoptLock) {
     if ($permitLine -match 'SPAWN_PERMIT ok nonce=(\w+)') { $permitNonce = $matches[1] }
   }
   if ($permitExit -ne 0) {
+    Close-Attempt 'failed'
     Say ("FAIL reason=lock_prespawn_failed exit=" + $permitExit)
     foreach ($permitLine in $permitOut) { Say ("SPAWN_OUTPUT " + $permitLine) }
     exit 3
   }
   if ($permitNonce -eq '') {
+    Close-Attempt 'failed'
     Say 'FAIL reason=permit_nonce_missing'
     foreach ($permitLine in $permitOut) { Say ("SPAWN_OUTPUT " + $permitLine) }
     exit 3
@@ -694,6 +804,7 @@ if ($AdoptLock) {
     & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action adopt -SessionId $requestedSessionId -Nonce $permitNonce
     $lockExit = $LASTEXITCODE
     if ($lockExit -ne 0) {
+      Close-Attempt 'failed'
       Say ("FAIL reason=lock_adopt_failed exit=" + $lockExit + " session_id=" + $requestedSessionId)
       exit 3
     }
@@ -763,6 +874,7 @@ function Clear-EphemeralProject {
 $exeCmd = Get-Command $exe -ErrorAction SilentlyContinue
 if (-not $exeCmd) {
   Release-PreAdoptedLock
+  Close-Attempt 'failed'
   Say ("FAIL reason=runtime_cli_missing exe=" + $exe)
   exit 3
 }
@@ -773,6 +885,26 @@ $runExit = 0
 # scope. A link that starts in the wrong directory reads the wrong repo, writes
 # the wrong files and still reports a clean run.
 $prevCwd = (Get-Location).Path
+# The evidence file exists BEFORE the child starts and carries a header but no
+# end marker while the child runs (B43). A link that hangs leaves a file with a
+# header and no end marker, which is the only way to tell "never started" from
+# "still running".
+$outHeaderLines = @()
+$outWriter = $null
+try {
+  if (-not (Test-Path -LiteralPath $outDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+  }
+  $outHeaderLines = @(('SPAWN_INFLIGHT attempt=' + $inflightAttemptId + ' stage=' + $Stage + ' sid=' + $requestedSessionId + ' runtime=' + $Runtime + ' started_at=' + (Get-Date).ToString('o')), ('SPAWN_COMMAND ' + $exe + ' ' + ($display -join ' ')))
+  $outWriter = [System.IO.StreamWriter]::new($inflightOutputFile, $false, [Text.UTF8Encoding]::new($false))
+  $outWriter.AutoFlush = $true
+  foreach ($hl in $outHeaderLines) { $outWriter.WriteLine($hl) }
+  try { $outWriter.Flush(); $outWriter.Close() } catch { }
+  $outWriter = $null
+} catch {
+  $outWriter = $null
+  Say ("WARN reason=output_stream_not_opened error=" + $_.Exception.Message)
+}
 try {
   Set-Location -LiteralPath $WorkspaceDir
   # C28: the output is captured byte faithfully. The old form read the child
@@ -797,6 +929,7 @@ try {
   }
 } catch {
   Release-PreAdoptedLock
+  Close-Attempt 'failed'
   Clear-EphemeralProject
   Say ("FAIL reason=runtime_run_threw exe=" + $exe + " error=" + $_.Exception.Message)
   exit 3
@@ -807,18 +940,11 @@ try {
 # of $LASTEXITCODE stays inside the fallback branch only: the byte route does
 # not set $LASTEXITCODE, so a stale value here would hide a failed run.
 Clear-EphemeralProject
-$outText = ($outLines -join "`n")
-
-# Keep the raw runtime output on disk: without it a link that did nothing is
-# indistinguishable from a link that worked, because the driver only reports
-# the exit code of the runtime.
-$outFile = ''
+# The raw runtime output goes to disk with the header and the end marker, so a
+# link that did nothing is distinguishable from a link that worked.
+$outFile = $inflightOutputFile
+$outText = ((@($outHeaderLines) + @($outLines) + @('SPAWN_EXIT code=' + $runExit + ' ended_at=' + (Get-Date).ToString('o'))) -join "`n")
 try {
-  $outDir = Join-Path $WorkspaceDir 'docs\relay\relay-spawn-output'
-  if (-not (Test-Path -LiteralPath $outDir -PathType Container)) {
-    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-  }
-  $outFile = Join-Path $outDir ($requestedSessionId + '.txt')
   [IO.File]::WriteAllText($outFile, $outText, [Text.UTF8Encoding]::new($false))
   Say ("SPAWN_OUTPUT_FILE path=" + $outFile + " bytes=" + (Get-Item -LiteralPath $outFile).Length)
 } catch {
@@ -827,6 +953,7 @@ try {
 
 if ($runExit -ne 0) {
   Release-PreAdoptedLock
+  Close-Attempt 'failed'
   Say ("FAIL reason=runtime_run_failed exe=" + $exe + " exit=" + $runExit)
   foreach ($l in ($outLines | Select-Object -Last 20)) { Say ("SPAWN_OUTPUT " + $l) }
   exit 3
@@ -843,6 +970,7 @@ if ($isClaudeCli) {
   if ($m.Success) { $sessionId = $m.Groups[1].Value }
 }
 if ($sessionId -eq '') {
+  Close-Attempt 'failed'
   Say ("FAIL reason=session_id_not_found runtime=" + $Runtime)
   foreach ($l in ($outLines | Select-Object -Last 20)) { Say ("SPAWN_OUTPUT " + $l) }
   exit 4
@@ -852,12 +980,14 @@ if ($sessionId -eq '') {
 if ($AdoptLock -and -not $preAdopted) {
   $lockScript = Join-Path $PSScriptRoot 'relay-lock.ps1'
   if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) {
+    Close-Attempt 'failed'
     Say ("FAIL reason=lock_script_missing path=" + $lockScript)
     exit 2
   }
   & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action adopt -SessionId $sessionId -Nonce $permitNonce
   $lockExit = $LASTEXITCODE
   if ($lockExit -ne 0) {
+    Close-Attempt 'failed'
     Say ("FAIL reason=lock_adopt_failed exit=" + $lockExit + " session_id=" + $sessionId)
     exit 3
   }
@@ -866,5 +996,6 @@ if ($AdoptLock -and -not $preAdopted) {
   Say ("SPAWN_LOCK_ADOPTED session_id=" + $sessionId + " mode=pre")
 }
 
+Close-Attempt 'finished'
 Say ("RELAY_SPAWN_OK runtime=" + $Runtime + " session_id=" + $sessionId)
 exit 0

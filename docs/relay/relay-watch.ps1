@@ -1,48 +1,59 @@
 <#
 .SYNOPSIS
-  Relay chain watchdog: surfaces a dead link within one poll interval and can
-  relaunch it automatically (agentask-relay kit).
+  Relay chain watchdog: notices a dead link and closes it out (agentask-relay kit).
 
 .DESCRIPTION
-  A relay link can die silently: the sidecar process exits, the spawn driver
-  exits with it, and the chain lock simply ages out. Without a watcher nobody
-  notices until a human asks "is it done?", often hours later.
+  A relay link can die silently: the runtime process exits, the spawn driver goes
+  with it, and the chain lock simply ages out. Without a watcher nobody notices
+  until a human asks "is it done?", often hours later. On 2026-12-09 a chain link
+  was dead for 87 minutes while the ledger still said running and the stage still
+  said in_progress. Human beings were the only watchdog there was.
 
-  This script polls the ledger, the chain lock and the process table and
-  classifies the chain into one of these states:
+  This script is an OBSERVER, not a gate. It asks the gate that already knows
+  whether an attempt of a stage is alive - relay-lock.ps1 -Action inflight-check -
+  and classifies the chain into one of these states:
 
-    TERMINAL   ledger status is done/blocked; nothing to do (watch exits)
-    RUNNING    the sidecar process that carries the current holder id is alive
-               (a stale heartbeat is only a warning: one long L1 call can run
-               past the lock ttl without any renew)
-    STARTING   a relay-spawn.ps1 driver is in flight, or the current stage is
-               already marked done and the next link has not adopted yet
-    DEAD       no sidecar for the holder and the lock is free/stale for
-               -GracePolls consecutive polls
-    SUSPECT    no sidecar but the lock heartbeat is still fresh (first polls)
+    TERMINAL   the ledger status is done or blocked; nothing to do (watch exits)
+    RUNNING    the in-flight gate says the attempt of the current stage is alive
+    STARTING   the current stage is already done and the next link has not
+               adopted yet
+    DEAD       the in-flight gate says the attempt is not alive any more
+    SUSPECT    the attempt just died, the grace polls are not over yet
+    IDLE       the chain is running but no attempt of this stage was ever claimed
 
   Every poll writes one WATCH line to stdout and appends the same line to the
   log file, so a silent multi-hour wait is impossible while the watcher runs.
 
-  With -AutoRespawn a DEAD chain is recovered the same way a human would do it
-  (C17 recipe): fresh UUID -> ledger gate patch (next_session_id + note) ->
-  prompt RELAY_SESSION_ID rewrite in both places -> lock acquire (taking over
-  the stale lock) -> relay-spawn -Execute -AdoptLock in the background.
-  Guards: never respawns while a spawn driver is in flight, at most MaxRespawn
-  times, at most once per MinRespawnGapMinutes, and never for a done/blocked
-  ledger. Leftover runner-owned Electron instances (user-data-dir under
-  C:/Temp/ecclaw-verify) are stopped before the respawn because they hold the
-  fixture ports; a user instance is never touched.
+  When a link is DEAD the watcher closes it out, and every step goes through a
+  gate that already exists (no raw writes):
+    1. the evidence file gets the end marker SPAWN_EXIT, otherwise the gate
+       keeps calling the attempt alive;
+    2. the attempt is closed with relay-lock.ps1 -Action inflight-record;
+    3. the death is appended to the ledger notes through relay-ledger.ps1
+       -Action commit (CAS, dry run first);
+    4. the chain lock is released, and the chain is written as blocked, so that
+       it stops pretending to run. A dead link is a human question, not a
+       silent one.
+
+  With -AutoRespawn a dead link is restarted the way a human would do it: a
+  fresh session id, a ledger gate patch, the prompt rewritten, the lock taken
+  over and the spawn driver started again. Auto respawn is off by default: the
+  project rule is "rather blocked than two writers".
+
+  -Once is read only: it reports one state and writes nothing.
 
 .EXAMPLE
   pwsh -NoProfile -File docs/relay/relay-watch.ps1 -Once
 
 .EXAMPLE
-  pwsh -NoProfile -File docs/relay/relay-watch.ps1 -IntervalSeconds 60 -AutoRespawn -MaxRespawn 3
+  pwsh -NoProfile -File docs/relay/relay-watch.ps1 -IntervalSeconds 60
+
+.EXAMPLE
+  pwsh -NoProfile -File docs/relay/relay-watch.ps1 -AutoRespawn -MaxRespawn 3
 
 .NOTES
-  Exit codes: 0 = watched/terminal (with -Once: report only), 2 = bad setup,
-  3 = auto-respawn failed (see log), 4 = watcher already running for this repo.
+  Exit codes: 0 = watched or terminal, 2 = bad setup, 3 = the chain is dead
+  (see the log), 4 = a watcher is already running for this repository.
 #>
 param(
   [int]$IntervalSeconds = 60,
@@ -53,6 +64,7 @@ param(
   [int]$MinRespawnGapMinutes = 10,
   [int]$MaxSilenceMinutes = 0,
   [switch]$KeepRunnerLeftovers,
+  [string]$RepoRoot = '',
   [string]$LockPath = '',
   [string]$LedgerPath = '',
   [string]$PromptPath = '',
@@ -63,32 +75,52 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$relayDir = Join-Path $repoRoot 'docs\relay'
+# The watcher lives next to the gates it asks: docs\relay in the target
+# repository, tool\templates in this repository. The repository root is searched
+# for instead of assumed, so that the script works from either place.
+function Resolve-RepoRoot {
+  param([string]$Start)
+  $dir = $Start
+  for ($i = 0; $i -lt 6; $i++) {
+    if (Test-Path -LiteralPath (Join-Path $dir 'docs\relay.json') -PathType Leaf) { return $dir }
+    $parent = Split-Path -Parent $dir
+    if ([string]::IsNullOrWhiteSpace($parent) -or ($parent -eq $dir)) { break }
+    $dir = $parent
+  }
+  try { return (Resolve-Path -LiteralPath (Join-Path $Start '..\..')).Path } catch { return $Start }
+}
+
+$here = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) { $RepoRoot = Resolve-RepoRoot -Start $here }
+$repoRootResolved = (Resolve-Path -LiteralPath $RepoRoot).Path
+$relayDir = Join-Path $repoRootResolved 'docs\relay'
+$lockScript = Join-Path $here 'relay-lock.ps1'
+$ledgerScript = Join-Path $here 'relay-ledger.ps1'
 if ([string]::IsNullOrWhiteSpace($LockPath)) { $LockPath = Join-Path $relayDir '.relay.lock' }
-if ([string]::IsNullOrWhiteSpace($LedgerPath)) { $LedgerPath = Join-Path $repoRoot 'docs\relay.json' }
+$lockDir = Split-Path -Parent $LockPath
+if ([string]::IsNullOrWhiteSpace($lockDir)) { $lockDir = '.' }
+$inflightDocPath = Join-Path $lockDir '.spawn-inflight.json'
+if ([string]::IsNullOrWhiteSpace($LedgerPath)) { $LedgerPath = Join-Path $repoRootResolved 'docs\relay.json' }
 if ([string]::IsNullOrWhiteSpace($PromptPath)) { $PromptPath = Join-Path $relayDir 'next-relay-prompt.txt' }
 if ([string]::IsNullOrWhiteSpace($SpawnScript)) { $SpawnScript = Join-Path $relayDir 'relay-spawn.ps1' }
 if ([string]::IsNullOrWhiteSpace($StatePath)) { $StatePath = Join-Path $relayDir '.watch-state.json' }
 if ([string]::IsNullOrWhiteSpace($LogPath)) { $LogPath = Join-Path $relayDir 'relay-watch.log' }
-$ledgerScript = Join-Path $relayDir 'relay-ledger.ps1'
-$lockScript = Join-Path $relayDir 'relay-lock.ps1'
 $watchLockPath = Join-Path $relayDir '.relay-watch.lock'
-$spawnOutputDir = Join-Path $relayDir 'relay-spawn-output'
-$sidecarName = 'claude-sidecar-x86_64-pc-windows-msvc.exe'
-$defaultTtlSeconds = 1800
 
 function Write-WatchLine {
   param([string]$Line)
   $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
   $full = "$stamp $Line"
   Write-Host $full
+  # -Once is read only: it reports one state and writes nothing at all, not even
+  # the log. A diagnostic run must not leave a trace in the chain directory.
+  if ($Once) { return }
   try { Add-Content -LiteralPath $LogPath -Value $full -Encoding utf8 } catch { }
 }
 
 function Read-Json {
   param([string]$Path)
-  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
   try { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
 }
 
@@ -100,33 +132,8 @@ function Write-JsonAtomic {
   Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 
-function Get-SidecarPids {
-  param([string]$SessionId)
-  if ([string]::IsNullOrWhiteSpace($SessionId)) { return @() }
-  $needle = '--session-id ' + $SessionId
-  $pids = @()
-  try {
-    $procs = Get-CimInstance Win32_Process -Filter "Name='$sidecarName'" -ErrorAction SilentlyContinue
-    foreach ($p in @($procs)) {
-      if ($null -eq $p) { continue }
-      if ([string]$p.CommandLine -like "*$needle*") { $pids += $p.ProcessId }
-    }
-  } catch { }
-  return $pids
-}
-
-function Get-SpawnDriverPids {
-  $pids = @()
-  try {
-    $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
-    foreach ($p in @($procs)) {
-      if ($null -eq $p) { continue }
-      if ([string]$p.CommandLine -like '*relay-spawn.ps1*') { $pids += $p.ProcessId }
-    }
-  } catch { }
-  return $pids
-}
-
+# Every gate call goes through here, so that the exit code and the output of the
+# gate are read the same way every time.
 function Get-RunnerLeftoverPids {
   $pids = @()
   try {
@@ -140,64 +147,163 @@ function Get-RunnerLeftoverPids {
   return $pids
 }
 
-function Get-LockInfo {
-  $rec = Read-Json -Path $LockPath
-  if ($null -eq $rec) {
-    return @{ State = 'FREE'; Holder = ''; AgeSeconds = -1; TtlSeconds = $defaultTtlSeconds }
+function Invoke-Script {
+  param([string]$Script, [string[]]$ScriptArgs)
+  $out = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $Script @ScriptArgs 2>&1 | ForEach-Object { [string]$_ })
+  return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($out -join "`n"); Lines = $out }
+}
+
+function Invoke-Gate {
+  param([string[]]$GateArgs)
+  return Invoke-Script -Script $lockScript -ScriptArgs $GateArgs
+}
+
+# The attempt of a stage that is still open: it was claimed, but nobody closed
+# it. A closed attempt (finished, failed, cleared) is history, not a live writer.
+function Get-OpenAttempt {
+  param([int]$StageNo, [string]$SessionId)
+  $doc = Read-Json -Path $inflightDocPath
+  if ($null -eq $doc) { return $null }
+  $fallback = $null
+  foreach ($a in @($doc.attempts)) {
+    if ($null -eq $a) { continue }
+    $state = [string]$a.state
+    if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { continue }
+    $attemptStage = 0
+    if (-not [int]::TryParse([string]$a.stage, [ref]$attemptStage)) { continue }
+    if ($attemptStage -ne $StageNo) { continue }
+    if ([string]$a.session_id -eq $SessionId) { return $a }
+    if ($null -eq $fallback) { $fallback = $a }
   }
-  $ttl = 0
-  try { $ttl = [int]$rec.ttl_seconds } catch { $ttl = 0 }
-  if ($ttl -le 0) { $ttl = $defaultTtlSeconds }
-  $hb = [DateTimeOffset]::MinValue
-  $raw = [string]$rec.heartbeat_at
-  $parsed = $false
-  if (-not [string]::IsNullOrWhiteSpace($raw)) { $parsed = [DateTimeOffset]::TryParse($raw, [ref]$hb) }
-  if (-not $parsed) { return @{ State = 'UNREADABLE'; Holder = [string]$rec.holder; AgeSeconds = -1; TtlSeconds = $ttl } }
-  $age = ([DateTimeOffset]::Now - $hb).TotalSeconds
-  $state = if ($age -lt 0 -or $age -gt $ttl) { 'STALE' } else { 'LIVE' }
-  return @{ State = $state; Holder = [string]$rec.holder; AgeSeconds = [int]$age; TtlSeconds = $ttl }
+  return $fallback
 }
 
-function Get-LedgerSha256 {
-  $out = & pwsh -NoProfile -ExecutionPolicy Bypass -File $ledgerScript -Action status 2>&1
-  $line = @($out) | Where-Object { [string]$_ -like 'LEDGER_STATE*' } | Select-Object -First 1
-  if ($null -eq $line) { return '' }
-  if ([string]$line -match 'sha256=([0-9A-Fa-f]+)') { return $Matches[1].ToUpperInvariant() }
-  return ''
-}
-
-function Get-CurrentStageEntry {
-  param($Ledger)
-  if ($null -eq $Ledger) { return $null }
-  $id = [string]$Ledger.current_stage
-  foreach ($s in @($Ledger.stages)) {
-    if ($null -ne $s -and [string]$s.id -eq $id) { return $s }
+# The ledger is only ever written through its own gate: read the sha, write a
+# pure ASCII patch, dry run it, then commit it with the same sha.
+function Commit-LedgerPatch {
+  param([string]$Name, $Patch)
+  if (-not (Test-Path -LiteralPath $ledgerScript -PathType Leaf)) {
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=ledger_script_missing name=' + $Name)
+    return $false
   }
-  return $null
+  if (-not (Test-Path -LiteralPath $LedgerPath -PathType Leaf)) {
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=ledger_missing name=' + $Name)
+    return $false
+  }
+  $sha = ''
+  try {
+    $status = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'status')
+    if ($status.Text -match 'sha256=([0-9a-fA-F]{64})') { $sha = $matches[1] }
+  } catch { }
+  if ($sha -eq '') {
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=ledger_sha_unreadable name=' + $Name)
+    return $false
+  }
+  $rel = 'docs/relay/' + $Name
+  $abs = Join-Path $repoRootResolved ($rel -replace '/', '\')
+  try {
+    [IO.File]::WriteAllText($abs, ($Patch | ConvertTo-Json -Depth 5), [Text.ASCIIEncoding]::new())
+  } catch {
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=patch_write_failed name=' + $Name + ' error=' + $_.Exception.Message)
+    return $false
+  }
+  $dry = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $rel, '-DryRun')
+  if ($dry.Code -ne 0) {
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=dryrun_failed name=' + $Name + ' exit=' + $dry.Code)
+    return $false
+  }
+  $commit = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $rel)
+  if ($commit.Code -eq 0) {
+    Write-WatchLine ('WATCH_PATCH_COMMITED name=' + $Name)
+    return $true
+  }
+  Write-WatchLine ('WATCH_PATCH_FAILED name=' + $Name + ' exit=' + $commit.Code)
+  return $false
 }
 
+# Close a dead link out: end the evidence file, close the attempt, leave a note
+# in the ledger and release the lock of the dead session.
+function Close-DeadAttempt {
+  param([int]$StageNo, [string]$SessionId, [string]$Reason)
+  $attempt = Get-OpenAttempt -StageNo $StageNo -SessionId $SessionId
+  $attemptId = ''
+  $outFile = ''
+  if ($null -ne $attempt) {
+    $attemptId = [string]$attempt.attempt_id
+    $outFile = [string]$attempt.output_file
+  }
+  if (-not [string]::IsNullOrWhiteSpace($outFile) -and (Test-Path -LiteralPath $outFile -PathType Leaf)) {
+    try {
+      $text = [IO.File]::ReadAllText($outFile)
+      if ($text -notmatch 'SPAWN_EXIT') {
+        $tail = 'SPAWN_EXIT code=watchdog ended_at=' + [DateTimeOffset]::Now.ToString('o') + "`n"
+        [IO.File]::AppendAllText($outFile, $tail, [Text.UTF8Encoding]::new($false))
+        Write-WatchLine ('WATCH_EVIDENCE_CLOSED path=' + $outFile)
+      }
+    } catch {
+      Write-WatchLine ('WATCH_EVIDENCE_CLOSE_FAILED path=' + $outFile + ' error=' + $_.Exception.Message)
+    }
+  }
+  if ($attemptId -ne '') {
+    $rec = Invoke-Gate @('-Action', 'inflight-record', '-AttemptId', $attemptId, '-State', 'failed', '-SessionId', $SessionId)
+    if ($rec.Code -eq 0) {
+      Write-WatchLine ('WATCH_ATTEMPT_CLOSED attempt=' + $attemptId + ' state=failed')
+    } else {
+      Write-WatchLine ('WATCH_ATTEMPT_CLOSE_FAILED attempt=' + $attemptId + ' exit=' + $rec.Code)
+    }
+  }
+  $note = 'relay-watch: the link of stage ' + $StageNo + ' died (attempt ' + $attemptId + ', reason ' + $Reason + '). The chain made no progress; a human has to look at it.'
+  $patch = [ordered]@{ notes_append = @($note) }
+  $name = 'watch-note-stage' + $StageNo + '-' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + '.json'
+  [void](Commit-LedgerPatch -Name $name -Patch $patch)
+  if (-not [string]::IsNullOrWhiteSpace($SessionId)) {
+    $lockRec = Read-Json -Path $LockPath
+    if ($null -ne $lockRec -and [string]$lockRec.holder -eq $SessionId) {
+      $rel = Invoke-Gate @('-Action', 'release', '-SessionId', $SessionId)
+      if ($rel.Code -eq 0) {
+        Write-WatchLine ('WATCH_LOCK_RELEASED holder=' + $SessionId)
+      } else {
+        Write-WatchLine ('WATCH_LOCK_RELEASE_FAILED exit=' + $rel.Code)
+      }
+    }
+  }
+  return $attemptId
+}
+
+# A chain that lost its link must not pretend to run: it is written as blocked
+# with the reason, and the next session id is taken away so that no leftover
+# pointer keeps it looking alive.
+function Set-ChainBlocked {
+  param([int]$StageNo, [string]$AttemptId)
+  $reason = 'the link of stage ' + $StageNo + ' died and the chain made no progress (attempt ' + $AttemptId + ')'
+  $patch = [ordered]@{ set_status = 'blocked'; blocked_on_append = @($reason); next_session_id = '' }
+  $name = 'watch-blocked-stage' + $StageNo + '-' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + '.json'
+  return (Commit-LedgerPatch -Name $name -Patch $patch)
+}
+
+# Restart a dead link the way a human would: a fresh session id, a ledger gate
+# patch, the prompt rewritten, the lock taken over and the driver started.
 function Invoke-AutoRespawn {
-  param($Ledger, [string]$Reason, [int]$RespawnCount)
-  $stageNo = [int]$Ledger.current_stage
-  $oldId = [string]$Ledger.next_session_id
-  $newId = [guid]::NewGuid().ToString()
-  $stampMs = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-
-  if ([string]::IsNullOrWhiteSpace($oldId)) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=ledger_next_session_id_empty stage=$stageNo"
+  param([int]$StageNo, [string]$OldSessionId, [string]$Reason)
+  if ([string]::IsNullOrWhiteSpace($OldSessionId)) {
+    Write-WatchLine 'WATCH_RESPAWN_ABORT reason=session_id_empty'
     return $false
   }
-  if (-not (Test-Path -LiteralPath $PromptPath)) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=prompt_missing path=$PromptPath"
+  if (-not (Test-Path -LiteralPath $PromptPath -PathType Leaf)) {
+    Write-WatchLine ('WATCH_RESPAWN_ABORT reason=prompt_missing path=' + $PromptPath)
     return $false
   }
-  $promptRaw = Get-Content -LiteralPath $PromptPath -Raw -Encoding UTF8
-  $occurrences = ([regex]::Matches($promptRaw, [regex]::Escape($oldId))).Count
-  if ($occurrences -lt 2) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=prompt_id_occurrences old_id=$oldId count=$occurrences expected=2"
+  if (-not (Test-Path -LiteralPath $SpawnScript -PathType Leaf)) {
+    Write-WatchLine ('WATCH_RESPAWN_ABORT reason=spawn_script_missing path=' + $SpawnScript)
     return $false
   }
-
+  $promptRaw = ''
+  try { $promptRaw = [IO.File]::ReadAllText($PromptPath) } catch { }
+  $hits = ([regex]::Matches($promptRaw, [regex]::Escape($OldSessionId))).Count
+  if ($hits -lt 1) {
+    Write-WatchLine ('WATCH_RESPAWN_ABORT reason=session_id_not_in_prompt count=' + $hits)
+    return $false
+  }
   # Stop runner-owned Electron leftovers: they hold the fixture ports and would
   # break the next L1 preflight. Only processes with a user-data-dir under
   # C:/Temp/ecclaw-verify are touched; a user instance never matches.
@@ -211,63 +317,79 @@ function Invoke-AutoRespawn {
     }
   }
 
-  $note = "Watchdog auto-respawn (relay-watch.ps1): stage $stageNo link $oldId was DEAD ($Reason); fresh UUID $newId, ledger patched via gate, prompt rewritten, lock re-acquired, spawn driver relaunched. Attempt $($RespawnCount + 1) of $MaxRespawn."
-  $patchRel = "docs/relay/watch-respawn-stage$stageNo-$stampMs.json"
-  $patchAbs = Join-Path $repoRoot ($patchRel -replace '/', '\')
-  $patchObj = [ordered]@{ next_session_id = $newId; notes_append = @($note) }
-  $patchJson = $patchObj | ConvertTo-Json -Depth 4
-  [IO.File]::WriteAllText($patchAbs, $patchJson, [Text.ASCIIEncoding]::new())
-
-  $sha = Get-LedgerSha256
-  if ([string]::IsNullOrWhiteSpace($sha)) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=ledger_sha_unreadable"
+  $newId = [guid]::NewGuid().ToString()
+  $note = 'relay-watch auto-respawn of stage ' + $StageNo + ' after the link died (reason ' + $Reason + '). Fresh session id ' + $newId + '.'
+  $patch = [ordered]@{ next_session_id = $newId; notes_append = @($note) }
+  $name = 'watch-respawn-stage' + $StageNo + '-' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + '.json'
+  if (-not (Commit-LedgerPatch -Name $name -Patch $patch)) {
+    Write-WatchLine 'WATCH_RESPAWN_ABORT reason=ledger_patch_failed'
     return $false
   }
-  $dry = & pwsh -NoProfile -ExecutionPolicy Bypass -File $ledgerScript -Action commit -ExpectSha256 $sha -Patch $patchRel -DryRun 2>&1
-  $dryOk = (@($dry) | Where-Object { [string]$_ -like 'LEDGER_DRYRUN*' } | Select-Object -First 1) -ne $null
-  if (-not $dryOk -or $LASTEXITCODE -ne 0) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=ledger_dryrun_failed sha=$sha exit=$LASTEXITCODE detail=$((@($dry) -join ' | '))"
+  $newPrompt = $promptRaw -replace [regex]::Escape($OldSessionId), $newId
+  try { [IO.File]::WriteAllText($PromptPath, $newPrompt, [Text.UTF8Encoding]::new($false)) } catch { }
+  $acquire = Invoke-Gate @('-Action', 'acquire', '-SessionId', $newId, '-Stage', [string]$StageNo, '-Title', ('relay-watch auto-respawn stage ' + $StageNo))
+  if ($acquire.Code -ne 0) {
+    Write-WatchLine ('WATCH_RESPAWN_ABORT reason=lock_acquire_failed exit=' + $acquire.Code)
     return $false
   }
-  $commit = & pwsh -NoProfile -ExecutionPolicy Bypass -File $ledgerScript -Action commit -ExpectSha256 $sha -Patch $patchRel 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=ledger_commit_failed sha=$sha exit=$LASTEXITCODE detail=$((@($commit) -join ' | '))"
-    return $false
+  $runtime = 'claude-code'
+  $descriptor = Read-Json -Path (Join-Path $relayDir 'relay-runtime.json')
+  if ($null -ne $descriptor -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.runtime)) {
+    $runtime = [string]$descriptor.runtime
   }
-
-  $newPrompt = $promptRaw -replace [regex]::Escape($oldId), $newId
-  [IO.File]::WriteAllText($PromptPath, $newPrompt, [Text.UTF8Encoding]::new($false))
-
-  $title = "relay-watch auto-respawn stage $stageNo"
-  $acquire = & pwsh -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action acquire -SessionId $newId -Stage $stageNo -Title $title -TtlSeconds $defaultTtlSeconds 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    Write-WatchLine "WATCH_RESPAWN_ABORT reason=lock_acquire_failed exit=$LASTEXITCODE detail=$((@($acquire) -join ' | '))"
-    return $false
+  $outDir = Join-Path $relayDir 'relay-spawn-output'
+  if (-not (Test-Path -LiteralPath $outDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
   }
-
-  if (-not (Test-Path -LiteralPath $spawnOutputDir)) { New-Item -ItemType Directory -Path $spawnOutputDir -Force | Out-Null }
-  $spawnOut = Join-Path $spawnOutputDir "watch-$newId.log"
-  $spawnErr = Join-Path $spawnOutputDir "watch-$newId.err.log"
+  $outFile = Join-Path $outDir ('watch-' + $newId + '.log')
+  $errFile = Join-Path $outDir ('watch-' + $newId + '.err.log')
   $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $SpawnScript,
-    '-Runtime', 'cc-haha', '-PromptFile', $PromptPath, '-WorkspaceDir', $repoRoot,
+    '-Runtime', $runtime, '-PromptFile', $PromptPath, '-WorkspaceDir', $repoRootResolved,
     '-Execute', '-AdoptLock')
-  $proc = Start-Process -FilePath 'pwsh' -ArgumentList $argv -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput $spawnOut -RedirectStandardError $spawnErr
-  Write-WatchLine "WATCH_RESPAWNED stage=$stageNo old_id=$oldId new_id=$newId driver_pid=$($proc.Id) spawn_out=$spawnOut reason=$Reason"
-  return $true
+  try {
+    $proc = Start-Process -FilePath 'pwsh' -ArgumentList $argv -WindowStyle Hidden -PassThru `
+      -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    Write-WatchLine ('WATCH_RESPAWNED stage=' + $StageNo + ' old_id=' + $OldSessionId + ' new_id=' + $newId + ' driver_pid=' + $proc.Id + ' runtime=' + $runtime)
+    return $true
+  } catch {
+    Write-WatchLine ('WATCH_RESPAWN_ABORT reason=driver_start_failed error=' + $_.Exception.Message)
+    return $false
+  }
 }
 
-# One watcher per repository: a second watcher would race the first one's respawn.
+# --- setup ---------------------------------------------------------------------
+if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) {
+  Write-Host ('WATCH_SETUP_FAIL reason=lock_script_missing path=' + $lockScript)
+  exit 2
+}
+if (-not (Test-Path -LiteralPath $LedgerPath -PathType Leaf)) {
+  Write-Host ('WATCH_SETUP_FAIL reason=ledger_missing path=' + $LedgerPath)
+  exit 2
+}
+if ($IntervalSeconds -lt 1) {
+  Write-Host 'WATCH_SETUP_FAIL reason=interval_invalid'
+  exit 2
+}
+if ($GracePolls -lt 1) {
+  Write-Host 'WATCH_SETUP_FAIL reason=grace_polls_invalid'
+  exit 2
+}
+
+# One watcher per repository: a second watcher would race the first one.
 if (-not $Once) {
+  if (-not (Test-Path -LiteralPath $relayDir -PathType Container)) {
+    Write-Host ('WATCH_SETUP_FAIL reason=relay_dir_missing path=' + $relayDir)
+    exit 2
+  }
   try {
     $fs = [IO.File]::Open($watchLockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-    $bytes = [Text.Encoding]::ASCII.GetBytes("pid=$PID started_at=$([DateTimeOffset]::Now.ToString('o'))")
+    $bytes = [Text.Encoding]::ASCII.GetBytes('pid=' + $PID + ' started_at=' + [DateTimeOffset]::Now.ToString('o'))
     $fs.Write($bytes, 0, $bytes.Length)
     $fs.Dispose()
-  } catch [System.IO.IOException] {
+  } catch {
     $existing = ''
     try { $existing = Get-Content -LiteralPath $watchLockPath -Raw } catch { }
-    Write-WatchLine "WATCH_ALREADY_RUNNING lock=$watchLockPath detail=$existing"
+    Write-Host ('WATCH_ALREADY_RUNNING lock=' + $watchLockPath + ' detail=' + $existing)
     exit 4
   }
 }
@@ -275,89 +397,128 @@ if (-not $Once) {
 $deadStreak = 0
 $respawnCount = 0
 $lastRespawnAt = [DateTimeOffset]::MinValue
+$exitCode = 0
 
 try {
   while ($true) {
     $ledger = Read-Json -Path $LedgerPath
-    $lock = Get-LockInfo
-    $stageEntry = Get-CurrentStageEntry -Ledger $ledger
-    $stageStatus = if ($null -eq $stageEntry) { 'unknown' } else { [string]$stageEntry.status }
-    $stageNo = if ($null -eq $ledger) { 0 } else { [int]$ledger.current_stage }
-    $maxStages = if ($null -eq $ledger) { 0 } else { [int]$ledger.max_stages }
-    $ledgerStatus = if ($null -eq $ledger) { 'unreadable' } else { [string]$ledger.status }
-    $holder = if ($lock.State -eq 'FREE') { [string]$ledger.next_session_id } else { $lock.Holder }
-    $sidecarPids = @(Get-SidecarPids -SessionId $holder)
-    $driverPids = @(Get-SpawnDriverPids)
+    $ledgerStatus = 'unreadable'
+    $stageNo = 0
+    $maxStages = 0
+    $stageStatus = 'unknown'
+    $sessionId = ''
+    if ($null -ne $ledger) {
+      $ledgerStatus = [string]$ledger.status
+      try { $stageNo = [int]$ledger.current_stage } catch { $stageNo = 0 }
+      try { $maxStages = [int]$ledger.max_stages } catch { $maxStages = 0 }
+      $sessionId = [string]$ledger.next_session_id
+      foreach ($s in @($ledger.stages)) {
+        if ($null -eq $s) { continue }
+        if ([string]$s.id -eq [string]$stageNo) { $stageStatus = [string]$s.status; break }
+      }
+    }
 
     $state = 'UNKNOWN'
     $reason = ''
+    $gateCode = -1
     if ($null -eq $ledger) {
-      $state = 'UNKNOWN'; $reason = 'ledger_unreadable'
+      $state = 'UNKNOWN'
+      $reason = 'ledger_unreadable'
     } elseif ($ledgerStatus -ne 'running') {
-      $state = 'TERMINAL'; $reason = "ledger_$ledgerStatus"
-    } elseif ($sidecarPids.Count -gt 0) {
-      $state = 'RUNNING'; $reason = "sidecar_live pids=$($sidecarPids -join ',')"
-    } elseif ($driverPids.Count -gt 0) {
-      $state = 'STARTING'; $reason = "spawn_driver_live pids=$($driverPids -join ',')"
-    } elseif ($stageStatus -eq 'done') {
-      $state = 'STARTING'; $reason = 'stage_done_awaiting_next_link'
-    } elseif ($lock.State -eq 'FREE' -or $lock.State -eq 'STALE' -or $lock.State -eq 'UNREADABLE') {
-      $deadStreak++
-      if ($deadStreak -ge $GracePolls) { $state = 'DEAD'; $reason = "no_sidecar lock_$($lock.State)" }
-      else { $state = 'SUSPECT'; $reason = "no_sidecar lock_$($lock.State) streak=$deadStreak/$GracePolls" }
+      $state = 'TERMINAL'
+      $reason = 'ledger_' + $ledgerStatus
     } else {
-      $deadStreak++
-      if ($deadStreak -ge $GracePolls) { $state = 'DEAD'; $reason = 'no_sidecar_heartbeat_fresh' }
-      else { $state = 'SUSPECT'; $reason = "no_sidecar_heartbeat_fresh streak=$deadStreak/$GracePolls" }
-    }
-    if ($state -eq 'RUNNING' -and $lock.State -eq 'STALE') {
-      $reason = $reason + " warning=heartbeat_stale age_s=$($lock.AgeSeconds) ttl_s=$($lock.TtlSeconds) possible_long_tool_call"
+      $gate = Invoke-Gate @('-Action', 'inflight-check', '-Stage', [string]$stageNo)
+      $gateCode = $gate.Code
+      if ($gateCode -eq 5) {
+        $state = 'RUNNING'
+        $reason = 'inflight_live'
+      } elseif ($stageStatus -eq 'done') {
+        $state = 'STARTING'
+        $reason = 'stage_done_awaiting_next_link'
+      } elseif ($gateCode -eq 3 -and ($gate.Text -match 'SPAWN_INFLIGHT stale')) {
+        $deadStreak++
+        if ($deadStreak -ge $GracePolls) {
+          $state = 'DEAD'
+          $reason = 'inflight_stale'
+        } else {
+          $state = 'SUSPECT'
+          $reason = 'inflight_stale streak=' + $deadStreak + '/' + $GracePolls
+        }
+      } else {
+        $state = 'IDLE'
+        $reason = 'no_inflight_attempt'
+      }
     }
     if ($state -ne 'DEAD' -and $state -ne 'SUSPECT') { $deadStreak = 0 }
 
-    Write-WatchLine "WATCH state=$state chain_status=$ledgerStatus stage=$stageNo/$maxStages stage_state=$stageStatus holder=$holder lock=$($lock.State) lock_age_s=$($lock.AgeSeconds) ttl_s=$($lock.TtlSeconds) sidecar_pids=$($sidecarPids -join ',') driver_pids=$($driverPids -join ',') reason=$reason"
+    Write-WatchLine ('WATCH state=' + $state + ' chain_status=' + $ledgerStatus +
+      ' stage=' + $stageNo + '/' + $maxStages + ' stage_state=' + $stageStatus +
+      ' holder=' + $sessionId + ' gate=' + $gateCode + ' reason=' + $reason +
+      ' dead_streak=' + $deadStreak + ' respawn_count=' + $respawnCount)
 
-    Write-JsonAtomic -Path $StatePath -Record ([ordered]@{
-      updated_at  = [DateTimeOffset]::Now.ToString('o')
-      state       = $state
-      reason      = $reason
-      chain_status = $ledgerStatus
-      stage       = $stageNo
-      max_stages  = $maxStages
-      stage_state = $stageStatus
-      holder      = $holder
-      lock_state  = $lock.State
-      lock_age_s  = $lock.AgeSeconds
-      ttl_s       = $lock.TtlSeconds
-      sidecar_pids = @($sidecarPids)
-      driver_pids  = @($driverPids)
-      dead_streak  = $deadStreak
-      respawn_count = $respawnCount
-      watcher_pid  = $PID
-    })
-
-    if ($state -eq 'TERMINAL' -and $Once) { exit 0 }
-    if ($state -eq 'TERMINAL' -and -not $Once) {
-      Write-WatchLine "WATCH_STOP reason=ledger_terminal detail=chain finished or blocked, watcher exits"
-      exit 0
+    if (-not $Once) {
+      try {
+        Write-JsonAtomic -Path $StatePath -Record ([ordered]@{
+          updated_at    = [DateTimeOffset]::Now.ToString('o')
+          state         = $state
+          reason        = $reason
+          chain_status  = $ledgerStatus
+          stage         = $stageNo
+          max_stages    = $maxStages
+          stage_state   = $stageStatus
+          holder        = $sessionId
+          gate_exit     = $gateCode
+          dead_streak   = $deadStreak
+          respawn_count = $respawnCount
+          watcher_pid   = $PID
+        })
+      } catch { }
     }
 
-    if ($state -eq 'DEAD' -and $AutoRespawn) {
-      $gapOk = (([DateTimeOffset]::Now - $lastRespawnAt).TotalMinutes -ge $MinRespawnGapMinutes)
-      if ($respawnCount -ge $MaxRespawn) {
-        Write-WatchLine "WATCH_RESPAWN_EXHAUSTED count=$respawnCount max=$MaxRespawn reason=$reason"
-      } elseif (-not $gapOk) {
-        Write-WatchLine "WATCH_RESPAWN_COOLDOWN remaining_min=$([Math]::Ceiling($MinRespawnGapMinutes - ([DateTimeOffset]::Now - $lastRespawnAt).TotalMinutes))"
-      } else {
-        if (Invoke-AutoRespawn -Ledger $ledger -Reason $reason -RespawnCount $respawnCount) {
-          $respawnCount++
-          $lastRespawnAt = [DateTimeOffset]::Now
-          $deadStreak = 0
+    if ($state -eq 'TERMINAL') {
+      Write-WatchLine 'WATCH_STOP reason=ledger_terminal detail=the chain is done or blocked, the watcher exits'
+      $exitCode = 0
+      break
+    }
+
+    if ($state -eq 'DEAD') {
+      if ($Once) {
+        Write-WatchLine 'WATCH_DEAD action=report_only detail=-Once never writes, run it without -Once to close the link out'
+        $exitCode = 3
+        break
+      }
+      $attemptId = Close-DeadAttempt -StageNo $stageNo -SessionId $sessionId -Reason $reason
+      $respawned = $false
+      if ($AutoRespawn) {
+        $gapOk = (([DateTimeOffset]::Now - $lastRespawnAt).TotalMinutes -ge $MinRespawnGapMinutes)
+        if ($respawnCount -ge $MaxRespawn) {
+          Write-WatchLine ('WATCH_RESPAWN_EXHAUSTED count=' + $respawnCount + ' max=' + $MaxRespawn)
+        } elseif (-not $gapOk) {
+          Write-WatchLine ('WATCH_RESPAWN_COOLDOWN remaining_min=' + [Math]::Ceiling($MinRespawnGapMinutes - ([DateTimeOffset]::Now - $lastRespawnAt).TotalMinutes))
+        } else {
+          $respawned = Invoke-AutoRespawn -StageNo $stageNo -OldSessionId $sessionId -Reason $reason
+          if ($respawned) {
+            $respawnCount++
+            $lastRespawnAt = [DateTimeOffset]::Now
+            $deadStreak = 0
+          }
+        }
+      }
+      if (-not $respawned) {
+        $blocked = Set-ChainBlocked -StageNo $stageNo -AttemptId $attemptId
+        if ($blocked) {
+          Write-WatchLine ('WATCH_BLOCKED stage=' + $stageNo + ' attempt=' + $attemptId + ' detail=the chain was written as blocked, a human has to look at it')
+        } else {
+          Write-WatchLine ('WATCH_BLOCK_FAILED stage=' + $stageNo + ' attempt=' + $attemptId)
         }
       }
     }
 
-    if ($Once) { exit 0 }
+    if ($Once) {
+      $exitCode = 0
+      break
+    }
     Start-Sleep -Seconds $IntervalSeconds
   }
 }
@@ -366,3 +527,5 @@ finally {
     try { Remove-Item -LiteralPath $watchLockPath -Force -ErrorAction SilentlyContinue } catch { }
   }
 }
+
+exit $exitCode

@@ -548,8 +548,13 @@ $hOutExists = Test-Path -LiteralPath $hOutFile
 Check 'H4' 'the cc-haha execute run writes the runtime output file' $hOutExists $hOutFile
 if ($hOutExists) {
   $hOutLines = @([IO.File]::ReadAllLines($hOutFile, [Text.Encoding]::UTF8))
-  Check 'H4' 'CLAUDE_CONFIG_DIR reaches the child process verbatim (CONFIG_DIR first line)' ((@($hOutLines).Count -ge 1) -and ($hOutLines[0] -eq ('CONFIG_DIR=' + $hConfigWin))) (@($hOutLines) -join ' | ')
-  Check 'H4' 'the real argv keeps the prefix and the flags before the prompt' ((@($hOutLines).Count -ge 2) -and ($hOutLines[1].StartsWith(('ARGS=cli|--app-root|' + $hAppRootWin + '|--output-format|json|--session-id|' + $hSidPrompt + '|--add-dir|')))) (@($hOutLines) -join ' | ')
+  # C44: the upstream device writes the SPAWN_INFLIGHT and SPAWN_COMMAND header
+  # lines into the evidence file BEFORE the child output, so the child lines are
+  # no longer at index 0 and 1. Look them up by their prefix instead.
+  $hCfgLines = @($hOutLines | Where-Object { $_ -like 'CONFIG_DIR=*' })
+  $hArgLines = @($hOutLines | Where-Object { $_ -like 'ARGS=*' })
+  Check 'H4' 'CLAUDE_CONFIG_DIR reaches the child process verbatim (the CONFIG_DIR line of the evidence file)' (($hCfgLines.Count -ge 1) -and ($hCfgLines[0] -eq ('CONFIG_DIR=' + $hConfigWin))) (@($hOutLines) -join ' | ')
+  Check 'H4' 'the real argv keeps the prefix and the flags before the prompt' (($hArgLines.Count -ge 1) -and ($hArgLines[0].StartsWith(('ARGS=cli|--app-root|' + $hAppRootWin + '|--output-format|json|--session-id|' + $hSidPrompt + '|--add-dir|')))) (@($hOutLines) -join ' | ')
 }
 Check 'H4' 'the execute run does not leak CLAUDE_CONFIG_DIR into the calling process' ($hRunExec.ConfigAfter -eq $hRunExec.ConfigBefore) ('before=' + $hRunExec.ConfigBefore + ' after=' + $hRunExec.ConfigAfter)
 Check 'H4' 'the cc-haha execute run without -AdoptLock takes no chain lock' (-not (@($hRunExec.Output | Where-Object { $_ -like '*SPAWN_LOCK*' }).Count -gt 0)) ($hRunExec.Output -join ' | ')
@@ -656,7 +661,12 @@ foreach ($neg in $negatives) {
 # real driver is NEVER run with -AdoptLock: that would touch the real chain
 # lock.
 $jRoot = 'C:/Temp/c33-stage2-selftest'
-$jFake = Join-Path $jRoot 'fake-repo'
+# C44: the upstream lock script resolves the chain lock as
+# <script dir>/../.. + docs\relay\.relay.lock, so the fake repo has to carry
+# the docs/relay shape or the lock directory does not exist and the in flight
+# gate of the driver never runs. The assertions are unchanged, only the path of
+# the fake repo moved one level down.
+$jFake = Join-Path $jRoot 'fake-repo\docs\relay'
 $jWs = Join-Path $jRoot 'ws-run'
 foreach ($jDir in @($jFake, $jWs)) {
   if (-not (Test-Path -LiteralPath $jDir)) { New-Item -ItemType Directory -Path $jDir -Force | Out-Null }
@@ -1172,7 +1182,7 @@ $mRendered = ([string]$mRuntimeObj.spawn_command).Replace('{REPO}', $mRepoWin).R
 $mExpectRendered = 'node ' + $mSlash + '/tools/relay-supervisor.cjs -- -Runtime cc-haha -Model ' + $mModel + ' -PromptFile ' + $mSlash + '/docs/relay/next-relay-prompt.txt -WorkspaceDir ' + $mSlash + ' -Execute -AdoptLock'
 Check 'M1' 'the rendered run time command is the supervisor form' ($mRendered -eq $mExpectRendered) $mRendered
 Check 'M1' 'the rendered command names a supervisor that exists' (Test-Path -LiteralPath (Join-Path $repoRoot 'tools\relay-supervisor.cjs') -PathType Leaf) ''
-Check 'M1' 'the descriptor keeps every other field' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.runtime -eq 'cc-haha') -and ([string]$mRuntimeObj.next_link_mode -eq 'cli_driver') -and ([int]$mRuntimeObj.lock_ttl_seconds -eq 1800) -and (@($mRuntimeObj.rule_files).Count -eq 2)) ''
+Check 'M1' 'the descriptor keeps every other field' (($null -ne $mRuntimeObj) -and ([string]$mRuntimeObj.runtime -eq 'cc-haha') -and ([string]$mRuntimeObj.next_link_mode -eq 'cli_driver') -and ([int]$mRuntimeObj.lock_ttl_seconds -eq 5400) -and (@($mRuntimeObj.rule_files).Count -eq 2)) ''
 
 # --- N1: the wiring guard CLI over real and fake material (C37 stage 2) -------
 # tools/relay-wiring-check.cjs is read only: it reads the descriptor, the

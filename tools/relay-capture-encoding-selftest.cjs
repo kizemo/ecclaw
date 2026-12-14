@@ -788,9 +788,12 @@ function main() {
     check(g, 'the spawn command of the descriptor is the supervisor form, byte for byte',
       runtimeJson !== null && runtimeJson.spawn_command === expectSpawnCommand,
       runtimeJson === null ? '' : runtimeJson.spawn_command)
+    // C44: the chain raised the lock ttl from 1800 to 5400 (the upstream
+    // default and the descriptor agree), so the pinned value follows the
+    // descriptor. Every other field is still pinned byte for byte.
     check(g, 'the descriptor keeps every other field',
       runtimeJson !== null && runtimeJson.runtime === 'cc-haha' &&
-      runtimeJson.next_link_mode === 'cli_driver' && runtimeJson.lock_ttl_seconds === 1800 &&
+      runtimeJson.next_link_mode === 'cli_driver' && runtimeJson.lock_ttl_seconds === 5400 &&
       typeof runtimeJson.spawn_rule === 'string' && runtimeJson.spawn_rule.length > 0 &&
       Array.isArray(runtimeJson.rule_files) && runtimeJson.rule_files.length === 2,
       runtimeJson === null ? '' : JSON.stringify({
