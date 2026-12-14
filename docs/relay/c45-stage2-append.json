@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "C45 stage 3: verification (injected run yields exactly 1 red; normal run 21/0; 11-item gate table all green; no leftover sandbox instance; gui-summary not polluted)",
+    "session_id": "36d3a143-82b7-42fd-bb76-40ecded746ea",
+    "model": "MiniMax-M3.1-Flash",
+    "write_set": [
+      "docs/relay/stage-3-c45-inventory.md",
+      "docs/relay/c45-stage3-append.json",
+      "docs/relay/c45-stage3-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "artifact": "docs/relay/stage-3-c45-inventory.md"
+  }
+}

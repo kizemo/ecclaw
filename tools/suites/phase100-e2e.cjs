@@ -76,10 +76,31 @@ const launchInstance = () =>
    * 本段**只增**：就绪门 + 点击生效断言 + wb-back null-safe 取值。
    * **不放宽、不删改**任何既有断言（`disabled === true` 仍是 `true` 才算过）。
    */
-  const uiReady = await waitFor(`!!document.querySelector('[data-testid="act-desktop"]')`, 100)
+  /* ---------- C45 · R-01 故障注入（环境变量门控 · 默认关闭 · 零产品码） ----------
+   *
+   * 目的：让上面这条 UI 就绪门的 **fail-closed 分支被真实触发一次**，
+   *       证明「act-desktop 不出现 ⇒ 恰 1 条确定性红 + 正常清理退出（不崩 null.disabled）」
+   *       这条防线真的有效，而不是「写在代码里但从未跑过」。
+   * 门控：ECCLAW_PH100_INJECT_UI_NOT_READY=1 才生效；**默认关闭** ⇒ 不设变量时行为与现状逐字等价。
+   * 守门：跑批器 tools/run-gui-suites.cjs 给每个子套件铺 ECCLAW_SANDBOX=1
+   *       ⇒ 被跑批托管时注入**不生效** ⇒ 注入红永远不会落进 gui-summary.txt / L1 基线。
+   */
+  const INJECT_ENV = 'ECCLAW_PH100_INJECT_UI_NOT_READY'
+  const injectRequested = String(process.env[INJECT_ENV] || '').trim() === '1'
+  const injectActive =
+    injectRequested && String(process.env.ECCLAW_SANDBOX || '').trim() !== '1'
+  if (injectRequested && !injectActive) {
+    console.log('!! 故障注入被守门拦下（跑批托管 ECCLAW_SANDBOX=1）⇒ 按正常模式执行')
+  }
+  const uiReadyExpr = injectActive
+    ? `!!document.querySelector('[data-testid="__c45_inject_act_desktop_absent__"]')`
+    : `!!document.querySelector('[data-testid="act-desktop"]')`
+  const uiReadyTries = injectActive ? 2 : 100
+  const uiReady = await waitFor(uiReadyExpr, uiReadyTries)
   if (!uiReady) {
     // fail-closed：外壳没就绪 ⇒ 记一条确定性红并停止后续断言（不产生误导性连锁红）
-    check('工作台外壳已就绪（act-desktop 存在）', false, '15 s 内未出现 act-desktop')
+    check('工作台外壳已就绪（act-desktop 存在）', false,
+      injectActive ? '故障注入模式：act-desktop 强制缺席' : '15 s 内未出现 act-desktop')
     try { ws.close() } catch { /* noop */ }
     stopSandboxInstance(inst.pid)
     console.log(`[*] SUMMARY ${pass} PASS / ${fail} FAIL`)

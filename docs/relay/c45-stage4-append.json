@@ -1,0 +1,9 @@
+{
+  "stage_done": 4,
+  "bump_current_stage": true,
+  "notes_append": [
+    "C45 stage 4 (2026-12-14): the 12-item gate table was re-run serially on the real repo and every item is green with counts identical to the C44 baseline - capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, GUI runner selftest 162/0, regress-diff 185/0, relay-chain-guard 46/46, relay-wiring-check action=ok checks=12, pnpm typecheck RC0, pnpm build RC0, MCP tool surface 27, port 9223 listeners 0, doctor ok findings=0.",
+    "C45 stage 4 (2026-12-14): docs landed - README section 5.194 + section 8 first paragraph + TOC row 187 -> 188, task.md stage 188. The chain did NOT start a 5th link: the last stage completion rule line stays verbatim in docs/relay/next-relay-prompt.txt with the next link part marked as not to be executed, so the wiring check keeps passing.",
+    "C45 stage 4 (2026-12-14): honest scope - stage 3 and stage 4 did NOT run the full L1 regression (suite-side change only, affected family = phase100 which was run twice at 21/0), so this chain must not be read as 'full L1 green'. Zero git writes inside the chain, zero new dependency, zero product code change, MCP stays 27, port 9223 untouched, commit and push are handed to a human."
+  ]
+}

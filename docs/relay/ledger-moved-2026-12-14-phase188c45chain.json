@@ -1,0 +1,160 @@
+{
+  "goal": "R-01 UI-ready fail-closed 故障注入验证闭环：在 tools/suites/phase100-e2e.cjs 的工作台外壳就绪闸门（:79-88 段，act-desktop 等待与 fail-closed 分支）加环境变量门控的故障注入模式（默认关闭，不设变量时行为与既有断言逐字不变），使 act-desktop 故意不出现时该套件恰产生 1 条确定性红、进程正常清理退出（不出现 TypeError 与未捕获异常、不留残留沙箱实例、退出码可解释），正常模式仍为 PASS 21 / FAIL 0，既有断言一条不删不放宽，零新增依赖，零产品码改动，注入红不得落进 gui-summary 基线，环 3 须实测注入模式恰 1 红且正常模式 21/0、门禁全表全绿（capture ps1 215/0、cjs 231/0、fixture-guard 52/0、GUI 自测 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check action=ok checks=12、typecheck RC0、build RC0、MCP 27、9223 监听 0、doctor ok findings=0），环 4 台账 status=done、锁释放、README 5.194 与 task.md 第一百八十八阶段落地，链内零 git 写，commit 与 push 交人工。",
+  "plan_doc": "docs\\plan-relay-next41.md",
+  "stage_titles": "1. 取证与注入方案定稿（phase100 全文件断言清点 + 注入点定位 + 验收判据表 + 写集与备份清单 + 探针先行，零改动）; 2. 实施（注入模式落地：环境变量门控、默认关闭、零产品码、既有断言不删不放宽、零新增依赖）; 3. 验收（注入模式实跑恰 1 红 + 正常模式 21/0 + 门禁全表 11 项全绿 + 无残留实例 + gui-summary 未污染）; 4. 门禁全绿与收尾交接（台账两笔 patch + 放锁 + 未起第 5 环 + README 5.194 + task.md 第一百八十八阶段 + 交人工 commit/push）",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261214-200654",
+  "chain_tag": "1214-2006",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-14T20:06:54.3623157+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "R-01 UI-ready fail-closed 故障注入验证闭环：在 tools/suites/phase100-e2e.cjs 的工作台外壳就绪闸门（:79-88 段，act-desktop 等待与 fail-closed 分支）加环境变量门控的故障注入模式（默认关闭，不设变量时行为与既有断言逐字不变），使 act-desktop 故意不出现时该套件恰产生 1 条确定性红、进程正常清理退出（不出现 TypeError 与未捕获异常、不留残留沙箱实例、退出码可解释），正常模式仍为 PASS 21 / FAIL 0，既有断言一条不删不放宽，零新增依赖，零产品码改动，注入红不得落进 gui-summary 基线，环 3 须实测注入模式恰 1 红且正常模式 21/0、门禁全表全绿（capture ps1 215/0、cjs 231/0、fixture-guard 52/0、GUI 自测 162/0、regress-diff 185/0、chain-guard 46/46、wiring-check action=ok checks=12、typecheck RC0、build RC0、MCP 27、9223 监听 0、doctor ok findings=0），环 4 台账 status=done、锁释放、README 5.194 与 task.md 第一百八十八阶段落地，链内零 git 写，commit 与 push 交人工。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-c45-inventory.md",
+    "docs/relay/stage-2-c45-inventory.md",
+    "docs/relay/stage-3-c45-inventory.md",
+    "docs/relay/stage-4-c45-inventory.md"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "C45 stage 1: evidence and fault-injection design (full-file assertion census of phase100-e2e.cjs; injection point location; acceptance criteria table; write-set and backup list; probe-first plan; zero change to the suite)",
+      "session_id": "fd8744ac-6111-478d-99f7-3a006257bd8d",
+      "model": "MiniMax-M3.1-Flash",
+      "write_set": [
+        "docs/relay/stage-1-c45-inventory.md",
+        "docs/relay/c45-stage1-append.json",
+        "docs/relay/c45-stage1-done.json",
+        "docs/relay/c45-baseline-untracked.txt",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "artifact": "docs/relay/stage-1-c45-inventory.md",
+      "verdict": "C45 stage 1 done: evidence complete, zero change to any existing repo file. phase100-e2e.cjs is 159 lines with exactly 21 check() calls (lines 88,92,94,95,96,102,104,105,106,107,109,114,115,122,124,125,127,130,137,142,150); the UI-ready gate is lines 79-88 (waitFor polls 100 x 150ms = 15s, fail branch check(false) -> ws.close() -> stopSandboxInstance -> SUMMARY -> exit 1); the null.disabled crash signature is already null-safe since C42 (lines 111-113) so the real R-01 gap is that this fail-closed branch has never been triggered by a real run. Injection design fixed: env-gated ECCLAW_PH100_INJECT_UI_NOT_READY=1, default off, and effective only when ECCLAW_SANDBOX is not 1, because tools/run-gui-suites.cjs line 992-998 always sets ECCLAW_SANDBOX=1 in baseEnv so a hosted run can never produce the injected red and can never pollute gui-summary; the injected run swaps the readiness selector to a testid that cannot exist and drops the poll count to 2, reuses the existing line 82 assertion so no new check() is added and the injected run yields exactly one deterministic red; the normal path expression string and poll count stay byte identical and the detail text keeps the original 15 s wording. Probe-first plan P4/P5 copies the suite to C:/Temp/ecclaw-verify/c45-probe with the two require() paths rewritten to absolute repo paths so the mechanism is proved with zero repo change before stage 2 touches the file.",
+      "acceptance_criteria": "A1 injected run yields exactly 1 FAIL and exit code 1; A2 injected run prints SUMMARY and cleans up (ws closed, sandbox instance stopped, no leftover electron process under C:/Temp/ecclaw-verify); A3 injected run stderr has no TypeError and no UnhandledPromiseRejection; A4 normal run still PASS 21 / FAIL 0; A5 no existing assertion is deleted or relaxed; A6 injected red never lands in gui-summary.txt; A7 no new npm dependency and no product code change; A8 the 11-item gate table keeps its C44 baseline counts (capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, GUI selftest 162/0, regress-diff 185/0, chain-guard 46/46, wiring-check action=ok checks=12, typecheck RC0, build RC0, MCP 27, port 9223 listeners 0, doctor ok findings=0).",
+      "write_set_manifest": "docs/relay/stage-1-c45-inventory.md (26689 bytes); docs/relay/c45-stage1-append.json; docs/relay/c45-stage1-done.json; docs/relay/c45-baseline-untracked.txt; docs/relay/next-relay-prompt.txt (refreshed for stage 2)",
+      "backup_list": "sha256 recorded in docs/relay/stage-1-c45-inventory.md section 5: tools/suites/phase100-e2e.cjs 57ae187c84ff107d4b931eb6afe0e0c27a8dc8513714d5a228fc9ffde05a7e45; README.md ca0f4c8a9fa665; task.md d33a2990cd1cb; docs/relay/next-relay-prompt.txt 637520db8db4 (before refresh); docs/relay.json 34311530a20ce (before stage 1 patches); tools/run-gui-suites.cjs 6194f6742b1f. Copies land under C:/Temp/ecclaw-verify/c45-backup, append only.",
+      "deviations": "D-1 the declared RELAY_ARTIFACT docs/relay/stage-1-inventory.md is already occupied by the C43 file (git tracked, 26372 bytes) and plan red line 6 forbids rewriting C43/C44 archived artifacts, so every C45 artifact is named stage-N-c45-inventory.md and the stage 2 prompt RELAY_ARTIFACT is changed to docs/relay/stage-2-c45-inventory.md with the rest of the template kept verbatim. D-2 the suite file itself is not touched in stage 1; the probe copy under C:/Temp/ecclaw-verify/c45-probe is used instead so the mechanism is proved before any repo file moves.",
+      "stage1_scope_honesty": "zero changes to any existing repo file; the only new files are docs/relay/stage-1-c45-inventory.md, docs/relay/c45-stage1-append.json, docs/relay/c45-stage1-done.json, docs/relay/c45-baseline-untracked.txt and the refreshed docs/relay/next-relay-prompt.txt; no gate was run in stage 1; no probe was run yet (probe runs in stage 2 before the suite is touched); no installer was run; no git write was performed",
+      "status": "done",
+      "finished_at": "2026-12-14T20:11:38.7438161+08:00"
+    },
+    {
+      "id": 2,
+      "title": "C45 stage 2: implementation (fault-injection mode lands in tools/suites/phase100-e2e.cjs: env-gated, default off, zero product code, existing assertions neither deleted nor relaxed, zero new dependency)",
+      "session_id": "89c0419a-fb00-4ffe-ac90-616dc7890644",
+      "model": "MiniMax-M3.1-Flash",
+      "write_set": [
+        "tools/suites/phase100-e2e.cjs",
+        "docs/relay/stage-2-c45-inventory.md",
+        "docs/relay/c45-stage2-append.json",
+        "docs/relay/c45-stage2-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "artifact": "docs/relay/stage-2-c45-inventory.md",
+      "verdict": "C45 stage 2 done: the fault-injection mode landed in tools/suites/phase100-e2e.cjs (sha256 57ae187c84ff107d4b931eb6afe0e0c27a8dc8513714d5a228fc9ffde05a7e45 -> 8a61cb2fb0367cb33269d04181e156984737132a2fd568084488a657959f4190, 159 -> 180 lines, node --check passes). Gate = env ECCLAW_PH100_INJECT_UI_NOT_READY=1 AND ECCLAW_SANDBOX !== '1'; the second condition holds because tools/run-gui-suites.cjs:994 (baseEnv) and :1164 (fixture instance env) always set ECCLAW_SANDBOX=1 for child suites, so a hosted batch run can never produce the injected red and can never pollute gui-summary.txt or the L1 baseline. The injected run swaps the readiness selector to __c45_inject_act_desktop_absent__ (a testid that exists nowhere in code or DOM) and drops the poll count from 100 to 2; it REUSES the existing line-82 check, so no new check() was added and the check() count stays 21 and the default detail wording (the original 15 s act-desktop message) is preserved byte for byte. The default branch keeps the original expression string and tries=100 byte identical. Probe-first was executed before the repo file was touched: P1 act-desktop is rendered by src/App.tsx:542 data-testid={`act-${item.key}`} with item.key=desktop; P2 the inject testid is absent from all code (only mentioned in the stage-1 doc); P3 baseEnv and the fixture env always carry ECCLAW_SANDBOX=1 and every suite call site (:1082/:1106/:1173/:1264/:1280) derives its env from baseEnv; P4 the probe copy in injection mode gave exactly 1 FAIL, SUMMARY 0 PASS / 1 FAIL, exit code 1, no TypeError, no UnhandledPromiseRejection, no leftover instance; P5 the same probe copy without the env gave 21 PASS / 0 FAIL, exit code 0; P6 after the probe runs the 9234 listener list and the electron process scan (ph100-userdata / remote-debugging-port=9234) were both empty. One probe self-correction is registered honestly: the FIRST probe copy was hand-transcribed and carried a typo in the tabs() line, so it was not a faithful copy; it was discarded and the accepted probe is derived mechanically from the repo file by C:/Temp/ecclaw-verify/c45-probe/make-probe.cjs (anchor based, throws when an anchor is missing). diff of the repo file against that probed copy shows ONLY the two require paths differ, therefore the behaviour measured on the probe is byte-identical to what now ships in the repo. Direct evidence on the real repo file: the injected run gave exactly 1 FAIL, SUMMARY 0 PASS / 1 FAIL, exit code 1, stderr free of TypeError and of the e2e crash line, and after it the 9234 listener list and the electron process scan were both empty. NOT run in this stage: the normal-mode run of the edited repo file, the 11-item gate table, the runner guard C1-C3, the gui-summary no-pollution proof and the full L1 - all of them belong to stage 3 and are listed as must-do there. Zero git writes were performed; zero product code changed; zero dependency added.",
+      "acceptance_criteria": "Implementation-level criteria for this stage: I1 the injection switch is env-gated and off by default; I2 with no env var set the readiness expression string and tries=100 stay byte identical to the pre-change file; I3 no existing check() is deleted, added or relaxed and the assertion count stays 21; I4 the injected path reuses the existing readiness assertion so it yields exactly one red and exits through the existing fail-closed branch (ws.close -> stopSandboxInstance -> SUMMARY -> exit 1) without a TypeError and without an uncaught exception; I5 zero product code change (electron/ and src/ untouched) and zero new dependency (package.json untouched); I6 the injected red can never be produced by a GUI batch run (ECCLAW_SANDBOX=1 guard, verified at run-gui-suites.cjs:994 and :1164); I7 the probe proved the mechanism on an out-of-repo copy before the repo file was touched, and the repo file differs from the probed copy only in the two require paths. Verification-level criteria (normal-mode 21/0 on the edited file, gate table counts, runner guard C1-C3, gui-summary untouched, no leftover instance) are stage 3 acceptance and are explicitly NOT claimed here.",
+      "write_set_manifest": "tools/suites/phase100-e2e.cjs (edited: sha256 8a61cb2fb0367cb33269d04181e156984737132a2fd568084488a657959f4190, 180 lines, diff against the backup is exactly two hunks: the injection block plus the readiness expression/poll selection, and the fail-branch detail wording); docs/relay/stage-2-c45-inventory.md (new artifact); docs/relay/c45-stage2-append.json (new); docs/relay/c45-stage2-done.json (new, this patch); docs/relay/next-relay-prompt.txt (refreshed for stage 3).",
+      "backup_list": "C:/Temp/ecclaw-verify/c45-backup/phase100-e2e.cjs holds the pre-change original (sha256 57ae187c84ff107d4b931eb6afe0e0c27a8dc8513714d5a228fc9ffde05a7e45). Out-of-repo temp artifacts (global rule C, append only): C:/Temp/ecclaw-verify/c45-probe/phase100-inject-probe.cjs (mechanically derived probe copy) and C:/Temp/ecclaw-verify/c45-probe/make-probe.cjs (the generator). No .bak file is left inside the repo. Untouched reference hashes from stage 1 still hold: README.md ca0f4c8a9fa665, task.md d33a2990cd1cb, tools/run-gui-suites.cjs 6194f6742b1f.",
+      "deviations": "D-1 probe carrier: the first probe copy was hand-transcribed into C:/Temp and carried a typo in the tabs() line, so the copy was not faithful (it crashed with list.find is not a function and n=undefined while the untouched repo suite at the same moment returned 21 PASS / 0 FAIL). The hand-transcribed copy was discarded and the accepted probe is derived mechanically from the repo file with anchor-based string surgery; a typo in the copy therefore can no longer produce a false conclusion about the design. D-2 the plan allowed at most one extra harness file under tools/; no harness was added to the repo - the probe generator stays outside the repo in C:/Temp/ecclaw-verify/c45-probe/make-probe.cjs, so the repo write set is exactly the declared one. D-3 no new check() was added: the injected red reuses the existing readiness assertion (stage-1 design decision), which is what keeps the normal-mode count at 21/0 and the gate baselines untouched. D-4 the normal-mode run of the edited repo file was NOT executed in this stage (the probe copy carried the byte-identical injection block and did run 21/0, and the pre-edit repo file ran 21/0); stage 3 must run the edited repo file in normal mode and report 21/0. D-5 the gate table, the runner guard C1-C3 and the gui-summary no-pollution proof were not run in this stage and are not claimed.",
+      "status": "done",
+      "finished_at": "2026-12-14T20:20:36.8642344+08:00"
+    },
+    {
+      "id": 3,
+      "title": "C45 stage 3: verification (injected run yields exactly 1 red; normal run 21/0; 11-item gate table all green; no leftover sandbox instance; gui-summary not polluted)",
+      "session_id": "36d3a143-82b7-42fd-bb76-40ecded746ea",
+      "model": "MiniMax-M3.1-Flash",
+      "write_set": [
+        "docs/relay/stage-3-c45-inventory.md",
+        "docs/relay/c45-stage3-append.json",
+        "docs/relay/c45-stage3-done.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "artifact": "docs/relay/stage-3-c45-inventory.md",
+      "verdict": "C45 stage 3 done: verification passed; all three runs measured on this session's terminal. R1 injected run (ECCLAW_PH100_INJECT_UI_NOT_READY=1, ECCLAW_SANDBOX unset) produced exactly ONE red: stdout is exactly two lines - '[*] FAIL the-workbench-shell-is-ready(act-desktop) FAIL - fault-injection mode: act-desktop forced absent' and '[*] SUMMARY 0 PASS / 1 FAIL'; stderr is 0 bytes (no TypeError, no 'e2e crash:' catch-branch line); exit code 1 (the fail-closed branch's deliberate exit, not a crash code); after the run Get-NetTCPConnection -State Listen -LocalPort 9234 = 0 and the Win32_Process scan for Name='electron.exe' with ph100-userdata or remote-debugging-port=9234 = 0, so no leftover sandbox instance. R2 normal run (no env var) gave 21 PASS / 0 FAIL with the same 21 assertion names in the same order as the C42/C43/C44 baseline, stderr 0 bytes, exit 0, 0 leftovers. R3 guard run (ECCLAW_SANDBOX=1 plus the inject var) printed '!! fault injection stopped by the guard (batch-hosted ECCLAW_SANDBOX=1) => running in normal mode' and then 21 PASS / 0 FAIL, exit 0 - empirical proof that a hosted batch run can never produce the injected red (the '!!' line carries no [*] marker, so the batch counter does not count it either). Assertion census: check() call sites = 22 before (C:/Temp/ecclaw-verify/c45-backup/phase100-e2e.cjs) and 22 after (tools/suites/phase100-e2e.cjs) - zero added, zero deleted, zero relaxed; the effective count stays 21 because the readiness gate's two branches are mutually exclusive; the diff against the backup is exactly two hunks (79c79,99 and 82c102,103) and neither hunk touches any check() expectation. gui-summary.txt was not written: the newest file under C:/Temp/ecclaw-verify/runs/ still has mtime 2026-12-09 15:16:33, and the suite itself never writes that file (only the batch runner does). Gate table all green with counts identical to the C44 baseline: capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, GUI runner selftest 162/0, regress-diff 185/0, chain-guard 46/46, wiring-check action=ok checks=12, typecheck RC0, build RC0, MCP tool surface 27, port 9223 listeners 0, doctor ok findings=0. NOT run: the full L1 regression (the change is suite-side only; the affected family is phase100, which was run twice at 21/0) - this stage did not run a full L1 and does not claim one. Zero git writes; zero product-code change; zero new dependency; README.md and task.md untouched (stage 4's job).",
+      "acceptance_criteria": "Stage 3 verification criteria, all met. V1 the injected run yields exactly 1 FAIL (SUMMARY 0 PASS / 1 FAIL) with exit code 1 through the unchanged fail-closed path (ws.close -> stopSandboxInstance -> SUMMARY -> process.exit(1)), and no misleading cascade red because the branch exits before the remaining 20 assertions run. V2 the injected run's stderr is 0 bytes - no TypeError and no uncaught exception (the suite's catch handler would have printed 'e2e crash:'). V3 no leftover sandbox instance - 0 listeners on port 9234 and 0 matching electron.exe processes after the run. V4 the normal run still gives PASS 21 / FAIL 0 with exit code 0 and the same 21 assertion names in the same order. V5 no existing assertion deleted, added or relaxed - check() call sites are 22 before and 22 after, the diff against the pre-change backup is exactly two hunks, and neither hunk touches an expectation value (disabled === true still has to be true). V6 the injected red can never land in gui-summary.txt or the L1 baseline - proven empirically by the R3 guard run (ECCLAW_SANDBOX=1 -> injection refused -> 21/0) and by the newest gui-summary.txt on disk still carrying mtime 2026-12-09 15:16:33. V7 zero new npm dependency and zero product-code change: git status shows only the stage-2 edit of tools/suites/phase100-e2e.cjs plus pre-existing untracked baseline files, electron/ and src/ are untouched, package.json is untouched. V8 the 11-item gate table keeps its C44 baseline counts item for item - capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, GUI selftest 162/0, regress-diff 185/0, chain-guard 46/46, wiring-check action=ok checks=12, typecheck RC0, build RC0, MCP 27, port 9223 listeners 0, doctor ok findings=0 - so the plan clause 'a count changed because of a new assertion' does not apply, this chain added zero assertions.",
+      "write_set_manifest": "docs/relay/stage-3-c45-inventory.md (new artifact); docs/relay/c45-stage3-append.json (new, the append intent for stage 4); docs/relay/c45-stage3-done.json (new, this patch); docs/relay/next-relay-prompt.txt (refreshed for stage 4). No other repo file was touched: tools/suites/phase100-e2e.cjs keeps sha256 8a61cb2fb0367cb33269d04181e156984737132a2fd568084488a657959f4190 (identical to the stage-2 delivery value), README.md ca0f4c8af3787fd8fdde154ccf5723671592da511ceb8eb9b04f1e7bd09fa665, task.md d33a299036495142afafd5280b34e8beceecaa497bbcc04f8727ccf5c19cd1cb, tools/run-gui-suites.cjs 6194f674b2733283e796b1e76898d0f440ed5cd5070cf15cdffd7c03a6852b1f.",
+      "backup_list": "Out-of-repo temp artifacts only (global rule C, append only): C:/Temp/ecclaw-verify/c45-stage3/inject.out (2 lines), inject.err (0 bytes), normal.out (22 lines), normal.err (0 bytes), guarded.out (23 lines), guarded.err (0 bytes), gate1.log .. gate9.log. The stage-1/2 pre-change original of the suite stays at C:/Temp/ecclaw-verify/c45-backup/phase100-e2e.cjs (sha256 57ae187c84ff107d4b931eb6afe0e0c27a8dc8513714d5a228fc9ffde05a7e45) and was used read-only for the diff in this stage. No .bak / .log / .tmp file was left inside the repo.",
+      "deviations": "D-1 the three run outputs and the nine gate logs were redirected into the out-of-repo temp dir C:/Temp/ecclaw-verify/c45-stage3/ (global rule C) so the repo keeps zero temporary files; nothing was written into the repo besides the declared write set. D-2 pnpm build refreshed the gitignored out/ directory; that is not a tracked change and did not move any gate count. D-3 docs/relay.json is untracked in this repo (pre-existing state, already listed in the stage-1 baseline manifest); all ledger writes still went through the relay-ledger.ps1 gate and no byte was hand-edited. D-4 the full L1 regression was NOT run in this stage (suite-side change only; the affected family is phase100 and it was run twice at 21/0) - this verdict does not claim a full L1.",
+      "status": "done",
+      "finished_at": "2026-12-14T20:30:59.5506078+08:00"
+    },
+    {
+      "id": 4,
+      "title": "C45 stage 4: gate green closeout (11-item gate table re-run serially; two-patch ledger closeout to status=done with current_stage > max_stages and next_session_id cleared; lock release; no 5th link; README 5.194 + task.md stage 188; commit/push handed to human)",
+      "session_id": "3429b016-faf8-41e2-9a30-fb98cb902bfe",
+      "model": "MiniMax-M3.1-Flash",
+      "write_set": [
+        "docs/relay/stage-4-c45-inventory.md",
+        "docs/relay/c45-stage4-append.json",
+        "docs/relay/c45-stage4-done.json",
+        "docs/relay/next-relay-prompt.txt",
+        "README.md",
+        "task.md"
+      ],
+      "artifact": "docs/relay/stage-4-c45-inventory.md",
+      "status": "done",
+      "finished_at": "2026-12-14T20:42:52.0661963+08:00"
+    }
+  ],
+  "sessions": [
+    "fd8744ac-6111-478d-99f7-3a006257bd8d",
+    "89c0419a-fb00-4ffe-ac90-616dc7890644",
+    "36d3a143-82b7-42fd-bb76-40ecded746ea",
+    "3429b016-faf8-41e2-9a30-fb98cb902bfe"
+  ],
+  "notes": [
+    "C45 stage 1 (2026-12-14): R-01 diagnosis is closed as a missing-evidence gap, not a missing gate. The fail-closed branch at phase100-e2e.cjs:80-87 already exists and is null-safe; what was never done is a real run that actually reaches it. The injection mode is therefore designed as a suite-side, env-gated switch that reuses the existing assertion instead of adding one.",
+    "C45 stage 1 (2026-12-14): injection must stay out of the managed GUI batch. tools/run-gui-suites.cjs:992-998 builds baseEnv with ECCLAW_SANDBOX=1 for every child suite, so the injection switch additionally requires ECCLAW_SANDBOX !== 1 to take effect. That is what keeps the injected red out of gui-summary.txt and out of the L1 baseline.",
+    "C45 stage 1 (2026-12-14): pre-existing untracked files are listed in docs/relay/c45-baseline-untracked.txt so the chain guard can be run with --baseline-manifest and the C45 chain does not get charged for files it did not create.",
+    "C45 stage 2 (2026-12-14): the fault-injection switch is ECCLAW_PH100_INJECT_UI_NOT_READY=1 AND ECCLAW_SANDBOX !== '1'. The second clause is the guard that keeps the injected red out of gui-summary.txt and out of the L1 baseline, because tools/run-gui-suites.cjs:994 and :1164 always give child suites ECCLAW_SANDBOX=1. When the guard trips, the suite prints a '!!' line (no [*] marker, so the batch counter does not count it) and continues in normal mode.",
+    "C45 stage 2 (2026-12-14): the injected path reuses the existing readiness assertion and adds no check(), so the assertion count stays 21 and every gate baseline that counts assertions is unaffected. The default branch of the readiness expression is byte identical to the pre-change file.",
+    "C45 stage 2 (2026-12-14): probe copies must be derived mechanically from the repo file, never hand-transcribed. The first copy of this stage carried a typo in the tabs() line and produced a false red; the accepted probe is generated by C:/Temp/ecclaw-verify/c45-probe/make-probe.cjs and differs from the repo file only in the two require paths.",
+    "C45 stage 3 (2026-12-14): the R-01 evidence gap is now closed by a real run - the injected run produced exactly one red (SUMMARY 0 PASS / 1 FAIL), exit code 1, 0-byte stderr and no leftover sandbox instance; the normal run stayed at 21 PASS / 0 FAIL. The gate table counts are item-for-item identical to the C44 baseline (215/0, 231/0, 52/0, 162/0, 185/0, 46/46, checks=12, RC0, RC0, 27, 0, doctor ok).",
+    "C45 stage 3 (2026-12-14): the no-pollution guard was proven empirically, not only by reading code - with ECCLAW_SANDBOX=1 the suite prints the guard line and then runs 21 PASS / 0 FAIL, so a hosted batch can never produce the injected red; the newest gui-summary.txt on disk still carries mtime 2026-12-09 15:16:33.",
+    "C45 stage 3 (2026-12-14): the full L1 regression was NOT run in this stage (suite-side change only, affected family = phase100 which was run twice at 21/0). Stage 4 must not read this chain as 'full L1 green'.",
+    "C45 stage 4 (2026-12-14): the 12-item gate table was re-run serially on the real repo and every item is green with counts identical to the C44 baseline - capture ps1 215/0, capture cjs 231/0, fixture-guard 52/0, GUI runner selftest 162/0, regress-diff 185/0, relay-chain-guard 46/46, relay-wiring-check action=ok checks=12, pnpm typecheck RC0, pnpm build RC0, MCP tool surface 27, port 9223 listeners 0, doctor ok findings=0.",
+    "C45 stage 4 (2026-12-14): docs landed - README section 5.194 + section 8 first paragraph + TOC row 187 -> 188, task.md stage 188. The chain did NOT start a 5th link: the last stage completion rule line stays verbatim in docs/relay/next-relay-prompt.txt with the next link part marked as not to be executed, so the wiring check keeps passing.",
+    "C45 stage 4 (2026-12-14): honest scope - stage 3 and stage 4 did NOT run the full L1 regression (suite-side change only, affected family = phase100 which was run twice at 21/0), so this chain must not be read as 'full L1 green'. Zero git writes inside the chain, zero new dependency, zero product code change, MCP stays 27, port 9223 untouched, commit and push are handed to a human."
+  ],
+  "current_stage": 5,
+  "status": "done",
+  "next_session_id": "",
+  "updated_at": "2026-12-14T20:43:03.7322912+08:00"
+}

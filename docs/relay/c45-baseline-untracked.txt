@@ -1,0 +1,9 @@
+.claude/settings.json
+docs/plan-relay-next41.md
+docs/relay.json
+docs/relay/.spawn-inflight.json
+electron/shared/clear-data.js
+electron/shared/types.js
+launch-ecclaw.vbs
+resources/mcp/canvas-server.mjs
+src/logo_ec.psd

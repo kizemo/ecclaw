@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C45 stage 1: evidence and fault-injection design (full-file assertion census of phase100-e2e.cjs; injection point location; acceptance criteria table; write-set and backup list; probe-first plan; zero change to the suite)",
+    "session_id": "fd8744ac-6111-478d-99f7-3a006257bd8d",
+    "model": "MiniMax-M3.1-Flash",
+    "write_set": [
+      "docs/relay/stage-1-c45-inventory.md",
+      "docs/relay/c45-stage1-append.json",
+      "docs/relay/c45-stage1-done.json",
+      "docs/relay/c45-baseline-untracked.txt",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "artifact": "docs/relay/stage-1-c45-inventory.md"
+  }
+}
