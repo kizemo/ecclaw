@@ -191,6 +191,17 @@ export function IconSettings(props: IconProps): JSX.Element {
   )
 }
 
+/** 帮助（C46 · 第一百八十九阶段） */
+export function IconHelp(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.3" />
+      <path d="M12 17h.01" />
+    </svg>
+  )
+}
+
 /** 顶行工具：折叠 / 展开侧栏 */
 export function IconSplit(props: IconProps): JSX.Element {
   return (

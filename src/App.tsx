@@ -28,6 +28,7 @@ import Chat from './views/Chat'
 import CanvasView from './views/Canvas'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
+import Help from './views/Help'
 import Settings, { type UiTheme } from './views/Settings'
 import Workbench from './views/Workbench'
 import {
@@ -48,6 +49,7 @@ import {
   IconChat,
   IconDesktop,
   IconFiles,
+  IconHelp,
   IconHost,
   IconModels,
   IconPackages,
@@ -68,6 +70,7 @@ type View =
   | 'host'
   | 'canvas'
   | 'settings'
+  | 'help'
 
 /** 写操作票据状态在卡片上的文案 */
 const APPROVAL_STATUS_TEXT: Record<WriteApprovalStatus, string> = {
@@ -119,7 +122,8 @@ const NAV: NavEntry[] = [
   { key: 'packages', label: '平台包', Icon: IconPackages },
   { key: 'files', label: '文件库', Icon: IconFiles },
   { key: 'host', label: '宿主事件', Icon: IconHost },
-  { key: 'canvas', label: '画布', Icon: IconCanvas }
+  { key: 'canvas', label: '画布', Icon: IconCanvas },
+  { key: 'help', label: '帮助', Icon: IconHelp }
 ]
 
 /** 侧栏标题与筛选框占位文案（按视图切换） */
@@ -132,7 +136,8 @@ const SIDE_META: Record<View, { title: string; filter: string }> = {
   files: { title: '文件库', filter: '筛选文件…' },
   host: { title: '宿主事件', filter: '筛选事件…' },
   canvas: { title: '画布', filter: '' },
-  settings: { title: '设置', filter: '' }
+  settings: { title: '设置', filter: '' },
+  help: { title: '帮助', filter: '' }
 }
 
 /** 侧栏列表条目 */
@@ -523,8 +528,8 @@ export default function App(): JSX.Element {
   const pendingCount = approvals.filter((a) => a.status === 'pending').length
   /** 默认模型（状态栏） */
   const defaultModel = providers.find((p) => p.defaultModel)?.defaultModel ?? '未设置'
-  /** 外壳类名：设置页收起侧栏；slim = 手动折叠；wb-mode = 桌面工作台（隐藏侧栏） */
-  const shellClass = `shell${view === 'settings' ? ' set-mode' : ''}${slim ? ' slim' : ''}${view === 'desktop' ? ' wb-mode' : ''}`
+  /** 外壳类名：设置页与帮助页收起外侧栏（帮助自带章节目录）；slim = 手动折叠；wb-mode = 桌面工作台（隐藏侧栏） */
+  const shellClass = `shell${view === 'settings' || view === 'help' ? ' set-mode' : ''}${slim ? ' slim' : ''}${view === 'desktop' ? ' wb-mode' : ''}`
 
   return (
     <div className={shellClass}>
@@ -622,7 +627,7 @@ export default function App(): JSX.Element {
             onUiDensityChange={changeUiDensity}
             defaultView={defaultView}
             onDefaultViewChange={changeDefaultView}
-            viewOptions={NAV.map((n) => ({ key: n.key, label: n.label }))}
+            viewOptions={NAV.filter((n) => n.key !== 'help').map((n) => ({ key: n.key, label: n.label }))}
             appVersion={APP_VERSION}
           />
         ) : (
@@ -643,6 +648,7 @@ export default function App(): JSX.Element {
             )}
             {view === 'files' && <FilesView files={files} onChange={setFiles} />}
             {view === 'host' && <HostEvents />}
+            {view === 'help' && <Help />}
           </div>
         )}
       </main>

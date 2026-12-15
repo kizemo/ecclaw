@@ -86,7 +86,9 @@ async function main() {
     }
   })()`)
   check('外壳 .shell 存在', shell.hasShell)
-  check('活动栏 .act 数量 = 9', shell.actCount === 9, `实际 ${shell.actCount} · ${(shell.actIds || []).join(',')}`)
+  // 第一百八十九阶段（C46 帮助中心）：活动栏新增「帮助」入口 ⇒ 9 → 10
+  // 先例（第一百四十一阶段）：项数增长只改断言，不回退产品。
+  check('活动栏 .act 数量 = 10', shell.actCount === 10, `实际 ${shell.actCount} · ${(shell.actIds || []).join(',')}`)
   check('四段栅格存在（活动栏/侧栏/主区/状态栏）',
     shell.hasActivity && shell.hasSidebar && shell.hasMain && shell.hasTopbar && shell.hasStatusbar)
   check('栅格列为 48px + 248px + 1fr', /^48px 248px /.test(shell.cols || ''), shell.cols)

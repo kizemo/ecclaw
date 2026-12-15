@@ -3298,7 +3298,10 @@ function restoreWindow() {
     // ⑧ 裁定 14：分离态是窗口级 mode —— View 枚举 / data-view 语义一律不动
     const viewBlock = (appSrc.match(/type View =([\s\S]*?)\n\n/) || ['', ''])[1]
     const viewMembers = (viewBlock.match(/'[^']+'/g) || []).length
-    check('C9 View 枚举仍是 9 值（未加第 10 个 view）', viewMembers === 9, `count=${viewMembers}`)
+    // 第一百八十九阶段（C46 帮助中心）：View 枚举加了 'help' ⇒ 9 → 10。
+    // 断言的**原意**是「分离窗重构不得新增 View」⇒ 口径改为「枚举仍是 10 值（未加第 11 个 view）」，
+    // 「不含 detached」那条继续独立守着原意（只改断言，不回退产品 —— 第一百四十一阶段先例）。
+    check('C9 View 枚举仍是 10 值（未加第 11 个 view）', viewMembers === 10, `count=${viewMembers}`)
     check('C9 View 枚举不含 detached', !viewBlock.includes("'detached'"))
     check('C9 data-view 语义未改', wbSrc.includes('data-testid="wb"') && !wbSrc.includes("data-view='detached'"))
 
