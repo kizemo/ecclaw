@@ -155,7 +155,7 @@ interface SideGroup {
 /** MCP 工具数（铁律：恒 27） */
 const MCP_TOOL_COUNT = 27
 /** 应用版本（package.json version） */
-const APP_VERSION = 'v0.1.0'
+const APP_VERSION = 'v0.2.0'
 
 /** 主题设置键（settings 文件顶层键；主进程按同一个键同步原生窗口配色） */
 const THEME_KEY = 'uiTheme'

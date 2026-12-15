@@ -240,7 +240,7 @@ async function main() {
     kernel: (document.querySelector('[data-testid=set-ctl-kernel]') || {}).innerText?.replace(/\\s+/g, ' ').trim() || '',
     placeholders: document.querySelectorAll('.placeholder').length
   }))()`)
-  check('版本信息显示 v0.1.0', about.version.includes('v0.1.0'), about.version)
+  check('版本信息显示 v0.2.0', about.version.includes('v0.2.0'), about.version)
   check('内核状态可见', /内核(已启动|未启动)/.test(about.kernel), about.kernel)
   // 第八十阶段起「诊断导出」已接真数据 → 关于页不再有占位分组（断言随产品更新，不回退产品）
   check('关于页无未接入占位（诊断导出已接真数据）', about.placeholders === 0, `${about.placeholders} 个`)
