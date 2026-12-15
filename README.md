@@ -210,6 +210,7 @@ CSV、Excel 直接进文件库，报价单也能直接读。
 #### 0.6.1 方式一：装安装版（推荐普通用户）
 
 1. 到 [Releases](https://github.com/kizemo/ecclaw/releases) 下载 `ecclaw-0.2.0-setup.exe`；
+   也可走官网下载页 <https://www.aiec.fun/ecclaw/>（同一安装包，附 SHA-256 校验值）；
 2. 双击安装（Windows only，安装包**未做代码签名**，SmartScreen 可能提示「未知发布者」，
    点「更多信息 → 仍要运行」即可）；
 3. 从开始菜单或桌面图标启动。
