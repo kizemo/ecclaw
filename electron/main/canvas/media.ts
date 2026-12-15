@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { app } from 'electron'
 import { canvasMediaDir, isSafeId } from './store'
-import type { CanvasCrop, CanvasMediaInfo } from '../../shared/types'
+import type { CanvasCrop, CanvasMediaHandle, CanvasMediaInfo } from '../../shared/types'
 
 /**
  * 画布媒体（第八十八阶段）。
@@ -95,6 +95,39 @@ export function mediaDataUrl(mediaCode: string): string | null {
     return `data:${MIME_BY_EXT[ext] ?? 'application/octet-stream'};base64,${buf.toString('base64')}`
   } catch {
     return null
+  }
+}
+
+/**
+ * 媒体句柄解析（C47 · 第一百九十阶段）：把 `mediaCode` 还原成 agent 能用的素材事实。
+ *
+ * 为什么需要：媒体编码是**文档作用域**的（`<docId>/<fileName>`），
+ * agent 光拿到一串编码，既不知道文件在哪、也不知道多大 —— 没法直接当生成输入。
+ *
+ * `includeDataUrl` 默认**不开**：data URL 会把二进制灌进 agent 上下文，
+ * 要用的时候显式要（`--dataUrl`）。
+ */
+export async function describeMediaFile(
+  mediaCode: string,
+  includeDataUrl = false
+): Promise<CanvasMediaHandle | null> {
+  const file = resolveMediaPath(mediaCode)
+  if (!file || !fs.existsSync(file)) return null
+  let bytes = 0
+  try {
+    bytes = fs.statSync(file).size
+  } catch {
+    return null
+  }
+  const size = await readImageSize(file)
+  return {
+    mediaCode,
+    fileName: path.basename(file),
+    filePath: file,
+    width: size?.width ?? null,
+    height: size?.height ?? null,
+    bytes,
+    ...(includeDataUrl ? { dataUrl: mediaDataUrl(mediaCode) ?? undefined } : {})
   }
 }
 

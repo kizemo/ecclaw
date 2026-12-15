@@ -212,6 +212,9 @@ const HELP = `画布内置命令行工具（ecclaw 内置能力，非 MCP、非�
   canvas-tool apply --documentId <id> --operationId <id> [--baseRevision <n>]
                      (--ops <json> | --opsBase64 <b64> | --opsFile <path>)
   canvas-tool rename --documentId <id> --title <标题>
+  canvas-tool selection [--documentId <id>]
+  canvas-tool media --documentId <id> --mediaCode <code> [--dataUrl]
+  canvas-tool import-media --documentId <id> --file <path> [--x <n>] [--y <n>]
 
 通用参数：
   --bridge <host-bridge.json>   宿主桥端点文件（默认读环境变量 ECCLAW_HOST_BRIDGE_FILE）
@@ -279,6 +282,43 @@ async function main() {
       if (!title.trim()) fail('rename 需要 --title <标题>')
       const result = unwrap(await callBridge(endpoint, 'canvas-rename', { documentId, title }))
       process.stdout.write(`${JSON.stringify({ ok: true, document: result }, null, 2)}\n`)
+      return
+    }
+    case 'selection': {
+      // C47 · 第一百九十阶段：读当前会话画布 + 选中的节点（节点带 mediaCode）
+      const documentId = typeof args.documentId === 'string' ? args.documentId : ''
+      const params = documentId ? { documentId } : {}
+      const result = await callBridge(endpoint, 'canvas-selection', params)
+      process.stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`)
+      return
+    }
+    case 'media': {
+      // 媒体编码句柄 → 素材事实（本地路径 / 像素尺寸 / 字节数）
+      const documentId = typeof args.documentId === 'string' ? args.documentId : ''
+      if (!documentId) fail('media 需要 --documentId <id>')
+      const mediaCode = typeof args.mediaCode === 'string' ? args.mediaCode : ''
+      if (!mediaCode) fail('media 需要 --mediaCode <code>')
+      const params = { documentId, mediaCode }
+      if (args.dataUrl === true) params.includeDataUrl = true
+      const result = await callBridge(endpoint, 'canvas-media', params)
+      process.stdout.write(`${JSON.stringify({ ok: true, media: result }, null, 2)}\n`)
+      return
+    }
+    case 'import-media': {
+      // 结果回写（图片）：给路径即上传，并落成一个图片节点
+      const documentId = typeof args.documentId === 'string' ? args.documentId : ''
+      if (!documentId) fail('import-media 需要 --documentId <id>')
+      const file = typeof args.file === 'string' ? args.file : ''
+      if (!file) fail('import-media 需要 --file <path>')
+      const params = { documentId, filePath: file }
+      if (args.x !== undefined || args.y !== undefined) {
+        const x = Number(args.x)
+        const y = Number(args.y)
+        if (!Number.isFinite(x) || !Number.isFinite(y)) fail('--x / --y 必须是数字')
+        params.position = { x, y }
+      }
+      const result = unwrap(await callBridge(endpoint, 'canvas-import-media', params))
+      process.stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`)
       return
     }
     default:

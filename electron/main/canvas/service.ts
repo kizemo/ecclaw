@@ -1,12 +1,19 @@
+import fs from 'node:fs'
 import type {
   CanvasDocument,
   CanvasDocumentMeta,
+  CanvasMediaHandle,
+  CanvasNode,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasSelectionNode,
+  CanvasSelectionState,
   CanvasSnapshot
 } from '../../shared/types'
 import { applyCanvasOperation } from './operations'
-import { emptyDocument, listDocuments, newDocumentId, readDocument, writeDocument } from './store'
+import { describeMediaFile, importMediaFile, isImageFile } from './media'
+import { getCanvasSelectionSnapshot } from './selection'
+import { emptyDocument, isSafeId, listDocuments, newDocumentId, readDocument, writeDocument } from './store'
 
 /**
  * 画布服务层（阶段二缺口④：Agent 侧画布工具面）。
@@ -117,5 +124,155 @@ export function canvasDocumentMeta(doc: CanvasDocument): CanvasDocumentMeta {
     revision: doc.revision,
     nodeCount: doc.nodes.length,
     updatedAt: doc.updatedAt
+  }
+}
+
+/* ------------------------------------------------------------------
+ * C47 · 第一百九十阶段：画布宿主闭环的四段能力
+ *   ① 画布选区读取  ② 素材编码句柄  ③ 画布定位  ④ 结果回写
+ *
+ * 四段全部走**既有通道**（内置命令行 → 宿主桥 → 本服务层），
+ * 零新增依赖 · 零新增 MCP 服务器 · 宿主 MCP 工具面恒 27。
+ * ------------------------------------------------------------------ */
+
+/** 图片节点最大显示宽度（与渲染层 `IMAGE_MAX_W` 同口径） */
+const IMAGE_MAX_W = 420
+
+/**
+ * 读当前选区（C47 · 第一百九十阶段 · 会话↔画布绑定 + 选区读取）。
+ *
+ * - 不传 documentId ⇒ 取**当前会话打开的画布**（渲染层上报的那份）。
+ * - 传了 documentId ⇒ 取那份文档的选区；当前会话不在它上面时返回**空选区**（不报错）。
+ * - 节点详情**从文档展开**（文档才是真值）；内存态只记 id。
+ *   文档里已经不存在的节点（被删了）自动剔除 ⇒ nodeIds 永远指向活节点。
+ *
+ * 返回 null = 当前根本没有打开任何画布（连会话画布都不知道）。
+ */
+export function getCanvasSelectionState(documentId?: string): CanvasSelectionState | null {
+  const snap = getCanvasSelectionSnapshot()
+  const target = String(documentId ?? '').trim() || snap?.documentId || ''
+  if (!target) return null
+  const doc = readDocument(target)
+  const wanted = snap && snap.documentId === target ? snap.nodeIds : []
+  const wantedSet = new Set(wanted)
+  const nodes: CanvasSelectionNode[] = []
+  for (const n of doc?.nodes ?? []) {
+    if (!wantedSet.has(n.id)) continue
+    nodes.push({
+      id: n.id,
+      type: n.type,
+      title: n.data?.title,
+      text: n.data?.text,
+      mediaCode: n.data?.mediaCode,
+      position: { x: n.position.x, y: n.position.y },
+      width: n.width,
+      height: n.height
+    })
+  }
+  return {
+    documentId: target,
+    title: doc?.title ?? '',
+    nodeIds: nodes.map((n) => n.id),
+    nodes,
+    updatedAt: snap?.updatedAt ?? ''
+  }
+}
+
+/**
+ * 解析媒体句柄（C47 · 第一百九十阶段 · 素材编码句柄）。
+ *
+ * 媒体码是**文档作用域**的（`<docId>/<fileName>`）⇒ 跨文档的编码直接拒，
+ * 不猜「它属于哪份文档」。
+ */
+export async function resolveCanvasMedia(
+  documentId: string,
+  mediaCode: string,
+  includeDataUrl = false
+): Promise<CanvasMediaHandle> {
+  const docId = String(documentId ?? '')
+  if (!isSafeId(docId)) throw new Error('文档 id 非法')
+  const code = String(mediaCode ?? '')
+  if (!code.startsWith(`${docId}/`)) throw new Error('媒体不属于这份文档')
+  const handle = await describeMediaFile(code, includeDataUrl)
+  if (!handle) throw new Error('媒体文件不存在或已失效')
+  return handle
+}
+
+/**
+ * 图片回写（C47 · 第一百九十阶段 · 结果回写）。
+ *
+ * 这是达笔「素材上传」的对立项：**给路径即上传**（渲染层那条
+ * `canvas:import-media` 是系统文件对话框，agent 够不着）。
+ *
+ * 落点策略：调用方给了坐标就用给的；没给 ⇒ 主进程自己算一个**不与既有顶层节点重叠**的位置
+ * （既有节点包围盒下沿 + 间距）—— 这里**不搬**渲染层的 `placeFreeSlot`
+ * （渲染层那套依赖视口，主进程没有视口）。
+ */
+export async function importCanvasMedia(
+  documentId: string,
+  filePath: string,
+  position?: { x?: number; y?: number }
+): Promise<{ mediaCode: string; nodeId: string; position: { x: number; y: number } }> {
+  const docId = String(documentId ?? '')
+  if (!isSafeId(docId)) throw new Error('文档 id 非法')
+  const doc = readDocument(docId)
+  if (!doc) throw new Error('画布文档不存在')
+  const src = String(filePath ?? '').trim()
+  if (!src) throw new Error('缺少文件路径')
+  if (!fs.existsSync(src)) throw new Error(`文件不存在：${src}`)
+  if (!isImageFile(src)) throw new Error('不是一个图片文件')
+  const media = await importMediaFile(docId, src)
+  const ratio = media.width && media.height ? media.height / media.width : 0.62
+  const w = Math.min(IMAGE_MAX_W, media.width ?? IMAGE_MAX_W)
+  const h = Math.max(1, Math.round(w * ratio))
+  const pos = pickCanvasSlot(doc, position)
+  const nodeId = `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const node: CanvasNode = {
+    id: nodeId,
+    type: 'image',
+    position: pos,
+    data: {
+      title: media.fileName,
+      // 节点里**只存引用**，二进制不进文档
+      mediaCode: media.mediaCode,
+      mediaWidth: media.width ?? undefined,
+      mediaHeight: media.height ?? undefined
+    },
+    parentId: null,
+    width: w,
+    height: h
+  }
+  const outcome = applyCanvasOperations(docId, {
+    operationId: `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    baseRevision: doc.revision,
+    ops: [{ type: 'upsertNodes', nodes: [node] }]
+  })
+  if (!outcome.ok) throw new Error(outcome.error ?? '回写失败')
+  return { mediaCode: media.mediaCode, nodeId, position: pos }
+}
+
+/**
+ * 找一个不与既有顶层节点重叠的落位（主进程侧的默认落点策略）。
+ *
+ * 既有节点按画布绝对坐标（顶层节点）算包围盒 ⇒ 落在**下沿之下**必然不重叠。
+ */
+function pickCanvasSlot(
+  doc: CanvasDocument,
+  position?: { x?: number; y?: number }
+): { x: number; y: number } {
+  const x = Number(position?.x)
+  const y = Number(position?.y)
+  if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
+  const tops = doc.nodes.filter((n) => !n.parentId)
+  if (tops.length === 0) return { x: 80, y: 80 }
+  let bottom = Number.NEGATIVE_INFINITY
+  let left = Number.POSITIVE_INFINITY
+  for (const n of tops) {
+    bottom = Math.max(bottom, n.position.y + (n.height ?? 0))
+    left = Math.min(left, n.position.x)
+  }
+  return {
+    x: Number.isFinite(left) ? left : 80,
+    y: (Number.isFinite(bottom) ? bottom : 0) + 24
   }
 }

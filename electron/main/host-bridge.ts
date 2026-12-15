@@ -37,9 +37,12 @@ import {
   applyCanvasOperations,
   canvasDocumentMeta,
   createCanvasDocument,
+  getCanvasSelectionState,
   getCanvasSnapshot,
+  importCanvasMedia,
   listCanvasDocuments,
-  renameCanvasDocument
+  renameCanvasDocument,
+  resolveCanvasMedia
 } from './canvas/service'
 import type { CanvasDocumentMeta, CanvasOperationItem } from '../shared/types'
 
@@ -363,6 +366,33 @@ async function dispatch(op: string, params: Record<string, unknown>): Promise<un
     case 'canvas-rename':
       assertCanvasAgentCapabilityEnabled()
       return canvasRenamePayload(String(params.documentId ?? ''), String(params.title ?? ''))
+    case 'canvas-selection':
+      // C47 · 第一百九十阶段：会话↔画布绑定 + 选区读取。
+      // 不传 documentId = 当前会话打开的画布；没有会话画布时回**空选区**（不报错）。
+      assertCanvasAgentCapabilityEnabled()
+      return (
+        getCanvasSelectionState(
+          typeof params.documentId === 'string' && params.documentId ? params.documentId : undefined
+        ) ?? { documentId: '', title: '', nodeIds: [], nodes: [], updatedAt: '' }
+      )
+    case 'canvas-media':
+      // 媒体编码句柄 → 素材事实（本地路径 / 像素尺寸 / 字节数）
+      assertCanvasAgentCapabilityEnabled()
+      return resolveCanvasMedia(
+        String(params.documentId ?? ''),
+        String(params.mediaCode ?? ''),
+        params.includeDataUrl === true
+      )
+    case 'canvas-import-media':
+      // 结果回写（图片）：给路径即上传并落成一个图片节点（达笔「素材上传」的对立项）
+      assertCanvasAgentCapabilityEnabled()
+      return importCanvasMedia(
+        String(params.documentId ?? ''),
+        String(params.filePath ?? ''),
+        typeof params.position === 'object' && params.position !== null
+          ? (params.position as { x?: number; y?: number })
+          : undefined
+      )
     default:
       throw new Error(`未知的宿主操作：${op}`)
   }

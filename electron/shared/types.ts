@@ -1124,6 +1124,58 @@ export interface CanvasMediaInfo {
   dataUrl: string
 }
 
+/**
+ * 画布选区里的一个节点（C47 · 第一百九十阶段）。
+ *
+ * 只回 agent 真正用得上的字段；**二进制一律不给**（图片只给 `mediaCode` 引用）。
+ */
+export interface CanvasSelectionNode {
+  id: string
+  type: CanvasNodeType
+  title?: string
+  text?: string
+  /** 图片节点的媒体引用码（`<docId>/<fileName>`）—— 达笔「选中媒体直接作为输入」的落点 */
+  mediaCode?: string
+  position: { x: number; y: number }
+  width?: number
+  height?: number
+}
+
+/**
+ * 画布选区状态（C47 · 第一百九十阶段）。
+ *
+ * `documentId` = **当前会话打开的画布**（会话↔画布绑定）——
+ * 没有它，agent 不知道用户当下在看哪张画布。
+ */
+export interface CanvasSelectionState {
+  documentId: string
+  title: string
+  /** 当前选中的节点 id（只含文档里还在的节点） */
+  nodeIds: string[]
+  nodes: CanvasSelectionNode[]
+  updatedAt: string
+}
+
+/**
+ * 画布媒体句柄（C47 · 第一百九十阶段）。
+ *
+ * 把 `mediaCode`（`<docId>/<fileName>`）还原成 agent 能用的素材事实：
+ * 本地路径 + 像素尺寸 + 字节数。`mediaCode` 本身是**文档作用域**，
+ * 跨文档不通用（见 `media.ts` 的生成点）。
+ */
+export interface CanvasMediaHandle {
+  mediaCode: string
+  fileName: string
+  /** 落盘绝对路径（`<appData>/canvas/<docId>/media/<file>`） */
+  filePath: string
+  /** 原始像素宽高（读不出来时为 null） */
+  width: number | null
+  height: number | null
+  bytes: number
+  /** data: URL（默认不给；显式要才带，避免把二进制灌进 agent 上下文） */
+  dataUrl?: string
+}
+
 /* ------------------------------------------------------------------
  * C9 · 分离窗口 / 工具栏（浏览器面板跨窗同步）
  * ------------------------------------------------------------------ */
@@ -1507,6 +1559,20 @@ export interface EcclawApi {
     getAgentCapabilityEnabled(): Promise<boolean>
     /** 开关内置画布 Agent 能力（只写 <stateDir>/canvas-agent.json 这一个文件） */
     setAgentCapabilityEnabled(enabled: boolean): Promise<boolean>
+    /**
+     * 上报当前选区（C47 · 第一百九十阶段）。
+     *
+     * 渲染层在**选区变化 / 切换画布**时调用；主进程只把 id 记在内存里。
+     * 这是「会话↔画布绑定 + 选区读取」的唯一入口（普通 IPC，不进 MCP 工具面）。
+     */
+    setSelection(documentId: string, nodeIds: string[]): Promise<boolean>
+    /**
+     * 读主进程记着的当前选区（C47 · 第一百九十阶段）。
+     *
+     * 不传 documentId = 读**当前会话画布**的选区；
+     * 传了 = 读那份文档的选区（当前会话不在那份文档上时返回空选区，不报错）。
+     */
+    getSelection(documentId?: string): Promise<CanvasSelectionState | null>
     /**
      * 裁剪派生（第一百二十三阶段）：按裁剪框把媒体裁成**新的一张图**。
      *

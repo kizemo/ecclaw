@@ -9,16 +9,19 @@ import { deleteDocument, isSafeId, readDocument } from './store'
 import {
   applyCanvasOperations,
   createCanvasDocument,
+  getCanvasSelectionState,
   getCanvasSnapshot,
   listCanvasDocuments,
   renameCanvasDocument
 } from './service'
+import { setCanvasSelection } from './selection'
 import { canvasAgentCapabilityEnabled, setCanvasAgentCapabilityEnabled } from './agent-tools'
 import type {
   CanvasCrop,
   CanvasHistory,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasSelectionState,
   CanvasSnapshot
 } from '../../shared/types'
 
@@ -217,5 +220,19 @@ export function registerCanvasIpc(): void {
 
   ipcMain.handle('canvas:set-agent-capability-enabled', (_e, enabled: boolean) =>
     setCanvasAgentCapabilityEnabled(Boolean(enabled))
+  )
+
+  // 选区上报（C47 · 第一百九十阶段）：渲染层在选区变化 / 切换画布时推一把。
+  // 主进程只记在内存里（不落盘、不进 settings、不进撤销历史）。
+  ipcMain.handle('canvas:set-selection', (_e, documentId: string, nodeIds: string[]): boolean => {
+    setCanvasSelection(String(documentId ?? ''), Array.isArray(nodeIds) ? nodeIds : [])
+    return true
+  })
+
+  // 读当前选区（主进程 → 渲染层）：不传 documentId = 当前会话画布
+  ipcMain.handle(
+    'canvas:get-selection',
+    (_e, documentId?: string): CanvasSelectionState | null =>
+      getCanvasSelectionState(typeof documentId === 'string' && documentId ? documentId : undefined)
   )
 }

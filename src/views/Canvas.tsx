@@ -291,6 +291,31 @@ function CanvasInner({
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
+  /**
+   * 选区上报（C47 · 第一百九十阶段 · 会话↔画布绑定 + 选区读取）。
+   *
+   * 选区只活在**渲染层**的 React state 里，主进程从来不知道用户选了什么
+   * ⇒ agent 侧读不到选区（达笔「已选中媒体直接作为生成输入」的真实缺口）。
+   * 这里把 **documentId + 选中的节点 id** 推给主进程，主进程只记在**内存**里
+   * （不落盘、不进 settings、不进撤销历史），agent 经宿主桥读它。
+   */
+  useEffect(() => {
+    const docId = docRef.current?.documentId ?? documentId ?? ''
+    void api.canvas.setSelection(docId, selected).catch(() => {
+      /* 上报失败不打断画布本身（主进程没收到就当没选） */
+    })
+  }, [selected, doc?.documentId, documentId])
+  // 离开画布视图时清掉选区（主进程不留过期的选区）
+  useEffect(
+    () => () => {
+      try {
+        void api.canvas.setSelection('', []).catch(() => {})
+      } catch {
+        /* 渲染进程已在收尾，报不上就报不上 */
+      }
+    },
+    []
+  )
   // 卸载时清掉待写定时器（别在组件没了之后还写盘）
   useEffect(
     () => () => {

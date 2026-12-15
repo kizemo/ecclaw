@@ -8,6 +8,7 @@ import type {
   CanvasMediaInfo,
   CanvasOperation,
   CanvasOperationResult,
+  CanvasSelectionState,
   CanvasImagesExportOptions,
   CanvasImagesExportResult,
   CanvasPngExportOptions,
@@ -446,7 +447,13 @@ const api: EcclawApi & {
     getAgentCapabilityEnabled: (): Promise<boolean> =>
       ipcRenderer.invoke('canvas:get-agent-capability-enabled'),
     setAgentCapabilityEnabled: (enabled: boolean): Promise<boolean> =>
-      ipcRenderer.invoke('canvas:set-agent-capability-enabled', enabled)
+      ipcRenderer.invoke('canvas:set-agent-capability-enabled', enabled),
+    // 选区上报（C47 · 第一百九十阶段）：渲染层 → 主进程，纯内存
+    setSelection: (documentId: string, nodeIds: string[]): Promise<boolean> =>
+      ipcRenderer.invoke('canvas:set-selection', documentId, nodeIds),
+    // 读当前选区（主进程 → 渲染层）：不传 = 当前会话画布
+    getSelection: (documentId?: string): Promise<CanvasSelectionState | null> =>
+      ipcRenderer.invoke('canvas:get-selection', documentId ?? '')
   }
 }
 
