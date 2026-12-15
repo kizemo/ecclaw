@@ -146,8 +146,13 @@ async function restartElectron(oldPort, app) {
   }
   spawnSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', path.join(REPO_ROOT, 'tools', 'stop-sandbox-electron.ps1'), String(cdpPort)],
     { stdio: 'ignore', timeout: 120000 })
+  // 第一百九十一阶段：**第 4 参 = 隔离 --user-data-dir**。不设 ECCLAW_USERDATA_DIR 时
+  // 传空串 ⇒ 启动器不加该 flag ⇒ 行为与从前逐字相同（真实 profile 实例仍用默认目录）。
+  // 设了 ⇒ 重启后的实例与套件的 USERDATA 根指向同一目录 ⇒ 不与交互端实例争用
+  // 默认 partition 的 Chromium cookie 库（C47 那条 :287 假红的根因）。
   spawnSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', path.join(REPO_ROOT, 'tools', 'start-sandbox-electron.ps1'),
-    String(cdpPort), 'ecclaw-t' + String(cdpPort), process.env.ECCLAW_DOWNLOADS_DIR || ''],
+    String(cdpPort), 'ecclaw-t' + String(cdpPort), process.env.ECCLAW_DOWNLOADS_DIR || '',
+    process.env.ECCLAW_USERDATA_DIR || ''],
     { stdio: 'ignore', timeout: 180000 })
   return (async () => {
     for (let i = 0; i < 80; i++) {
