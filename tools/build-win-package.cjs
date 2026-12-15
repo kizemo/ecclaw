@@ -11,18 +11,20 @@
 //   node tools/build-win-package.cjs   （要求 out/ 已是最新构建产物）
 //
 // 环境变量：
-//   ECCLAW_PACK_ROOT              staging 与产物根目录，默认 C:\Temp\ecclaw-pack
+//   ECCLAW_PACK_ROOT              staging 与产物根目录，默认 <仓库根>\release
 //   ECCLAW_BUILDER_VERSION        electron-builder 版本，默认 26.18.0
 //
 // 产物在 <packRoot>\dist\ecclaw-<version>-setup.exe（NSIS 安装包）
-// 与 <packRoot>\dist\win-unpacked\（免安装目录）。dist/ 已在 .gitignore。
+// 与 <packRoot>\dist\win-unpacked\（免安装目录）。
+// 铁律 24：打包产物与中间件一律留在项目目录内（默认 release/，已在 .gitignore），
+// 禁写项目外（防误删有价值产物、便于清理）。发版时把 setup.exe 复制到 release\ 根。
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..');
-const packRoot = process.env.ECCLAW_PACK_ROOT || 'C:\\Temp\\ecclaw-pack';
+const packRoot = process.env.ECCLAW_PACK_ROOT || path.join(repoRoot, 'release');
 const staging = path.join(packRoot, 'staging');
 const outDir = path.join(packRoot, 'dist');
 const builderVersion = process.env.ECCLAW_BUILDER_VERSION || '26.18.0';
