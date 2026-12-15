@@ -36,7 +36,7 @@
    - preload 画布桥 ≈ **11 条** `canvas:` 通道：`get-snapshot` · `list-documents` · `create-from-text` · `apply-operations` · `delete-document` · `import-media` · `media-data` · `crop-media` · `get-history` + PNG/SVG 导出类。
    - **导出面已完备**（不重做）：PNG（phase132）· SVG（phase133）· 统一导出面板（phase136）· 选中内容导出 + JPG（phase137）· 批量导出完成态汇总卡（phase139）· 编组/解组（phase135）· 网格吸附（phase94）· 撤销历史落盘（phase124）· 拖动落盘与裁剪手柄（phase126–129）。
    - **Agent 侧能力已内置且不是 MCP**：随包分发 `resources/skills/canvas/SKILL.md`（**65 行**，四动作 + 「apply 的两条硬语义」+ ops 形状 + 使用边界）+ `resources/canvas/canvas-tool.mjs`（**10,501 B**，命令 `list` / `create` / `snapshot` / `apply`），经**启动时渲染落地**到 openclaw 托管技能目录，命令走 loopback `host-bridge.json`（`canvas-list` / `canvas-create` / `canvas-snapshot` / `canvas-apply-operations`）。**skill.ts 头部注释明写「不新增 MCP 服务器，宿主 MCP 工具面恒为 27」** ⇒ 本链继续走这条路，**不得新增 MCP 服务器**。
-   - **另有一条并存但全仓无引用的 MCP 路**：`resources/mcp/canvas-server.mjs`（**未跟踪**，链前遗留件）暴露 5 工具 `canvas_list_documents` / `canvas_create_document` / `canvas_snapshot` / `canvas_apply_operations` / `canvas_rename_document`，自述「名字一律 `canvas_` 前缀，与宿主 MCP 的 `ecclaw_*` 工具面零重叠」。**`git grep "canvas-server"` 只命中 `docs/plan-relay-next*.md` 的遗留清单，零代码引用** ⇒ 环 1 必须先查清它是**未接线的早期遗留**还是**运行时真在用**（若在用则其 5 工具与内置 CLI 4 动作能力重叠，须裁决合并口径）。
+   - **另有一条曾被否决并撤除的 MCP 路（已定性，非待定）**：`resources/mcp/canvas-server.mjs`（**未跟踪**）暴露 5 工具 `canvas_list_documents` / `canvas_create_document` / `canvas_snapshot` / `canvas_apply_operations` / `canvas_rename_document`，自述「名字一律 `canvas_` 前缀，与宿主 MCP 的 `ecclaw_*` 工具面零重叠」。**裁定来源 = 本仓 `task.md:2143`（phase137 期台账）**：「方案 A（已实现但被否决）：第二个 stdio MCP 服务器 `ecclaw-canvas` ⇒ **违反「不使用 MCP」**，已从 `electron/main/mcp-bridge.ts` 撤除（该文件 git diff 干净 ⇒ **旧方案从未进 HEAD**，无需回滚提交）；遗留文件**不提交也不删**。」**本轮复核**：`electron/main/mcp-bridge.ts` 对 `canvas` **零引用**；`git grep "canvas-server"` 只命中 `docs/plan-relay-next*.md` 的遗留清单 ⇒ **确认它从未接线、从未进 HEAD**，与「内置 CLI 四动作」无并存关系。环 1 只需**复核未回潮**（见 §2 环 1 第 3 项），不需再做定性调研。
    - 已有相关套件族：`phase88`–`phase94`（画布基础）· `phase124`–`phase139`（画布进阶）· `phase182`（电商图片助手接画布）。
 9. **达笔「无限画布」能力基准（Obsidian `E:\obsidian\content-promotion\达比\技能使用场景\19、无限画布.md`，9253 B，只读取证）** —— 七项核心功能：
    ① **账号授权**（网页登录与对话授权互通，凭据由客户端保管）；② **画布管理**（打开指定画布 / 复用当前会话画布 / 新建画布）；③ **素材上传**（图片/视频/音频一次混合上传，上传后获得**媒体编码**）；④ **选区读取**（把画布上**已选中的媒体**直接作为生成输入，无需重复上传）；⑤ **无参考生成**（仅凭文字从零出图/出片）；⑥ **素材生成**（用已有素材作主体/风格/首帧/尾帧/续作来源）+ **批量控制**（统一等待、取消、再来一批、只重试失败项）；⑦ **结果交付**（生成结果自动保存到本地并**回写画布**，返回**媒体编码与本地路径**）。
@@ -48,7 +48,7 @@
 ### 环 1 · 取证与设计（零改动 · 不写本仓任何文件）
 1. **四段能力对照矩阵**：以上面 ①–⑦ 的**可迁移子项**为行（去掉「达笔授权/点数」等形态与商业模式项），以 ecclaw 现状为列，逐格判 **覆盖 / 部分覆盖 / 未实现 / 不适用**，每格附 **ecclaw 侧源码路径 + 行号**。
 2. **ecclaw 侧真实能力清单**（唯一事实来源）：逐文件读 `electron/main/canvas/*` + `src/views/Canvas.tsx` 的相关段，产出「选区 / 媒体编码 / 画布定位 / 结果回写」四条能力的**现状与缺口**逐条定位（源码路径 + 行号 + 现状行为）。
-3. **`resources/mcp/canvas-server.mjs` 定性**：查清它是**未接线的早期遗留**还是**运行时真在用**（查 `resources/canvas/canvas-tool.mjs` 与主进程是否 spawn/引用它、查 openclaw 托管技能目录里渲染出的实际内容、查 MCP 配置里是否登记了该 server）。**结论写进产物，并据此裁决「内置 CLI 四动作」与「MCP 5 工具」是否需要统一口径**（**只出裁决建议与证据，不在本环改接线**）。
+3. **`resources/mcp/canvas-server.mjs` 复核（定性已定，此处只复核未回潮）**：§1.8 已给出裁定（方案 A 被否决并撤除、从未进 HEAD）。环 1 只需**复核**：① `electron/main/mcp-bridge.ts` 仍对 `canvas` 零引用；② openclaw 配置里未登记 `ecclaw-canvas` 这个 MCP server；③ `resources/canvas/canvas-tool.mjs` 与主进程未 spawn/引用该文件。**三条全真 ⇒ 确认维持「不提交不删不接线」**；任一条为假 ⇒ 该环写 `blocked` 交人工（撞「宿主 MCP 工具面恒 27」红线）。
 4. **画布 MCP 工具面红线复核**：确认 `canvas-server.mjs` 的 5 工具**没有**被注册进宿主 MCP 工具面（恒 27）；若发现被注册 ⇒ 立即写 `blocked` 交人工（撞红线）。
 5. **设计四条能力的落地形状**（设计，不实施）：
    - **选区读取**：画布当前选中节点 → 对外结构（媒体编码 / 本地路径 / 尺寸 / 类型 / 画布 id），并给出「agent 取选区」的通路（**走既有内置 CLI + loopback 桥**，不新增 MCP 服务器）。
@@ -130,7 +130,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File docs/relay/start-relay.ps1 `
 | 1 | C47 主题 | 画布宿主闭环（选区 ⇄ 会话/Agent） | **超时自动选中**，交人工复核；不合意则改本文件并重定 §2 |
 | 2 | 起链授权 | **本轮不起链**，只交计划文档 | 已执行（保守项） |
 | 3 | 上游 `agentask-relay` B45 commit + push（另一仓） | **只出清单，不动上游** | 本轮已出清单（见交付说明）；push 不在授权内 |
-| 4 | `resources/mcp/canvas-server.mjs`（链前遗留 untracked） | **保留不删、不提交、不改接线**；环 1 只做**定性**并出裁决建议 | 环 1 |
+| 4 | `resources/mcp/canvas-server.mjs`（链前遗留 untracked） | **保留不删、不提交、不改接线**（裁定已定：方案 A 被否决并从 `mcp-bridge.ts` 撤除、从未进 HEAD，见 §1.8）；环 1 只做**复核未回潮** | 环 1 |
 | 5 | `launch-ecclaw.vbs` · `src/logo_ec.psd`（另两件遗留 untracked） | **不提交、不删除**（沿用前一份 handoff §4.1 结论） | 维持原状 |
 | 6 | 是否补跑全量 L1 | **按契约改动面判定**：改了 `electron/shared/types.ts` / `preload/index.ts` / `main/index.ts` ⇒ **必须跑**并换基线；没改 ⇒ 沿用 C46 的 111/3460/0/5 并如实写「未跑」 | 环 3 |
 | 7 | 仓外仍在盘真实档引用清单 | **只登记不改** | 维持原状 |
