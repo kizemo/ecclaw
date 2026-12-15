@@ -1,6 +1,6 @@
 # 无人值守接力协议 · AGENT-RELAY.md
 
-> **偏差说明（C46 环 4 加，D-1）**：本文件是 ecclaw 裁剪版，节号与上游 18 节版本存在偏差；本仓以 `docs/RELAY-ADAPTATION.md` 为准（优先级高于本文件）。
+> **偏差说明（D-1 · C46 环 4 首加，C47 环 4 复核仍成立）**：本文件是 ecclaw 裁剪版，节号与上游 18 节版本存在偏差；本仓以 `docs/RELAY-ADAPTATION.md` 为准（优先级高于本文件）。
 
 > **用法**：把本文件放进目标仓库 `docs/agent-relay.md`，再把 §7 那 6 行贴进仓库 `AGENTS.md`。
 > 此后项目里的 Agent 自己完成「阶段收尾 → 落盘交接 → 开新会话 → 投递接力 Prompt」，

@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C47 stage 1: evidence and design (Dabi AI 3.0.28 manual chapter 19 infinite canvas - seven core features as the comparison baseline; four-segment capability matrix (canvas selection read / media code handle / canvas locating / result write-back) with ecclaw source path and line number per cell; real capability inventory; canvas-server.mjs re-verification 4 of 4 green - no regression, not committed, not deleted, not wired; landing shape design for stage 2 (via existing built-in canvas CLI and loopback bridge, zero new dependency, zero new MCP server, host MCP tool surface stays 27); acceptance criteria table with expected testids, CLI command shapes, bridge ops and gate count change sources; stage-2 write set with sha256 baselines; probe-first list; zero change to product code, suites, gates and git)",
+    "session_id": "8b19e4c5-b075-4e19-b513-51c8735717b9",
+    "model": "MiniMax-M3.1-Flash",
+    "write_set": [
+      "docs/relay/stage-1-c47-inventory.md",
+      "docs/relay/stage-1-c43-inventory.md",
+      "docs/relay/c47-baseline-untracked.txt",
+      "docs/relay/c47-stage1-append.json",
+      "docs/relay/c47-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "artifact": "docs/relay/stage-1-c47-inventory.md"
+  }
+}

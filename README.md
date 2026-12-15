@@ -266,7 +266,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（189 个阶段） | §5.x 各小节，§5.196 为最新 |
+| 逐阶段交付流水（190 个阶段） | §5.x 各小节，§5.197 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6760,6 +6760,24 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **双渠道发布**：GitHub Release `v0.2.0`（资产 `ecclaw-0.2.0-setup.exe` + 同名 `.sha256`）+ 官网下载页 `https://www.aiec.fun/ecclaw/`（静态页 + 同名安装包，实测 200 / Content-Length 286,459,062；服务器**无 wp-cli** ⇒ 走静态目录方案而非 WP 后台建页）。
 - **如实登记**：**未跑真站族套件**（`phase3s` / `phase3q`，铁律 3）⇒ 本基线**不代表真站行为**；本基线是 **C46 收尾时点**的实测值，后续任何新增套件/断言都会让它过期（铁律 23：新增断言必须同时登记「基线值 + 变更来源」，不得靠回退产品把计数凑回旧值）；安装包**未做代码签名**（SmartScreen 会提示「未知发布者」）。
 
+## 5.197 画布宿主闭环：选区读取 / 素材编码 / 会话画布绑定 / 结果回写（C47 链四环全 done · 2026-12-15）
+
+> 接力链 `relay-chain-20261215-172652`（tag `1215-1726`）· 计划 `docs/plan-relay-next43.md` · 证据 `docs/relay/stage-{1,2,3,4}-c47-inventory.md` · 门禁基线 `docs/relay/c47-gate-baseline.md`。
+> **对照基准**：达比AI 3.0.28 官方手册《19、无限画布》的**七项核心功能**；**宿主 MCP 工具面恒 27**（`canvas_*` 工具 **0** 个）· 零新增依赖 · 零新增 MCP 服务器。
+
+- **环 1（取证 · 零改动）**：逐条读取达比AI 3.0.28 官方手册《19、无限画布》原文，产出**七项核心功能对照矩阵**（逐项标覆盖 / 部分覆盖 / 未实现 / 不适用，**形态差异与商业模式差异两类整块记「不适用」而不当缺口**）；清点 ecclaw 侧**画布选区 / 素材编码 / 会话画布绑定 / 结果回写**四段真实能力清单（按源码取证，不按文档声称）；对 `resources/mcp/canvas-server.mjs` 做定性 = **未提交 / 未删 / 未接线**（4/4 项证据绿）⇒ 排除法确认它不在本链能力面上；产出**验收判据表**与**写集备份清单**（逐件 sha256）。全环**零改动**。产物 `docs/relay/stage-1-c47-inventory.md`。
+- **环 2（实施 · 走既有内置画布命令行与 loopback 桥）**：新增 `electron/main/canvas/selection.ts`，改 10 件（`electron/shared/types.ts` · `electron/preload/index.ts` · `electron/main/canvas/{service,index,media}.ts` · `electron/main/host-bridge.ts` · `resources/canvas/canvas-tool.mjs` · `resources/skills/canvas/SKILL.md` · `src/views/Canvas.tsx` · `src/api.ts`），**四段能力全部落地**：
+  - **画布选区读取** —— 渲染层上报选区 → preload 转发 → 主进程存 slot → bridge op `canvas-selection` → 内置画布 CLI `selection`；
+  - **素材编码句柄** —— `media` / `canvas-media`，给出可选素材的编码态句柄；
+  - **会话画布绑定** —— `selection` **不带 `--documentId`** 时即取当前会话所绑定的画布，会话与画布一一对齐；
+  - **结果回写** —— `import-media` / `canvas-import-media`，走**既有** `applyCanvasOperations` + `pickCanvasSlot` 落盘，不另起写入通路。
+  - **红线**：宿主 MCP 工具面 **恒 27**（`canvas_*` **0** 个）· 零新增依赖 · 零新增 MCP 服务器 · 画布节点类型仍是 `text|image|group`（不扩类型）。
+- **环 3（验收）**：新增 `tools/suites/phase190-e2e.cjs`（**48 条断言**，自带沙箱实例：独立 user-data `C:/Temp/ecclaw-verify/ph190-userdata` + 独立 CDP 端口 9247，**刻意不吃 `ECCLAW_CDP_PORT`**）⇒ 实跑 **48 PASS / 0 FAIL / 0 SKIP**；登记进 `tools/run-gui-suites.cjs` 的 `SELF` 表（SELF 14 → **15**，套件清单 111 → **112**），跑批器自测仍 **162/0**（自测不断言四表成员数）；受影响族 `phase88` **33/0** · `phase92-gui` **22/0** · `phase124-gui` **20/0**。**唯一红点** `phase3p`（默认店铺登录态跨重启）**3/3 复现**，判定**在 C47 改动面之外** ⇒ **不回退产品 · 不削弱断言**，原样留红并交人工裁决修法。门禁基线口径落 `docs/relay/c47-gate-baseline.md`。产物 `docs/relay/stage-3-c47-inventory.md`。
+- **环 4（门禁与收尾）**：门禁全表 **13 项串行复跑逐项恒等全绿** —— capture `.ps1` **215/0** · `.cjs` **231/0** · PS 解码 **35/0** · fixture-guard **52/0** · GUI 自测 **162/0** · regress-diff **185/0** · chain-guard **46/46** · wiring-check **`action=ok checks=12`** · `pnpm typecheck` / `pnpm build` **RC 0** · MCP 工具面 **27**（`canvas_*` **0**）· 9223 监听 **0** · doctor **`ok findings=0`**；**全量 L1 复跑**（独占全量，见 `docs/relay/c47-gate-baseline.md` §五）；台账经闸门**两笔 patch** 收官（`status=done` · `current_stage=5 > max_stages=4` = **完成信号不是故障** · `next_session_id` 清空）· 链锁释放 · **未起第 5 环**（末环 completionRule 按 C38 先例保留并标注「不执行」于 `docs/relay/next-relay-prompt.txt`）；`docs/AGENT-RELAY.md` 顶部加一行偏差说明（D-1，本仓为 ecclaw 裁剪版，以 `docs/RELAY-ADAPTATION.md` 为准）。产物 `docs/relay/stage-4-c47-inventory.md`。
+- **诚实清单**：**全量 L1 复跑不是「全绿」** —— `phase3p` 仍是唯一红点（如实登记，**未回退产品、未削弱断言**）；**未跑真站族套件**（`phase3s` / `phase3q`，铁律 3）⇒ 本基线不代表真站行为；本链只落地**四段能力**，达比《19、无限画布》七项中的其余项**未对齐**（对照矩阵见环 1 产物）；**链内零 git 写**（commit / push / 活台账 move 属人工验收点）· 零新增依赖 · MCP 恒 27 · 9223 全程未碰。
+- **交付**：`electron/main/canvas/selection.ts`（新增）· `electron/shared/types.ts` · `electron/preload/index.ts` · `electron/main/canvas/{service,index,media}.ts` · `electron/main/host-bridge.ts` · `resources/canvas/canvas-tool.mjs` · `resources/skills/canvas/SKILL.md` · `src/views/Canvas.tsx` · `src/api.ts` · `tools/suites/phase190-e2e.cjs`（新增套件）· `tools/run-gui-suites.cjs`（SELF 登记）· `docs/relay/c47-gate-baseline.md` · `docs/relay/stage-{1,2,3,4}-c47-inventory.md` · `docs/relay/c47-stage{1,2,3,4}-*.json`（台账 patch）· `docs/relay/l1-baseline-c47.md` · `docs/plan-relay-next43.md` · `docs/AGENT-RELAY.md`（一行偏差说明）· README §5.197 + §8 + 目录行（189→190）· task.md 第一百九十阶段 · 本阶段。
+- **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；② 活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy）；③ `phase3p` 唯一红点的修法裁决；④ 链前遗留三件 untracked（`resources/mcp/canvas-server.mjs` · `launch-ecclaw.vbs` · `src/logo_ec.psd`）**保持不提交不删**；⑤ 上游 `agentask-relay` B45 commit + push（另一仓）。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6793,6 +6811,8 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-15 · C47 · `status=done`）**：接力链 C47「画布宿主闭环落地」（§5.197 / 第一百九十阶段），链 `relay-chain-20261215-172652`（tag `1215-1726`）。**四环全 done**（环 1 取证零改动 → 环 2 实施 → 环 3 验收 → 环 4 门禁与收尾），台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁已释放 · **未起第 5 环**（末环 completionRule 按 C38 先例保留并标注「不执行」于 `docs/relay/next-relay-prompt.txt`）。**对照基准**：达比AI 3.0.28 官方手册《19、无限画布》七项核心功能；**实质交付**：四段能力落地 —— 画布选区读取（`selection` / bridge op `canvas-selection`）· 素材编码句柄（`media` / `canvas-media`）· 会话↔画布绑定（`selection` 不带 `--documentId` 即取当前会话绑定画布）· 结果回写（`import-media` / `canvas-import-media`，走既有 `applyCanvasOperations` + `pickCanvasSlot`），**全部走既有内置画布命令行与 loopback 桥** ⇒ 零新增依赖 · 零新增 MCP 服务器 · **宿主 MCP 工具面恒 27**（`canvas_*` **0** 个）· 画布节点类型仍 `text|image|group`。**验收**：新增 `tools/suites/phase190-e2e.cjs` **48/0**；登记进跑批器 `SELF` 表（`--list` 实测 **112** 套）；受影响族 `phase88` 33/0 · `phase92-gui` 22/0 · `phase124-gui` 20/0。**环 4 门禁全绿**：capture `.ps1` **215/0** · `.cjs` **231/0** · PS 解码 **35/0** · fixture-guard **52/0** · GUI 自测 **162/0** · regress-diff **185/0** · chain-guard **46/46** · wiring-check **`action=ok checks=12`** · `pnpm typecheck` / `pnpm build` **RC 0** · MCP **27** · 9223 监听 **0** · doctor **`ok findings=0`**。**如实登记**：**全量 L1 复跑不是「全绿」** —— `phase3p`（默认店铺登录态跨重启）**3/3 复现**、**是唯一红点**、判定**在 C47 改动面之外** ⇒ **不回退产品 · 不削弱断言**，交人工裁决修法；**未跑真站族套件**（`phase3s` / `phase3q`）⇒ 基线不代表真站行为；本链只落地四段能力，达比七项中的其余项**未对齐**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）· 零新增依赖 · MCP 恒 27 · 9223 全程未碰。**仍待人工**：逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy）；`phase3p` 唯一红点修法裁决；链前遗留三件 untracked（`resources/mcp/canvas-server.mjs` · `launch-ecclaw.vbs` · `src/logo_ec.psd`）保持不提交不删；上游 `agentask-relay` B45 commit + push（另一仓）。
 
 **当前状态（2026-12-15 · v0.2.0 已发版）**：C46 链收尾的**人工验收已全部完成**（§5.196）。三笔 commit 已 push（`024f415` feat(help) → `a787ac7` docs(relay) → `25ecf6c` chore(release)），tag `v0.2.0`（annotated `d765d4a…` → commit `25ecf6c`）已推，活台账 `docs/relay.json` 已 **move** 归档为 `docs/relay/ledger-moved-2026-12-15-phase189c46chain.json`（**move 不是 copy**），起链位腾空。**版本 0.2.0 已发版**：`ecclaw-0.2.0-setup.exe`（286,459,062 字节，SHA-256 `c9224808…b9278`）已上 **GitHub Release `v0.2.0`**（附同名 `.sha256` 校验文件）与 **官网下载页 `https://www.aiec.fun/ecclaw/`**（静态页 + 同名安装包，实测 200 / Content-Length 286,459,062），产物内核冒烟 `--version` → `v24.22.1` ✅，安装包**未做代码签名**。**全量 L1 已补跑并全绿**：C44 / C45 / C46 三链均未跑全量且 C46 改了共享 UI 外壳 ⇒ 触发补跑，`node tools/run-gui-suites.cjs` 全量实跑 **111 套 / 3460 PASS / 0 FAIL / 5 SKIP**（0 个套件有红 · 零断言套件 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0，约 78 分钟），新基线 `docs/relay/l1-baseline-c46.md` **取代** `docs/relay/l1-baseline-c43.md`（110 / 3418 / 0 / 5 ⇒ **+1 套 · +42 断言 · 零新增红点**）。**如实登记**：**未跑真站族套件**（`phase3s` / `phase3q`）⇒ 本基线不代表真站行为；安装包未签名。**仍待人工**：`docs/relay/.spawn-inflight.json` 残留与两个残留 sidecar 进程处置（先证死再只结束进程树，不碰文件与 git）；上游 `agentask-relay` B45 commit + push（另一仓）；仓外仍在盘真实档引用清单（只登记不改）。
 
