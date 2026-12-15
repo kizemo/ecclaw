@@ -1,0 +1,5 @@
+docs/plan-relay-next42.md
+docs/relay.json
+launch-ecclaw.vbs
+resources/mcp/canvas-server.mjs
+src/logo_ec.psd

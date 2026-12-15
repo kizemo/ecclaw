@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C46 stage 1: evidence and design (Dabi AI 3.0.28 eight-area coverage matrix against ecclaw nine views; real capability inventory with source line numbers; help IA (chapters / full-text search / anchors / shortcut quick reference / FAQ); integration points and assertion impact; write set with sha256 baselines; probe-first plan; zero change to product code, suites, gates and git)",
+    "session_id": "e6d52e70-51cd-4bd8-9ba5-beae3295ebee",
+    "model": "MiniMax-M3.1-Flash",
+    "write_set": [
+      "docs/relay/stage-1-c46-inventory.md",
+      "docs/relay/c46-baseline-untracked.txt",
+      "docs/relay/c46-stage1-append.json",
+      "docs/relay/c46-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "artifact": "docs/relay/stage-1-c46-inventory.md"
+  }
+}
