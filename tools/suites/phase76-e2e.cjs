@@ -100,7 +100,7 @@ async function main() {
   })()`)
   check('状态栏含「内核」状态', /内核(已启动|未启动)/.test(status.text), status.text)
   check('状态栏含 MCP 27', status.text.includes('MCP 27'), status.text)
-  check('状态栏含 v0.1.0', status.text.includes('v0.1.0'), status.text)
+  check('状态栏含 v0.2.0', status.text.includes('v0.2.0'), status.text)
 
   // 3) 逐个活动栏项：视图必须真的切过去
   //    第一百零四阶段加固：① 每次重新 querySelector（不再复用整轮捕获的旧节点）
