@@ -146,3 +146,64 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File docs/relay/start-relay.ps1 `
 | 仓外仍在盘真实档引用清单 | **只登记不改** |
 | 是否补跑全量 L1 | **已在 C46 收尾时完成**（111/3460/0/5）⇒ C47 起手基线新鲜 |
 | `docs/AGENT-RELAY.md` 节号偏差 D-1 | **不在本链写集**（C46 环 4 已加一行偏差说明） |
+
+## 8. 激活会话补记（2026-12-15 · append-only）
+
+> 本节由起链前的**激活会话**追加，**不改写 §1–§7 任何既有内容**（§14 目标确认轮的 append-only 通道）。
+> 记录两件事：① §1.5 要求的 model 四处同步**已完成**；② 起链前置条件的实测状态。
+
+### 8.1 model 四处同步（已完成 · 起链前必做项）
+
+**当前 provider = MiniMax**（`CC_HAHA_TRACE_PROVIDER_NAME=MiniMax` · `ANTHROPIC_MODEL=MiniMax-M3.1-Flash`）；
+`ListSessionModels` 实测：`modelId=MiniMax-M3.1-Flash` / `providerName=MiniMax` / `isProviderDefault=true` / `isDefault=true`
+⇒ §1.5 要求「该 id 在当前 provider 下存在且为默认」**已实测通过**。
+§1.5 记录的 `deepseek-v4.1-flash-1017` 残值属**阿里云百炼** provider，**已被本次同步替换**（该段历史记录保留不改）。
+
+| # | 落点 | 同步结果 |
+|---|---|---|
+| 1 | `docs/relay/relay-runtime.json` 的 `spawn_command` | `-Model deepseek-v4.1-flash-1017` → **`-Model MiniMax-M3.1-Flash`** |
+| 2 | 同文件 note | 追加 `model_sync_2026_12_15`（记 provider、实测依据、四处同步范围）；`model_sync_2026_12_14_night` 等历史条目**一字未改** |
+| 3 | `docs/relay/next-relay-prompt.txt` 的起环行（completionRule 内记录的下一起环命令） | 同上替换；该文件命中 `.gitignore`（`docs/relay/next-relay-prompt*.txt`）⇒ **零 git 写**；启动器起链时会按 descriptor 重渲染本行 |
+| 4 | 起环命令本身 / 台账口径 | 起环命令的 `-Model` token 即 descriptor 的 `spawn_command`（**唯一权威源**，§4 末段）；台账侧：启动器 seed 的 `model_policy` 块写死在 `docs/relay/start-relay.ps1`（属 §3 禁止触碰清单，**不得改**），故**实际生效模型 = descriptor 的 `-Model` token**，每环的 `stage-N-done.json` 记录该环实际跑的模型 |
+
+**同步后的门禁实测（全绿，计数与 C46 基线一致 ⇒ 无需按铁律 23 重登记基线）**：
+
+- `node tools/relay-wiring-check.cjs` ⇒ `WIRING_CHECK action=ok checks=12`（**接线核查 8 由红转绿的前提**：descriptor 与 prompt 记录的起环命令必须逐字一致）
+- `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/relay-capture-encoding-selftest.ps1` ⇒ **PASS 215 / FAIL 0**
+- `node tools/relay-capture-encoding-selftest.cjs` ⇒ **PASS 231 / FAIL 0**
+- `node tools/relay-chain-guard.cjs --selftest` ⇒ **PASS 46 / 46**
+- 依据：capture 自测**从 descriptor 里读 `-Model` token**（`tools/relay-capture-encoding-selftest.ps1` M1i 组 / `.cjs` E12 组），**不硬编码模型 id** ⇒ 模型 id 随 provider 变动不会打红该门禁（沿用 C43 close-out 的 F7 结论）。
+
+### 8.2 起链前置条件实测（2026-12-15 · 激活会话）
+
+| 项 | 实测值 | 判据 |
+|---|---|---|
+| 链锁 | `LOCK_FREE`（`relay-lock.ps1 -Action status`） | 可起链 |
+| 在飞记录 | stage 1/2/3/4 **全部 `none`**（`relay-lock.ps1 -Action inflight-check -Stage N`） | 无 `stage_already_spawned_stale` 风险 |
+| 活台账 | `docs/relay.json` **不存在** | 启动器不会 exit 3（可 bootstrap） |
+| 工作树 | 仅 3 个链前遗留 untracked（`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`） | 维持原状（§6 第 4/5 项） |
+| git | `HEAD = f79f4ea`（C47 计划两笔 commit **本地未 push**） | push 属人工验收点，见 §8.3 |
+| L1 基线 | `docs/relay/l1-baseline-c46.md` = **111 套 / 3460 PASS / 0 FAIL / 5 SKIP** | 起手基线新鲜 |
+
+### 8.3 待人工裁决（起链前）
+
+1. **C47 主题本身**：§目标确认 的主题为**确认轮超时自动选中**（非用户明文裁决）⇒ 按 §14「一轮为限」，起链前须由用户确认主题；确认后把裁决原文**只追加**进本节。
+2. **`cb16afa` / `f79f4ea`（C47 计划两笔）+ 本节 8.1 的 `relay-runtime.json` 改动**是否 commit / push —— push 不在「代裁决」常驻授权内（全局铁律：push / 删数据 / 发布不在授权内）⇒ 须用户明文裁决。**未 push 的已跟踪改动会被链的写集机检读成基线漂移** ⇒ 建议起链前先 commit（push 可后置）。
+3. **上游 `agentask-relay` B45**（另一仓）：默认**只出清单、不动上游**；如需 commit / push 须另行明文授权。
+
+### 8.4 目标确认轮裁决（2026-12-15 · 激活会话 · B33 一轮）
+
+**裁决原文（自动选中，非人工键入）**：B33 目标确认轮的四个问题（主题 / 起链 / git 处置 / 上游 B45）提交后**界面超时自动选中**，选中项分别为：
+
+| 问 | 自动选中值 | 处置口径 |
+|---|---|---|
+| C47 主题 | **确认：画布宿主闭环** | 与 §目标确认 的原定案**一致**（原值即超时自动选中的第 1 项）⇒ 主题**未变**；按全局铁律《用户授权代裁决（确认轮超时 ≠ 裁决）》+ 用户「你来替我决策」的常驻授权，取**推荐值**定案，**如实登记为「超时自动选中」，不冒充人工裁决** |
+| 起链指令 | **现在起链（四环）** | 激活会话在**本项目内**（cwd = 仓库根）收到「推进 handoff §四」的明文指令（§四 第 1 项即「起 C47 链」）+ 本轮自动选中为「现在起链」⇒ 按 §A.1 的三项条件（项目内指令 + 启动器放行 + 拿到锁）起链；**起链前**已满足：§8.1 model 四处同步完成、§8.2 前置条件全绿 |
+| git 处置 | **commit + push origin main** | push 属人工验收点、不在常驻授权内；本轮以**自动选中=推荐值**执行，逐文件点名 add（禁 `-A` / `.`）；**如实登记为「超时自动选中」** |
+| 上游 B45 | **维持「只出清单，不动上游」** | 上游仓**零改动**（保守项，与前一轮裁决一致） |
+
+**确认后目标句（沿用 §目标确认 逐字单行，起链 `-Target` 用；无 ASCII 分号）**：
+
+> C47 = ecclaw 画布宿主闭环落地：以达笔AI 3.0.28 官方手册《19、无限画布》的七项核心功能为对照基准，环 1 只读取证并产出「画布选区 / 素材编码 / 会话画布绑定 / 结果回写」四段能力对照矩阵与 ecclaw 侧真实能力清单零改动，环 2 实施画布宿主侧的选区读取与媒体编码句柄与画布定位能力并把结果回写通路接到既有内置画布命令行与 loopback 桥上，产品码零新增依赖零新增 MCP 服务器且宿主 MCP 工具面恒 27，环 3 新增 GUI 套件并跑受影响族与门禁全表且门禁基线口径同步登记，环 4 落 README 5.197 与 task.md 第一百九十阶段、台账两笔 patch 收官 status=done 并释放锁，链内零 git 写，commit 与 push 交人工。
+
+**边界声明**：本节记录的是**界面超时自动选中**的结果，**不是人工键入的裁决原文**；若用户事后对主题或 git 处置有不同意见，改本文件并重定 §2（append-only，不改写 §1–§7）。
