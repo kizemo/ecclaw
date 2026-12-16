@@ -18,7 +18,8 @@
     STARTING   the current stage is already done and the next link has not
                adopted yet
     DEAD       the in-flight gate says the attempt is not alive any more
-    SUSPECT    the attempt just died, the grace polls are not over yet
+    SUSPECT    the attempt just died, the grace polls are not over yet, or it is
+               only quiet (weak evidence, not proven dead) and a human decides
     IDLE       the chain is running but no attempt of this stage was ever claimed
 
   Every poll writes one WATCH line to stdout and appends the same line to the
@@ -431,8 +432,18 @@ try {
       $gate = Invoke-Gate @('-Action', 'inflight-check', '-Stage', [string]$stageNo)
       $gateCode = $gate.Code
       if ($gateCode -eq 5) {
-        $state = 'RUNNING'
-        $reason = 'inflight_live'
+        if ($gate.Text -match 'SPAWN_INFLIGHT suspect') {
+          # Weak evidence only: the attempt is quiet but not proven dead. A long
+          # test batch keeps quiet while it works, so this state must never be
+          # escalated to DEAD here - that would kill a live batch. The gate
+          # itself turns the attempt into a dead one once it passes the hard
+          # ceiling of the attempt. (B46)
+          $state = 'SUSPECT'
+          $reason = 'inflight_suspect'
+        } else {
+          $state = 'RUNNING'
+          $reason = 'inflight_live'
+        }
       } elseif ($stageStatus -eq 'done') {
         $state = 'STARTING'
         $reason = 'stage_done_awaiting_next_link'

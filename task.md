@@ -4946,3 +4946,46 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **诚实清单**：**全量 L1 复跑不是「全绿」** —— `phase3p` 仍是**唯一红点**（如实登记，**未回退产品、未削弱断言**）；**未跑真站族套件**（`phase3s` / `phase3q`，铁律 3）⇒ 基线不代表真站行为；本链只落地**四段能力**，达比《19、无限画布》七项中的其余项**未对齐**（对照矩阵见环 1 产物）；`resources/mcp/canvas-server.mjs` / `launch-ecclaw.vbs` / `src/logo_ec.psd` 三件**链前遗留 untracked 保持不提交不删**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）· 零新增依赖 · MCP 恒 27 · 9223 全程未碰。
 - **交付**：`electron/main/canvas/selection.ts`（新增）· `electron/shared/types.ts` · `electron/preload/index.ts` · `electron/main/canvas/{service,index,media}.ts` · `electron/main/host-bridge.ts` · `resources/canvas/canvas-tool.mjs` · `resources/skills/canvas/SKILL.md` · `src/views/Canvas.tsx` · `src/api.ts` · `tools/suites/phase190-e2e.cjs`（新增套件）· `tools/run-gui-suites.cjs`（SELF 登记）· `docs/relay/c47-gate-baseline.md` · `docs/relay/stage-{1,2,3,4}-c47-inventory.md` · `docs/relay/c47-stage{1,2,3,4}-*.json`（台账 patch）· `docs/relay/l1-baseline-c47.md` · `docs/plan-relay-next43.md` · `docs/AGENT-RELAY.md`（一行偏差说明）· README §5.197 + §8 + 目录行（189→190）· 本阶段。
 - **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；② 活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy）；③ `phase3p` 唯一红点的修法裁决；④ 三件链前遗留 untracked 保持不提交不删；⑤ 上游 `agentask-relay` B45 commit + push（另一仓）。
+
+## 第一百九十一阶段（2026-12-16 · 接力 C48 链 Stage 1–4）：ecclaw 跑批环境隔离与 L1 基线归零 ✅ 已收尾（四环全 done · 门禁全绿）
+
+- **环 1（取证 · 零改动）**：逐族核对跑批器四族（`SELF` / `ISOLATED` / `FIXTURE` / `REAL`）对**真实 profile 状态**的真实依赖，判定 `phase3p` 的唯一红点来自「跑批实例与用户交互端实例**共用同一份 user-data-dir**」⇒ 产出 **phase3p 迁族判定清单**与**验收判据表** + 写集备份清单（逐件 sha256）。全环**零改动**。产物 `docs/relay/stage-1-c48-inventory.md`。
+- **环 2（实施 · 唯一产品码改动）**：把 `phase3p` 从 `REAL` 族迁到**专用隔离 profile 实例族**（落点 `FIXTURE_INSTANCES` —— **不是** `ISOLATED`，后者是共享实例，进去等于没隔），同步注入 `ECCLAW_USERDATA_DIR` 与 **MCP 宿主桥**两参 ⇒ 套件**自带隔离 user-data**（`C:/Temp/ecclaw-verify/l1-fixture-phase3p-userdata`，实例端口 9247、宿主桥端口 61594），单跑 **44 断言全绿**。产品码改动**仅** `tools/run-gui-suites.cjs`（**+47 −6**，4 hunk）；套件文件 `tools/suites/phase3p-e2e.cjs` **字节未改**（sha256 `1568d781…`）⇒ **不回退产品 · 不削弱断言**。产物 `docs/relay/stage-2-c48-inventory.md`。
+- **环 3（验收 · 红点归零）**：**全量 L1 跑批** ⇒ **112 套 / 3507 PASS / 0 FAIL / 5 SKIP（红点归零）**（run dir `C:/Temp/ecclaw-verify/runs/2026-12-16T03-41-10-476Z-446864`，约 39 分钟）；换写新基线 `docs/relay/l1-baseline-c48.md`（`l1-baseline-c46/c47.md` **零改动**）；门禁全表 13 项复跑并**逐项登记计数变化来源**。**两笔已登记的计数变化**：① **FAIL 1 → 0** = `phase3p` 红点转绿，来源 = 迁族带来的隔离 user-data（A/B 对照坐实：只换 user-data-dir ⇒ 隔离 **44/0** · 默认 **44/1**，推翻「落盘窗口」假设）；② **断言总数 3508 → 3507（−1）** = `phase3p-e2e.cjs:213-217` 的**条件断言**（「上一轮遗留的测试 profile 已清掉」）在隔离 user-data 下**未执行**（隔离 user-data 每次跑批被 `launch-sandbox-instance.cjs` 的 `resetTempDir` 重置）⇒ **断言文本未改**，该**覆盖缺口原样留人工裁决**。产物 `docs/relay/stage-3-c48-inventory.md`。
+- **环 4（门禁全绿与收尾）**：门禁全表 **13 项串行复跑逐项全绿** —— capture `.ps1` **215/0** · `.cjs` **231/0** · PS 解码 **35/0** · fixture-guard **52/0** · GUI 自测 **162/0** · regress-diff **185/0** · chain-guard **46/46** · wiring-check **`action=ok checks=12`** · `pnpm typecheck` **RC 0** · `pnpm build` **RC 0** · MCP 工具面 **27**（`canvas_*` **0**）· 9223 监听 **0** · doctor **`ok findings=0`**（环 3 那条 `dangling findings=1` 属跑批期时长的**在飞记录年龄假阳性**，本环不复现）；台账经闸门**两笔 patch** 收官（`status=done` · `current_stage=5 > max_stages=4` = **完成信号不是故障** · `next_session_id` 清空）· 链锁释放 · **未起第 5 环**（末环 completionRule 按 C38 先例，`docs/relay/next-relay-prompt.txt` **零改动**保留「then start the next link with」行）。产物 `docs/relay/stage-4-c48-inventory.md`。
+- **诚实清单**：**条件断言的覆盖缺口**（环 3 登记项，本链**不裁决**）；**真实 profile 的三处既有副作用**（宿主桥被 REAL 族实例覆盖 / `ecclaw-settings.json` **+672 B** / phase96 分区 **+3**）—— 属既有类别、**非本链引入**，原样交人工；**未跑真站族套件**（`phase3s` / `phase3q`，铁律 3）⇒ 本基线**不代表真站行为**；本链**只做环境隔离**，未改任何登录态 / 持久化语义；`resources/mcp/canvas-server.mjs` / `launch-ecclaw.vbs` / `src/logo_ec.psd` 三件**链前遗留 untracked 保持不提交不删**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）· 零新增依赖 · MCP 恒 27 · 9223 全程未碰。
+- **交付**：`tools/run-gui-suites.cjs`（**唯一产品码改动**，+47 −6）· `docs/plan-relay-next44.md` · `docs/relay/l1-baseline-c48.md` · `docs/relay/stage-{1,2,3,4}-c48-inventory.md` · `docs/relay/c48-stage{1,2,3,4}-*.json`（台账 patch）· `docs/relay.json`（活台账）· README §5.198 + §8 + 目录行（190→191）· 本阶段。
+- **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；② 活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy，否则下一链 `start-relay.ps1` exit 3）；③ **两个开放项裁决**（条件断言覆盖缺口 · 真实 profile 三处既有副作用）；④ 建议重启交互端 ecclaw 实例（跑批覆盖过真 profile 宿主桥，属既有类别）；⑤ **真站族验证**（`phase3s` / `phase3q`）属**人工在场**项；⑥ 三件链前遗留 untracked 保持不提交不删；⑦ 上游 `agentask-relay` B45 commit + push（另一仓，本链对其**零写**）。
+
+## 接力装置修复 B46（2026-12-16 · 不占阶段号）：在飞台账判活缺陷（长跑批误判 stale + 刚 claim 的双写窗口）
+
+- **缺陷**（`docs/relay/relay-lock.ps1` 的 `Test-AttemptLive`）：attempt 的 `pid` 恒为 0（没人给 `inflight-record` 传 `-ProcId`）⇒ 判活**退回按 output 文件 mtime 年龄**（阈值 1800 s）。两个方向的错：① **长跑批期间 output 文件不再被写** ⇒ 跑超 30 分钟的**活** attempt 被误判 `stale` ⇒ doctor 报假阳性 `dangling findings=1 / stage_session_dead`（C48 环 3 实测坐实），且人会被误导去清**活着的**在飞记录（双写风险面）；② **刚 claim、output 文件还没建**的 attempt 同样被判 `stale` ⇒ 第二个驱动可 claim 同一阶段 ⇒ **双写风险窗口**。
+- **修法**：新增 `$inflightHardSeconds = 7200`（2 h 硬上限）；`Test-AttemptLive` 在「output 文件缺失 / 长时间不移动」时**回落 attempt 自身的 `started_at` 年龄硬上限**（≤ 2 h 判活，> 2 h 判 stale）⇒ 两个方向都由 `started_at` 兜住。
+- **同步**：上游真源 `agentask-relay/tool/templates/relay-lock.ps1` + 镜像 `device/relay-lock.ps1` + ecclaw 装置副本 `docs/relay/relay-lock.ps1` **三份逐字一致**（sha256 `E8DB5F8686E7…`）；上游 `tool/SKILL.md` 与 `protocol/AGENT-RELAY.md`（+ `tool/templates/AGENT-RELAY.md` 镜像）补判活口径说明（两份镜像 sha `35E0330915D1…`）。**全程零 git 写。**
+- **验证**：`C:\Temp\ecclaw-verify\b46-probe2.ps1` 六场景全符合 —— 长跑批静默 60 min（修复前 stale → 现在 live）· 无 output 文件且 attempt 才起 1 h（修复前 stale → 现在 live）· 超 2 h 硬上限仍 stale · 终态 attempt 仍 none。
+- **诚实清单**：attempt 仍**无 pid**（cc-haha CLI 会再 fork sidecar，driver 拿不到 sidecar pid）⇒ 判活仍以年龄为主，根治需上游另议；**不自动放行 stale**（清活着的在飞记录 = 双写口子，仍要人工拿证据判断）；**上游未做真链实跑**、**未 commit / 未 push**（B45 + B46 一并交 agentask-relay 项目执行方）。
+### B46 终版（2026-12-16 13:58 · 判活三态 · 不占阶段号）
+
+- **缺陷**：`relay-lock.ps1` 判活只有布尔口径（pid=0 ⇒ 只看 output 文件年龄 1800 s）⇒ ① 活着的长跑批被判死（doctor 假阳性 `stage_session_dead`，C48 环 3 坐实）；② 刚 claim、output 文件还没建的 attempt 被判死 ⇒ 第二个驱动可 claim 同 stage（双写窗口）。
+- **终版修法**：判活改**三态** `live` / `suspect` / `dead`，新增 `$inflightHardSeconds = 7200`（2 h 硬上限，以 attempt 的 `started_at` 为准）。
+  - 闸门：`live` 与 `suspect` **都阻断**（`live` → `SPAWN_REFUSED` exit 5；`suspect` → `SPAWN_INFLIGHT suspect` exit 5）；只有 `dead` 才 `SPAWN_INFLIGHT stale` exit 3（人工 `inflight-clear`）。
+  - 看门狗：`suspect` ⇒ `WATCH state=SUSPECT`，**不升级为 DEAD**（自造回归已修：升级会误杀活着的长跑批）；`dead` ⇒ 死链收尾四步。
+- **同步**：`agentask-relay/tool/templates/relay-lock.ps1`（真源）· `device/relay-lock.ps1` · `tool/templates/relay-watch.ps1` · `device/relay-watch.ps1` · `tool/SKILL.md` · `protocol/AGENT-RELAY.md` · `tool/templates/AGENT-RELAY.md`（两份镜像逐字一致）· `scripts/selftest.ps1`（b43/b44 fixture 改按 attempt 年龄 + 新增 9 条断言）· `MANIFEST.txt`（已刷新，verdict=PASS）；ecclaw 侧 `docs/relay/relay-lock.ps1`（与真源逐字一致 sha `61A2C58C75DB`）· `docs/relay/relay-watch.ps1`。
+- **证据**：上游全量自测 2026-12-16 13:58 ⇒ `SUITE_END pass=713 fail=0`（exit 0，根 `agentask-relay-selftest\20261216-135255`）；ecclaw 侧 `tools/relay-chain-guard.cjs --selftest` ⇒ 46/46 PASS。
+- **诚实清单**：attempt 的 `pid` 仍恒为 0（cc-haha CLI 再 fork sidecar，driver 拿不到 sidecar pid）⇒ 判活仍以年龄为主；**不自动放行 stale / suspect**；未在真实接力链上实跑；suspect 的自动升级路径刻意留空（2 h 硬上限是唯一升级口）；**全程零 git 写** ⇒ 与 B45 一并交 agentask-relay 项目执行方 commit/push。
+## 2026-12-16 16:10 · C49 起环装置「进程退出即收工」（ecclaw 侧）
+
+- `tools/relay-supervisor.cjs`：spawnSync → 异步 spawn，**以子进程 exit 收工**（close 先到即收；否则静默宽限 3 s），收工时 destroy 两条流（否则被握住的管道把本进程吊住 ⇒ 老 bug 复现）。
+- `docs/relay/relay-spawn.ps1`：`Invoke-CapturedProcess` 加 `$proc.HasExited` + 静默宽限 3 s ⇒ 子进程退出即收尾，不再死等管道 EOF。
+- 根因：supervisor 等 EOF ⇒ 环 4 假链永挂（SPAWN_EXIT 已写、驱动已退、supervisor 仍活）；驱动等 EOF ⇒ 环 1/2/3 卡死（输出只有 701 B 头、无 SPAWN_EXIT）。共因 = 孙进程（sidecar 的 worker）握住管道写端。
+- 探针：假链 3.99 s 收工、驱动 3.6 s 收工（孙进程当时 ALIVE）；门禁 46/46 · 231/0 · 35/0 · wiring ok。
+- 未做（见 handoff §4）：链接级墙钟上限 · attempt 硬死亡证据（pid 恒 0）· 闸门自动接管 dead（走上游移交单 §9）。
+- 交接件：`handoff-ecclaw-relay-supervisor-exit-fix-2026-12-16.md`。
+## 2026-12-16 17:00 · C49 增量：attempt 记录写子进程 pid（开放项 2 落地）
+
+- `docs/relay/relay-spawn.ps1`：`Invoke-CapturedProcess` 加 `OnProcessStart` 回调 + 结果 `ProcId`；孩子刚起来就把 pid 写进 attempt（`inflight-record -ProcId`，**不改 state**）。
+- 目的：闸门第一次拿到「这个 attempt 的进程在不在」的硬证据 ⇒ C48 假红（活的长跑批被判死）的根被除掉一半。
+- 探针（真装置副本 + 假仓）：回调 pid == 孩子真 pid；孙子握管道仍 alive；elapsed 5.6 s（C49 收工口径未破）；**带 pid 且进程在 ⇒ live（硬证据）**；不写 pid ⇒ suspect；**pid 在但进程没了 ⇒ 仍 suspect，不是 dead**。
+- 门禁：46/46 · 231/0 · 35/0 · wiring ok 12 · PARSE_OK。
+- **未根治**：「驱动被杀 ⇒ attempt 停在 starting ⇒ 挡死新链」仍需人工 clear；要根治需闸门加「pid>0 且进程不在 ⇒ dead」分支（语义变更，待裁决）。**未做真链验证 · 零 git 写**。
+- 交接件：`handoff-ecclaw-relay-attempt-pid-2026-12-16.md`（指针：`prompt-relay-c49-next.md`）。

@@ -81,6 +81,11 @@ param(
   [string]$LockPath = '',
   [string]$Nonce = '',
   [int]$ProcId = 0,
+  # The pid of the driver that STARTED the runtime. Together with the pid of
+  # the runtime process itself it is the hard evidence that an attempt is
+  # really gone: when both are gone, no writer is left for that stage and
+  # nobody is left who could close the attempt. (B49)
+  [int]$DriverPid = 0,
   [string]$Note = '',
   # In-flight bookkeeping (B43). The attempt id names one recorded attempt of
   # one stage, the state is starting/running/finished/failed/cleared and the
@@ -114,6 +119,11 @@ $inflightLockPath = Join-Path $lockDir '.spawn-inflight.lock'
 # An attempt whose output has not moved for this long is called stale. A stale
 # attempt is NOT retried automatically: the gate refuses it and a human decides.
 $inflightStaleSeconds = 1800
+# The age of the output file is a weak signal: a long running attempt keeps
+# quiet while it works, so a healthy attempt of a long batch looks old. The
+# hard ceiling is the last resort: only past it an attempt without a process
+# is called dead. (B46)
+$inflightHardSeconds = 7200
 $bootstrapHolderPrefix = 'start-relay:'
 # The ttl has to outlast the longest atomic action of one link. A test run that
 # takes 35 minutes outlived the old 30 minute ttl, and the lock expired
@@ -294,28 +304,82 @@ function Get-AttemptStage([object]$Attempt) {
   return 0
 }
 
-# An attempt is alive when its process is still there, or when its output file
-# is still being written and carries no end marker. Everything else is stale.
-function Test-AttemptLive {
+# The liveness of an attempt has three states (B46).
+#   live    hard evidence that it is running: its process is there, or its
+#           output file moved recently and carries no end marker.
+#   suspect weak evidence only: the output file is missing or stopped moving,
+#           but the attempt itself is younger than the hard ceiling. A long
+#           test batch keeps quiet while it works, so this state must not be
+#           read as death (that once made the doctor report a false
+#           "stage_session_dead" on a live chain).
+#   dead    hard evidence that it is gone: a terminal state, an end marker in
+#           the output file, or the hard ceiling is passed.
+# The proof that an attempt is really gone (B49). It needs TWO pids: the
+# process of the runtime that the driver started, and the driver itself. When
+# both are gone, no writer is left for that stage and nobody is left who could
+# close the attempt. One missing pid is NOT a proof: the runtime of cc-haha can
+# exit while its worker keeps running, and the worker is the one that writes.
+function Get-AttemptDeathProof([object]$Attempt) {
+  $runtimePid = 0
+  if (-not [int]::TryParse([string]$Attempt.pid, [ref]$runtimePid)) { $runtimePid = 0 }
+  $driverPid = 0
+  if (-not [int]::TryParse([string]$Attempt.driver_pid, [ref]$driverPid)) { $driverPid = 0 }
+  if ($runtimePid -le 0 -or $driverPid -le 0) { return '' }
+  if ($null -ne (Get-Process -Id $runtimePid -ErrorAction SilentlyContinue)) { return '' }
+  if ($null -ne (Get-Process -Id $driverPid -ErrorAction SilentlyContinue)) { return '' }
+  return 'runtime_and_driver_processes_gone'
+}
+
+function Get-AttemptLiveness {
   param($Attempt, [DateTimeOffset]$Now)
   $state = [string]$Attempt.state
-  if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { return $false }
+  if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { return 'dead' }
   $procId = 0
   if ([int]::TryParse([string]$Attempt.pid, [ref]$procId) -and $procId -gt 0) {
-    if ($null -ne (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { return $true }
+    if ($null -ne (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { return 'live' }
+    # The runtime process is gone, but the driver that started it may still be
+    # there, and the driver is the one that closes the attempt. It is alive,
+    # so the attempt is alive.
+    $driverPid = 0
+    if ([int]::TryParse([string]$Attempt.driver_pid, [ref]$driverPid) -and $driverPid -gt 0) {
+      if ($null -ne (Get-Process -Id $driverPid -ErrorAction SilentlyContinue)) { return 'live' }
+    }
   }
+  # Both the runtime process and the driver are gone: the death of this attempt
+  # is a fact and not a guess. This check sits BEFORE the age rules on purpose:
+  # an attempt whose driver was killed a minute ago still has a fresh output
+  # file, and the age rule would call that live. (B49)
+  if ((Get-AttemptDeathProof -Attempt $Attempt) -ne '') { return 'dead' }
   $outFile = [string]$Attempt.output_file
   if (-not [string]::IsNullOrWhiteSpace($outFile) -and (Test-Path -LiteralPath $outFile -PathType Leaf)) {
     try {
       $text = [IO.File]::ReadAllText($outFile)
-      if ($text -match 'SPAWN_EXIT') { return $false }
+      if ($text -match 'SPAWN_EXIT') { return 'dead' }
       $stamp = [DateTimeOffset]$((Get-Item -LiteralPath $outFile).LastWriteTime)
       $age = ($Now - $stamp).TotalSeconds
-      if ($age -ge 0 -and $age -le $inflightStaleSeconds) { return $true }
+      if ($age -ge 0 -and $age -le $inflightStaleSeconds) { return 'live' }
     } catch {
     }
   }
-  return $false
+  # The output file is missing, or it did not move for a while. That alone
+  # does not prove death: an attempt keeps quiet while it works, and its output
+  # file does not exist yet in the first moments. The hard ceiling of the
+  # attempt itself is the last resort. (B46)
+  $startedAt = [DateTimeOffset]::MinValue
+  if ([DateTimeOffset]::TryParse([string]$Attempt.started_at, [ref]$startedAt)) {
+    $runAge = ($Now - $startedAt).TotalSeconds
+    if ($runAge -ge 0 -and $runAge -le $inflightHardSeconds) { return 'suspect' }
+  }
+  return 'dead'
+}
+
+# A live or suspect attempt blocks a second writer of its stage: a false
+# "dead" opens the door to two writers, a false "live" only makes a human
+# look twice. (B46)
+function Test-AttemptLive {
+  param($Attempt, [DateTimeOffset]$Now)
+  $liveness = Get-AttemptLiveness -Attempt $Attempt -Now $Now
+  return ($liveness -ne 'dead')
 }
 
 # The attempt that blocks this stage (or this session id). A terminal attempt
@@ -681,10 +745,20 @@ switch ($Action) {
       Write-Host "SPAWN_INFLIGHT none stage=$Stage sid=$SessionId path=$inflightPath"
       exit 0
     }
-    if (Test-AttemptLive -Attempt $hit -Now $now) {
+    $liveness = Get-AttemptLiveness -Attempt $hit -Now $now
+    if ($liveness -eq 'live') {
       $why = Get-BlockingReason -Attempt $hit -StageNo $Stage -Session $SessionId
       Write-Host "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at)"
       exit 5
+    }
+    if ($liveness -eq 'suspect') {
+      Write-Host "SPAWN_INFLIGHT suspect stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at) hint=the_attempt_is_quiet_but_not_proven_dead_a_human_decides"
+      exit 5
+    }
+    $proof = Get-AttemptDeathProof -Attempt $hit
+    if ($proof -ne '') {
+      Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) reason=$proof hint=the_previous_attempt_is_provably_dead_a_new_claim_takes_the_stage_over"
+      exit 3
     }
     Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear"
     exit 3
@@ -723,6 +797,22 @@ switch ($Action) {
       $doc = Get-InflightDoc
       $hit = Find-BlockingAttempt -Doc $doc -StageNo $Stage -Session $SessionId
       if ($null -ne $hit) {
+        # Hard evidence of death: the runtime process AND the driver that
+        # started it are both gone. No writer is left for that stage, and
+        # nobody is left who could close the attempt either, so the new attempt
+        # takes the stage over. The abandoned attempt stays in the ledger as
+        # history with its own end marker and the reason it was closed. (B49)
+        $proof = Get-AttemptDeathProof -Attempt $hit
+        if ($proof -ne '') {
+          $hit.state = 'cleared'
+          $hit.ended_at = $now.ToString('o')
+          $hit.ended_by = 'gate:auto-clear:' + $proof
+          Save-InflightDoc -Doc $doc
+          $claimLines += "SPAWN_INFLIGHT_AUTO_CLEARED attempt=$([string]$hit.attempt_id) stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) reason=$proof"
+          $hit = $null
+        }
+      }
+      if ($null -ne $hit) {
         if (Test-AttemptLive -Attempt $hit -Now $now) {
           $why = Get-BlockingReason -Attempt $hit -StageNo $Stage -Session $SessionId
           $claimLines += "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at)"
@@ -738,6 +828,7 @@ switch ($Action) {
           stage       = $Stage
           session_id  = $SessionId
           pid         = 0
+          driver_pid  = 0
           started_at  = $now.ToString('o')
           ended_at    = ''
           state       = 'starting'
@@ -781,6 +872,10 @@ switch ($Action) {
     }
     if (-not [string]::IsNullOrWhiteSpace($State)) { $target.state = $State }
     if ($ProcId -gt 0) { $target.pid = $ProcId }
+    # The pid of the driver is written with Add-Member: a record that was made
+    # before this key existed has no such property, and a plain assignment to a
+    # missing property of a record that came from JSON is an error.
+    if ($DriverPid -gt 0) { Add-Member -InputObject $target -MemberType NoteProperty -Name driver_pid -Value $DriverPid -Force }
     if (-not [string]::IsNullOrWhiteSpace($OutputFile)) { $target.output_file = $OutputFile }
     if ($State -eq 'finished' -or $State -eq 'failed' -or $State -eq 'cleared') {
       $target.ended_at = $now.ToString('o')

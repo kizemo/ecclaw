@@ -1066,6 +1066,31 @@ function main() {
     check('K', 'workbench renders the app placeholder with 未接线',
       wbSrc.includes('wb-apps') && wbSrc.includes('未接线'))
   }
+  // ---- E14: 死证据与 pid 记录（B49 · 只增断言） --------------------------------
+  // 装置的两条新语义被钉死：
+  //   1. attempt 记录里必须能同时出现「运行时进程 pid」与「驱动 pid」；
+  //   2. 判活里的死证据检查必须排在「按 output 文件年龄猜活落」的规则**之前**
+  //      —— 被杀死的驱动留下的 output 文件还很新，年龄规则会把它当成活的；
+  //   3. 闸门在拿到硬证据时自动接管该阶段（留痕），不把新链挡死。
+  {
+    const g = 'E14'
+    const lockSrc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'relay', 'relay-lock.ps1'), 'utf8')
+    const driverSrc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'relay', 'relay-spawn.ps1'), 'utf8')
+    check(g, '闸门接受驱动 pid（-DriverPid）并写进 attempt 记录',
+      lockSrc.includes('[int]$DriverPid = 0') && lockSrc.includes('-Name driver_pid'), '')
+    check(g, '闸门有死证据判据（运行时进程与驱动都没了）',
+      lockSrc.includes('function Get-AttemptDeathProof') && lockSrc.includes('runtime_and_driver_processes_gone'), '')
+    const iProof = lockSrc.indexOf("if ((Get-AttemptDeathProof -Attempt $Attempt) -ne '') { return 'dead' }")
+    const iAge = lockSrc.indexOf("$inflightStaleSeconds) { return 'live' }")
+    check(g, '死证据检查排在年龄规则之前（被杀的驱动留下的新鲜 output 不算活）',
+      iProof >= 0 && iAge > iProof, 'proof=' + iProof + ' age=' + iAge)
+    check(g, '闸门在硬证据下自动接管该阶段并留痕',
+      lockSrc.includes('SPAWN_INFLIGHT_AUTO_CLEARED') && lockSrc.includes('gate:auto-clear:'), '')
+    check(g, '驱动把运行时 pid 与驱动 pid 一起写进 attempt',
+      driverSrc.includes('-ProcId $ChildPid -DriverPid $PID'), '')
+    check(g, '驱动的捕获在孩子刚起来时就拿到 pid',
+      driverSrc.includes('[scriptblock]$OnProcessStart = $null') && driverSrc.includes('$result.ProcId = [int]$proc.Id'), '')
+  }
   console.log('')
   console.log('=== 自测结果：PASS ' + passCount + ' / FAIL ' + failures.length)
   if (failures.length) {

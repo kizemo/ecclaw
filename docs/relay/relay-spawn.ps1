@@ -161,9 +161,14 @@ function Invoke-CapturedProcess {
   param(
     [string]$FilePath,
     [string[]]$Arguments,
-    [string]$WorkingDirectory = ''
+    [string]$WorkingDirectory = '',
+    # Called with the pid of the child right after it started. The driver uses
+    # it to write the pid of the process it launched into the attempt of the
+    # stage, so that the gate can PROVE that the attempt is alive instead of
+    # guessing it from the age of the output file (B46/B49).
+    [scriptblock]$OnProcessStart = $null
   )
-  $result = [pscustomobject]@{ Ok = $false; Lines = @(); ExitCode = 0; Error = '' }
+  $result = [pscustomobject]@{ Ok = $false; Lines = @(); ExitCode = 0; Error = ''; ProcId = 0 }
   if ([string]::IsNullOrWhiteSpace($FilePath)) { $result.Error = 'file_path_empty'; return $result }
   $leaf = [IO.Path]::GetExtension($FilePath).ToLowerInvariant()
   if ($leaf -eq '.cmd' -or $leaf -eq '.bat') {
@@ -187,6 +192,14 @@ function Invoke-CapturedProcess {
     foreach ($a in @($Arguments)) { [void]$psi.ArgumentList.Add([string]$a) }
     $proc.StartInfo = $psi
     [void]$proc.Start()
+    # The pid of the child is known right here, while the child is still
+    # running. It is handed to the caller before the first byte is read, so a
+    # caller that wants to record the pid does not have to wait for the run to
+    # end to learn it.
+    $result.ProcId = [int]$proc.Id
+    if ($null -ne $OnProcessStart) {
+      try { & $OnProcessStart ([int]$result.ProcId) } catch { }
+    }
   } catch {
     $result.Error = $_.Exception.Message
     try { $proc.Dispose() } catch { }
@@ -203,15 +216,28 @@ function Invoke-CapturedProcess {
   $errTask = $null
   $outDone = $false
   $errDone = $false
+  # The end of the child process is the end of the run. The end of the pipe is
+  # NOT: the sidecar spawns the worker and the worker can hold the write end of
+  # the pipe long after the child itself is gone, so the "read until EOF" rule
+  # hung the driver forever and left the attempt of the stage open (C49). The
+  # bytes the child wrote are already in the pipe when it exits, so the pipe is
+  # drained for a short idle grace after the exit and then the capture ends.
+  $drainIdleSeconds = 3
+  $lastDataAt = Get-Date
+  $childExited = $false
   try {
     $outTask = $proc.StandardOutput.BaseStream.ReadAsync($outBuf, 0, $outBuf.Length)
     $errTask = $proc.StandardError.BaseStream.ReadAsync($errBuf, 0, $errBuf.Length)
     while (-not ($outDone -and $errDone)) {
+      if (-not $childExited) {
+        try { $childExited = $proc.HasExited } catch { $childExited = $false }
+      }
       if (-not $outDone -and $outTask.IsCompleted) {
         $n = [int]$outTask.Result
         $outTask = $null
         if ($n -gt 0) {
           Add-CapturedChunk -Chunk $outBuf -Count $n -Pending $outPending -Sink $sink -Counter $counter
+          $lastDataAt = Get-Date
           $outTask = $proc.StandardOutput.BaseStream.ReadAsync($outBuf, 0, $outBuf.Length)
         } else { $outDone = $true }
       }
@@ -220,8 +246,13 @@ function Invoke-CapturedProcess {
         $errTask = $null
         if ($n -gt 0) {
           Add-CapturedChunk -Chunk $errBuf -Count $n -Pending $errPending -Sink $sink -Counter $counter
+          $lastDataAt = Get-Date
           $errTask = $proc.StandardError.BaseStream.ReadAsync($errBuf, 0, $errBuf.Length)
         } else { $errDone = $true }
+      }
+      if ($childExited) {
+        $idle = ((Get-Date) - $lastDataAt).TotalSeconds
+        if ($idle -ge $drainIdleSeconds) { break }
       }
       if (-not ($outDone -and $errDone)) { Start-Sleep -Milliseconds 5 }
     }
@@ -580,6 +611,33 @@ function Close-Attempt([string]$AttemptState) {
   }
 }
 
+# The pid of the runtime process is written into the attempt of the stage as
+# soon as the child exists, not when the run ends. Without it the attempt
+# carries pid=0 and the gate can only guess liveness from the age of the
+# output file: a long test batch stays quiet while it works, so a live attempt
+# looked dead and the doctor reported a false "stage_session_dead" (B46).
+#
+# The pid written here is the process THIS driver started (the cc-haha sidecar
+# process). The worker of the link is a grandchild of it and its pid is not
+# reachable from here; the sidecar process is the one that is worth watching.
+# The gate already knows what to do with a pid (a process with that pid is
+# alive => the attempt is alive), it was simply never fed one.
+function Record-AttemptChildPid([int]$ChildPid) {
+  if ($ChildPid -le 0) { return }
+  if ($inflightAttemptId -eq '') { return }
+  if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) { return }
+  try {
+    & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action inflight-record -AttemptId $inflightAttemptId -ProcId $ChildPid -DriverPid $PID -SessionId $inflightSessionId | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+      Say ("SPAWN_INFLIGHT_PID attempt=" + $inflightAttemptId + " pid=" + $ChildPid + " driver_pid=" + $PID)
+    } else {
+      Say ("WARN reason=attempt_pid_not_recorded attempt=" + $inflightAttemptId + " pid=" + $ChildPid)
+    }
+  } catch {
+    Say ("WARN reason=attempt_pid_not_recorded attempt=" + $inflightAttemptId + " pid=" + $ChildPid + " error=" + $_.Exception.Message)
+  }
+}
+
 # A headless link cannot answer a question, and a question nobody answers turns
 # into a multi-minute stall in the middle of a stage.
 #
@@ -910,7 +968,7 @@ try {
   # C28: the output is captured byte faithfully. The old form read the child
   # bytes through the console code page of this host (936), which turned every
   # CJK character into mojibake before it reached the output file.
-  $runtimeCapture = Invoke-CapturedProcess -FilePath $exeCmd.Source -Arguments $cmdArgs -WorkingDirectory $WorkspaceDir
+  $runtimeCapture = Invoke-CapturedProcess -FilePath $exeCmd.Source -Arguments $cmdArgs -WorkingDirectory $WorkspaceDir -OnProcessStart { param($childPid) Record-AttemptChildPid ([int]$childPid) }
   if ($runtimeCapture.Ok) {
     $outLines = $runtimeCapture.Lines
     $runExit = $runtimeCapture.ExitCode
@@ -926,6 +984,11 @@ try {
       [Console]::OutputEncoding = $prevConsoleEncoding
     }
     $runExit = $LASTEXITCODE
+    # The pid of the runtime process is not reachable on this route, so the
+    # attempt keeps pid=0 and the gate falls back to the age of the output
+    # file. Said out loud, because the difference matters when a stage runs
+    # longer than the freshness window of that file.
+    Say ('WARN reason=attempt_pid_unavailable action=fallback_capture note=the_gate_judges_liveness_from_the_output_file_age')
   }
 } catch {
   Release-PreAdoptedLock

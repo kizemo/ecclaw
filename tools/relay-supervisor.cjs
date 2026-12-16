@@ -40,6 +40,14 @@
  * positive override is available through --driver-timeout-ms (tests and the
  * manual escape hatch); an explicit zero is the same shape as the default.
  *
+ * End of the run (C49): the run ends with the EXIT of the driver process,
+ * never with the end of the pipe. The pipe of a finished driver can stay open
+ * forever, because the sidecar spawns the worker and the worker can hold the
+ * write end of the pipe long after the driver itself is gone. Waiting for the
+ * end of the file kept a finished chain alive in the background as a fake
+ * link; the bytes the driver wrote are already in the pipe when it exits, so
+ * nothing is lost by ending the run there.
+ *
  * CLI:
  *   node tools/relay-supervisor.cjs [ --spawn-script <abs> ] [ --session-id <id> ]
  *           [ --stage <n> ] [ --title <t> ] [ --lock-script <abs> ]
@@ -57,7 +65,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { spawnSync } = require('node:child_process')
+const { spawnSync, spawn } = require('node:child_process')
 const { decodePsOutput } = require('./lib/ps-decode.cjs')
 
 const REPO_ROOT = path.resolve(__dirname, '..')
@@ -316,11 +324,17 @@ function resolvePsExe() {
  * would cut a running link in half. The key is written only when an explicit
  * positive override is asked for; an explicit zero is the same shape as the
  * default (still no key).
+ *
+ * The stdio is pinned: stdin is ignored (nobody writes to the driver) and the
+ * two output streams are pipes. The encoding key is the byte capture shape of
+ * the child options; the streams are read as buffers and decoded through the
+ * in repo decoder, so no text is ever decoded twice.
  */
 function buildDriverOptions(timeoutMs) {
   const options = {
     encoding: 'buffer',
-    windowsHide: true
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe']
   }
   const ms = Number(timeoutMs)
   if (Number.isSafeInteger(ms) && ms > 0) options.timeout = ms
@@ -328,26 +342,73 @@ function buildDriverOptions(timeoutMs) {
 }
 
 /**
+ * The grace after the driver process is gone. The driver process exiting is
+ * the end of the run; the pipe can still be open, because a grandchild of the
+ * driver (the sidecar spawns the worker) may hold the write end. The stream
+ * is drained for this long and then dropped.
+ */
+const DRIVER_DRAIN_GRACE_MS = 3000
+
+/**
  * Run the driver once. The argument vector is assembled element by element
  * and handed to the child process as an array: there is no shell and no text
  * from the hint is ever executed.
+ *
+ * The run ends with the EXIT of the child process, never with the end of the
+ * pipe. A child that is gone but whose pipe is still held open by a
+ * grandchild used to hang this tool forever: the chain was over, the ledger
+ * was done, and a fake link stayed in the background for hours (C49). The
+ * bytes the child wrote are already in the pipe when it exits, so the drain
+ * keeps them; only the never arriving end of the file is given up.
  */
 function runDriver(psExe, spawnScript, driverArgs, timeoutMs) {
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', spawnScript].concat(driverArgs)
-  let r = null
-  try {
-    r = spawnSync(psExe, args, buildDriverOptions(timeoutMs))
-  } catch {
-    r = null
-  }
-  if (!r) return { ok: false, exit: -1, stdout: '', stderr: '' }
-  const status = typeof r.status === 'number' ? r.status : -1
-  return {
-    ok: true,
-    exit: status,
-    stdout: decodePsOutput(r.stdout),
-    stderr: decodePsOutput(r.stderr)
-  }
+  return new Promise((resolve) => {
+    let child = null
+    try {
+      child = spawn(psExe, args, buildDriverOptions(timeoutMs))
+    } catch {
+      resolve({ ok: false, exit: -1, stdout: '', stderr: '' })
+      return
+    }
+    const outChunks = []
+    const errChunks = []
+    let settled = false
+    let graceTimer = null
+    const collect = (target, chunk) => {
+      target.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+    }
+    const finish = (exitCode) => {
+      if (settled) return
+      settled = true
+      if (graceTimer !== null) { clearTimeout(graceTimer); graceTimer = null }
+      // The pipe is dropped on purpose: a pipe that a grandchild still holds
+      // open would keep this process alive after the run is over.
+      try { child.stdout.destroy() } catch { }
+      try { child.stderr.destroy() } catch { }
+      resolve({
+        ok: true,
+        exit: exitCode,
+        stdout: decodePsOutput(Buffer.concat(outChunks)),
+        stderr: decodePsOutput(Buffer.concat(errChunks))
+      })
+    }
+    if (child.stdout) child.stdout.on('data', (chunk) => collect(outChunks, chunk))
+    if (child.stderr) child.stderr.on('data', (chunk) => collect(errChunks, chunk))
+    child.on('error', () => {
+      if (settled) return
+      settled = true
+      resolve({ ok: false, exit: -1, stdout: '', stderr: '' })
+    })
+    child.on('exit', (code) => {
+      const status = typeof code === 'number' ? code : -1
+      graceTimer = setTimeout(() => finish(status), DRIVER_DRAIN_GRACE_MS)
+    })
+    child.on('close', (code) => {
+      const status = typeof code === 'number' ? code : -1
+      finish(status)
+    })
+  })
 }
 
 /**
@@ -390,7 +451,7 @@ function runConsumer(sessionId, stage, title, lockScript, dryRun, driverStdout) 
 
 /* ------------------------------------------------------------------- main */
 
-function main(argv) {
+async function main(argv) {
   const parsed = parseArgs(argv)
   if (!parsed.ok) {
     process.stderr.write(buildDecisionLine({
@@ -432,7 +493,7 @@ function main(argv) {
     return
   }
 
-  const first = runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
+  const first = await runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
   if (!first.ok) {
     process.stderr.write(buildDecisionLine({
       action: 'refused', reason: 'driver_not_runnable', exit: 2, reruns: 0,
@@ -470,7 +531,7 @@ function main(argv) {
 
   let forwarded = first
   if (verdict.action === 'recovered') {
-    const second = runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
+    const second = await runDriver(psExe, spawnScript.value, opts.driverArgs, opts.driverTimeoutMs)
     if (second.ok) forwarded = second
   }
 
@@ -512,5 +573,11 @@ module.exports = {
 }
 
 if (require.main === module) {
-  main(process.argv.slice(2))
+  main(process.argv.slice(2)).catch(() => {
+    process.stderr.write(buildDecisionLine({
+      action: 'refused', reason: 'driver_not_runnable', exit: 2, reruns: 0,
+      consumerAcquired: false, consumerExit: -1
+    }) + '\n')
+    process.exitCode = 2
+  })
 }

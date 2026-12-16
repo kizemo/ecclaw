@@ -108,7 +108,14 @@ const ISOLATED = [
  */
 const FIXTURE_INSTANCES = [
   { key: 'phase182', env: { ECCLAW_IMAGE_ASSISTANT_FIXTURE: '1' }, port: 9245 },
-  { key: 'phase183', env: { ECCLAW_COMMERCE_PENALTY_FIXTURE: '1' }, port: 9246 }
+  { key: 'phase183', env: { ECCLAW_COMMERCE_PENALTY_FIXTURE: '1' }, port: 9246 },
+  // C48 · 第一百九十一阶段：phase3p 由 REAL 族迁入 —— **专用隔离 profile 实例**。
+  // isolatedProfile 声明 = 该实例自带**自己的** user-data 与**自己的** MCP 宿主桥
+  // （桥接文件落在 <userData>/openclaw/.openclaw/host-bridge.json）；
+  // 套件连这一套桥 + 把 profile 根切到该目录 ⇒ 断言的落点 / partition / cookie 库
+  // 全在本目录内 ⇒ **真实 profile 零污染**，也不与用户交互端实例争用默认 partition
+  // 的 Chromium cookie 库（C47 基线里那条唯一红点的根因，见 l1-baseline-c47.md §四）。
+  { key: 'phase3p', env: {}, port: 9247, isolatedProfile: true }
 ]
 
 /**
@@ -907,9 +914,17 @@ async function main() {
     ? []
     : all.filter((f) => ISOLATED.includes(suiteKey(f)) && match(f))
   // 夹具实例族（C42 · F-01）：从 REAL 族**移出**，改由专用实例承载
-  const fixtureSuites = only && only !== 'fixture'
-    ? []
-    : all.filter((f) => !!fixtureEntryFor(f) && match(f))
+  // C48 · 第一百九十一阶段：隔离 profile 声明的套件（isolatedProfile）**被命令行点名时按本族跑**。
+  // 为什么：这类套件必须连**自己的**专用实例（自有 user-data + 自有宿主桥），
+  // 族过滤若把它藏起来 ⇒ `--only=real phase3p` 会「一个都选不中」⇒ 静默跳过（假绿）。
+  // 只对 isolatedProfile 声明生效 ⇒ 其它套件的分流逐字不变。
+  const namedIsolated = (f) => {
+    const e = fixtureEntryFor(f)
+    return Boolean(e && e.isolatedProfile) && picked.some((p) => f.includes(p))
+  }
+  const fixtureSuites = all.filter(
+    (f) => !!fixtureEntryFor(f) && match(f) && (only === '' || only === 'fixture' || namedIsolated(f))
+  )
   const realSuites = only && only !== 'real'
     ? []
     : all.filter(
@@ -1168,10 +1183,36 @@ async function main() {
       }).pid
       // 等渲染层就绪（套件自带的 CDP 目标等待只有 16 s ⇒ 起完必须等）
       await waitForCdpTarget(entry.port, 'out/renderer/index.html', { timeoutMs: 90000 })
+      // C48 · 隔离 profile 声明 ⇒ 该实例自带**自己的** MCP 宿主桥（桥接文件写在它自己的
+      // user-data 里）⇒ 套件必须连这一套桥 + 把 profile 根切到该目录 ⇒ 断言落点 /
+      // partition / cookie 库全在本目录内（真实 profile 零污染）。
+      let bridgeFile = ''
+      let hostServer = ''
+      if (entry.isolatedProfile) {
+        bridgeFile = path.join(userData, 'openclaw', '.openclaw', 'host-bridge.json')
+        hostServer = path.join(userData, 'openclaw', '.openclaw', 'mcp', 'host-server.mjs')
+        if (!fs.existsSync(hostServer)) {
+          // 兜底：仓内 resources（应用启动时会把该脚本复制进状态目录，通常已存在）
+          hostServer = path.join(__dirname, '..', 'resources', 'mcp', 'host-server.mjs')
+        }
+        const bridge = await waitBridgeFile(bridgeFile, 60000)
+        if (!bridge) throw new Error(`隔离 profile 的宿主桥接文件未就绪：${bridgeFile}`)
+        console.log(
+          `    隔离 profile：user-data=${userData} · 桥接文件=${bridgeFile}（port=${bridge.port}）`
+        )
+      }
       for (const f of suites) {
         const env = { ...baseEnv, ...entry.env, ECCLAW_CDP_PORT: String(entry.port) }
-        console.log(`\n===== ${f}（夹具实例 @${entry.port}） =====`)
-        finishSuite(f, [execSuite(f, env, [])], null)
+        const suiteArgs = []
+        if (entry.isolatedProfile) {
+          env.ECCLAW_USERDATA_DIR = userData
+          env.ECCLAW_HOST_BRIDGE_FILE = bridgeFile
+          suiteArgs.push(hostServer, bridgeFile)
+        }
+        console.log(
+          `\n===== ${f}（夹具实例 @${entry.port}${entry.isolatedProfile ? ' · 隔离 profile' : ''}） =====`
+        )
+        finishSuite(f, [execSuite(f, env, suiteArgs)], null)
       }
     } catch (e) {
       // fail-closed：实例起不来 ⇒ 该族套件记红并写明原因（不静默跳过）
