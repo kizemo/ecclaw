@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C48 stage 1: evidence and design (audit the 89 REAL-family suites one by one for real-profile-state dependencies; produce the phase3p migration verdict list, the acceptance criteria table and the stage-2 write-set plus backup manifest; zero product change, zero suite run, zero git write)",
+    "session_id": "f1a113b0-5e69-4487-910f-ebcfbe62c7a1",
+    "model": "MiniMax-M3.1-Flash",
+    "write_set": [
+      "docs/relay/stage-1-c48-inventory.md",
+      "docs/relay/c48-baseline-untracked.txt",
+      "docs/relay/c48-stage1-append.json",
+      "docs/relay/c48-stage1-done.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "artifact": "docs/relay/stage-1-c48-inventory.md"
+  }
+}
