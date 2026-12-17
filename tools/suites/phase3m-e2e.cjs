@@ -7,10 +7,11 @@ const path = require('node:path')
 const [script, bridgeFile] = process.argv.slice(2)
 const USERDATA = require('../lib/suite-paths.cjs').USERDATA
 const SETTINGS = path.join(USERDATA, 'ecclaw-settings.json')
-const META = path.join(require('../lib/suite-paths.cjs').FIXTURES, 'p3m-fixture-meta.json')
 const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const meta = JSON.parse(fs.readFileSync(META, 'utf8'))
+// 夹具自播种（见 tools/lib/p3m-fixture.cjs 的约定）：窗口锚点 = 今天往前 30 天，
+// pkg 带锚点日期 ⇒ 跨天互不干扰；归档形态（.gz）由播种器直接写 ⇒ 断言恒定。
+const meta = require('../lib/p3m-fixture.cjs').seedFixture()
 
 /* ---------------- 设置基线 ---------------- */
 const originalSettings = (() => {
@@ -221,10 +222,10 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
   record('ecclaw_event_summary 有 bucket 参数', sumProps.includes('bucket'), sumProps.join(','))
 
   /* ============ B. 压缩归档 ============ */
-  record('夹具明文已被压缩成 .gz', fs.existsSync(meta.gz) === true && fs.existsSync(meta.plain) === false,
+  record('夹具以归档形态落盘（.gz 在 · 明文不在）', fs.existsSync(meta.gz) === true && fs.existsSync(meta.plain) === false,
     `gz=${fs.existsSync(meta.gz)} plain=${fs.existsSync(meta.plain)}`)
   const gzBytes = fs.existsSync(meta.gz) ? fs.statSync(meta.gz).size : -1
-  record('归档体积小于明文（压缩生效）', gzBytes > 0 && gzBytes < 4096, `gz=${gzBytes}B`)
+  record('归档体积远小于明文（压缩生效）', gzBytes > 0 && gzBytes < 4096, `gz=${gzBytes}B`)
 
   const replay = await call('ecclaw_event_replay', { packageId: meta.pkg, limit: 100 })
   const replayArr = Array.isArray(replay) ? replay : []
