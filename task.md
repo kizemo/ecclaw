@@ -4957,6 +4957,18 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **交付**：`tools/run-gui-suites.cjs`（**唯一产品码改动**，+47 −6）· `docs/plan-relay-next44.md` · `docs/relay/l1-baseline-c48.md` · `docs/relay/stage-{1,2,3,4}-c48-inventory.md` · `docs/relay/c48-stage{1,2,3,4}-*.json`（台账 patch）· `docs/relay.json`（活台账）· README §5.198 + §8 + 目录行（190→191）· 本阶段。
 - **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；② 活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy，否则下一链 `start-relay.ps1` exit 3）；③ **两个开放项裁决**（条件断言覆盖缺口 · 真实 profile 三处既有副作用）；④ 建议重启交互端 ecclaw 实例（跑批覆盖过真 profile 宿主桥，属既有类别）；⑤ **真站族验证**（`phase3s` / `phase3q`）属**人工在场**项；⑥ 三件链前遗留 untracked 保持不提交不删；⑦ 上游 `agentask-relay` B45 commit + push（另一仓，本链对其**零写**）。
 
+## 第一百九十二阶段（2026-12-17）：phase3m 夹具日期炸弹处置（夹具自播种）✅ 已交付（零产品码改动 · L1 红点归零）
+
+- **来源与定位**：C50 链收尾件 §4 开放项 3（`handoff-ecclaw-relay-c50-closeout-2026-12-17.md`）· 根因取证 `docs/relay/l1-c49-a9-evidence.md`（A9 全量 L1 补跑 = 112/3484/23/5，红套件 `phase3m` 23 条）。
+- **根因（不是产品回归）**：phase3m 夹具是「**人工播种一次、日期写死 `2026-09-18`**」的一次性产物（仓内只留一份只读 meta 记绝对路径）；宿主 `electron/main/host-events.ts:265-288` `sweepDisk()` **按文件名里的日期判龄**（`Date.parse(f.day)`，非 mtime）：明文 14 天 → 压 `.gz`；**归档 90 天 → 删除** ⇒ 自 **2026-12-17T00:00Z（北京 08:00）** 起夹具被策略删光 ⇒ 回放 / 导出 / 趋势全空 ⇒ 23 条红。**单跑确定性复现**（46/23）⇒ 与跑批互相干扰无关。
+- **处置（改测试装置 · 零产品码改动）**：① 新增 `tools/lib/p3m-fixture.cjs` —— `resolveFixture(now)`（纯函数，可秒级自测）+ `seedFixture(now)`（幂等写盘）；② `tools/fixtures/p3m-fixture-meta.json` 由「只读绝对路径 meta」改写为**静态 spec**（相对当天窗口定义，仓内不再有绝对路径）；③ `tools/suites/phase3m-e2e.cjs` 改为跑前播种（`+5 −4`）。
+- **五条约定（各有理由，别随手改）**：① 锚点 = **今天往前 30 天（UTC）**（离今天足够远 ⇒ 90 天归档删不到；不是今天 ⇒ 宿主当天写事件不会追加进同名 `.gz`）；② **pkg 带锚点**（`__p3m_trend__@<d0>`）⇒ 跨天互不干扰、day 桶恒 3 个，旧文件由**宿主自己的 90 天策略**回收（**我们不删用户目录任何文件**）；③ **`.gz` 由播种器直写**（宿主只在**启动时**压缩明文 ⇒ 套件跑前无法保证压缩已完成 ⇒ 老夹具靠「上次启动顺手压掉」才稳定）；④ **seq 1..8 低水位**（宿主 `maxSeqOnDisk()` 会扫 `.gz`，用 900001+ 会顶高续号起点）；⑤ **kind 必须是产品认识的 kind（现取 `observe`）** —— 导出面板按 kind 分组的标签表只有「观察事件 / 写操作审计 / 页面事件 / 混合」四种（`phase3t` C4 断言）⇒ **自造 kind 会让导出面板多出一组无标签分组 ⇒ phase3t 必红**（实测：kind=`fixture` ⇒ phase3t C4 FAIL；改 `observe` ⇒ 全绿）。
+- **断言口径**：**只改名、不增不减**（L1 断言总数恒 **3512**）——「夹具明文已被压缩成 .gz」→「**夹具以归档形态落盘（.gz 在 · 明文不在）**」·「归档体积小于明文」→「**归档体积远小于明文**」。
+- **验证**：秒级自测（resolve / 播种 / 读回 `.gz` / 本地算 day 桶 **3·0·5** + hour 桶 **2·1·0**、53 桶）全绿；单跑 `node tools/run-gui-suites.cjs phase3m` ⇒ **PASS=69 / FAIL=0 / SKIP=0**（与 C48 基线逐条等值）；全量 L1（run dir `C:/Temp/ecclaw-verify/runs/2026-12-17T09-00-07-948Z-127712`）⇒ **112 套 / 3507 PASS / 0 FAIL / 5 SKIP（红点归零，精确回到 C48 口径）**。
+- **诚实清单**：宿主「**启动时自动压缩明文**」这条路径**不再被本套件覆盖**（播种器直写 `.gz`）⇒ **覆盖缺口登记为开放项**；夹具仍落在**真实 profile** 的 `host-events/`（REAL 族约定 + 宿主按文件名日期回收）；kind 取 `observe` ⇒ 真实 kind 统计里多 8 条夹具事件（phase3r / phase3t 计数口径断言全为相对比较，不受影响）；`kind='fixture'` 期间跑批造出的**两件导出物**已**走产品自己的删除通道**（`host:event-export-remove`，= 导出面板的「删除」按钮；**未用 shell rm**）清掉；**未跑真站族**（phase3s / phase3q）⇒ 不代表真站行为；**零产品码改动** · 零新增依赖 · MCP 工具面恒 27。
+- **交付**：`tools/lib/p3m-fixture.cjs`（新）· `tools/fixtures/p3m-fixture-meta.json`（改写为 spec）· `tools/suites/phase3m-e2e.cjs` · README §5.199 + §8 + 目录行（191→192）· 本阶段。
+- **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit`（**push 不在本轮授权内**）；② 「宿主启动时自动压缩明文」覆盖缺口的裁决；③ **C51 起链**需在本项目内明令（`docs/plan-relay-c51.md` 待写）以复核**跨链 C2**（首环 claim 是否 exit 0）；④ push C50 的 `8c0d9f3` + `d4ae74f`；⑤ 链前遗留三件 untracked 保持不提交不删。
+
 ## 接力装置修复 B46（2026-12-16 · 不占阶段号）：在飞台账判活缺陷（长跑批误判 stale + 刚 claim 的双写窗口）
 
 - **缺陷**（`docs/relay/relay-lock.ps1` 的 `Test-AttemptLive`）：attempt 的 `pid` 恒为 0（没人给 `inflight-record` 传 `-ProcId`）⇒ 判活**退回按 output 文件 mtime 年龄**（阈值 1800 s）。两个方向的错：① **长跑批期间 output 文件不再被写** ⇒ 跑超 30 分钟的**活** attempt 被误判 `stale` ⇒ doctor 报假阳性 `dangling findings=1 / stage_session_dead`（C48 环 3 实测坐实），且人会被误导去清**活着的**在飞记录（双写风险面）；② **刚 claim、output 文件还没建**的 attempt 同样被判 `stale` ⇒ 第二个驱动可 claim 同一阶段 ⇒ **双写风险窗口**。
@@ -5048,3 +5060,13 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **本链新装置事实**：`release` 会删锁 ⇒ 交棒**必须走 supervisor**（recover 重新 acquire + 重跑驱动一次）；`stage_session_id` 不能与 `append_stage` 同笔（要三笔）；**驱动收尾会二次覆盖 `ended_at`** ⇒ 不能拿它当自闭合时刻（判「link 还活着时 inflight-check 已 none」）；「释放」≠「退出」。
 - **开放项（交人工）**：启动器 B2 句写集豁免 · 协议台账两笔/三笔配方文案 · phase3m 夹具日期炸弹（当前 L1 基线带 1 个红套件）· **C51 起链复核跨链 C2（首环 claim 是否 exit 0）** · push `8c0d9f3` · 装置观察 `relay-spawn.ps1:956` 输出头写 `$Stage` 而非 `$resolvedStage`（登记不改）。
 - **交接件**：`handoff-ecclaw-relay-c50-closeout-2026-12-17.md` · 指针 `prompt-relay-c50-next.md`（均 gitignored ⇒ 不提交）。
+
+### H. phase3m 夹具日期炸弹处置（2026-12-17 · 承接 C50 开放项 3）
+
+- **本轮范围**：承接 C50 收尾开放项 3（phase3m 夹具日期炸弹）自主实施；另两项候选（① 起 C51 链 · ③ push）**未做** —— 起链须**用户在本项目内明令**（CLAUDE.md §A.1），push 不在代裁决授权内（记忆 `feedback_delegate_decisions`）⇒ 只做本地、可逆、价值高的②。
+- **根因**：`tools/fixtures/p3m-fixture-meta.json` 原是**只读 meta**，记录人工播种夹具的**绝对路径**（`events-2026-09-18.jsonl[.gz]`）；宿主 `sweepDisk()` **按文件名日期判龄**（明文 14 天 → 压 `.gz`；归档 90 天 → 删除）⇒ 2026-12-17T00:00Z 起夹具被删 ⇒ phase3m 23 条红（断言总数 3512 不变）。
+- **处置**：新增 `tools/lib/p3m-fixture.cjs`（**夹具自播种**：锚点 = 今天往前 30 天 · pkg 带锚点 `__p3m_trend__@<d0>` · `.gz` 直写 · seq 1..8 · kind `observe`）· meta 改写为**静态 spec** · `tools/suites/phase3m-e2e.cjs` 跑前播种（两条断言**只改名**，总数恒 3512）。
+- **踩坑（已修）**：夹具 kind 初版取 `fixture`（想「不污染真实 kind 统计」）⇒ **导出面板按 kind 分组时标签表只有三种产品 kind + 混合**（`phase3t` C4 断言）⇒ 面板多出一组无标签分组 ⇒ **phase3t C4 FAIL** ⇒ 改 `observe` 即绿；`kind='fixture'` 期间造出的两件导出物已**走产品删除通道**（`host:event-export-remove`）清掉。
+- **验收**：单跑 `phase3m` **69/0** · `phase3r` **31/0** · `phase3t` **16/0**；全量 L1 **112 套 / 3507 PASS / 0 FAIL / 5 SKIP**（**红点归零 = 精确回到 C48 口径**，run dir `2026-12-17T09-36-40-164Z-419156`；首轮 `2026-12-17T09-36-40-164Z-419156` = 3506/1/5，唯一红即上述 phase3t C4）。
+- **开放项**：宿主「启动时自动压缩明文」路径**不再被本套件覆盖**（播种器直写 `.gz`）· **C51 起链**需明令 + `docs/plan-relay-c51.md` 待写（跨链 C2 复核）· push `8c0d9f3` + `d4ae74f` 待人工 · 本轮改动**未 push**。
+

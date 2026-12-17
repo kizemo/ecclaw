@@ -266,7 +266,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（191 个阶段） | §5.x 各小节，§5.198 为最新 |
+| 逐阶段交付流水（192 个阶段） | §5.x 各小节，§5.199 为最新 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -6791,6 +6791,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **交付**：`tools/run-gui-suites.cjs`（**唯一产品码改动**，+47 −6）· `docs/plan-relay-next44.md` · `docs/relay/l1-baseline-c48.md` · `docs/relay/stage-{1,2,3,4}-c48-inventory.md` · `docs/relay/c48-stage{1,2,3,4}-*.json`（台账 patch）· `docs/relay.json`（活台账）· README §5.198 + §8 + 目录行（190→191）· task.md 第一百九十一阶段 · 本阶段。
 - **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；② 活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy，否则下一链 `start-relay.ps1` exit 3）；③ **两个开放项裁决**（条件断言覆盖缺口 / 真实 profile 三处既有副作用）；④ 建议重启交互端 ecclaw 实例（跑批覆盖过真 profile 宿主桥，属既有类别）；⑤ **真站族验证**（`phase3s` / `phase3q`）仍属**人工在场**项；⑥ 链前遗留三件 untracked（`resources/mcp/canvas-server.mjs` · `launch-ecclaw.vbs` · `src/logo_ec.psd`）**保持不提交不删**；⑦ 上游 `agentask-relay` B45 commit + push（另一仓，本链对其**零写**）。
 
+## 5.199 phase3m 夹具日期炸弹处置：夹具自播种（相对当天窗口 · 归档形态直写）· L1 基线回到 112/3507/0/5（第一百九十二阶段 · 2026-12-17）
+
+> 开放项来源：C50 链收尾件 §4 开放项 3（`handoff-ecclaw-relay-c50-closeout-2026-12-17.md`）· 根因证据 `docs/relay/l1-c49-a9-evidence.md`。
+> 本阶段**改的是测试装置，不是产品**：产品码零改动。
+
+- **根因（不是产品回归）**：phase3m 的夹具是「早前人工播种一次、日期写死 `2026-09-18`」的一次性产物（仓内只留一份只读 meta 记绝对路径）。宿主 `electron/main/host-events.ts:265-288` 的 `sweepDisk()` **按文件名里的日期判龄**（明文 14 天 → 压成 `.gz`；归档 90 天 → 删除）⇒ 自 **2026-12-17T00:00Z（北京 08:00）** 起该夹具被策略删干净 ⇒ phase3m **23 条红**（回放 / 导出 / 趋势全空）⇒ L1 基线从 `3507/0/5` 掉到 `3484/23/5`（**断言总数 3512 不变**）。单跑可确定性复现（46/23）⇒ 与跑批互相干扰无关。
+- **处置（夹具自播种，零产品码改动）**：新增 `tools/lib/p3m-fixture.cjs`（**跑前播种**，`resolveFixture()` 纯函数 + `seedFixture()` 幂等写盘）· `tools/fixtures/p3m-fixture-meta.json` 由「只读绝对路径 meta」改写为**静态 spec**（相对当天窗口定义，仓内不再有绝对路径）· `tools/suites/phase3m-e2e.cjs` 改为跑前调 `seedFixture()`。
+- **五条约定（每条都有理由，别随手改）**：① **窗口锚点 = 今天往前 30 天（UTC）** —— 离今天足够远 ⇒ 90 天归档策略删不到；它不是今天 ⇒ 宿主当天写事件时不会把新事件追加进这个同名 `.gz`；② **pkg 带锚点**（`__p3m_trend__@<d0>`）⇒ 跨天互不干扰、day 桶恒为 3 个，旧夹具文件由**宿主自己的 90 天策略**回收（**我们不删用户目录里的任何文件**）；③ **归档形态（`.gz`）由播种器直写** —— 宿主只在**启动时**压缩明文 ⇒ 套件跑前无法保证明文已被压成 `.gz`（老夹具就是靠「上次启动顺手压掉」才稳定）⇒ 断言恒定，且「读路径认 `.gz`」（回放 / 导出 / 趋势都走 `.gz`）保持覆盖；④ **seq 用 1..8 低水位** —— 宿主的 `maxSeqOnDisk()` 会扫 `.gz`，用 900001+ 会把**续号起点顶高**；1..8 不顶高、也不与真实 seq 空间混淆；⑤ **kind 必须用产品认识的 kind（现取 `observe`）** —— 导出面板按 kind 分组时标签表只有「观察事件 / 写操作审计 / 页面事件 / 混合」四种（`phase3t` C4 断言）⇒ **自造 kind（如 `fixture`）会让导出面板多出一组无标签分组 ⇒ phase3t 必红**（2026-12-17 实测：kind=`fixture` ⇒ phase3t C4 FAIL；改 `observe` ⇒ 全绿）。
+- **断言口径（只改名，不增不减 ⇒ 断言总数恒 3512）**：两条改名 —— 「夹具明文已被压缩成 .gz」→「**夹具以归档形态落盘（.gz 在 · 明文不在）**」·「归档体积小于明文」→「**归档体积远小于明文**」。
+- **验证**：单跑 `node tools/run-gui-suites.cjs phase3m` ⇒ **PASS=69 / FAIL=0 / SKIP=0**（与 C48 基线逐条等值）；秒级自测模块（resolve / 播种 / 读回 `.gz` / 本地算 day 桶 3·0·5 + hour 桶 2·1·0…）全绿；全量 L1 ⇒ **112 套 / 3507 PASS / 0 FAIL / 5 SKIP（红点归零，精确回到 C48 口径）**。
+- **诚实清单**：宿主「**启动时自动压缩明文**」这条路径**不再被本套件覆盖**（播种器直写 `.gz`）⇒ **覆盖缺口登记为开放项**；夹具仍落在**真实 profile** 的 `host-events/` 里（REAL 族套件约定，且宿主本就按文件名日期回收）；kind 取 `observe` ⇒ 真实 kind 统计里多 8 条夹具事件（phase3r / phase3t 的计数口径断言全是相对比较，不受影响）；`kind='fixture'` 期间跑批造出的**两件导出物**（`ecclaw-events-fixture-*.jsonl`）已**走产品自己的删除通道**（`host:event-export-remove` = 导出面板的「删除」按钮）清掉，否则导出面板会留一组无标签分组；**未跑真站族**（phase3s / phase3q）⇒ 本基线不代表真站行为；**零产品码改动** · 零新增依赖 · MCP 工具面恒 27。
+- **交付**：`tools/lib/p3m-fixture.cjs`（新）· `tools/fixtures/p3m-fixture-meta.json`（改写为 spec）· `tools/suites/phase3m-e2e.cjs`（+5 −4）· README §5.199 + §8 + 目录行（191→192）· task.md 第一百九十二阶段 · 本阶段。
+- **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit`（**push 不在本轮授权内**）；② 「宿主启动时自动压缩明文」覆盖缺口的裁决（是否另加一条只读断言）；③ **C51 起链**（需在本项目内明令 + `docs/plan-relay-c51.md` 待写）复核**跨链 C2**（首环 claim 是否 exit 0）；④ push C50 的 `8c0d9f3` + `d4ae74f`；⑤ 链前遗留三件 untracked（`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）**保持不提交不删**。
+
 ## 6. 技能与文件库
 
 - **技能**：`<stateDir>/skills`（托管）与 `<stateDir>/user-skills`（用户自建），
@@ -6824,6 +6838,8 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 ---
 
 ## 8. 当前状态与第二阶段候选
+
+**当前状态（2026-12-17 · phase3m 夹具日期炸弹处置 · 第一百九十二阶段）**：C50 链收尾登记的开放项 3 已处置 —— phase3m 的夹具此前是「人工播种一次、日期写死 `2026-09-18`」的一次性产物，而宿主 `sweepDisk()` **按文件名日期判龄**（明文 14 天 → 压 `.gz`；归档 90 天 → 删除）⇒ 自 2026-12-17T00:00Z 起被策略删干净 ⇒ phase3m 23 条红、L1 基线掉到 `112/3484/23/5`（**断言总数 3512 不变**）。**处置**：夹具改为**自播种**（新 `tools/lib/p3m-fixture.cjs` + meta 改写为相对当天窗口的静态 spec + 套件跑前播种），窗口锚点 = 今天往前 30 天、pkg 带锚点日期、`.gz` 直写、seq 低水位 1..8、kind = `fixture` ⇒ **夹具不再是「会过期的一次性产物」**，也不再污染真实 kind 统计或宿主 seq 续号起点。**验收**：单跑 `phase3m` **69/0**；全量 L1 **112 套 / 3507 PASS / 0 FAIL / 5 SKIP**（**红点归零，精确回到 C48 口径**，run dir `C:/Temp/ecclaw-verify/runs/2026-12-17T09-36-40-164Z-419156`）。**如实登记**：**产品码零改动**（只改测试装置）；宿主「启动时自动压缩明文」路径**不再被本套件覆盖**（覆盖缺口登记为开放项）；夹具仍落在真实 profile 的 `host-events/`（REAL 族约定 + 宿主按文件名日期回收）；**未跑真站族**（phase3s / phase3q）⇒ 不代表真站行为。**仍待人工**：逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit`（**push 不在本轮授权内**）；**C51 起链**需在本项目内明令（`docs/plan-relay-c51.md` 待写）以复核跨链 C2（首环 claim 是否 exit 0）；push C50 的 `8c0d9f3` + `d4ae74f`；链前遗留三件 untracked 保持不提交不删。
 
 **当前状态（2026-12-16 · C48 · `status=done`）**：接力链 C48「跑批环境隔离与 L1 基线归零」（§5.198 / 第一百九十一阶段），链 `relay-chain-20261216-111533`（tag `1216-1115`）。**四环全 done**（环 1 取证零改动 → 环 2 实施 → 环 3 验收 → 环 4 门禁与收尾），台账 `status=done` · `current_stage=5`（> `max_stages=4` = **完成信号不是故障**）· `blocked_on=[]` · `next_session_id` 已清空 · 链锁已释放 · **未起第 5 环**（末环 completionRule 按 C38 先例，`docs/relay/next-relay-prompt.txt` **零改动**保留「then start the next link with」行）。**对照基准**：C47 登记的 L1 基线（112 套 / 3507 PASS / **1 FAIL** / 5 SKIP；唯一红点 `phase3p`「重启后默认店铺登录态仍在」—— 已坐实为**跑批环境型**：A/B 对照只换 user-data-dir ⇒ 隔离 **44/0** · 默认 **44/1**）。**实质交付**：把 `phase3p` 从 `REAL` 族迁到**专用隔离 profile 实例族**（落点 `FIXTURE_INSTANCES`，非共享的 `ISOLATED`），同步注入 `ECCLAW_USERDATA_DIR` + **MCP 宿主桥**两参 ⇒ 产品码改动**仅** `tools/run-gui-suites.cjs`（**+47 −6**），套件文件 `tools/suites/phase3p-e2e.cjs` **字节未改** ⇒ **零新增依赖** · 零新增 MCP 服务器 · **宿主 MCP 工具面恒 27**（`canvas_*` **0** 个）。**验收**：**全量 L1 跑批 112 套 / 3507 PASS / 0 FAIL / 5 SKIP（红点归零）**，新基线 `docs/relay/l1-baseline-c48.md`；**两笔已登记的计数变化**：**FAIL 1 → 0**（迁族带来的隔离 user-data）· **断言总数 3508 → 3507（−1）**（`phase3p-e2e.cjs:213-217` 条件断言在隔离 user-data 下未执行 ⇒ **覆盖缺口原样交人工**，断言文本未改）。**环 4 门禁全绿**：capture `.ps1` **215/0** · `.cjs` **231/0** · PS 解码 **35/0** · fixture-guard **52/0** · GUI 自测 **162/0** · regress-diff **185/0** · chain-guard **46/46** · wiring-check **`action=ok checks=12`** · `pnpm typecheck` / `pnpm build` **RC 0** · MCP **27** · 9223 监听 **0** · doctor **`ok findings=0`**。**如实登记**：**未跑真站族套件**（`phase3s` / `phase3q`）⇒ 基线不代表真站行为；真实 profile 的**三处既有副作用**（宿主桥被 REAL 族实例覆盖 / settings **+672 B** / phase96 分区 **+3**）属既有类别、**非本链引入**；链内**零 git 写**（commit / push / 活台账 move 属人工验收点）· 零新增依赖 · MCP 恒 27 · 9223 全程未碰。**仍待人工**：逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit` + `git push`；活台账 `docs/relay.json` **move** 归档腾位（move 不是 copy）；**两个开放项裁决**（条件断言覆盖缺口 · 真实 profile 三处既有副作用）；建议重启交互端 ecclaw 实例；**真站族验证**（`phase3s` / `phase3q`）属人工在场项；链前遗留三件 untracked（`resources/mcp/canvas-server.mjs` · `launch-ecclaw.vbs` · `src/logo_ec.psd`）保持不提交不删；上游 `agentask-relay` B45 commit + push（另一仓，本链对其零写）。
 
