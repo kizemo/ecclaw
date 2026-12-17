@@ -1,0 +1,116 @@
+{
+  "goal": "复核 C50 的 B2「回合结束即闭合」在跨链形态下成立：起链前 C50 四阶段在飞全 none、C51 首环 claim exit 0（`SPAWN_INFLIGHT_CLAIMED`，无 stage_already_spawned），各环 attempt 记双 pid 且在自己 link 存活时即已释放 stage；链收尾后四阶段在飞全 none、链进程 0；门禁四表（guard 46/46 · capture 237/0 · ps-decode 35/0 · wiring checks=12）与 L1 基线（112 套 / 3507 PASS / 0 FAIL / 5 SKIP，断言总数 3512 与起链快照等值）不退化；本链零装置字节改动、零 git 写，C50 开放项 1/2 只出方案不改装置。",
+  "plan_doc": "docs\\plan-relay-c51.md",
+  "stage_titles": null,
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c51-inventory.md",
+    "docs\\relay\\stage-2-c51-inventory.md",
+    "docs\\relay\\stage-3-c51-inventory.md",
+    "docs\\relay\\stage-4-c51-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261217-181454",
+  "chain_tag": "1217-1814",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-17T18:14:55.6218746+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "复核 C50 的 B2「回合结束即闭合」在跨链形态下成立：起链前 C50 四阶段在飞全 none、C51 首环 claim exit 0（`SPAWN_INFLIGHT_CLAIMED`，无 stage_already_spawned），各环 attempt 记双 pid 且在自己 link 存活时即已释放 stage；链收尾后四阶段在飞全 none、链进程 0；门禁四表（guard 46/46 · capture 237/0 · ps-decode 35/0 · wiring checks=12）与 L1 基线（112 套 / 3507 PASS / 0 FAIL / 5 SKIP，断言总数 3512 与起链快照等值）不退化；本链零装置字节改动、零 git 写，C50 开放项 1/2 只出方案不改装置。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 scope inventory (C51)",
+      "deliverable": "docs/relay/stage-1-c51-inventory.md",
+      "acceptance": "C1 cross-chain claim exit 0 proven structurally (attempt record for stage 1 created by the running session, no stale/auto-clear entry, sidecar alive, no FAIL line in the spawn output) and C2 cross-chain residue free (the four C50 stage attempts were all state=finished before this chain started at 2026-12-17T18:14:54.998); C3 dual pid recorded and alive for stage 1; zero device byte change, zero git write",
+      "session_id": "91e371dc-1185-4652-adb2-7dbb9d5f7cd8",
+      "status": "done",
+      "finished_at": "2026-12-17T18:21:37.5426887+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 cross-chain C2 recheck and B2 closure timing (C51)",
+      "deliverable": "docs/relay/stage-2-c51-inventory.md",
+      "acceptance": "C1 chain-internal claim recheck for stage 2 in the structural form fixed in stage 1 (attempt record created by the running session, no stale/auto-clear entry in the 18:2x window, sidecar alive, no FAIL line in the spawn output) and C3 dual pid recorded and alive for stage 2; C4 proven for stage 1 (its stage already shows none by inflight-check while stage 1 own sidecar and driver are still running, release before exit); zero device byte change, zero git write",
+      "session_id": "1ffa368a-b65c-449d-bea2-feacc7c37144",
+      "status": "done",
+      "finished_at": "2026-12-17T18:29:20.1445627+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 gate tables and L1 baseline (C51)",
+      "deliverable": "docs/relay/stage-3-c51-inventory.md",
+      "acceptance": "C6 gate four tables green (guard 46/46, capture 237/0, ps-decode 35/0, wiring action=ok checks=12) and C7 L1 equal to the chain-start snapshot (112 suites / 3507 PASS / 0 FAIL / 5 SKIP, 3512 assertions); C3 dual pid recorded and alive for the stage 3 retry attempt; C4 point-in-time evidence that the stage 3 self-closure releases the stage while this link is still alive; zero device byte change, zero git write",
+      "session_id": "00164745-f3ba-49cc-bcd9-f45fa322cb39",
+      "status": "done",
+      "finished_at": "2026-12-17T21:13:01.7230833+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 closeout: C1-C8 judgment table, C5 chain-external sampling point, C50 open item 1/2 implementation plans, handoff (C51)",
+      "deliverable": "docs/relay/stage-4-c51-inventory.md",
+      "acceptance": "C5 intermediate-state sample taken and the chain-external sampling point registered; C8 zero device byte change and zero git write verified; judgment table for C1-C8 written; C50 open items 1/2 written as implementation plans without touching any device byte.",
+      "session_id": "8ed99358-8d1e-4f79-980a-ad9e228bb31a",
+      "status": "done",
+      "finished_at": "2026-12-17T21:19:55.4448502+08:00"
+    }
+  ],
+  "sessions": [
+    "91e371dc-1185-4652-adb2-7dbb9d5f7cd8",
+    "1ffa368a-b65c-449d-bea2-feacc7c37144",
+    "00164745-f3ba-49cc-bcd9-f45fa322cb39",
+    "8ed99358-8d1e-4f79-980a-ad9e228bb31a"
+  ],
+  "blocked_on": [
+    "C7 literal not met: L1 measured 112 suites / 3497 PASS / 10 FAIL / 5 SKIP (3512 assertions) versus the chain-start snapshot 112 / 3507 PASS / 0 FAIL / 5 SKIP; the 10 FAILs sit in exactly two suites, agent-guard-e2e.cjs (PASS=2 FAIL=5) and agent-two-stage-e2e.cjs (PASS=3 FAIL=5), both of which need a real provider call to aliyun-maas/qwen3.8-max whose token-plan monthly quota is exhausted (HTTP 429, reset 2026-12-27 00:00 +08:00); the chain has zero tracked changes and the same machine ran both suites green at 15:31 (7/0 and 8/0), and a targeted re-run reproduced the identical counts, so this is an external quota red and not a product regression; a human must re-check L1 inside a fresh quota window and then flip the C7 verdict.",
+    "C5 final verdict is chain-external: at closeout inflight-check already returns SPAWN_INFLIGHT none for stages 1, 2 and 3 and the stage-3 retry pair (pid 841080 sidecar, 789952 driver) is still alive, so the nested chain has not unwound yet; the final C5 sample (four stages none plus zero chain processes) must be taken after this link exits and the chain unwinds (about 4.5 min), by a human or by the next chain; stage 4 records the intermediate-state sample only.",
+    "Cross-chain B2 true test deferred to C52: C50 unwound fully at 16:15:03, about two hours before C51 started at 18:14:54.998, so C51's successful first-ring claim proves only that the previous chain had already unwound, not that B2 releases a stage across a live chain boundary; C52 must start a new chain while the previous chain is still alive (this is the C51 stage 2 finding F2).",
+    "C50 open item 1 (start-relay.ps1 CLI completion rule does not carry the B2 self-closure sentence) needs a human write-set exemption before it can be implemented; the implementation plan is in docs/relay/stage-4-c51-inventory.md section 6.1 and this chain changed no device byte.",
+    "C50 open item 2 (the protocol lacks the two-patch stage-row recipe and the three-patch stage_session_id recipe wording) needs a human go-ahead for the docs/AGENT-RELAY.md text change; the implementation plan is in docs/relay/stage-4-c51-inventory.md section 6.2. Note that docs/AGENT-RELAY.md is inside the allowed docs write set, so this item needs no write-set exemption, only the human go-ahead.",
+    "Git commit of the C51 artifacts is a human checkpoint: this chain wrote zero git objects; the human must stage docs/relay/stage-1-c51-inventory.md, docs/relay/stage-2-c51-inventory.md, docs/relay/stage-3-c51-inventory.md, docs/relay/stage-4-c51-inventory.md, docs/plan-relay-c51.md, docs/relay.json and the c51 ledger patch files by name (never git add -A or git add .), commit them, and then move docs/relay.json to docs/relay/ledger-moved-2026-12-17-phase194c51chain.json to free the slot for the next chain (start-relay.ps1 exits 3 while a live ledger sits at docs/relay.json)."
+  ],
+  "status": "blocked",
+  "current_stage": 5,
+  "next_session_id": "",
+  "notes": [
+    "C51 stage 1 (relay-01of04) cross-chain probe. PRE-CHAIN: C50 chain relay-chain-20261217-150519 archived ledger docs/relay/ledger-moved-2026-12-17-phase193c50chain.json status=done, stages 1-4 all done, blocked_on empty, notes 8. Its four attempts in docs/relay/.spawn-inflight.json are all state=finished: st1 a-20261217-150748-af1be8e7 ended 16:15:03.069 (sid 9c603678), st2 a-20261217-151559-325b3208 ended 16:13:26.693 (sid e6b41b45), st3 a-20261217-152625-b1f2b764 ended 16:11:53.118 (sid 97d984e5), st4 a-20261217-160717-9fc0164c ended 16:11:36.244 (sid 01a282ec); the latest close is about two hours before this chain started, so stages 1-4 were all none (C2 precondition holds). CLAIM: this chain first-ring claim at 2026-12-17T18:17:31.5279641 created attempt a-20261217-181731-5335096c stage=1 sid=91e371dc-1185-4652-adb2-7dbb9d5f7cd8 pid=882916 driver_pid=873028; both pids are alive (claude-sidecar since 18:17:33, pwsh driver since 18:17:30) so C3 holds for stage 1; permit nonce 42480ca6756f45c4 issued 18:17:32.420 consumed 18:17:33.186 by this session. C1 judged green structurally: relay-lock.ps1 appends an attempt only on the success path (claimCode=0 at line 846); the refusal paths (stage_already_spawned exit 5, stale exit 3, lines 815-823) never write an attempt record and never start a sidecar, so an attempt record plus a live sidecar proves the claim exited 0; there is no SPAWN_INFLIGHT_AUTO_CLEARED entry in the 18:1x window, so the claim did not take over a dead attempt. EVIDENCE LIMITATION (registered for stages 2-4): the literal SPAWN_INFLIGHT_CLAIMED line is printed by Say/Write-Host (relay-spawn.ps1:588) and is not persisted - the output file holds only the two header lines written at relay-spawn.ps1:956 - so the structural criterion above is the sanctioned sampling form for the whole chain. DEVICE OBSERVATION registered, not changed: the output header writes stage=0 (requested stage) while the attempt record holds stage=1 (resolved stage) - C50 open item 6. ARTIFACT: docs/relay/stage-1-c51-inventory.md. Zero device byte change, zero git write.",
+    "C51 stage 2 (relay-02of04). CLAIM: attempt a-20261217-182347-4796ff0b stage=2 sid=1ffa368a-b65c-449d-bea2-feacc7c37144 pid=141324 driver_pid=582580 claimed at 18:23:47.848; both pids alive (sidecar since 18:23:49, pwsh driver since 18:23:46) so C3 holds for stage 2; C1 chain-internal recheck green in the structural form fixed in stage 1 (attempt record exists + no stale/auto-clear entry in the 18:2x window + sidecar running + no FAIL line in the spawn output); the literal SPAWN_INFLIGHT_CLAIMED line is still not persisted (relay-spawn.ps1:588 Write-Host). C4 GREEN for stage 1 with direct evidence: stage 1 model-side self-closure ran at 18:24:50.74 (SPAWN_INFLIGHT_RECORDED attempt=a-20261217-181731-5335096c state=finished) and at 18:25:05 inflight-check -Stage 1 returned SPAWN_INFLIGHT none while BOTH stage 1 pids (882916 sidecar, 873028 driver) were still running, release before exit by about 40.6 seconds. THREE FINDINGS. (1) ended_by cannot distinguish model-side closure from driver closure: relay-lock.ps1:882 always writes ended_by=SessionId and the driver Close-Attempt (relay-spawn.ps1:608) passes the same session id, so the C50 reading ended_by=9c603678 implies session side self-closure does not hold; ended_at is also overwritten by the driver at unwind (R3) - the only reliable criterion is a point-in-time inflight-check output plus pid liveness at the same moment. (2) C51 cross-chain claim success has a confound: C50 unwound fully at 16:15:03, about two hours before C51 started at 18:14:54.998, so the cross-chain claim only proves previous chain already unwound, not a B2 lead time; the real cross-chain B2 test needs a new chain started while the previous chain is still alive - registered as a C52 must-test item. (3) ORDER DEVIATION: stage 1 handed off first (spawned stage 2 at 18:23:47) and self-closed afterwards (18:24:50), the reverse of AGENT-RELAY.md section 15.1; harmless inside one chain (each link occupies a different stage) but it costs the cross-chain lead time, so stage 2 closes its own attempt before spawning stage 3. Also registered: C50 stages 1 and 2 never ran the self-closure at all (transcript scan: 9c603678 zero commands, e6b41b45 zero, 97d984e5 one, 01a282ec one) - section 15 did not exist yet for those two links, so C50 has no point-in-time proof of an early release either. C50 open item 1 still live: the chain-internal prompt carrier next-relay-prompt.txt carries no B2 sentence; the closure worked in this chain only because stage 1 read docs/AGENT-RELAY.md section 15. ARTIFACT: docs/relay/stage-2-c51-inventory.md. Zero device byte change, zero git write.",
+    "C51 stage 3 (relay-03of04) attempt a-20261217-183021-6174a78e was killed by a MiniMax Token Plan quota error (API Error 429 reached Token Plan usage limit, SPAWN_EXIT code=1) at 18:34:40; stage 2 attempt a-20261217-182347-4796ff0b then also exited 1 with the same 429 at 18:37:47 after it had already written its note and stage_done. Neither failure is a product or device defect: the chain hit the quota ceiling of the 15:00-20:00 block. Recovery per feedback_relay_429_recover: stage 3 is retried in the fresh 20:00 block with a new session id; the stage 1 result (C1 cross-chain claim green, C2 no cross-chain residue) and the stage 2 result (cross-chain B2 recheck, attempt double pid) stand unchanged.",
+    "C51 stage 3 (relay-03of04, retry in the 20:00 quota block after the 18:3x 429). GATE C6 all green: relay-chain-guard selftest PASS 46/46; relay-capture-encoding-selftest PASS 237 / FAIL 0; ps-decode-selftest PASS 35 / FAIL 0; relay-wiring-check WIRING_CHECK action=ok checks=12. L1 C7: full batch (pnpm build ok, pnpm typecheck ok, node tools/run-gui-suites.cjs, run dir C:/Temp/ecclaw-verify/runs/2026-12-17T12-25-49-258Z-77260) measured 112 suites / 3497 PASS / 10 FAIL / 5 SKIP = 3512 assertions. Suite count (112), assertion total (3512) and SKIP (5) are equal to the chain-start snapshot 112/3507/0/5 = 3512, but PASS/FAIL differ by 10. The 10 failures sit in exactly two suites, agent-guard-e2e.cjs (PASS=2 FAIL=5) and agent-two-stage-e2e.cjs (PASS=3 FAIL=5), both of which need a real provider call (aliyun-maas/qwen3.8-max); their stderr carries provider 429 'Your token-plan 1-month quota has been exhausted. The quota will reset at 12-26 16:00:00 UTC', so the agent subprocess timed out before any tool call and the five dependent assertions (card seen / card text / allow clicked / agent exits / page clicked) could not pass. Judged an external quota red, not a product regression: this chain has zero tracked changes (git status shows tracked diff = 0), the same machine and the same code ran both suites green at 15:31 (7/0 and 8/0), and a targeted re-run (node tools/run-gui-suites.cjs agent-guard agent-two-stage) reproduced PASS=2 FAIL=5 and PASS=3 FAIL=5 exactly, so the failure is deterministic and external. Chain-external open item: re-check L1 back to 112/3507/0/5 in a fresh provider quota window (reset 2026-12-27 00:00 +08:00). C3 for the stage 3 retry attempt a-20261217-202319-14942e54: pid 841080 (claude-sidecar) and driver_pid 789952 (pwsh) both alive at sampling. New finding F1: the driver can overwrite a model-side self-closure - stage 2 attempt a-20261217-182347-4796ff0b was state=finished after the model-side closure, then the driver rewrote it to state=failed at 18:37:47 when the 429 killed it, and ended_by always carries the session id, so C4 evidence must be a point-in-time inflight-check output (with pid liveness), not the final on-disk state. Device observation re-confirmed (C50 open item 6): the spawn output header writes stage=0 while the attempt record holds stage=3. C5 (chain tail, four stages none plus zero chain processes) is sampled by stage 4 after the whole chain unwinds. Zero device byte change, zero git write. ARTIFACT: docs/relay/stage-3-c51-inventory.md.",
+    "C51 stage 4 (relay-04of04, final link). ARTIFACT: docs/relay/stage-4-c51-inventory.md (judgment table for C1-C8, C5 evidence, B2 self-closure procedure, three-patch ledger recipe with gate line references, write-set self-check, gate four-table re-run, C50 open item 1/2 implementation plans, open-item list, human action list). CLOSEOUT SAMPLES (measured at 21:1x +08:00): relay-lock.ps1 -Action inflight-check -Stage 1 / -Stage 2 / -Stage 3 all returned SPAWN_INFLIGHT none (the form without -Stage returns stage=0 and is useless); lock renew returned LOCK_RENEWED holder=8ed99358-8d1e-4f79-980a-ad9e228bb31a ttl_s=5400 ttl_source=recorded; of the ten C51 pids the alive ones were the stage-4 pair (112720 claude-sidecar since 21:14:34, 312924 pwsh driver since 21:14:32) and the stage-3 retry pair (841080 claude-sidecar since 20:23:21, 789952 pwsh driver since 20:23:18), while 882916 / 873028 / 141324 / 582580 / 225632 / 226532 were dead. GATE FOUR TABLES RE-RUN AT CLOSEOUT, ALL GREEN: relay-chain-guard selftest PASS 46/46; relay-capture-encoding-selftest PASS 237 / FAIL 0; ps-decode-selftest PASS 35 / FAIL 0; relay-wiring-check WIRING_CHECK action=ok checks=12. C8: git diff --numstat is empty (tracked changes = 0) and git status --porcelain --untracked-files=all lists 18 untracked entries only (15 C51 artifacts / ledger / patch files plus the three chain-external files launch-ecclaw.vbs, resources/mcp/canvas-server.mjs, src/logo_ec.psd, which were neither committed nor deleted); zero device byte change (docs/relay/*.ps1, docs/AGENT-RELAY.md, docs/RELAY-ADAPTATION.md untouched). LEDGER RECIPE (three patches, this link): patch A append_stage id=4 (no session_id), patch B stage_session_id 8ed99358-8d1e-4f79-980a-ad9e228bb31a (the rebind key is processed before append_stage in the gate, so a newly created row cannot be rebound in the same patch), patch C stage_done 4 + bump_current_stage + next_session_id cleared + set_status=blocked + blocked_on_append + notes_append; the stage_done rule auto-registers the session id into sessions[] from the stage field. C4 NOTE carried forward from stage 3: on-disk ended_at is written by the driver at unwind and can overwrite a model-side self-closure, so C4 evidence must be a point-in-time inflight-check output together with pid liveness at the same moment; the stage-3 retry attempt a-20261217-202319-14942e54 shows ended_at 21:14:13 while both its pids were still alive, which corroborates the B2 release before exit on disk as well. C7 VERDICT: judged no product degradation but not literally met (112 suites / 3512 assertions and SKIP 5 equal the chain-start snapshot; PASS/FAIL differ by the 10 external quota failures), therefore the chain ends blocked rather than done with six blocked_on items (C7 quota recheck, C5 chain-external sample, C52 cross-chain true test, open item 1 write-set exemption, open item 2 go-ahead, human git commit and ledger archive). No next link was started: this was the last stage of the four-stage chain.",
+    "C51 chain-external C5 final sample (2026-12-17 21:22 +08:00, taken after the whole chain unwound): relay-lock.ps1 -Action inflight-check -Stage 1 / -Stage 2 / -Stage 3 / -Stage 4 all returned SPAWN_INFLIGHT none, and all twelve C51 attempt pids (882916 / 873028 / 141324 / 582580 / 225632 / 226532 / 841080 / 789952 / 805536 / 112720 / 312924 / 313112) are dead with zero relay-supervisor and zero relay-spawn driver processes left => C5 GREEN (chain tail: four stages none + zero chain processes). The nested chain has unwound (stage 4 sidecar exited, then the stage 3 retry pair). blocked_on item 2 (C5 chain-external sample) is therefore satisfied by this sample; the item stays in blocked_on as history and the ledger stays blocked for the remaining five items (C7 quota recheck, C52 cross-chain true test, C50 open item 1 write-set exemption, C50 open item 2 go-ahead, human git commit and ledger archive)."
+  ],
+  "updated_at": "2026-12-17T21:23:01.1475609+08:00"
+}

@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "stage 4 closeout: C1-C8 judgment table, C5 chain-external sampling point, C50 open item 1/2 implementation plans, handoff (C51)",
+    "deliverable": "docs/relay/stage-4-c51-inventory.md",
+    "acceptance": "C5 intermediate-state sample taken and the chain-external sampling point registered; C8 zero device byte change and zero git write verified; judgment table for C1-C8 written; C50 open items 1/2 written as implementation plans without touching any device byte."
+  }
+}
