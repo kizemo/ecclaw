@@ -1,0 +1,1 @@
+{"append_stage":{"id":2,"title":"stage 2 live observation: in-chain attempt pid/driver_pid and gate liveness","deliverable":"docs/relay/stage-2-c49-inventory.md","acceptance":"in-chain attempt records pid>0 and driver_pid>0 as live processes, gate liveness for the running stage is live, death-proof auto-takeover branch confirmed, zero device byte change, zero git write"}}

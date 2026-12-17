@@ -1,0 +1,1 @@
+{"append_stage":{"id":1,"title":"stage 1 scope inventory: read-only device byte check and acceptance criteria table","deliverable":"docs/relay/stage-1-c49-inventory.md","acceptance":"device bytes verified (sha256) against HEAD, death-proof branch semantics confirmed, acceptance criteria table written, zero device byte change, zero git write"}}

@@ -1,0 +1,94 @@
+{
+  "goal": "C49 = ecclaw 起环装置修复的真链验收：环 1 只读取证逐条核对盘上装置字节与死证据分支的语义并产出验收判据表零改动，环 2 在真链运行中观测本链 attempt 记录的 pid 与 driver_pid 是否真实落盘且闸门判活为 live，环 3 核对链收官时 supervisor 是否在判据时间内退出、当前阶段 attempt 状态是否不再是 starting、新链第一环 inflight-claim 是否 exit 0 并复跑门禁四表登记差异来源，环 4 落 README 5.199 与 task.md 第一百九十二阶段、台账两笔 patch 收官 status=done 并释放锁，链内零 git 写。",
+  "plan_doc": "docs\\plan-relay-c49.md",
+  "stage_titles": null,
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c49-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261217-000111",
+  "chain_tag": "1217-0001",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-17T00:01:11.6152947+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C49 = ecclaw 起环装置修复的真链验收：环 1 只读取证逐条核对盘上装置字节与死证据分支的语义并产出验收判据表零改动，环 2 在真链运行中观测本链 attempt 记录的 pid 与 driver_pid 是否真实落盘且闸门判活为 live，环 3 核对链收官时 supervisor 是否在判据时间内退出、当前阶段 attempt 状态是否不再是 starting、新链第一环 inflight-claim 是否 exit 0 并复跑门禁四表登记差异来源，环 4 落 README 5.199 与 task.md 第一百九十二阶段、台账两笔 patch 收官 status=done 并释放锁，链内零 git 写。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "sessions": [
+    "09d548f9-f6ac-4a95-bc53-26bada2e128a",
+    "83aabb3c-afce-4af0-9160-91d6bfec67f3"
+  ],
+  "current_stage": 3,
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 scope inventory: read-only device byte check and acceptance criteria table",
+      "deliverable": "docs/relay/stage-1-c49-inventory.md",
+      "acceptance": "device bytes verified (sha256) against HEAD, death-proof branch semantics confirmed, acceptance criteria table written, zero device byte change, zero git write",
+      "status": "done",
+      "finished_at": "2026-12-17T00:07:44.5739183+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 live observation: in-chain attempt pid/driver_pid and gate liveness",
+      "deliverable": "docs/relay/stage-2-c49-inventory.md",
+      "acceptance": "in-chain attempt records pid>0 and driver_pid>0 as live processes, gate liveness for the running stage is live, death-proof auto-takeover branch confirmed, zero device byte change, zero git write",
+      "status": "done",
+      "finished_at": "2026-12-17T00:12:05.4044856+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 criterion check: supervisor exit, attempt closure, claim exit 0, gate table rerun",
+      "deliverable": "docs/relay/stage-3-c49-inventory.md",
+      "acceptance": "A5 supervisor exits within the criterion window, A6 current stage attempt is no longer starting, A7 new chain first-ring inflight-claim exits 0, A8 gate tables rerun with every diff source registered, zero device byte change, zero git write",
+      "status": "pending"
+    }
+  ],
+  "blocked_on": [
+    "A5 FAIL: supervisor does not exit within the criterion window - link1 supervisor node 767472 / driver pwsh 773380 / sidecar 776116 were all still alive 10m10s after the handover at 00:09:00, link2 triplet 858372 / 775452 / 861252 alive 6m13s after 00:12:57",
+    "A6 FAIL: at chain close the current stage attempt would still be state=starting - a-20261217-000548-a739e0fe (stage 1) and a-20261217-000902-82b05b61 (stage 2) both have ended_at=\"\" ended_by=\"\" and both pid pairs are alive",
+    "A7 FAIL for the next chain: stage 1 is still held by the live attempt a-20261217-000548-a739e0fe - measured SPAWN_REFUSED reason=stage_already_spawned exit 5, so a new chain first-ring claim cannot exit 0",
+    "HUMAN RULING NEEDED: device-side wrap-up criterion must gain a fallback for a child process that never exits (plan red line 3 forbids this chain from changing device bytes); before any next chain starts, the two leftover live attempts (pid 776116 / driver 773380 and pid 861252 / driver 775452) must be disposed of by a human",
+    "A9 NOT RUN: full L1 was not executed this ring (zero product-code change proven by git status, chain verdict already fixed) - registered as an open item"
+  ],
+  "status": "blocked",
+  "next_session_id": "",
+  "notes": [
+    "C49 stage 3 (relay-03of04) verdict: A5/A6/A7 FAIL, A8 gate tables all identical (guard 46/46, capture cjs 237/0, capture ps1 215/0, ps-decode 35/0, wiring action=ok checks=12). Root cause: the cc-haha sidecar cli child process does NOT exit when the link turn ends, so relay-spawn.ps1 HasExited never becomes true, the driver never closes the attempt (state stays starting) and relay-supervisor.cjs never finishes. Evidence: docs/relay/stage-3-c49-inventory.md. Chain stopped as blocked per plan red line 3 (acceptance chain must not change device bytes).",
+    "C49 chain stopped as blocked at stage 3 (A5/A6/A7 FAIL - see docs/relay/stage-3-c49-inventory.md). Post-stop observation by relay-01of04 (stage 1) at 2026-12-17T00:23-00:25: stage-2 leftover pids sidecar 861252 and driver 775452 have EXITED; attempt a-20261217-000902-82b05b61 is state=finished (ended 00:23:10). Stage-3 attempt a-20261217-001259-56b9fba1 is state=finished (ended 00:21:33). The only still-live triplet is stage-1's own link (supervisor node 767472 / driver pwsh 773380 / sidecar 776116) = this link; it exits with this link and attempt a-20261217-000548-a739e0fe (stage 1) then closes, so stage 1 stops blocking a future chain's first-ring claim. No next session was started (protocol: chain blocked => never start a next session). Working-tree note for the human: task.md has +24 uncommitted lines, mtime 2026-12-17T00:06:33, NOT written by any chain link (every link's write set excluded it) - external writer, most likely the human main session documenting chain start; no git write operation was performed by the chain.",
+    "C49 chain terminal ruling by the human (2026-12-17 00:35, main session): the ledger STAYS status=blocked (NOT flipped to done) and the C49 chain artifacts are NOT committed in this round. Rationale: the three acceptance criteria (A5 supervisor exit / A6 attempt no longer starting / A7 new-chain first-ring inflight-claim exit 0) were re-measured by the human AFTER the chain had fully unwound, and all three actually HOLD - so stage 3's FAIL verdict was a sampling-too-early verdict, not a device defect. Chain structure (the real root cause, one level deeper than stage 3 recorded): the cc-haha sidecar cli does not exit at the end of its own link turn, so the chain is nested and unwinds from the last ring backwards (stage3 attempt finished 00:21:33 -> stage2 00:23:10 -> stage1 00:24:35); attempt closure and supervisor exit therefore always happen AFTER the whole chain finishes, so acceptance criteria must be sampled after chain teardown, never inside a ring. C49's 'child process exit means done' path itself is proven working (link3 exited normally with SPAWN_EXIT code=0 and closed its attempt). Full verdict document: handoff-ecclaw-relay-c49-verdict-2026-12-17.md (gitignored, not committed). Remaining human items: (1) docs/relay.json is still an active ledger - it must be moved/archived later or start-relay.ps1 keeps exiting 3 and no next chain can start; (2) commit the C49 artifacts file by file when ready (never git add -A or .); (3) decide whether to open a separate C50 chain for the device-side fallback (the driver's collection criterion needs a round-end signal; red line 3 forbids changing device bytes inside an acceptance chain); (4) A9 full L1 regression was NOT run in this chain (C48 baseline 112/3507/0/5)."
+  ],
+  "updated_at": "2026-12-17T00:32:42.4179702+08:00"
+}

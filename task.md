@@ -4989,3 +4989,44 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - 门禁：46/46 · 231/0 · 35/0 · wiring ok 12 · PARSE_OK。
 - **未根治**：「驱动被杀 ⇒ attempt 停在 starting ⇒ 挡死新链」仍需人工 clear；要根治需闸门加「pid>0 且进程不在 ⇒ dead」分支（语义变更，待裁决）。**未做真链验证 · 零 git 写**。
 - 交接件：`handoff-ecclaw-relay-attempt-pid-2026-12-16.md`（指针：`prompt-relay-c49-next.md`）。
+
+## 2026-12-17 00:10 · C49 增量：死证据分支落地（用户裁决）+ 起真链验收（C49 链已起）
+
+### A. 「死证据」分支落地（用户裁决批准 · 2026-12-16 17:4x）
+
+- `docs/relay/relay-lock.ps1`：`inflight-record` 新增 `-DriverPid`（`Add-Member -Force` 写 `driver_pid`，老记录无此属性、普通赋值会报错）· 新增 `Get-AttemptDeathProof`：**运行时 pid 与 driver pid 两个进程都不在** ⇒ `reason=runtime_and_driver_processes_gone`（单缺一个 pid 不算证据：sidecar 可能先退、worker 仍在写）· 判活里**死证据检查排在「按 output 文件年龄」规则之前**（被杀死的驱动留下的 output 还很新，年龄规则会误判活）· `inflight-claim` 拿到死证据 ⇒ 旧 attempt 置 `state=cleared` / `ended_by=gate:auto-clear:<reason>` + 打印 `SPAWN_INFLIGHT_AUTO_CLEARED` ⇒ **自动接管该阶段**（新 attempt 成立、exit 0）；`inflight-check` 仍输出 `SPAWN_INFLIGHT stale … reason=…`（exit 3、看门狗旧解析口径不变 ⇒ `relay-watch.ps1` 未改）。
+- 断言：`tools/relay-capture-encoding-selftest.cjs` 新增 **E14 组 6 条**源级断言 ⇒ 自测 **237/0**（原 231 + 6）。
+- 门禁全绿：guard **46/46** · capture **237/0** · ps-decode **35/0** · wiring `action=ok checks=12` · 两个 ps1 `PARSE_OK`。
+- 探针（`C:\Temp\ecclaw-verify\pid-probe\probe2.ps1` · 全新假仓 + 显式 `-LockPath`）：E1 死证据成立 ⇒ stale+reason ✔ · E2 自动接管（AUTO_CLEARED + 新 claim + 旧 attempt `state=cleared`）✔ · E3 runtime 进程还在 ⇒ 仍 refused ✔ · E4 driver 还在 ⇒ 仍 refused ✔ · E5 无 pid ⇒ suspect（人工裁决）✔。
+
+### B. Commit + push（用户批准 · 已做）
+
+- `8c88bc7` docs(relay): C48 链收官产物归档（计划文档 + `c48-*.json` + `stage-N-c48-inventory.md` + `l1-baseline-c48.md` + 台账归档件）。
+- `2facba9` fix(relay): C49 起环装置「进程退出即收工」+ attempt 写 pid 与死证据（README.md · task.md · `tools/relay-supervisor.cjs` · `tools/run-gui-suites.cjs` · `tools/relay-capture-encoding-selftest.cjs` · `docs/relay/relay-lock.ps1` · `docs/relay/relay-spawn.ps1` · `docs/relay/relay-watch.ps1`）。
+- 已 `git push origin main`（`2a1467d..2facba9`）。工作树只剩 3 件**链前遗留、与本链无关**的 untracked（`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）⇒ 未提交、未删。
+- ⚠️ `handoff-*.md` / `prompt-*.md` 被 `.gitignore` 挡 ⇒ 本仓交接件**一律不提交**。
+
+### C. C49 验收链已起（2026-12-17 00:01 起 · 计划文档 `docs/plan-relay-c49.md`）
+
+- 启动器：`start-relay.ps1 -Target <确认后目标句> -PlanDoc docs/plan-relay-c49.md -MaxStages 4` ⇒ **exit 0**，`chain_id=relay-chain-20261217-000111`，`chain_tag=1217-0001`，台账 bootstrap（`status=running` / `current_stage=1` / `max_stages=4` / `stages=[]`）。
+- 起链前置实测：`relay-lock.ps1 -Action status` ⇒ `LOCK_FREE` ✔；`-Action inflight-check` ⇒ `SPAWN_INFLIGHT none` ✔；`docs/relay.json` 不存在 ⇒ 可 bootstrap ✔；`HEAD == origin/main == 2facba9` ✔；model 四处同步 = **MiniMax-M3.1-Flash** ✔（`docs/relay/relay-runtime.json` 的 `spawn_command`）。
+- **首个 link 的处置（产物名红线）**：启动器硬编码产物名 `docs/relay/stage-N-inventory.md`（`start-relay.ps1:853`），而这四个文件名是 **C43 时代历史归档件、已被 git 跟踪、字节必须不变** ⇒ 第 1 环保留证据阶段终止首个 link（sidecar 603200 + 驱动 636960 + supervisor 630688，已逐个确认不存在），把 `docs/relay/next-relay-prompt.txt` 的产物名逐处改成链专属名、台账 bootstrap 字段 `ledger_docs` 同步改一处、会话 id 换新（`09d548f9-f6ac-4a95-bc53-26bada2e128a`，经闸门 CAS 写入 `LEDGER_NEXT_SESSION_SET`）⇒ 直接重起第 1 环（台账仍是 bootstrap 态，无需重建、无需重跑启动器）。锁已 release 后复核 `LOCK_FREE`。
+- **真链实证（提前坐实三条判据之一）**：attempt #1 `a-20261217-000134-3652181e` 带 **pid=603200 + driver_pid=636960** 落盘（真链，非探针）；两进程终止后 `inflight-check -Stage 1` ⇒ `SPAWN_INFLIGHT stale … reason=runtime_and_driver_processes_gone`；重起时 claim ⇒ 旧 attempt 自动 `state=cleared` / `ended_by=gate:auto-clear:runtime_and_driver_processes_gone`，新 attempt #3 `a-20261217-000548-a739e0fe` 带 **pid=776116 + driver_pid=773380**、state=starting。
+- 链内**零 git 写**；4 环产物一律用链专属名 `stage-{1,2,3,4}-c49-inventory.md`（权威表见计划文档 §5.1）。
+
+### D. C49 终判 + 人工裁决（2026-12-17 00:30–00:35）
+
+- **链跑完 3 环后按红线自停 `blocked`**（环 3 判 A5/A6/A7 FAIL；A8 门禁四表全一致 guard 46/46 · capture cjs 237/0 · capture ps1 215/0 · ps-decode 35/0 · wiring 12/12；A9 全量 L1 未跑）。环 4 未执行 ⇒ README 5.199 / task.md 第一百九十二阶段 / 台账收官 done 均未做。
+- **人工侧在链完全收尾后复测 ⇒ 三条判据实际全部成立**（A5 supervisor 最终 `RELAY_SPAWN_OK` + `EXIT=0`、链进程归 0；A6 stage1/2/3 三条 attempt 终态全 `finished`；A7 `inflight-claim -Stage 1` ⇒ `SPAWN_INFLIGHT_CLAIMED` exit 0）⇒ **环 3 取样过早**，不是装置缺陷。
+- **根因（比链内记的差一层）**：**cc-haha sidecar cli 在自己这环回合结束时不会退出**（它在等自己 spawn 出去的下一环 supervisor 收工）⇒ 链是**嵌套**的 ⇒ **从最后一环往前逐层回卷**（stage3 @00:21:33 → stage2 @00:23:10 → stage1 @00:24:35）⇒ attempt 闭合与 supervisor 退出**必然晚于最后一环**。C49 的「子进程退出即收工」路径本身是通的（link3 正常退出 `SPAWN_EXIT code=0` 并闭合了 attempt）。
+- **跨链铁律**：**判据必须在整链收尾之后取样，不能在环内取样**。
+- **人工裁决（2026-12-17 00:35）**：① 台账 `docs/relay.json` **保持 `status=blocked`**（不翻 done，不 move 归档）⇒ 下一条链 `start-relay` 仍会 exit 3，需后续人工归档腾位；② **本轮不 commit / 不 push** C49 链产物（工作树保持现状：`M task.md` + 未跟踪 `docs/plan-relay-c49.md` · `docs/relay/c49-*.json` · `docs/relay/stage-{1,2,3}-c49-inventory.md` · `docs/relay/c49-human-ruling.json`）；③ 装置兜底（收尾判据加「回合结束」信号）**另起 C50**，不在本链实施（红线 3）；④ A9 全量 L1 待补跑（基线 C48 = 112/3507/0/5）。
+- 裁决已通过闸门写入台账 notes（`docs/relay/c49-human-ruling.json` → `LEDGER_COMMITED` sha `CC149D53…` → `C266A826…`，notes 2→3，status 未动）。
+- 终判交接件：`handoff-ecclaw-relay-c49-verdict-2026-12-17.md`（**gitignored ⇒ 不提交**）· 指针 `prompt-relay-c49-next.md`（已改指新交接件）。
+
+### E. 上游 agentask-relay 移交单已交付（2026-12-17）
+
+- **交付件**：`F:\soft\00selfmade\agentask-relay\handoff-2026-12-17.md`（上游仓根目录，**未跟踪 / 未 commit / 未 push** ⇒ 交由上游执行方 commit；LF 无 BOM ⇒ 不破上游 `MD_TXT_CR_TOTAL=0` 门禁；提交时须一并刷新 `MANIFEST.txt`，该文件会被 `refresh-manifest.ps1` 计入）。
+- **内容**：① C49 真链诊断（两层：① 驱动以管道 EOF 收工 ⇒ 挂死；② **链是嵌套的 ⇒ 收工判据链内量不到**）；② 可移植语义规格（`driver_pid` + `Get-AttemptDeathProof` + 死证据自动接管 + `OnProcessStart` 写 pid + 子进程 exit ＋ 3 s 静默宽限）；③ 三条上游文档口径修正（**attempt 无 `running` 态** / **判活三态不打印字面量 `live`** / **`CLAIMED`·`AUTO_CLEARED` 不落盘**）；④ 协议级铁律（**收工判据必须在整链收尾后取样**，判据表要标取样基准点）；⑤ 8 条自测断言表；⑥ T1–T6 任务清单 + **三条须上游裁决项**（死证据自动接管是否默认 / 「子进程不退出」的收工兜底三选一 / 链接级墙钟上限归看门狗且值 ≥ 6 h）。
+- **ecclaw 侧同步**：`handoff-upstream-agentask-relay-b45-2026-12-16.md` §9 标注「已被实测答案取代」+ 新增 §10 指向新单。
+- **边界**：上游仓除新增这一份交接文件外**未被 ecclaw 改动**；装置改动只在 ecclaw 自己仓（`2facba9` 已 push）；收工兜底与墙钟上限**一条都没实施**（C49 红线禁改装置字节）；**ecclaw 装置副本已与上游模板分叉 ⇒ 只能按语义重写，不可字节复制**。
