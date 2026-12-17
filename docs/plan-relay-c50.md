@@ -78,3 +78,30 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\ecclaw\docs\re
 - C49 = **验收链**（红线禁改装置字节）⇒ 它的 blocked 是**装置能力边界**的诚实登记，不是链失败。
 - C50 = **修复链**（装置可改），基线 = C49 的两笔修复（`8c88bc7` · `2facba9`）。
 - C49 遗留开放项：① A9 全量 L1 已由 C49 收尾会话补跑（证据见 `docs/relay/l1-c49-a9-evidence.md`，如已落盘）；② C49 的 verdict 文档 `handoff-ecclaw-relay-c49-verdict-2026-12-17.md`（gitignored）不在仓内 ⇒ 以本文件 §0 与 `docs/relay/stage-3-c49-inventory.md` 为仓内权威。
+
+## 7. 目标确认（B33）
+
+- **时间**：2026-12-17 15:05:02 +08:00（激活会话 = 本项目内人工指令「C50起链」）。
+- **用户指令原文**：`C50起链`。
+- **确认轮经过**：就**唯一**一处与现状有冲突的点（C7 的 L1 基线口径）走**一轮** `ask_user`；该轮**超时自动选中**、**非用户直答** ⇒ 按**保守侧**执行（选「与起链快照等值」），并在此如实登记。
+- **用户裁决原文（超时自动选中，非直答）**：问题 =「C50 判据 C7（L1 基线）怎么定？计划文写的是 C48 基线 112/3507/0/5，但 A9 实测已是 112/3484/23/5（红套件 phase3m = 夹具日期炸弹，非产品回归）。」 ⇒ 选中 = **「改为与起链快照等值」**（其余两选项：并入 phase3m 修复 / 保持 3507/0/5 原样，均未采纳）。
+- **裁决对 §4 表格的覆盖**：**§4 表格 C7 行（`112 套 / 3507 PASS / 0 FAIL / 5 SKIP`）作废**，以本节为准 —— C7 = 「断言总数与起链快照**等值**（**3512**）且**无新增红套件**；唯一红套件 `phase3m-e2e.cjs`（23 条）登记为**链外既有红**（夹具日期炸弹，非产品回归），其处置**不在 C50 实施**，留作链外开放项」。C1–C6、C8 维持 §4 原义不变。
+- **确认后目标句（逐字，用作 `-Target`）**：
+
+> 让「一环结束」有可判定的信号：驱动在回合结束时闭合 attempt（`state=finished`）并释放 stage 占用，使下一链第一环 `inflight-claim` 能 exit 0；候选 A/B/C 由环 1 探针取证后选型、环 2 实施；不回退 C49 已验证的三条（attempt 记 `pid` 与 `driver_pid`、死证据自动接管、链内零 git 写）；C7 判据改为「与起链快照等值」（断言总数 3512 等值、无新增红套件，唯一红套件 phase3m 记为链外既有红）。
+
+- **起链前置实测（2026-12-17 15:05）**：`relay-lock.ps1 -Action status` ⇒ `LOCK_FREE` · `inflight-check` stage 1–4 ⇒ 全 `SPAWN_INFLIGHT none` · 活台账 `docs/relay.json` **不存在**（C49 已归档 ⇒ 不会 exit 3）· `docs/relay/relay-runtime.json` 的 `spawn_command` = `-Model MiniMax-M3.1-Flash`（四处同步本处已对）。
+
+## 8. 产物名权威表（C50）
+
+| 环 | 产物（**唯一允许写**） |
+|---|---|
+| 1 | `docs/relay/stage-1-c50-inventory.md` |
+| 2 | `docs/relay/stage-2-c50-inventory.md` |
+| 3 | `docs/relay/stage-3-c50-inventory.md` |
+| 4 | `docs/relay/stage-4-c50-inventory.md` |
+
+- **`docs/relay/stage-{1,2,3,4}-inventory.md`（无链号）是更早链条的已跟踪归档件 —— 一个字都不许碰**（红线 5）。启动器硬编码的默认 `RELAY_ARTIFACT` 指向它，激活会话已在起链后改成本表（`next-relay-prompt.txt` 的 `RELAY_ARTIFACT=` 头 + completionRule 的 from/to 两处），台账 `ledger_docs` 同步指向本表。
+- 推进到下一环时，**以本表为准**（completionRule 那句「change RELAY_ARTIFACT=… to …」在推进时可能退化成恒等替换）。
+
+

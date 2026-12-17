@@ -607,3 +607,41 @@ B32 的口径是**兼容读取**，不是自动改写：工具认得老台账，
 **确认后持续推进**：启动器放行后，链按 §2–§4 无人值守逐环推进，直到全部阶段 done
 （`stop_conditions` 含「全部验收判据闭合且门禁绿」），受 `max_stages` 硬上限约束。
 链中途出现**新**歧义仍走 §6 安全网：写 `blocked` 等人，不在链内提问、不在链内改计划内容。
+
+## 15. 回合结束信号（C50）：交棒前闭合自己的 attempt
+
+> 本节为**追加**，不改写 §1–§14。
+
+### 15.1 规则（每一环，含首环，必须执行）
+
+在**起下一环之前**，用**既有**动作把自己的 attempt 闭合成终态：
+
+```
+pwsh -NoProfile -ExecutionPolicy Bypass -File docs\relay\relay-lock.ps1 -Action inflight-record -SessionId <本环 RELAY_SESSION_ID> -State finished
+```
+
+- **不需要 attempt id**：闸门按 `(session_id, state='starting')` 定位本环的 attempt（锁脚本 `inflight-record` 分支）。
+- **闭合之后不得再写仓内任何文件**（本环的产物、台账回写、下一环 prompt 的复制都必须排在这条命令**之前**）。
+
+### 15.2 为什么必须交棒前闭合（CLI 运行时的链是嵌套的）
+
+- CLI 运行时的每一环都是**前台**驱动：驱动同步等**整条内链**跑完才退出 ⇒ 不交棒，本环的 worker 就不退出 ⇒ sidecar 不退出 ⇒ attempt 停在 `starting`、一直占着本 stage。
+- 「子进程退出」「回合结束」这类信号的发生时刻 ≈ 内链回卷完成时刻，与现状等价，**拿不到提前量**。
+- **交棒是本环唯一能拿到「我这轮的活已经干完」这个信号的时机** —— 那一刻本环的产物与台账都已落盘，后续内链与本环的 stage 无关。
+- 终态 attempt（`finished` / `failed` / `cleared`）**永不阻塞**（锁脚本 `Find-BlockingAttempt` 跳过终态）⇒ 闭合即释放 stage 占用。
+- 于是**下一链的第一环**（stage 1）在本链尚未回卷完时就能 `inflight-claim` 成功（`SPAWN_INFLIGHT_CLAIMED` · exit 0），不再撞 `SPAWN_REFUSED reason=stage_already_spawned`（exit 5）。
+
+### 15.3 fail-closed 与幂等
+
+| 情形 | 行为 |
+|---|---|
+| 命令非零退出（如 `SPAWN_INFLIGHT_NOT_FOUND` exit 3） | **不误闭合**：什么都没改；如实写进最终回执。此时状态退化为「等整链回卷时由驱动再闭合」，仍安全 |
+| 错 session / 错 stage | 命中不到记录 ⇒ no-op（`SPAWN_INFLIGHT_NOT_FOUND`）⇒ **不会误关别人的 attempt** |
+| 重复执行 | 已闭合的记录 `state` 已是终态，不再被 `(session_id, state='starting')` 命中 ⇒ 幂等 |
+| 驱动在子进程退出后按 attempt id 再闭合一次 | 只会把 `state` 重写为 `finished` 并覆盖 `ended_at`（证据时间戳变晚），**不影响 stage 释放** |
+
+### 15.4 持久化载体
+
+- **本节是跨链持久的那一份**：每一环的 prompt 都把 `docs/AGENT-RELAY.md` 列为必读 ⇒ 任何链的**首环**也拿得到这条规则。
+- 链内的 prompt（`docs/relay/next-relay-prompt.txt`）的 completion rule 里另有一份同义句，随 prompt 逐环传播。
+- 启动器 `start-relay.ps1` 的 completion rule 文案仍是旧版（**禁止触碰清单内，未改**）⇒ 下一条链的**首环 prompt** 里不含那句，靠本节兜底。启动器文案对齐属**人工写集豁免**事项，不在链内实施。
