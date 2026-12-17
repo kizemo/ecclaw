@@ -105,6 +105,20 @@
      不会被压成字符串；台账缺某个数组时追加**不会**往里写 `null`。
      拿到 `3 cas_conflict` 的**唯一正确动作**：重新 `-Action status` 取新 sha、按新台账重建 patch、再试一次；
      仍冲突就按第 4 步走停链分支，**绝不允许**改用裸写绕过闸门。判据：`exit=0` 且回显里自己的署名已入列。
+     **新建阶段行时，patch 要分三笔**（闸门内的执行顺序是 `stage_done` → `stage_session_id` → `append_stage`，
+     所以同一笔里刚建出来的行在重绑那一刻还查不到）：
+     ① `{"append_stage":{"id":N,"title":…,"deliverable":…,"acceptance":…}}` —— 只声明 `pending`
+     （自带 `status:"done"` 一律 exit 2）；
+     ② `{"stage_session_id":"<本环会话 uuid>"}` —— 把 `current_stage` 那一行绑到真正在跑的会话
+     （要求链仍是 `running`，且该行尚未 `done`；省略这一笔则该行不带 `session_id`，
+     会话流水改由 `sessions_append` 显式登记）；
+     ③ `{"stage_done":N,"bump_current_stage":true,"next_session_id":…}` —— 关闭该行并推进。
+     常见撞墙：`append_stage` + `stage_done` 同笔 ⇒ `stage_not_found`（exit 3）；
+     `stage_session_id` + `stage_done` 同笔 ⇒ `stage_session_id_with_stage_done`（exit 2）；
+     `stage_session_id` 与 `set_status` 非 running 同笔 ⇒ `stage_session_rebind_not_running`（exit 2）；
+     对已 `done` 的阶段重绑 ⇒ `stage_session_rebind_closed_stage`（exit 2）。
+     三笔各自独立走「①取 sha → ②写 patch → ③ `-DryRun` → ④ `-Action commit -ExpectSha256`」的配方，
+     **每提交完一笔就重取一次 sha** 再提交下一笔。
    - 3.3 按运行时起下一环：**链内起环的运行时（MCode / OpenClaw）必须先过交接闸门**
      （`prespawn` → 起下一环 → `verify -Nonce`，配方见 §10.7）：不取 permit 就起环 = 开了第二个写者；
      Claude Code / Codex CLI 由 `relay-spawn.ps1` 驱动起环，驱动自己完成交接（见 §10）。
