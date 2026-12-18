@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": 5,
+    "title": "C54 stage 5: closeout - verdict table Y1-Y8, ledger writeback (append_stage -> stage_session_id -> stage_done + bump_current_stage + notes -> set_status=done), chain tail sampling, open items registration",
+    "deliverable": "docs/relay/stage-5-c54-inventory.md",
+    "write_set": [
+      "docs/relay/stage-5-c54-inventory.md",
+      "docs/relay/c54-stage5-a.json",
+      "docs/relay/c54-stage5-b.json",
+      "docs/relay/c54-stage5-c.json",
+      "docs/relay/c54-stage5-d.json"
+    ],
+    "acceptance": "Y7 + Y8 closeout of the C54 chain (relay-chain-20261218-183916, tag 1218-1839, max_stages=5, this ring is the LAST stage). Y7: every tracked worktree change is inside the declared write set of docs/plan-relay-c54.md section 2.5 (electron/main/host-events.ts from ring 2; tools/fixture-guard.cjs, tools/run-gui-suites.cjs, tools/lib/p3m-fixture.cjs, tools/fixtures/p3m-fixture-meta.json from ring 3; docs/relay.json only through the ledger gate; README.md and task.md are the chain-external activating session; tools/suites/phase3m-e2e.cjs, phase3o-e2e.cjs, phase3t-e2e.cjs are C53 leftovers), zero git writes in the whole chain (no commit/push/tag/stash/checkout), zero file deletions, docs/AGENT-RELAY.md, docs/RELAY-ADAPTATION.md and docs/relay/*.ps1 untouched. Y8: the verdict table Y1-Y8 lands in docs/relay/stage-5-c54-inventory.md with one row per criterion and the evidence paths, the ledger writeback runs as four patches in this order (append_stage id=5 -> stage_session_id -> stage_done=5 + bump_current_stage + ledger_docs_append + notes_append -> set_status=done + next_session_id cleared because there is no next link, LAST STAGE rule), current_stage becomes 6 which is greater than max_stages=5, all five artifacts stage-1..5-c54-inventory.md exist, the chain lock is released, and the chain tail is sampled after the chain unwound (inflight-check stage 1..4 all none, 8897/8898 LISTEN 0, zero real fixture server processes, electron main 0). The chain-external open items are registered in notes_append and in the artifact: the provider monthly quota rerun after 2026-12-27 00:00 +08:00, git commit/push, the terminal ledger move-archive, the two host daily archives of 2026-11-17 and 2026-11-18 that the old fixture had already overwritten (unrecoverable, nothing deleted or fabricated), the O(files) fingerprint validation cost of the aggregate index, and the leftover sidecar processes of ring 3 and ring 4. blocked_on stays empty on purpose: those items are chain-external human items, not gaps in the chain acceptance, and the chain stop_conditions say a chain with an open blocked_on item must end as blocked. The full L1 was not rerun in this ring (red line 8: only ring 4 runs the full L1); this ring reruns the wiring check only (WIRING_CHECK action=ok checks=12) and samples the device state."
+  }
+}

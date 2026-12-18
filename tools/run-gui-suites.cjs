@@ -841,6 +841,36 @@ function detectFixturePorts(suiteFiles) {
 
 /* ---------------- 主体 ---------------- */
 
+/**
+ * C54 · 目标③：跑批结束（**含 fail-closed 早退与异常**）必须回收**本轮自己起的**夹具子进程
+ * ⇒ 下一轮不撞端口、不需要手工清理。
+ *
+ * 红线 11：只回收**自己起的**（action ∈ started/restarted），按 pid **且**命令行双证，
+ * 别人起的一律不碰。
+ *
+ * 登记处放**模块级** ⇒ main() 崩了也能在 catch 里回收（process.exit 不展开栈 ⇒
+ * 靠 try/finally 是抓不到的）。
+ */
+let ownedFixtureRun = null
+
+/** 回收本轮自己起的夹具（幂等：已回收过就不再重复动） */
+async function reclaimOwnFixtures(reason) {
+  if (!ownedFixtureRun) return
+  const { fg, pre } = ownedFixtureRun
+  ownedFixtureRun = null
+  let out = []
+  try {
+    out = await fg.reclaimStartedFixtures(pre.fixtures)
+  } catch (e) {
+    console.log('    提示：夹具回收异常（' + (e && e.message ? e.message : e) + '）')
+    return
+  }
+  for (const r of out) {
+    console.log(`    夹具回收 ${r.port}：action=${r.action} pid=${r.pid || '-'} · ${r.reason}`)
+  }
+  console.log(`    夹具回收完成（${reason}）`)
+}
+
 async function main() {
   const all = fs
     .readdirSync(SUITES_DIR)
@@ -966,6 +996,8 @@ async function main() {
       // 世代清单 / 夹具 stderr 必须跨轮共享 ⇒ 落稳定根，不落本轮目录
       logDir: dirs.root
     })
+    // C54 · 目标③：登记「本轮自己起的夹具」⇒ 跑批结束（含 fail-closed 早退）时回收
+    ownedFixtureRun = { fg, pre }
     for (const [port, f] of Object.entries(pre.fixtures)) {
       console.log(
         `    夹具 ${port}：state=${f.state} action=${f.action} pid=${f.pid || '-'} creationDate=${f.creationDate || '-'}`
@@ -989,6 +1021,7 @@ async function main() {
         console.log(`    提示：中止标记写不下去（${e && e.message ? e.message : e}）`)
       }
       console.log('    本轮**不产出** gui-summary.txt（不写错误基线）；旧 summary 保留且**不得**喂差分器。')
+      await reclaimOwnFixtures('preflight fail-closed')
       process.exit(2)
     }
   }
@@ -1393,6 +1426,7 @@ async function main() {
     `\n=== ALL: ${totalPass} PASS / ${totalFail} FAIL / ${totalSkip} SKIP` +
     `${totalRcFail ? ` / ${totalRcFail} RC_FAIL` : ''}（${bad} 个套件有红）===`
   )
+  await reclaimOwnFixtures('跑批结束')
   process.exit(bad ? 1 : 0)
 }
 
@@ -1433,8 +1467,9 @@ module.exports = {
 }
 
 if (require.main === module) {
-  main().catch((e) => {
+  main().catch(async (e) => {
     console.error('跑批器崩溃：' + (e && e.stack ? e.stack : e))
+    await reclaimOwnFixtures('跑批器异常')
     process.exit(2)
   })
 }

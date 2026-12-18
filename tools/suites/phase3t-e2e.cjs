@@ -213,7 +213,12 @@ function listExports() {
     freshList.length >= 1,
     `开页前 page 最大 seq=${beforeMaxSeq} → 开页后新 seq 事件 ${freshList.length} 条（replay 总数 ${before.length} → ${after.length}）`)
 
-  const latest = after.length ? after[after.length - 1] : null
+  // B2 取样修正（2026-12-18 C53）：replay(limit=2000) 已被 page 事件总量（约 3600 条）饱和，
+  // 且 replayHostEvents 保留的是 seq 最小的前 N 条 ⇒ after 末条是历史事件而非本轮新事件
+  // （C52 实测取到 8897/sess，而本轮开的是 8898/demo）。与 B1 同口径：改用 events_since 的 seq 增量，取本轮新事件里 seq 最大的那条。
+  const latest = freshList.length
+    ? freshList.reduce((m, e) => ((Number(e && e.seq) || 0) > (Number(m && m.seq) || 0) ? e : m), freshList[0])
+    : null
   const v = latest?.value ?? {}
   record('B2 page 事件载荷是 {action:open,url,tabId,title}',
     latest?.kind === 'page' && v.action === 'open' &&

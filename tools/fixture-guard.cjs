@@ -65,8 +65,16 @@ const FRESH_TOLERANCE_MS = 2000
 /** 端口释放等待（15 s / 500 ms 轮询，Stage 1 §7.6） */
 const PORT_RELEASE_WAIT_MS = 15000
 const PORT_RELEASE_POLL_MS = 500
-/** 起夹具后等端口起来的预算 */
-const FIXTURE_START_TIMEOUT_MS = 20000
+/**
+ * 起夹具后等端口起来的预算。
+ *
+ * C54 · 目标③：旧值 20 s 之所以不够，**不是**夹具真的冷启动要 26~66 s
+ * （C54 环 1 实测冷启动 322 ms）—— 是**每次属主探测要 5~7 s**
+ * （旧口径 `Get-NetTCPConnection` + `Get-CimInstance`，见 detectPortOwner）
+ * ⇒ 20 s 预算被探测吃光，探测再慢一点就只剩一句「等待端口超时」。
+ * 现在探测换成 netstat（毫秒级）⇒ 60 s 是**余量**，不是**补丁**。
+ */
+const FIXTURE_START_TIMEOUT_MS = 60000
 
 /**
  * 夹具口径表（端口写死；Stage 1 §7.7：夹具端口集合 = {8897, 8898}，
@@ -133,18 +141,29 @@ function probePort(port, timeoutMs = 1500) {
 }
 
 /**
- * 取端口 LISTEN 态属主的 **pid + 进程名 + CreationDate + CommandLine**。
+ * 端口属主探测（三态：**found** / **none** / **unknown**）。
  *
- * 口径（Stage 1 §2.2）：`Get-NetTCPConnection` 取 OwningProcess，
- * `Get-CimInstance Win32_Process` 取 CreationDate / Name / CommandLine。
- * CreationDate 用 `ToString('yyyy-MM-ddTHH:mm:ss.fffzzz')`（ISO-8601 带时区偏移，
- * **秒级精度** ⇒ 世代判据必须带容差）。取不到 ⇒ null（不抛）。
+ * C54 · 目标③：旧口径只有「拿到详情」与「拿不到」两态，而「拿不到」有两种完全不同的成因：
+ *   - **none**    = 端口确实没人监听（正常态 ⇒ missing ⇒ 该起夹具）；
+ *   - **unknown** = 探测本身失败（超时 / 脚本异常 / 输出不可解析）—— 这是**不可判定**态。
+ * 旧口径把两者都返回 null ⇒ 调用方把 unknown 误判成 missing ⇒
+ * 「端口已被别的进程占着 + 我起的实例 EADDRINUSE 静默死」这条路径
+ * 只能报一句「等待端口超时」，**报不出真实属主**（Y4 的硬伤）。
+ *
+ * 探测口径也换了：旧口径 `Get-NetTCPConnection`（本机实测单次 5~7 s，
+ * 两个端口的 preflight 就把 20 s 预算吃光）⇒ 现在用 **netstat -ano**（原生 exe，毫秒级）
+ * 取属主 pid，**只有拿到 pid** 才发一条 `Get-CimInstance Win32_Process`（一次查询）
+ * 取 Name / CreationDate / CommandLine ⇒ 单次探测落到 1~2 s 量级。
+ * 输出格式（`pid|name|creationDate|commandLine`）与解析口径**逐字不变**。
  */
-function findPortOwnerDetail(port) {
+function detectPortOwner(port) {
   const script = [
     "$ErrorActionPreference='SilentlyContinue';",
-    "$pids=@(Get-NetTCPConnection -LocalPort " + Number(port) +
-      " -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique);",
+    "$pids=@();",
+    "$ns=@(netstat.exe -ano -p TCP 2>$null);",
+    "foreach($l in $ns){ if($l -match '^\\s*TCP\\s+\\S+:" + Number(port) +
+      "\\s+\\S+\\s+LISTENING\\s+(\\d+)\\s*$'){ $pids += $Matches[1] } };",
+    "$pids=@($pids | Select-Object -Unique);",
     'foreach($p in $pids){',
     '$pr=Get-CimInstance Win32_Process -Filter ("ProcessId=" + $p) -ErrorAction SilentlyContinue;',
     'if($pr){',
@@ -159,7 +178,7 @@ function findPortOwnerDetail(port) {
     // C27：改 Buffer 捕获 + 既有解码层。
     //   旧形态（encoding:'utf8'）会把 PS5.1 的 cp936 字节按 UTF-8 硬解 ⇒ U+FFFD ⇒ 原始字节不可恢复；
     //   新形态先拿原始字节，再交给 tools/lib/ps-decode.cjs（utf8-first + gbk 回退）。
-    //   PS 脚本 / '|' 分隔符 / 字段顺序 / 默认 stdio（stderr 仍继承父控制台）/ catch⇒null 全部逐字不变。
+    //   捕获形态（Buffer）/ '|' 分隔符 / 字段顺序 / 默认 stdio 全部不变。
     out = decodePsOutput(
       execFileSync('powershell.exe', ['-NoProfile', '-Command', script], {
         encoding: 'buffer',
@@ -167,27 +186,48 @@ function findPortOwnerDetail(port) {
         windowsHide: true
       })
     )
-  } catch {
-    return null
+  } catch (e) {
+    return {
+      status: 'unknown',
+      owner: null,
+      reason: '探测失败（powershell 调用异常或超时）：' + String(e && e.message ? e.message : e)
+    }
   }
   const lines = String(out || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
-  if (!lines.length) return null
+  if (!lines.length) return { status: 'none', owner: null, reason: '端口无监听属主' }
   const line = lines[0]
   const i1 = line.indexOf('|')
   const i2 = line.indexOf('|', i1 + 1)
   const i3 = line.indexOf('|', i2 + 1)
-  if (i1 < 0 || i2 < 0 || i3 < 0) return null
-  const pid = Number(line.slice(0, i1))
-  if (!Number.isFinite(pid) || pid <= 0) return null
-  return {
-    pid,
-    name: line.slice(i1 + 1, i2),
-    creationDate: line.slice(i2 + 1, i3),
-    commandLine: line.slice(i3 + 1)
+  if (i1 < 0 || i2 < 0 || i3 < 0) {
+    return { status: 'unknown', owner: null, reason: '探测输出不可解析：' + line.slice(0, 200) }
   }
+  const pid = Number(line.slice(0, i1))
+  if (!Number.isFinite(pid) || pid <= 0) {
+    return { status: 'unknown', owner: null, reason: '探测输出的 pid 不可用：' + line.slice(0, 200) }
+  }
+  return {
+    status: 'found',
+    owner: {
+      pid,
+      name: line.slice(i1 + 1, i2),
+      creationDate: line.slice(i2 + 1, i3),
+      commandLine: line.slice(i3 + 1)
+    },
+    reason: ''
+  }
+}
+
+/**
+ * 端口属主详情（**旧口径的兼容外壳**：拿到详情返回 owner，拿不到返回 null）。
+ * 新代码请用 detectPortOwner —— 只有它能区分「没人监听」与「探测失败」。
+ */
+function findPortOwnerDetail(port) {
+  const d = detectPortOwner(port)
+  return d.status === 'found' ? d.owner : null
 }
 
 /* ---------------- 判定 ---------------- */
@@ -330,35 +370,90 @@ async function startFixture(spec, opts) {
   const timeoutMs = o.timeoutMs === undefined ? FIXTURE_START_TIMEOUT_MS : o.timeoutMs
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const owner = findPortOwnerDetail(spec.port)
-    if (owner && owner.pid === pid) {
-      return { ok: true, pid, owner, reason: '夹具已起来（属主 pid=' + pid + '）' }
+    // 三态探测：found = 拿到属主；none = 没人监听；unknown = 探测本身失败（不可判定）。
+    const d = detectPortOwner(spec.port)
+    if (d.status === 'found' && d.owner.pid === pid) {
+      return { ok: true, pid, owner: d.owner, reason: '夹具已起来（属主 pid=' + pid + '）' }
     }
-    if (owner && owner.pid !== pid) {
+    if (d.status === 'found' && d.owner.pid !== pid) {
       return {
         ok: false,
         pid,
-        owner,
+        owner: d.owner,
+        ownerState: 'foreign',
         reason:
-          '端口 ' + spec.port + ' 的属主是别的进程（pid=' + owner.pid +
+          '端口 ' + spec.port + ' 的属主是别的进程（pid=' + d.owner.pid +
+          '，name=' + d.owner.name + '，cmd=' + d.owner.commandLine +
           '）⇒ 我起的实例 EADDRINUSE 静默死'
       }
     }
     const exitCode = child.exitCode
-    if ((exitCode !== null && exitCode !== undefined) || !pidAlive(pid)) {
+    const childGone = (exitCode !== null && exitCode !== undefined) || !pidAlive(pid)
+    if (d.status === 'unknown') {
+      // 探测失败 ⇒ 不可判定。**绝不能**降级成「没人监听 ⇒ 再等等」：
+      // 旧口径就是这样把 EADDRINUSE 静默死降级成一句「等待端口超时」，报不出真实属主。
+      const listening = await probePort(spec.port)
+      if (listening) {
+        return {
+          ok: false,
+          pid,
+          owner: null,
+          ownerState: 'unknown',
+          reason:
+            '端口 ' + spec.port + ' 已被占用但**属主不可判定**（探测失败：' + d.reason +
+            '）⇒ 我起的实例极可能 EADDRINUSE 静默死（exit=' + exitCode +
+            '）⇒ fail-closed（不杀任何进程）· stderr 见 ' + errLog
+        }
+      }
+      if (childGone) {
+        return {
+          ok: false,
+          pid,
+          owner: null,
+          ownerState: 'unknown',
+          reason:
+            '夹具进程已退出（exit=' + exitCode + '）· 端口 ' + spec.port +
+            ' 的属主不可判定（探测失败：' + d.reason + '）⇒ fail-closed · stderr 见 ' + errLog
+        }
+      }
+    }
+    if (childGone) {
+      // 退出了：最后再探一次属主 —— 有属主就**报出来**（EADDRINUSE 的真实属主）
+      const fin = detectPortOwner(spec.port)
+      if (fin.status === 'found') {
+        return {
+          ok: false,
+          pid,
+          owner: fin.owner,
+          ownerState: 'foreign',
+          reason:
+            '夹具进程已退出（exit=' + exitCode + '）· 端口 ' + spec.port +
+            ' 的属主是 pid=' + fin.owner.pid + '（name=' + fin.owner.name +
+            '，cmd=' + fin.owner.commandLine + '）⇒ 我起的实例 EADDRINUSE 静默死 · stderr 见 ' + errLog
+        }
+      }
       return {
         ok: false,
         pid,
         owner: null,
+        ownerState: fin.status === 'unknown' ? 'unknown' : 'none',
         reason: '夹具进程已退出（exit=' + exitCode + '）· stderr 见 ' + errLog
       }
     }
     if (Date.now() >= deadline) {
+      const fin = detectPortOwner(spec.port)
       return {
         ok: false,
         pid,
-        owner: null,
-        reason: '等待端口 ' + spec.port + ' 超时（' + timeoutMs + 'ms）· stderr 见 ' + errLog
+        owner: fin.status === 'found' ? fin.owner : null,
+        ownerState: fin.status === 'unknown' ? 'unknown' : 'none',
+        reason:
+          '等待端口 ' + spec.port + ' 超时（' + timeoutMs + 'ms）' +
+          (fin.status === 'found'
+            ? '· 端口属主 pid=' + fin.owner.pid + '（name=' + fin.owner.name +
+              '，cmd=' + fin.owner.commandLine + '）'
+            : fin.status === 'unknown' ? '· 属主不可判定（' + fin.reason + '）' : '') +
+          ' · stderr 见 ' + errLog
       }
     }
     await sleep(300)
@@ -377,6 +472,52 @@ function writeGenerationManifest(logDir, manifest) {
   } catch (e) {
     return { ok: false, path: p, reason: String(e && e.message ? e.message : e) }
   }
+}
+
+/**
+ * 回收**本轮自己起的**夹具子进程（C54 · 目标③：跑批结束不回收自身夹具子进程
+ * ⇒ 下一轮撞端口 ⇒ 只剩一句「wait for port timed out」）。
+ *
+ * 只回收 action ∈ {started, restarted} 的那些（本轮起的那批）⇒
+ * 别人起的 / 上一轮留下的，一律不碰（红线 11：按 pid + 命令行双证，不杀无关进程）。
+ * 二次确认走 killFixtureOwner —— 它自己重新取属主，pid **且**命令行都匹配才停，
+ * 对不上就放弃（fail-closed，绝不误杀）。
+ */
+async function reclaimStartedFixtures(fixtures) {
+  const out = []
+  for (const [port, f] of Object.entries(fixtures || {})) {
+    const action = f && f.action
+    if (action !== 'started' && action !== 'restarted') {
+      out.push({
+        port,
+        action: 'kept',
+        pid: (f && f.pid) || 0,
+        reason: '非本轮新起（' + (action || '-') + '）⇒ 不回收'
+      })
+      continue
+    }
+    const spec = FIXTURE_SPECS.find((s) => String(s.port) === String(port))
+    if (!spec) {
+      out.push({ port, action: 'kept', pid: (f && f.pid) || 0, reason: '无夹具口径 ⇒ 不回收' })
+      continue
+    }
+    const killed = killFixtureOwner(spec, {
+      pid: f.pid,
+      name: f.name || '',
+      commandLine: f.commandLine || ''
+    })
+    let released = false
+    if (killed.ok) released = await waitPortReleased(spec.port, {})
+    out.push({
+      port,
+      action: killed.ok ? 'reclaimed' : 'failed',
+      pid: f.pid,
+      reason:
+        killed.reason +
+        (killed.ok ? (released ? '· 端口已释放' : '· 端口未释放（可能被别的进程占着）') : '')
+    })
+  }
+  return out
 }
 
 /* ---------------- preflight ---------------- */
@@ -416,8 +557,10 @@ async function ensureFixture(spec, ctx) {
     drift,
     pid: 0,
     name: '',
+    commandLine: '',
     creationDate: '',
     startedAt: '',
+    owner: null,
     previousState: classified
   }
   let state = classified
@@ -434,8 +577,10 @@ async function ensureFixture(spec, ctx) {
       action: 'started',
       pid: started.pid,
       name: started.owner ? started.owner.name : '',
+      commandLine: started.owner ? started.owner.commandLine : '',
       creationDate: started.owner ? started.owner.creationDate : '',
       startedAt: new Date().toISOString(),
+      owner: started.owner || null,
       reason: started.reason
     }
   }
@@ -458,12 +603,15 @@ async function ensureFixture(spec, ctx) {
       ...base,
       state: 'foreign',
       action: 'aborted',
+      ownerState: 'foreign',
       pid: owner.pid,
       name: owner.name,
+      commandLine: owner.commandLine,
       creationDate: owner.creationDate,
       startedAt: owner.creationDate,
+      owner: owner,
       reason:
-        '端口属主不是夹具（name=' + owner.name + '，cmd=' + owner.commandLine +
+        '端口属主不是夹具（pid=' + owner.pid + '，name=' + owner.name + '，cmd=' + owner.commandLine +
         '）⇒ 不杀、显著告警、拒绝开跑'
     }
   }
@@ -899,6 +1047,7 @@ module.exports = {
   pidAlive,
   probePort,
   findPortOwnerDetail,
+  detectPortOwner,
   isFixtureOwner,
   parseCreationMs,
   classifyOwnerState,
@@ -908,6 +1057,7 @@ module.exports = {
   writeGenerationManifest,
   ensureFixture,
   preflight,
+  reclaimStartedFixtures,
   buildAbortPayload,
   runSelftest
 }

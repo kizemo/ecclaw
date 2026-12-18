@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 optimize host event summary scan via aggregate index (C54 target 1)",
+    "deliverable": "docs/relay/stage-2-c54-inventory.md",
+    "acceptance": "Y2: summarizeHostEvents output byte-identical before/after for >=3 filters + replayHostEvents events identical + packageId summary cost <=50% of baseline + 4x event-volume growth <=2x; zero change outside the declared write set"
+  }
+}

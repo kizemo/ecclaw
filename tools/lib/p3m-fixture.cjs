@@ -14,10 +14,15 @@
  *      - 文件名日期离今天足够远 ⇒ 90 天归档策略删不到它；
  *      - 它不是今天 ⇒ 宿主当天写事件时不会把新事件追加进这个文件
  *        （appendToDisk 按「事件当天」挑分片，同日同名的 .gz 会被误当目标）。
- *   2. pkg 带锚点（`__p3m_trend__@<d0>`）：
+ *   2. pkg 带锚点（`__p3m_trend__v2@<d0>`）：
  *      昨天播种的夹具文件里装的是昨天的 pkg ⇒ 汇总按 pkg 过滤时只看得见今天这一份
  *      ⇒ 跨天互不干扰，day 桶恒为 3 个。旧夹具文件由**宿主自己的 90 天策略**回收
  *      （我们不删用户目录里的任何文件）。
+ *      **v2 后缀不是装饰**：旧版夹具（v1）把数据写进了宿主的日归档槽位
+ *      （`events-DAY.jsonl.gz`），那份残留的 pkg 是 `__p3m_trend__@<d0>`（无 v2）——
+ *      若夹具沿用同名 pkg，宿主按 pkg 汇总会把「残留 + 新文件」算成双倍
+ *      （day 桶 6/0/10 ⇒ phase3m 必红）。换代包名 ⇒ 旧残留天然不串味，
+ *      且**不需要删用户目录里的任何文件**。
  *   3. **归档形态（.gz）由本模块直接写**：
  *      宿主只在**启动时**压缩明文（initHostEventLog → sweepDisk）⇒ 套件跑前
  *      无法保证明文已被压成 .gz（老夹具就是靠「上次启动顺手压掉」才稳定）。
@@ -41,6 +46,20 @@ const { USERDATA, FIXTURES } = require('./suite-paths.cjs')
 const SPEC = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'p3m-fixture-meta.json'), 'utf8'))
 
 const DAY_MS = 86_400_000
+
+/**
+ * 夹具专用分片号（C54 · 目标②：夹具与宿主日归档**命名隔离**）。
+ *
+ * 宿主的落盘文件名口径（electron/main/host-events.ts 的 LOG_FILE_RE）：
+ *   `events-DAY.jsonl`（当天第 0 片）· `events-DAY.N.jsonl`（第 N 片）· 末尾 `.gz`（归档）。
+ * 宿主的 `compressOldLogs()` 把明文片压成 `events-DAY.jsonl.gz` ——
+ * **part 0 的归档槽位就是宿主自己的日归档**。
+ * 旧版夹具写的就是 `events-DAY.jsonl.gz` ⇒ 与宿主日归档**同名同槽**：
+ *   夹具播种会覆盖宿主当天归档（用户数据丢失），宿主压缩会覆盖夹具数据（phase3m 假红）。
+ * 宿主自己滚片只到 `.1` / `.2`（8 MB 一片），`.99` 是留给夹具的隔离号 ⇒
+ * 夹具落 `events-DAY.99.jsonl.gz`，**宿主同名日归档一个字节都不碰**。
+ */
+const SHARD_PART = 99
 
 /** UTC 日期串（YYYY-MM-DD） */
 function dayOf(ms) {
@@ -69,8 +88,8 @@ function resolveFixture(now = new Date()) {
     d2: days[2],
     pkg,
     count: SPEC.stamps.length,
-    plain: path.join(dir, `events-${days[0]}.jsonl`),
-    gz: path.join(dir, `events-${days[0]}.jsonl.gz`),
+    plain: path.join(dir, `events-${days[0]}.${SHARD_PART}.jsonl`),
+    gz: path.join(dir, `events-${days[0]}.${SHARD_PART}.jsonl.gz`),
     stamps: events.map((e) => e.at),
     events
   }

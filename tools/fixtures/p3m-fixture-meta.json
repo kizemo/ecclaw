@@ -1,5 +1,5 @@
 {
-  "pkgPrefix": "__p3m_trend__",
+  "pkgPrefix": "__p3m_trend__v2",
   "anchorOffsetDays": 30,
   "kind": "observe",
   "seqBase": 1,

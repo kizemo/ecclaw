@@ -448,13 +448,23 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
     const btn = [...row.querySelectorAll('button')].find(b=>b.textContent.trim()==='汇总');
     if (!btn) return 'NO_BTN';
     btn.click();
-    await new Promise(r=>setTimeout(r,1800));
-    const h3 = [...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
-    const box = h3 ? h3.parentElement : null;
-    const hints = box ? [...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()) : [];
-    const hint = hints.find(t=>t.includes('粒度：')) || 'NO_HINT';
-    const items = box ? [...box.querySelectorAll('li')].map(li=>li.textContent.trim()) : [];
-    return JSON.stringify({ hasH3: !!h3, hint, n: items.length, first: items[0]||'', last: items[items.length-1]||'' });
+    // 等待口径修正（2026-12-18 C53）：宿主汇总 = 先扫全盘事件目录再按 packageId 过滤
+    // ⇒ 耗时随事件总量增长（33 天数据实测整盘约 3.1s），固定 sleep(1800) 必然读早 ⇒ 改为轮询「面板已出本次结果」。
+    const t0 = Date.now();
+    let out = { hasH3: false, hint: 'NO_HINT', n: 0, first: '', last: '' };
+    while (Date.now() - t0 < 30000) {
+      const h3 = [...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
+      const box = h3 ? h3.parentElement : null;
+      const hints = box ? [...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()) : [];
+      const hint = hints.find(t=>t.includes('粒度：')) || '';
+      const items = box ? [...box.querySelectorAll('li')].map(li=>li.textContent.trim()) : [];
+      if (hint && items.length > 0) {
+        out = { hasH3: true, hint, n: items.length, first: items[0]||'', last: items[items.length-1]||'' };
+        break;
+      }
+      await new Promise(r=>setTimeout(r,250));
+    }
+    return JSON.stringify(out);
   })()`)
   const ui = (() => { try { return JSON.parse(uiTrend) } catch { return { hint: String(uiTrend) } } })()
   record('汇总后界面出现「时间序列趋势」面板', ui.hasH3 === true, `hasH3=${ui.hasH3}`)
@@ -475,11 +485,19 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
     const row = sel.closest('.row');
     const btn = [...row.querySelectorAll('button')].find(b=>b.textContent.trim()==='汇总');
     btn.click();
-    await new Promise(r=>setTimeout(r,1800));
-    const h3 = [...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
-    const box = h3 ? h3.parentElement : null;
-    const hints = box ? [...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()) : [];
-    return hints.find(t=>t.includes('粒度：')) || 'NO_HINT';
+    // 同上：轮询「本次按小时汇总已出结果」；注意必须等「按小时」而不是任意 hint，
+    // 否则会读到上一次按天汇总留下的旧 hint（C52 实测 m6 就是这样假红的）。
+    const t0 = Date.now();
+    let last = 'NO_HINT';
+    while (Date.now() - t0 < 30000) {
+      const h3 = [...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
+      const box = h3 ? h3.parentElement : null;
+      const hints = box ? [...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()) : [];
+      last = hints.find(t=>t.includes('粒度：')) || 'NO_HINT';
+      if (last.includes('按小时')) break;
+      await new Promise(r=>setTimeout(r,250));
+    }
+    return last;
   })()`)
   record('界面切到按小时后趋势随之切换', /粒度：按小时/.test(String(uiHour)), String(uiHour).slice(0, 200))
 

@@ -217,6 +217,8 @@ function appendToDisk(event: HostEvent): void {
       target = { day, part: target.part + 1, file: logFile(day, target.part + 1) }
     }
     fs.appendFileSync(target.file, line, 'utf8')
+    // 索引同步增量维护（否则下次汇总会因指纹不符而全量重建）
+    indexAppend(target.file, event)
     // 跨天了：把前几天的明文压成归档（当天那个还在写，不能动）
     if (day !== lastLogDay) {
       lastLogDay = day
@@ -332,6 +334,360 @@ function scanDiskEvents(filter: HostEventFilter, onEvent: (event: HostEvent) => 
   }
 }
 
+/* ------------------------------------------------------------------
+ * 聚合索引（C54 · 目标①：让「按平台包汇总」不必解压全盘）
+ *
+ * 第十四阶段起 `scanDiskEvents` **必须扫完整个目录**，所以它的成本等于全盘解压
+ * （实测 gunzip+toString 占 68.6%，JSON.parse 只占 1.8%）——
+ * 于是「只看一个平台包」的汇总也要付全盘的解压钱。
+ *
+ * 索引是什么：每个落盘文件 → 每个平台包的**聚合值**
+ * （条数 / kind 细分 / 天 / 小时桶 / seq 区间 / 时间区间）。
+ * 汇总时只合并索引条目，**一个事件文件都不解压** ⇒ 成本与事件字节数无关。
+ *
+ * 索引只是**缓存**，绝不改口径：
+ * - 条目带 (size, mtimeMs) 指纹，对不上就重建；
+ * - 重建不了（数据形态异常）就**回落到原来的全盘扫描** ⇒ 结果与优化前逐字节相同；
+ * - 只有「只按 packageId 过滤」这一种查询走索引，其余过滤条件
+ *   （seq 游标 / kind / pageId / 时间区间）一律走原来的扫描代码 ⇒ 过滤语义零漂移。
+ * ------------------------------------------------------------------ */
+
+/** 一个平台包在一个文件里的聚合 */
+interface PackageAggregate {
+  count: number
+  /** kind → 条数（键的插入序 = 该包在文件里的首次出现序） */
+  kinds: Map<unknown, number>
+  /** 天（at.slice(0,10)）→ 条数 */
+  days: Map<string, number>
+  /** 小时桶（at.slice(0,13)）→ 条数 */
+  hours: Map<string, number>
+  firstSeq: number
+  lastSeq: number
+  firstAt: string
+  lastAt: string
+}
+
+/** 一个落盘文件的聚合 + 指纹 */
+interface FileAggregate {
+  size: number
+  mtimeMs: number
+  /** 原始 packageId → 聚合（undefined 是合法键：事件可以没有平台包） */
+  packages: Map<unknown, PackageAggregate>
+}
+
+/** 聚合索引（null = 尚未建立 / 已作废） */
+let diskIndex: Map<string, FileAggregate> | null = null
+/** 索引不可用（数据形态异常）⇒ 一律回落到全盘扫描 */
+let diskIndexDisabled = false
+/** stat 不到的文件（读得到但索引不了）⇒ 指纹核对时跳过 */
+const unindexableFiles = new Set<string>()
+
+/** 这条事件能不能进索引（不能 ⇒ 索引作废并回落全盘扫描，保证结果与优化前一致） */
+function indexableEvent(event: HostEvent): boolean {
+  // at 必须是非空字符串：dayOf/slice 都按字符串口径，空串会让汇总的「首末时间」走 falsy 口径，
+  // 与聚合口径不一致 —— 与其算错，不如不加速。
+  if (typeof event.at !== 'string' || event.at === '') return false
+  // kind 若是 Object.prototype 上的键名，全盘扫描会读到继承属性（口径诡异），不加速。
+  if (typeof event.kind === 'string' && event.kind in Object.prototype) return false
+  return true
+}
+
+/** 新建一个包的聚合（初值取第一条事件，与全盘扫描的建项口径一致） */
+function newPackageAggregate(event: HostEvent): PackageAggregate {
+  return {
+    count: 0,
+    kinds: new Map(),
+    days: new Map(),
+    hours: new Map(),
+    firstSeq: event.seq,
+    lastSeq: event.seq,
+    firstAt: event.at,
+    lastAt: event.at
+  }
+}
+
+/** 把一条事件并进某个包的聚合（口径逐行对齐 summarizeHostEvents 的累加） */
+function aggregateEvent(agg: PackageAggregate, event: HostEvent): void {
+  agg.count += 1
+  agg.kinds.set(event.kind, (agg.kinds.get(event.kind) ?? 0) + 1)
+  const day = dayOf(event.at)
+  agg.days.set(day, (agg.days.get(day) ?? 0) + 1)
+  const hour = event.at.slice(0, 13)
+  agg.hours.set(hour, (agg.hours.get(hour) ?? 0) + 1)
+  agg.firstSeq = Math.min(agg.firstSeq, event.seq)
+  agg.lastSeq = Math.max(agg.lastSeq, event.seq)
+  if (event.at < agg.firstAt) agg.firstAt = event.at
+  if (event.at > agg.lastAt) agg.lastAt = event.at
+}
+
+/** 复制一份聚合（合并时不许改索引本体） */
+function clonePackageAggregate(agg: PackageAggregate): PackageAggregate {
+  return {
+    count: agg.count,
+    kinds: new Map(agg.kinds),
+    days: new Map(agg.days),
+    hours: new Map(agg.hours),
+    firstSeq: agg.firstSeq,
+    lastSeq: agg.lastSeq,
+    firstAt: agg.firstAt,
+    lastAt: agg.lastAt
+  }
+}
+
+/**
+ * 合并两个包的聚合。
+ * kinds/days/hours 的**插入序** = 首次出现序 ⇒ 合并顺序必须与全盘扫描的访问顺序一致
+ * （文件序 = (day, part) 升序），否则汇总输出的字节序会漂。
+ */
+function mergePackageAggregate(target: PackageAggregate, extra: PackageAggregate): PackageAggregate {
+  target.count += extra.count
+  for (const [kind, n] of extra.kinds) target.kinds.set(kind, (target.kinds.get(kind) ?? 0) + n)
+  for (const [day, n] of extra.days) target.days.set(day, (target.days.get(day) ?? 0) + n)
+  for (const [hour, n] of extra.hours) target.hours.set(hour, (target.hours.get(hour) ?? 0) + n)
+  target.firstSeq = Math.min(target.firstSeq, extra.firstSeq)
+  target.lastSeq = Math.max(target.lastSeq, extra.lastSeq)
+  if (extra.firstAt < target.firstAt) target.firstAt = extra.firstAt
+  if (extra.lastAt > target.lastAt) target.lastAt = extra.lastAt
+  return target
+}
+
+/**
+ * 扫一遍盘，同时算「历史最大 seq」与「聚合索引」。
+ *
+ * seq 那一半沿用原 maxSeqOnDisk 的口径（行首正则快路径，命中就不 JSON.parse）——
+ * 索引那一半要求每行都能 JSON.parse（与 scanDiskEvents 一致：坏行跳过）。
+ * 两半共用**一次**读盘 ⇒ 启动期不多付一次全盘解压。
+ */
+function scanDiskOnce(): { maxSeq: number; index: Map<string, FileAggregate>; disabled: boolean } {
+  const index = new Map<string, FileAggregate>()
+  let max = 0
+  let disabled = false
+  for (const f of listLogFiles()) {
+    const fileAgg: FileAggregate = { size: 0, mtimeMs: 0, packages: new Map() }
+    let raw: string
+    try {
+      raw = readLog(f.file, f.gz)
+    } catch {
+      raw = ''
+    }
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue
+      // —— 续号：原样保留 maxSeqOnDisk 的口径 ——
+      const m = /^\{"seq":(\d+)/.exec(line)
+      if (m) {
+        const v = Number(m[1])
+        if (Number.isFinite(v) && v > max) max = v
+      } else {
+        try {
+          const parsed = JSON.parse(line) as { seq?: unknown }
+          const v = Number(parsed.seq)
+          if (Number.isFinite(v) && v > max) max = v
+        } catch {
+          /* 不是合法 JSON 行，跳过 */
+        }
+      }
+      // —— 索引：只有合法 JSON 行才进索引（坏行与 scanDiskEvents 一样跳过）——
+      if (disabled) continue
+      let event: HostEvent
+      try {
+        event = JSON.parse(line) as HostEvent
+      } catch {
+        continue
+      }
+      if (!indexableEvent(event)) {
+        disabled = true
+        continue
+      }
+      // 与 scanDiskEvents 的 seq 口径一致（sinceSeq=0 / untilSeq=MAX_SAFE_INTEGER）
+      if (event.seq <= 0 || event.seq > Number.MAX_SAFE_INTEGER) continue
+      const pkgKey = event.packageId
+      let agg = fileAgg.packages.get(pkgKey)
+      if (!agg) {
+        agg = newPackageAggregate(event)
+        fileAgg.packages.set(pkgKey, agg)
+      }
+      aggregateEvent(agg, event)
+    }
+    try {
+      const st = fs.statSync(f.file)
+      fileAgg.size = st.size
+      fileAgg.mtimeMs = st.mtimeMs
+      index.set(f.file, fileAgg)
+    } catch {
+      unindexableFiles.add(f.file)
+    }
+  }
+  return { maxSeq: max, index, disabled }
+}
+
+/** 索引是否还跟盘上文件对得上（对不上就重建） */
+function indexMatchesDisk(index: Map<string, FileAggregate>): boolean {
+  let files: LogFile[]
+  try {
+    files = listLogFiles()
+  } catch {
+    return false
+  }
+  for (const f of files) {
+    if (unindexableFiles.has(f.file)) continue
+    const entry = index.get(f.file)
+    if (!entry) return false
+    try {
+      const st = fs.statSync(f.file)
+      if (st.size !== entry.size || st.mtimeMs !== entry.mtimeMs) return false
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+/** 拿到可用的索引（过期就重建；重建不了就返回 null ⇒ 回落全盘扫描） */
+function ensureDiskIndex(): Map<string, FileAggregate> | null {
+  if (diskIndexDisabled) return null
+  if (diskIndex && indexMatchesDisk(diskIndex)) return diskIndex
+  try {
+    const scanned = scanDiskOnce()
+    if (scanned.disabled) {
+      diskIndexDisabled = true
+      diskIndex = null
+      return null
+    }
+    diskIndex = scanned.index
+    return diskIndex
+  } catch {
+    diskIndex = null
+    return null
+  }
+}
+
+/**
+ * 事件刚追加进某个文件 ⇒ 索引同步增量维护
+ * （否则下次汇总会因为指纹不符而全量重建，白白再付一次全盘解压）。
+ */
+function indexAppend(file: string, event: HostEvent): void {
+  const index = diskIndex
+  if (!index || diskIndexDisabled) return
+  // 归档文件（.gz）被追加明文 ⇒ 读它会失败（与全盘扫描同样跳过该文件）⇒ 索引作废，下次重建
+  if (file.endsWith('.gz')) {
+    diskIndex = null
+    return
+  }
+  const entry = index.get(file)
+  if (!entry) {
+    diskIndex = null
+    return
+  }
+  if (!indexableEvent(event)) {
+    diskIndexDisabled = true
+    diskIndex = null
+    return
+  }
+  if (event.seq <= 0 || event.seq > Number.MAX_SAFE_INTEGER) return
+  const pkgKey = event.packageId
+  let agg = entry.packages.get(pkgKey)
+  if (!agg) {
+    agg = newPackageAggregate(event)
+    entry.packages.set(pkgKey, agg)
+  }
+  aggregateEvent(agg, event)
+  try {
+    const st = fs.statSync(file)
+    entry.size = st.size
+    entry.mtimeMs = st.mtimeMs
+  } catch {
+    diskIndex = null
+  }
+}
+
+/** 汇总的过滤条件是不是「只按 packageId 过滤」（只有这一种走索引） */
+function isPackageOnlyFilter(filter: HostEventFilter): boolean {
+  if (!filter.packageId) return false
+  if (filter.sinceSeq !== undefined) return false
+  if (filter.untilSeq !== undefined) return false
+  if (filter.sinceAt !== undefined) return false
+  if (filter.untilAt !== undefined) return false
+  if (filter.pageId !== undefined) return false
+  if (filter.kind !== undefined) return false
+  if (filter.kinds !== undefined && filter.kinds.length > 0) return false
+  return true
+}
+
+/** 由「单个平台的聚合」拼出汇总（逐字段对齐 summarizeHostEvents 的全盘扫描口径） */
+function summaryFromPackageAggregate(
+  packageId: string,
+  agg: PackageAggregate | null,
+  bucket: HostEventTrendBucket
+): HostEventSummary {
+  if (!agg) {
+    return {
+      dir: logDir(),
+      total: 0,
+      days: [],
+      byPackage: [],
+      byKind: {},
+      byDay: [],
+      trend: buildTrend(bucket, new Map(), new Map()),
+      firstAt: undefined,
+      lastAt: undefined
+    }
+  }
+  const byKind: Record<string, number> = {}
+  for (const [kind, n] of agg.kinds) byKind[kind as string] = n
+  const pkgKinds: Record<string, number> = {}
+  for (const [kind, n] of agg.kinds) pkgKinds[kind as string] = n
+  const byDay = [...agg.days.entries()]
+    .map(([day, count]) => ({ day, count }))
+    .sort((a, b) => (a.day < b.day ? -1 : 1))
+  const counts = bucket === 'hour' ? agg.hours : agg.days
+  const starts = new Map<string, string>()
+  for (const key of counts.keys()) {
+    starts.set(key, bucket === 'hour' ? `${key}:00:00.000Z` : `${key}T00:00:00.000Z`)
+  }
+  return {
+    dir: logDir(),
+    total: agg.count,
+    days: [...agg.days.keys()].sort(),
+    byPackage: [
+      {
+        packageId,
+        count: agg.count,
+        firstSeq: agg.firstSeq,
+        lastSeq: agg.lastSeq,
+        firstAt: agg.firstAt,
+        lastAt: agg.lastAt,
+        kinds: pkgKinds
+      }
+    ],
+    byKind,
+    byDay,
+    trend: buildTrend(bucket, counts, starts),
+    firstAt: agg.firstAt,
+    lastAt: agg.lastAt
+  }
+}
+
+/** 用索引算「只按 packageId 过滤」的汇总（算不出来返回 null ⇒ 回落全盘扫描） */
+function summarizeFromIndex(
+  filter: HostEventFilter,
+  bucket: HostEventTrendBucket
+): HostEventSummary | null {
+  if (!isPackageOnlyFilter(filter)) return null
+  const index = ensureDiskIndex()
+  if (!index) return null
+  const pkgKey = filter.packageId as string
+  let merged: PackageAggregate | null = null
+  // 文件序必须与 scanDiskEvents 一致（(day, part) 升序）⇒ kinds/days 的插入序才一致
+  for (const f of listLogFiles()) {
+    const entry = index.get(f.file)
+    if (!entry) return null
+    const agg = entry.packages.get(pkgKey)
+    if (!agg) continue
+    merged = merged ? mergePackageAggregate(merged, agg) : clonePackageAggregate(agg)
+  }
+  return summaryFromPackageAggregate(pkgKey, merged, bucket)
+}
+
 /**
  * seq 最小的前 N 条选择器（大根堆）。
  *
@@ -428,6 +784,11 @@ export function summarizeHostEvents(
   filter: HostEventFilter = {},
   options: { bucket?: HostEventTrendBucket } = {}
 ): HostEventSummary {
+  const bucket: HostEventTrendBucket = options.bucket === 'hour' ? 'hour' : 'day'
+  // 「只按 platformId 过滤」的汇总走聚合索引（不解压任何事件文件）；
+  // 其余过滤条件一律走下面的全盘扫描 ⇒ 过滤语义零漂移。
+  const indexed = summarizeFromIndex(filter, bucket)
+  if (indexed) return indexed
   const byPackage = new Map<
     string,
     {
@@ -445,7 +806,6 @@ export function summarizeHostEvents(
   const days = new Set<string>()
   const bucketCounts = new Map<string, number>()
   const bucketStarts = new Map<string, string>()
-  const bucket: HostEventTrendBucket = options.bucket === 'hour' ? 'hour' : 'day'
   let total = 0
   let firstAt: string | undefined
   let lastAt: string | undefined
@@ -872,9 +1232,9 @@ export function clearHostEvents(): void {
 }
 
 /**
- * 扫盘找历史最大 seq（启动时续号用）。
+ * 启动时清一次过期日志（并把历史明文压成归档）+ 续号 + 建聚合索引。
  *
- * 背景（第十四阶段修的真缺陷）：`seq` 原来是**运行时计数器**，Electron 重启就归零
+ * 续号的背景（第十四阶段修的真缺陷）：`seq` 原来是**运行时计数器**，Electron 重启就归零
  * → 落盘里存在**多个 seq 空间**：同一个文件里可能先写 1..N（重启前）再写 1..M（重启后），
  * seq 非单调。于是：
  * - `ecclaw_event_replay({sinceSeq})` 的区间过滤跨文件不可靠；
@@ -882,43 +1242,23 @@ export function clearHostEvents(): void {
  *
  * 修法：启动时把计数器续到**落盘最大值之后**，新事件继续往上走 → seq 全局单调。
  * （旧日志里已存在的多个 seq 空间保持原样 —— 不改写历史文件；新事件一律大于所有历史 seq。）
+ *
+ * C54：续号与建索引**合并成一次读盘**（scanDiskOnce）—— 启动期不多付一次全盘解压，
+ * 同时把「按平台包汇总」的成本从「全盘解压」降到「合并索引条目」。
  */
-function maxSeqOnDisk(): number {
-  let max = 0
-  for (const f of listLogFiles()) {
-    let raw: string
-    try {
-      raw = readLog(f.file, f.gz)
-    } catch {
-      continue
-    }
-    for (const line of raw.split('\n')) {
-      if (!line.trim()) continue
-      // 落盘行首就是 {"seq":N,...}（pushHostEvent 里 seq 是第一个字段）→ 直接取，省一次 JSON.parse
-      const m = /^\{"seq":(\d+)/.exec(line)
-      if (m) {
-        const v = Number(m[1])
-        if (Number.isFinite(v) && v > max) max = v
-        continue
-      }
-      try {
-        const parsed = JSON.parse(line) as { seq?: unknown }
-        const v = Number(parsed.seq)
-        if (Number.isFinite(v) && v > max) max = v
-      } catch {
-        /* 不是合法 JSON 行，跳过 */
-      }
-    }
-  }
-  return max
-}
-
-/** 启动时清一次过期日志（并把历史明文压成归档） */
 export function initHostEventLog(): void {
   sweepDisk()
   compressOldLogs()
+  const scanned = scanDiskOnce()
   // 续号：让 seq 在重启后继续往上走（全局单调），否则落盘里会出现多个 seq 空间
-  seq = Math.max(seq, maxSeqOnDisk())
+  seq = Math.max(seq, scanned.maxSeq)
+  if (scanned.disabled) {
+    // 数据形态异常 ⇒ 索引作废，一律回落到全盘扫描（结果不变，只是慢）
+    diskIndexDisabled = true
+    diskIndex = null
+  } else {
+    diskIndex = scanned.index
+  }
 }
 
 /* ------------------------------------------------------------------

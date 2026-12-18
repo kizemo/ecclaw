@@ -332,15 +332,24 @@ function restartElectron(oldPort) {
     const btn=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='汇总');
     if(!btn) return 'NO_BTN';
     btn.click();
-    await new Promise(r=>setTimeout(r,2200));
-    const svg=document.querySelector('svg.trend-chart');
+    // 等待口径修正（2026-12-18 C53）：宿主汇总 = 先扫全盘事件目录再按 packageId 过滤
+    // ⇒ 耗时随事件总量增长（33 天数据实测整盘约 3.1s），固定 sleep(2200) 必然读早 ⇒ 改为轮询「趋势图已出本次结果」。
+    const t0=Date.now();
+    let svg=null, hint='';
+    while (Date.now()-t0<30000) {
+      const s=document.querySelector('svg.trend-chart');
+      if (s) {
+        const h3=[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
+        const box=h3?h3.parentElement:null;
+        const cur=box?([...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()).find(t=>t.includes('粒度：'))||''):'';
+        if (cur) { svg=s; hint=cur; break; }
+      }
+      await new Promise(r=>setTimeout(r,250));
+    }
     if(!svg) return 'NO_SVG';
     const bars=[...svg.querySelectorAll('rect.trend-bar')];
     const peaks=[...svg.querySelectorAll('rect.trend-bar.peak')];
     const titles=bars.map(b=>b.querySelector('title')?.textContent||'');
-    const h3=[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('时间序列趋势'));
-    const box=h3?h3.parentElement:null;
-    const hint=box?([...box.querySelectorAll('p.hint')].map(p=>p.textContent.trim()).find(t=>t.includes('粒度：'))||''):'';
     return JSON.stringify({
       aria: svg.getAttribute('aria-label'),
       bars: bars.length, peaks: peaks.length,

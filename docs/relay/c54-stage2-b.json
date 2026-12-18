@@ -1,0 +1,20 @@
+{
+  "stage_done": 2,
+  "stage_fields": {
+    "session_id": "b1b83491-aecf-401b-a950-28944c99e3a9",
+    "model": "MiniMax-M3.1-Flash",
+    "tool_calls": 30,
+    "finished_at": "2026-12-18T20:06:00+08:00"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "33afd5b7-7777-4e9c-a112-3a8a9b438413",
+  "append_stage": {
+    "id": 3,
+    "title": "stage 3 fix fixture daily-archive name isolation + runner preflight fast-fail + reclaim own fixture children (C54 targets 2 and 3)",
+    "deliverable": "docs/relay/stage-3-c54-inventory.md",
+    "acceptance": "Y3: host daily-archive sha256 unchanged both ways after seeding + fixture data still recognized by the host summary (day buckets 3 / peak / +66.7%) + phase3m/3o/3r/3t/event-summary/event-replay green; Y4: two consecutive runs without manual cleanup (second run has no wait-for-port timeout, 8897/8898 free afterwards, zero fixture children) + a foreign port owner fails closed within 15s reporting its pid and command line without killing it and writing gui-run-abort.json",
+    "session_id": "33afd5b7-7777-4e9c-a112-3a8a9b438413"
+  },
+  "sessions_append": "33afd5b7-7777-4e9c-a112-3a8a9b438413",
+  "notes_append": "C54 STAGE 2 (Y2) CLOSED. Deliverable docs/relay/stage-2-c54-inventory.md. Implementation: electron/main/host-events.ts (the only product file touched) gained a per-file/per-package aggregate index with (size,mtimeMs) fingerprints; summarizeHostEvents serves ONLY the packageId-only filter from the index (no event file is decompressed), every other filter falls back to the unchanged scan path, so filter semantics cannot drift; maxSeqOnDisk was merged into one read (scanDiskOnce) so startup does not pay a second full-disk decompress. Evidence (probe v3, base = git show HEAD:electron/main/host-events.ts transpiled and loaded side by side with the worktree version, same process, same frozen copy of %APPDATA%/ecclaw/host-events): byte-identical summary JSON for 5 filters (packageId day/hour, kind=page, sinceSeq, unfiltered) and identical replay arrays for 3 filters (200 events each); packageId summary 1965.6 ms -> 4.75 ms (ratio 0.0024); on a 4x event-volume dataset the baseline grew 41.18x while the indexed summary grew 0.65x (<=2). Secondary caliber (4x file count) measured honestly: the optimized growth is 7.01x because the fingerprint validation is O(files) statSync calls - registered as an out-of-chain optimization item, with the note that the 4x-days caliber is unjudgeable for any implementation because the summary output itself grows 4x. tsc -p tsconfig.node.json --noEmit RC=0. Not run this stage: the event-family e2e suites (event-summary/event-replay) and the full L1 - registered as mandatory for stage 4 (Y6); the batch runner needs 8897/8898 and electron main cleared first (red line 10). Zero git writes, zero deletions, probes only wrote C:/Temp; the runaway probe v2 (1.9 GB inflated dataset) was killed by its own command line (own child only). IMPORTANT for stage 3: the index detects external writes by file-set change; the fixture must write a NEW file name (events-<d0>.99.jsonl.gz) instead of overwriting the host daily archive, otherwise an in-place overwrite is invisible to the index. Ledger bookkeeping repair: the chain had no stage-2 record in stages[], so c54-stage2-a.json appends it (pending) before c54-stage2-b.json closes it."
+}
