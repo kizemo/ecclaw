@@ -5086,3 +5086,38 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **验收**：单跑 `phase3m` **69/0** · `phase3r` **31/0** · `phase3t` **16/0**；全量 L1 **112 套 / 3507 PASS / 0 FAIL / 5 SKIP**（**红点归零 = 精确回到 C48 口径**，run dir `2026-12-17T09-36-40-164Z-419156`；首轮 `2026-12-17T09-36-40-164Z-419156` = 3506/1/5，唯一红即上述 phase3t C4）。
 - **开放项**：宿主「启动时自动压缩明文」路径**不再被本套件覆盖**（播种器直写 `.gz`）· **C51 起链**需明令 + `docs/plan-relay-c51.md` 待写（跨链 C2 复核）· push `8c0d9f3` + `d4ae74f` 待人工 · 本轮改动**未 push**。
 
+### I. C52 链已终态 blocked（2026-12-18 · 真·跨链在飞态实证 · 两次被杀两个根因）
+
+- **来源与定位**：C51 开放项 3（真·跨链 B2 顺延）· 计划真源 `docs/plan-relay-c52.md`（判据 X1–X7）· 链 `relay-chain-20261217-230548`（4 环）= **实证链**（`docs/relay/*.ps1` 与协议文**一个字节未碰** · 链内**零 git 写** · **零产品码改动**）。
+- **本会话的任务 = 诊断失败 + 推进**：用户问「为什么链 3-4 运行失败」。**两个不同根因**：①（~00:06）**MiniMax Token Plan 429** 打死环 1（transcript 尾部 `429 已达到 Token Plan 用量上限` · attempt `state=failed`）；②（~00:43）**起链拓扑** —— 链从当前会话的 background task 起 ⇒ 整棵进程树是 **cc-haha 桌面会话的子进程** ⇒ 桌面侧退出（08:15 机器重启 + 08:37 桌面才起 = 一夜空窗）时 **driver pwsh / sidecar / L1 跑批器同时消失**，跑批停在 98/112 套件无 summary，症状是「**driver 输出无 `SPAWN_EXIT`**」⇒ **极易误判成 429 或链逻辑问题**（本链就误判过一次）。
+- **处置**：清死 attempt → release 锁 → 清孤儿跑批器 → 台账一笔 patch（`docs/relay/c52-stage3-recover2.json`，**过闸门 commit**）改绑新 sid `53b06793…` → prompt 头两处 uuid 同步改写 → **改用一次性 Windows 计划任务起链**（`schtasks /create` + `/run` + 立刻 `/delete`，链树挂 Task Scheduler ⇒ 不随桌面会话退出）⇒ **08:41 第三次起跑成功** → 09:50 stage 3 done 交棒（sid `15842f1a…`）→ 09:54 stage 4 产物落盘 → **09:56 终态 blocked**。
+- **判据结论**：**X1 / X2 / X3a / X3b / X5 / X7 成立**；**X4 主体成立**（「链相关进程 = 0」环内取不到 ⇒ **收官侧回卷后复采 = 0**）；**X6 部分成立 ⇒ 不写 done**。X5 全绿 = guard **46/46** · capture **237/0** · ps-decode **35/0** · wiring **`action=ok checks=12`**。X6 三项等值 ✅（**112 套 / 断言 3512 / SKIP 5** = 起链快照逐项相等）；但 26 条 FAIL = 10 条 429 铁证 + 1 条疑似（phase97 未取证）+ **15 条非额度型**（phase3m 6 · phase3o 8 · phase3t 1），这 3 套在 C51 收尾轮还绿 ⇒ **新增红套件** ⇒ 按 C50 口径（等值 **且**无新增红套件）**不判绿** ⇒ 终态 `blocked` + `blocked_on` 3 条。
+- **终态与收官实测**：`status=blocked` · `current_stage=5`/`max_stages=4` · 四环 stages 全 done · notes 7 · sessions 6 · sha `C77D6309…`；四阶段 `inflight-check` 全 `SPAWN_INFLIGHT none` · 锁已释放 · **链相关进程 0** · electron main 0 · 临时计划任务 `ecclaw-c52-status` / `ecclaw-c52-stage3` **均已删除** · **`git status --porcelain --untracked-files=no` = 零 tracked 改动**（X7）。
+- **X6 裁决（代裁决 · 2026-12-18 10:30 · 依据记忆 `feedback_delegate_decisions` 的常驻代裁决授权 + 用户「立刻开始完成本阶段全部任务」指令）= 维持 `blocked`，不翻 `done`**：链内 stage 3 与 stage 4 **两环一致建议不写 `status=done`**；X6 第二子句被 **15 条非额度型红**证伪（phase3m-e2e 6 · phase3o-e2e 8 · phase3t-e2e 1），且这 3 套在 C51 收尾轮**还是绿的** ⇒ **新增红套件**，与 C50 先例（红为**外部额度型**）不同类 ⇒ 按 C50 口径（等值 **且**无新增红套件）**不判绿**。台账 `blocked_on` 第 1 条已写全，**台账字节未改**。
+- **活台账已 move 归档（起链位腾空）**：`docs/relay.json` → `docs/relay/ledger-moved-2026-12-18-phase195c52chain.json`，sha `C77D6309…` 与归档副本 `docs/relay/ledger-archive-2026-12-18-c52chain.json` **逐字相同**（17469 B）⇒ 数据零丢失、可随时还原；沿用 C48 / C50 / C51 先例（**move 不是 copy**，否则下一链 `start-relay.ps1` exit 3）。复核：`.relay.lock` 不存在 · `.spawn-inflight.json` 100 条 attempt **非终态 = 0**（不卡新链同阶段）。
+- **两条可复用的教训**：① **链树不能挂桌面会话** —— 任何从会话 background task 起的链，桌面一退整链连坐，症状无 `SPAWN_EXIT`；**起链走一次性计划任务**。② **wiring 绿 ≠ 启动器已修** —— `tools/relay-wiring-check.cjs` 只读 prompt ↔ `relay-runtime.json`，**从不读 `start-relay.ps1`**；`start-relay.ps1:874` 仍缺前导空格 ⇒ **下一条由启动器起链的 CLI 链 prompt 必渲染坏、wiring 必红**（本链的绿只来自 prompt 文件被手改）⇒ 修哪一侧属**链外裁决**。
+- **交付**：`docs/plan-relay-c52.md` · `docs/relay/stage-{1,2,3,4}-c52-inventory.md`（四份链内产物）· `docs/relay/c52-*.json`（台账 patch 存证）· `docs/relay/ledger-archive-2026-12-18-c52chain.json`（台账**归档副本**，与 live 字节相同）· `handoff-ecclaw-relay-c52-stage3-recovery-2026-12-18.md` · README §5.201 + §8 · 本阶段。
+- **交人工**：① 链外修 `start-relay.ps1:874`（或改 wiring-check `PROMPT_MARKER_END`）；② **2026-12-27 00:00 +08:00 后**复跑全量 L1（额度窗）翻 X6 判词 + 看 3 个红套件是否自愈；③ 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit`（**push 不在本轮授权内**；未跟踪新增 28 行）；④ **起 C53**（须本项目内明令 + 先写计划文 B33 节 + 走启动器只认 exit 0）；⑤ 三件链前遗留 untracked（`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）保持不提交不删。
+
+
+### J. C53 链已起（2026-12-18 · 红点归零 + 启动器修复端到端验证 · 环 1 在飞）
+
+- **来源与定位**：C52 开放项 ①②③（三个新增非额度红套件 + `start-relay.ps1:874` 缺前导空格 + 额度窗）· 计划真源 `docs/plan-relay-c53.md`（判据 Y1–Y7 · 写集 · 10 条红线）· 链 `relay-chain-20261218-103845`（**4 环**：取证归因 → 修复归零 → 门禁与 L1 → 收尾）· 产物名 `docs/relay/stage-N-c53-inventory.md`（**历史归档件 `stage-{1,2,3,4}-inventory.md` 一个字都不许碰**）。
+- **启动器缺陷已修（链外前置 · 1 行）**：`docs/relay/start-relay.ps1:874` 由 `+ '(the driver reads` 改为 `+ ' (the driver reads` ⇒ **起链 prompt 由启动器渲染时标记逐字完整** ⇒ `node tools/relay-wiring-check.cjs` = **`action=ok checks=12`**（**首次不是靠手改 prompt 得到的绿**；C52 的绿只来自每环手改 prompt）。检查器常量是 `PROMPT_MARKER_END = ' (the driver reads'`（**前导空格**，不是引号）。
+- **起链**：启动器 **exit 0**（chain_tag `1218-1038` · `max_stages=4` · ledger 3849 B）⇒ **起链后三处同改**：① prompt `RELAY_ARTIFACT` → `stage-1-c53-inventory.md`（2 处）+ completionRule 的 `stage-2-inventory.md` → `stage-2-c53-inventory.md`（1 处）+ `RELAY_SESSION_ID` 旧 uuid → 新 uuid `61ecb8a2…`（2 处，**标记未碰 = Y1 零手改**）；② 台账 `ledger_docs` bootstrap 字段**手改**为链专属名（该字段**只有 append 无替换键** ⇒ 不改则环 1 会往历史归档件写）；③ 新 uuid 走闸门（`docs/relay/c53-bootstrap.json`，DryRun → commit `9D33986E…` → `00EFF0EA…`）+ `docs/relay/c53-next-session.json`。
+- **起环拓扑（C52 铁律 · 已执行）**：`C:\Temp\c53-spawn.cmd` 包装 → `schtasks /create /sc once` → `/run` → **12 秒后 `/delete`** ⇒ 链树挂 Task Scheduler ⇒ **桌面退出不连坐**；环 1 session `61ecb8a2…` · attempt `a-20261218-104225-17b80ece` · sidecar pid 632308 · driver pid 632456 · 锁 holder 已换成新 uuid。
+- **基线实测（今天 10:36-10:41 · 已写进台账 notes 2）**：单跑三套件 = phase3m **69/0** · phase3o **44/0** · phase3t **15/1** ⇒ **phase3m / phase3o 现在是绿的**，只剩 phase3t 一条红；C52 那轮原始红已取证（phase3m 6 = 趋势面板**根本没渲染** `hasH3=false`·`NO_HINT`×3·`n=0`，而 MCP 汇总仍有数据 · phase3o 8 = 同一面板图表侧 `NO_SVG`·柱子 undefined vs MCP 47 桶 · phase3t 1 = B2 实际 url `8897/sess` 而非刚开的 `8898/demo`）。
+- **候选机制（交环 1 复现坐实）**：① **夹具日期随时间漂移出界** —— `tools/lib/p3m-fixture.cjs` 锚点 = 今天 − `anchorOffsetDays`(30) 天取连续 3 天（`tools/fixtures/p3m-fixture-meta.json`），落盘后日期逐日变旧 ⇒ 掉出**界面相对时间窗** ⇒ 面板空 ⇒ 红；夹具服务重启重播种后天数回窗 ⇒ 绿。② **断言脆弱（非产品缺陷）** —— phase3t B2 取 `ecclaw_event_replay(limit=2000)` 的尾部，而 page 事件**总量 3607 已饱和** ⇒ 尾部是**旧事件**；同套件 B1 已用 `events_since` seq 增量修过**同一类饱和**。
+- **交付**：`docs/plan-relay-c53.md` · `docs/relay/c53-bootstrap.json` · `docs/relay/c53-baseline.json` · `docs/relay/c53-next-session.json` · `handoff-ecclaw-relay-c53-start-2026-12-18.md` · 本阶段。
+- **交人工**：① git commit/push（链内零 git 写；未跟踪按文件点名，**禁 `git add -A`**）；② **2026-12-27 00:00 +08:00 后**复跑全量 L1 翻 Y5 字面判词；③ 三件链前遗留 untracked 不提交不删。
+## K · 2026-12-18 11:58 · C53 环 2 复活（provider 对齐）
+- 环 1 产物 `docs/relay/stage-1-c53-inventory.md`：15 条红**全为断言脆弱**（14 条=汇总耗时 3116ms>断言 sleep(1800)；1 条=replay limit=2000 饱和取到旧事件），C52 两个旧假设证伪，修法=放宽等待/改取样，断言总数守恒 3512。
+- 环 2 于 11:25 被 **MiniMax Token Plan 5 小时额度 429** 打死；根因 = `providers.json` 两个同名同 URL 不同 key 的 MiniMax provider，sidecar 按 `activeId` 选中了 5 小时额度那个。
+- 已把 `activeId` 钉到 **MiniMax M-Plan（周额度）**（备份 `providers.json.bak-2026-12-18-pre-mplan`），与主会话同 provider 同模型；11:50 重起环 2（session `bbe043cd…`）零 429，在飞。
+- 记档：`docs/relay/relay-runtime.json` 的 `model_sync_2026_12_18_mplan`；台账 notes 5。
+
+### 13:20 环 2 / 环 3 完成（末环 4 在飞）
+- 环 2：三套件单跑 69/44/16 **全绿**，断言零增删（固定等待改轮询 ≤30s；B2 改 seq 增量取样）。
+- 环 3：门禁四表等值（46/46 · 237/0 · 35/0 · wiring ok 12）；**全量 L1 = 112 套 / 3512 断言 / SKIP 5 三项等值**；剩余 10 条 FAIL **全为 provider 月度额度型红 ⇒ 非额度型红 = 0**。
+- 环 4 在飞（session `703ad71d…`）：Y2/Y6/Y7 取样 + 台账写 status=done。
+- 人工项：git commit/push · 12-27 额度窗后复跑 L1 翻 Y5 字面判词 · 三件链前遗留 untracked 不提交不删。
