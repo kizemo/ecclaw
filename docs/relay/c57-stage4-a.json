@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "stage 4 verification and closeout",
+    "deliverable": "docs/relay/stage-4-c57-inventory.md",
+    "write_set": ["docs/relay/stage-4-c57-inventory.md"],
+    "acceptance": "Y4: gate four tables + wiring all PASS; full L1 112 suites/3514 assertions/SKIP 5 with non-quota red=0; typecheck+build RC=0; MCP tools=27; tail sampling clean; zero git write/deletion/product code change; new baselines registered with increment reasons; ledger set_status=done"
+  }
+}

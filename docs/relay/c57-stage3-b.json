@@ -1,0 +1,8 @@
+{
+  "stage_done": 3,
+  "bump_current_stage": true,
+  "next_session_id": "7f3e9a24-c1b8-4d62-9a0e-5b2f6c8d1e47",
+  "notes_append": [
+    "C57 ring 3 (stage 3 host-events fingerprint cost fix + sidecar verdict) done: docs/relay/stage-3-c57-inventory.md; electron/main/host-events.ts = dir-stamp (mtime/ctime) fast path + single readdir name check, slow per-file stat fallback and full-scan rebuild preserved; probe C:/Temp/c57-s3-probe.cjs: 10/10 summarize+replay byte-equal old vs new, invalidation external-new-file and abnormal-kind fallback equal, statSync per summarize 32/128 -> 1, 4x file-count growth 2.59x -> 1.70x median (vs C54 7.01x); event-summary-e2e.cjs +2 assertions, suite 22/0 -> 24/0, L1 expected 3512 -> 3514 (ring 4 to confirm); pnpm typecheck RC=0, pnpm build RC=0; sidecar evidence 17:32: desktop sidecars under Claude Code Haha.exe 299420 are desktop session processes (not killed), C54 pids 477848/855868 gone, chain headless sidecars 117176/188680/249108 under pwsh relay-spawn; next prompt advanced + wiring action=ok checks=12; zero git write, zero deletion, zero new dependency, MCP untouched."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 scope inventory",
+    "deliverable": "docs/relay/stage-1-c57-inventory.md",
+    "write_set": ["docs/relay/stage-1-c57-inventory.md"],
+    "acceptance": "Y1: first-hand evidence for taskkill noise source + minimal fix + regression method; host-events.ts O(files) fingerprint cost source + optimization design + byte-equality verification; residual claude-sidecar first-hand process evidence + safety verdict (register only, no kill); Y2/Y3/Y4 criteria draft; zero product code change"
+  }
+}

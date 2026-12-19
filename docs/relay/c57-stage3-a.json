@@ -1,0 +1,13 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "stage 3 host-events fingerprint cost fix + sidecar verdict",
+    "deliverable": "docs/relay/stage-3-c57-inventory.md",
+    "write_set": [
+      "electron/main/host-events.ts",
+      "tools/suites/event-summary-e2e.cjs",
+      "docs/relay/stage-3-c57-inventory.md"
+    ],
+    "acceptance": "Y3: optimize electron/main/host-events.ts aggregate index fingerprint check O(files) statSync cost (stage-1 design A: directory mtime/ctime stamp + single readdir name check, fallback to exact per-file stat and full scan rebuild); byte-equal summarize/replay outputs old vs new on differential probe; measured before/after cost and 4x file-count growth ratio registered; fallback on index invalidation/abnormal shape preserved; add assertions to existing tools/suites/event-summary-e2e.cjs and register new baseline; residual claude-sidecar verdict registered (find only, no kill)"
+  }
+}

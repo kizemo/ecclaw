@@ -1,0 +1,8 @@
+{
+  "stage_done": 1,
+  "bump_current_stage": true,
+  "next_session_id": "dc9b69f0-85c8-4bba-9615-ff342eb55c2c",
+  "notes_append": [
+    "C57 ring 1 (stage 1 scope inventory) done: docs/relay/stage-1-c57-inventory.md; taskkill noise root cause = execFileSync stderr default forwarding at launch-sandbox-instance.cjs:314 (probe in C:/Temp/c57-probe-taskkill-a.cjs+b.cjs); host-events O(files) stat design (dir-mtime coarse check + single readdir); sidecar evidence: remaining sidecars are desktop cc-haha session processes (parent 299420) plus current link headless sidecar; no product code change, no git write, no deletion, no process killed."
+  ]
+}

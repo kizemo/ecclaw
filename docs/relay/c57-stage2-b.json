@@ -1,0 +1,8 @@
+{
+  "stage_done": 2,
+  "bump_current_stage": true,
+  "next_session_id": "cadbb03d-04e0-4def-9ce2-92a576ba379d",
+  "notes_append": [
+    "C57 ring 2 (stage 2 taskkill noise fix) done: docs/relay/stage-2-c57-inventory.md; fix = stdio ['ignore','ignore','ignore'] on execFileSync taskkill in tools/lib/launch-sandbox-instance.cjs stopSandboxInstance and tools/fixture-guard.cjs killFixtureOwner (semantics unchanged); probe C:/Temp/c57-probe-taskkill-stage2.cjs OLD stderr 59 bytes vs NEW 0 bytes, register_left=0; run-gui-suites-selftest new baseline 173/0 -> 183/0 (+10 assertions T21); fixture-guard --selftest 52/0 unchanged; run-gui-suites.cjs untouched; zero git write, zero deletion, zero new dependency, MCP untouched."
+  ]
+}

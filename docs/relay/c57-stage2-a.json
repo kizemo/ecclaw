@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 taskkill noise fix",
+    "deliverable": "docs/relay/stage-2-c57-inventory.md",
+    "write_set": [
+      "tools/lib/launch-sandbox-instance.cjs",
+      "tools/fixture-guard.cjs",
+      "tools/run-gui-suites-selftest.cjs",
+      "docs/relay/stage-2-c57-inventory.md"
+    ],
+    "acceptance": "Y2: fix taskkill stderr noise at launch-sandbox-instance.cjs stopSandboxInstance (plus same-shape fixture-guard.killFixtureOwner) with explicit stdio ignore while keeping reclaim semantics (/F /T /PID, timeout, structured error); add T21 assertions to run-gui-suites-selftest.cjs and register new baseline with increment reason; probe proves stderr 0 bytes on exited pid and live process tree still terminated; run-gui-suites-selftest and fixture-guard selftest green"
+  }
+}

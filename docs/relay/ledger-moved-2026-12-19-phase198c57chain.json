@@ -1,0 +1,118 @@
+{
+  "goal": "在 ecclaw 内治理三条链外技术债/观察项，修在责任方且不改口径：① 消除跑批器 stdout 残留的 taskkill 噪音（错误: 没有找到进程 \"88688\"。，C56 环 4 登记的良性噪音观察项），使跑批器回收时序不再打印该行且回收语义不变；② 治本 electron/main/host-events.ts 聚合索引 O(files) 指纹校验成本（C54 §7 开放项 5：4 倍文件条数口径增长 7.01×），在不改任何过滤/汇总结果逐字节口径的前提下降低该成本并实测对比；③ 对 C54 §7 开放项 6 残留 claude-sidecar 进程做一手取证与安全判定（是否为桌面会话进程/是否可安全治理），只登记结论不杀无关进程；④ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、宿主 MCP 工具数恒 27、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "plan_doc": "docs\\plan-relay-c57.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261219-172350",
+  "chain_tag": "1219-1723",
+  "initiator_session": "ac7c60bb-d1de-4210-b98e-b32b70dba2ee",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-19T17:23:50.9250775+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "在 ecclaw 内治理三条链外技术债/观察项，修在责任方且不改口径：① 消除跑批器 stdout 残留的 taskkill 噪音（错误: 没有找到进程 \"88688\"。，C56 环 4 登记的良性噪音观察项），使跑批器回收时序不再打印该行且回收语义不变；② 治本 electron/main/host-events.ts 聚合索引 O(files) 指纹校验成本（C54 §7 开放项 5：4 倍文件条数口径增长 7.01×），在不改任何过滤/汇总结果逐字节口径的前提下降低该成本并实测对比；③ 对 C54 §7 开放项 6 残留 claude-sidecar 进程做一手取证与安全判定（是否为桌面会话进程/是否可安全治理），只登记结论不杀无关进程；④ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、宿主 MCP 工具数恒 27、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3.1-Flash",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "d272a9ff-70ea-4461-a5f1-998f75758d66",
+    "dc9b69f0-85c8-4bba-9615-ff342eb55c2c",
+    "cadbb03d-04e0-4def-9ce2-92a576ba379d"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 scope inventory",
+      "deliverable": "docs/relay/stage-1-c57-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-c57-inventory.md"
+      ],
+      "acceptance": "Y1: first-hand evidence for taskkill noise source + minimal fix + regression method; host-events.ts O(files) fingerprint cost source + optimization design + byte-equality verification; residual claude-sidecar first-hand process evidence + safety verdict (register only, no kill); Y2/Y3/Y4 criteria draft; zero product code change",
+      "status": "done",
+      "finished_at": "2026-12-19T17:27:25.1644673+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 taskkill noise fix",
+      "deliverable": "docs/relay/stage-2-c57-inventory.md",
+      "write_set": [
+        "tools/lib/launch-sandbox-instance.cjs",
+        "tools/fixture-guard.cjs",
+        "tools/run-gui-suites-selftest.cjs",
+        "docs/relay/stage-2-c57-inventory.md"
+      ],
+      "acceptance": "Y2: fix taskkill stderr noise at launch-sandbox-instance.cjs stopSandboxInstance (plus same-shape fixture-guard.killFixtureOwner) with explicit stdio ignore while keeping reclaim semantics (/F /T /PID, timeout, structured error); add T21 assertions to run-gui-suites-selftest.cjs and register new baseline with increment reason; probe proves stderr 0 bytes on exited pid and live process tree still terminated; run-gui-suites-selftest and fixture-guard selftest green",
+      "status": "done",
+      "finished_at": "2026-12-19T17:31:44.5035435+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 host-events fingerprint cost fix + sidecar verdict",
+      "deliverable": "docs/relay/stage-3-c57-inventory.md",
+      "write_set": [
+        "electron/main/host-events.ts",
+        "tools/suites/event-summary-e2e.cjs",
+        "docs/relay/stage-3-c57-inventory.md"
+      ],
+      "acceptance": "Y3: optimize electron/main/host-events.ts aggregate index fingerprint check O(files) statSync cost (stage-1 design A: directory mtime/ctime stamp + single readdir name check, fallback to exact per-file stat and full scan rebuild); byte-equal summarize/replay outputs old vs new on differential probe; measured before/after cost and 4x file-count growth ratio registered; fallback on index invalidation/abnormal shape preserved; add assertions to existing tools/suites/event-summary-e2e.cjs and register new baseline; residual claude-sidecar verdict registered (find only, no kill)",
+      "status": "done",
+      "finished_at": "2026-12-19T17:38:12.3776326+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 verification and closeout",
+      "deliverable": "docs/relay/stage-4-c57-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-c57-inventory.md"
+      ],
+      "acceptance": "Y4: gate four tables + wiring all PASS; full L1 112 suites/3514 assertions/SKIP 5 with non-quota red=0; typecheck+build RC=0; MCP tools=27; tail sampling clean; zero git write/deletion/product code change; new baselines registered with increment reasons; ledger set_status=done",
+      "status": "done",
+      "finished_at": "2026-12-19T18:22:11.4751062+08:00"
+    }
+  ],
+  "notes": [
+    "C57 chain bootstrapped by start-relay.ps1 (exit 0, chain_id relay-chain-20261219-172350, chain_tag 1219-1723, max_stages 4). Activating session edits before ring 1: (1) docs/relay/next-relay-prompt.txt artifact names rewritten to docs/relay/stage-1-c57-inventory.md (2 occurrences) and docs/relay/stage-2-c57-inventory.md (1 occurrence); completionRule marker (the driver reads untouched. (2) launcher chain_session_id d272a9ff-70ea-4461-a5f1-998f75758d66 kept as ring 1 session id (prompt RELAY_SESSION_ID 2 occurrences, next_session_id). (3) ledger ledger_docs bootstrap field hand-edited to docs\\\\relay\\\\stage-1-c57-inventory.md before this patch. C56 terminal ledger was move-archived to docs/relay/ledger-moved-2026-12-19-phase197c56chain.json (sha256 829fd0ecf6b198e7eec972d3fdc8a9cdbfc1729ee6b265decc63dcf30ad068f4 unchanged); C56 changes committed and pushed as 6369b5e + e52b30b in the activating session. Model synced to DeepSeek-Flash (interactive session model under provider MiniMax) in relay-runtime.json spawn_command plus note model_sync_2026_12_19_deepseek_flash. Target: three off-chain tech-debt/observation items; verdict criteria Y1-Y4 in docs/plan-relay-c57.md. Candidate A and 4 rings were auto-selected on the B33 confirmation round timeout under the standing delegation, not a verbatim user pick; the user instruction was: start the next chain.",
+    "C57 ring 1 (stage 1 scope inventory) done: docs/relay/stage-1-c57-inventory.md; taskkill noise root cause = execFileSync stderr default forwarding at launch-sandbox-instance.cjs:314 (probe in C:/Temp/c57-probe-taskkill-a.cjs+b.cjs); host-events O(files) stat design (dir-mtime coarse check + single readdir); sidecar evidence: remaining sidecars are desktop cc-haha session processes (parent 299420) plus current link headless sidecar; no product code change, no git write, no deletion, no process killed.",
+    "C57 ring 2 (stage 2 taskkill noise fix) done: docs/relay/stage-2-c57-inventory.md; fix = stdio ['ignore','ignore','ignore'] on execFileSync taskkill in tools/lib/launch-sandbox-instance.cjs stopSandboxInstance and tools/fixture-guard.cjs killFixtureOwner (semantics unchanged); probe C:/Temp/c57-probe-taskkill-stage2.cjs OLD stderr 59 bytes vs NEW 0 bytes, register_left=0; run-gui-suites-selftest new baseline 173/0 -> 183/0 (+10 assertions T21); fixture-guard --selftest 52/0 unchanged; run-gui-suites.cjs untouched; zero git write, zero deletion, zero new dependency, MCP untouched.",
+    "C57 ring 3 (stage 3 host-events fingerprint cost fix + sidecar verdict) done: docs/relay/stage-3-c57-inventory.md; electron/main/host-events.ts = dir-stamp (mtime/ctime) fast path + single readdir name check, slow per-file stat fallback and full-scan rebuild preserved; probe C:/Temp/c57-s3-probe.cjs: 10/10 summarize+replay byte-equal old vs new, invalidation external-new-file and abnormal-kind fallback equal, statSync per summarize 32/128 -> 1, 4x file-count growth 2.59x -> 1.70x median (vs C54 7.01x); event-summary-e2e.cjs +2 assertions, suite 22/0 -> 24/0, L1 expected 3512 -> 3514 (ring 4 to confirm); pnpm typecheck RC=0, pnpm build RC=0; sidecar evidence 17:32: desktop sidecars under Claude Code Haha.exe 299420 are desktop session processes (not killed), C54 pids 477848/855868 gone, chain headless sidecars 117176/188680/249108 under pwsh relay-spawn; next prompt advanced + wiring action=ok checks=12; zero git write, zero deletion, zero new dependency, MCP untouched.",
+    "C57 ring 4 (stage 4 verification and closeout) done: docs/relay/stage-4-c57-inventory.md; gate four tables PASS (guard 46/46, capture .cjs 237/0, capture .ps1 215/0, ps-decode 35/0, wiring action=ok checks=12), device family fixture-guard 52/0, run-gui-suites-selftest 183/0, regress-diff 185/0; full L1 112 suites / 3514 assertions (+2 ring 3 event-summary-e2e 22->24) / SKIP 5, non-quota red=0 (10 FAIL = 5+5 quota 429 aliyun-maas/qwen3.8-max reset 2026-12-27 00:00 +08:00); taskkill noise 0 lines in L1 stdout (ring 2 fix verified); pnpm typecheck RC=0, pnpm build RC=0; MCP tools=27; tail sampling ports/electron/fixtures all 0, inflight stage 4 none (attempt finished), desktop sidecars vs chain headless sidecars registered not killed; zero git write, zero deletion, zero product code change; chain complete: current_stage=5 > max_stages=4, status=done, next_session_id cleared; last stage: no prompt copy, no next link, lock released; human items: commit/push, 12-27 quota-window L1 rerun, move ledger to archive."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c57-inventory.md",
+    "docs\\relay\\stage-4-c57-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-19T18:22:11.5236570+08:00"
+}
