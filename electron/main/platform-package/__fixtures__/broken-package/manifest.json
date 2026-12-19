@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "packageId": "ecclaw-fixture-broken",
+  "displayName": "坏夹具包（协议自测用）",
+  "version": "1.0.0",
+  "sites": ["broken"],
+  "match": ["broken.example.com"],
+  "matchPriority": 5,
+  "pages": [
+    {
+      "id": "broken:detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/missing.md",
+      "actions": [],
+      "automationActions": ["broken.product.exportThing"]
+    }
+  ]
+}

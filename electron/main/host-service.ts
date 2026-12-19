@@ -16,6 +16,8 @@ import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
 import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
 import { listPackages } from './platform-packages'
+import { paths } from './paths'
+import { resolveMountForUrl } from './platform-package/mount'
 import { runtimeFile } from './platform-runtime'
 import {
   runDataQuery,
@@ -179,6 +181,75 @@ export async function hostRunDataQuery(
   return runDataQuery(runtime, queryId.trim(), args, h)
 }
 
+/** 站点匹配 → 挂载结果（agent 可见的挂载面；未命中任何包返回 null = 什么都不挂） */
+export interface HostMountInfo {
+  /** 挂载的包（优先级最高的命中包） */
+  packageId: string
+  displayName: string
+  version: string
+  /** 判定用的 URL */
+  url: string
+  /** 命中该 URL 的全部包及其声明的能力 */
+  packages: {
+    packageId: string
+    capabilities: string[]
+    automationCapabilities: string[]
+  }[]
+  /** 挂载包的站点知识文档（正文直接注入 agent 上下文） */
+  docs: {
+    pageId: string
+    path: string
+    bytes: number
+    content: string
+    truncated: boolean
+  }[]
+}
+
+/** 解析某 URL 命中的挂载包（纯读盘，不开页面、不触网） */
+export function hostResolveMount(url: string): HostMountInfo | null {
+  const target = url.trim()
+  if (!target) return null
+  const mount = resolveMountForUrl(target, [paths.bundledPackagesDir(), paths.localPackagesDir()])
+  if (!mount) return null
+  return {
+    packageId: mount.packageId,
+    displayName: mount.displayName,
+    version: mount.version,
+    url: mount.url,
+    packages: mount.packages.map((view) => ({
+      packageId: view.packageId,
+      capabilities: view.capabilities,
+      automationCapabilities: view.automationCapabilities
+    })),
+    docs: mount.docs.map((doc) => ({
+      pageId: doc.pageId,
+      path: doc.path,
+      bytes: doc.bytes,
+      content: doc.content,
+      truncated: doc.truncated
+    }))
+  }
+}
+
+/**
+ * 挂载闸门（站点匹配驱动 · fail-closed）。
+ *
+ * 动作必须在「该站点命中的包」里；能力 id 必须在该包声明的动作表里
+ * （声明为空的老包保持旧行为，不因本环新增口径被打断）。
+ * 站点没命中任何包 ⇒ 拒绝执行（不猜）。
+ */
+function assertMounted(url: string, packageId: string, capability: string): void {
+  const mount = resolveMountForUrl(url, [paths.bundledPackagesDir(), paths.localPackagesDir()])
+  if (!mount) throw new Error(`站点未匹配任何平台包，拒绝执行动作（fail-closed）：${url}`)
+  const view = mount.packages.find((item) => item.packageId === packageId)
+  if (!view) throw new Error(`站点未挂载包 ${packageId}（当前挂载：${mount.packageId}）`)
+  if (view.capabilities.length > 0 && !view.capabilities.includes(capability)) {
+    throw new Error(
+      `包 ${packageId} 未声明动作 ${capability}（已声明：${view.capabilities.join(', ')}）`
+    )
+  }
+}
+
 /** 跑一条包内页面动作 */
 export async function hostRunAction(
   packageId: string,
@@ -190,7 +261,12 @@ export async function hostRunAction(
   const h = requireHost()
   const payload = parseJsonArg(payloadJson, '动作参数')
   const runtime = packageRuntime(packageId)
-  if (url?.trim()) await h.open(url.trim())
+  const target = url?.trim() ?? ''
+  if (target) {
+    // 先判挂载再开页面：站点没挂上包就不该产生导航副作用。
+    assertMounted(target, packageId, capability.trim())
+    await h.open(target)
+  }
   return runPageAction(runtime, capability.trim(), payload, h, source)
 }
 

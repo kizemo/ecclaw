@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "packageId": "ecclaw-fixture",
+  "displayName": "夹具包（协议自测用）",
+  "version": "1.0.0",
+  "platform": "fixture-family",
+  "description": "site-match.selftest.mjs 的合法夹具包；不随应用分发",
+  "sites": ["fixture"],
+  "match": ["fixture.example.com", "*.fixture.example.com"],
+  "matchPriority": 10,
+  "runtime": "runtime.cjs",
+  "pages": [
+    {
+      "id": "fixture:detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/detail.md",
+      "actions": ["fixture.product.readDetail", "fixture.product.exportSkuList"],
+      "automationActions": ["fixture.product.exportSkuList"]
+    },
+    {
+      "id": "fixture:shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/shop.md",
+      "actions": ["fixture.shop.exportProfile"]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "C55 stage 3: real package landing (Y3) - taobao package with site knowledge docs + executable actions + site-match driven mounting wired into the host",
+    "deliverable": "docs/relay/stage-3-c55-inventory.md",
+    "acceptance": "Y3: (1) resources/platform-packages/taobao has manifest pages declaring actions+automationActions (dual table), 3 site knowledge docs present and non-empty, runtime.cjs implements >=1 executable page action; (2) site-match driven mounting wired into the host (electron/main/platform-package/mount.ts + host-service.ts execution gate + host-bridge.ts mounted block): a taobao/tmall backend URL mounts the taobao package, a non-taobao URL mounts nothing (fail-closed); (3) host MCP tool count stays 27 and no second MCP server; (4) changes confined to this stage write set (electron/main/platform-package/**, resources/platform-packages/**, electron/main/host-service.ts, electron/main/host-bridge.ts, docs/relay/c55-stage3-*.json, docs/relay/stage-3-c55-inventory.md, docs/relay/next-relay-prompt.txt); (5) gate four tables stay green; (6) pnpm typecheck rc 0; (7) no git write, no file deletion.",
+    "write_set": [
+      "electron/main/platform-package/**",
+      "resources/platform-packages/**",
+      "electron/main/host-service.ts",
+      "electron/main/host-bridge.ts",
+      "docs/relay/stage-3-c55-inventory.md",
+      "docs/relay/c55-stage3-a.json",
+      "docs/relay/c55-stage3-b.json",
+      "docs/relay/c55-stage3-c.json",
+      "docs/relay/next-relay-prompt.txt"
+    ]
+  }
+}

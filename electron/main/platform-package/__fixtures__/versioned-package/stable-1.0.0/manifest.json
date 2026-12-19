@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packageId": "ecclaw-fixture-versioned",
+  "displayName": "版本化布局夹具包",
+  "version": "1.0.0",
+  "sites": ["versioned"],
+  "match": ["versioned.example.com"],
+  "matchPriority": 20,
+  "pages": []
+}

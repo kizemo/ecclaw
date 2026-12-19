@@ -25,7 +25,8 @@ import {
   hostStatus,
   hostProfiles,
   hostUseProfile,
-  hostWriteOp
+  hostWriteOp,
+  hostResolveMount
 } from './host-service'
 import { listPackages } from './platform-packages'
 import { listDocuments, previewDocument } from './document-preview'
@@ -99,6 +100,23 @@ function writeEndpointFile(ep: HostBridgeEndpoint): void {
   fs.writeFileSync(file, `${JSON.stringify(ep, null, 2)}\n`, 'utf8')
 }
 
+/**
+ * 挂载面（站点匹配驱动 · C55 环 3）。
+ *
+ * 按**当前打开的页面 URL** 判定挂载哪个包：命中 ⇒ 给出该包声明的动作能力与包内站点
+ * 知识文档；没命中任何包 ⇒ null（fail-closed：什么都不挂）。
+ */
+function currentMountPayload(): unknown {
+  try {
+    const url = hostStatus().info.url
+    if (!url) return null
+    return hostResolveMount(url)
+  } catch {
+    // 宿主尚未初始化 / 没有页面 ⇒ 没有挂载，不猜
+    return null
+  }
+}
+
 /** 能力目录（给 agent 看：哪个包、哪些页面、哪些动作 id） */
 async function capabilitiesPayload(): Promise<unknown> {
   const packages = listPackages()
@@ -123,7 +141,8 @@ async function capabilitiesPayload(): Promise<unknown> {
         tools: (c?.tools ?? []).map((t) => ({ name: t.name, description: t.description })),
         error: c?.error
       }
-    })
+    }),
+    mounted: currentMountPayload()
   }
 }
 

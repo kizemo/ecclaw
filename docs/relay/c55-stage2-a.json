@@ -1,0 +1,17 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "C55 stage 2: platform-package protocol minimal implementation (Y2) - dabi-equivalent site match pure function (M1-M8) + package protocol loader + zero-dependency unit selftest",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-2-c55-inventory.md",
+    "write_set": [
+      "electron/main/platform-package/**",
+      "docs/relay/stage-2-c55-inventory.md",
+      "docs/relay/c55-stage2-a.json",
+      "docs/relay/c55-stage2-b.json",
+      "docs/relay/c55-stage2-c.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y2: (1) site match pure function in electron/main/platform-package/site-match.ts is dabi-equivalent (M1-M8) and unit-tested with >=12 cases; (2) host MCP tool count stays 27 (grep -coE \"name: *'[a-zA-Z0-9_.-]+'\" resources/mcp/host-server.mjs = 27); (3) no second MCP server; (4) zero change to existing files outside the declared write set (electron/main/platform-packages.ts and host-bridge.ts stay byte-identical; wiring the pure function into the existing mount point is a stage-3 write-set addition or a chain-external item); (5) gate four tables stay green; (6) pnpm typecheck rc 0; (7) no git write, no file deletion."
+  }
+}

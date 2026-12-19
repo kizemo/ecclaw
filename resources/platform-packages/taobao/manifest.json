@@ -11,8 +11,29 @@
   "minClientVersion": "0.1.0",
   "runtime": "runtime.cjs",
   "pages": [
-    { "id": "builtin:taobao-detail", "path": "detail", "type": "product", "docs": "docs/tx/taobao/product-detail.md" },
-    { "id": "builtin:taobao-search", "path": "search", "type": "search", "docs": "docs/tx/taobao/search-results.md" },
-    { "id": "builtin:taobao-shop", "path": "shop", "type": "shop", "docs": "docs/tx/taobao/shop.md" }
+    {
+      "id": "builtin:taobao-detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/tx/taobao/product-detail.md",
+      "actions": ["taobao.product.exportSkuList", "taobao.product.prepareExport"],
+      "automationActions": ["taobao.product.prepareExport"]
+    },
+    {
+      "id": "builtin:taobao-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/tx/taobao/search-results.md",
+      "actions": ["taobao.search.collectItems", "taobao.search.prepareCollection"],
+      "automationActions": ["taobao.search.prepareCollection"]
+    },
+    {
+      "id": "builtin:taobao-shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/tx/taobao/shop.md",
+      "actions": ["taobao.shop.listProducts", "taobao.shop.prepareListing"],
+      "automationActions": ["taobao.shop.prepareListing"]
+    }
   ]
 }

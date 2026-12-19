@@ -90,4 +90,178 @@ async function execute(name, args, ctx) {
   }
 }
 
-module.exports = { manifest, tools, execute, fetchImpl: undefined }
+/* ------------------------------------------------------------------
+ * dabi 页面契约（C55 环 3 · Y3-1）
+ *
+ *   pages[] = { id, match(ctx), actions{capId}, automationActions{capId}, extract(ctx) }
+ *
+ * 能力 id 与 manifest.pages[].actions / automationActions 一一对应（双表口径：
+ * automationActions ⊆ actions，否则协议判定器直接判 error）。
+ * 页面数据取不到时**不编**：返回 null 并在 note 里说明原因。
+ * ------------------------------------------------------------------ */
+
+/** 淘宝/天猫系主机判定（与 manifest.match 同域口径） */
+function isTaobaoHost(url) {
+  try {
+    const host = new URL(String(url || '')).hostname.toLowerCase()
+    return /(^|\.)(taobao|tmall)\.com$/.test(host)
+  } catch {
+    return false
+  }
+}
+
+/** 在当前页里取一份数据；页面不可达时返回 null（不猜、不编） */
+async function tryEval(ctx, source) {
+  try {
+    if (ctx && ctx.browser && typeof ctx.browser.eval === 'function') {
+      const value = await ctx.browser.eval(source)
+      return value === undefined ? null : value
+    }
+  } catch {
+    /* 无 tab / 未登录 / 页面结构变了 → 降级为「只有上下文」的结果 */
+  }
+  return null
+}
+
+const SKU_SOURCE =
+  "(() => { const out = [];" +
+  " document.querySelectorAll('[class*=sku],[class*=Sku],[data-sku-id]').forEach((el) => {" +
+  " out.push({ text: (el.textContent || '').trim().slice(0, 120), id: el.getAttribute('data-sku-id') || null });" +
+  " }); return out.slice(0, 200); })()"
+
+const ITEM_SOURCE =
+  "(() => { const out = [];" +
+  " document.querySelectorAll('[class*=item],[class*=Item],[class*=Card]').forEach((el) => {" +
+  " const title = el.querySelector('[class*=title],[class*=Title]');" +
+  " const price = el.querySelector('[class*=price],[class*=Price]');" +
+  " out.push({ title: title ? (title.textContent || '').trim().slice(0, 120) : null," +
+  " price: price ? (price.textContent || '').trim().slice(0, 40) : null });" +
+  " }); return out.slice(0, 200); })()"
+
+const pages = [
+  {
+    id: 'builtin:taobao-detail',
+    match: (ctx) => isTaobaoHost(ctx && ctx.url) && /item|detail/i.test(String((ctx && ctx.url) || '')),
+    actions: {
+      'taobao.product.exportSkuList': async (ctx) => {
+        const skus = await tryEval(ctx, SKU_SOURCE)
+        const list = Array.isArray(skus) ? skus : []
+        return {
+          capability: 'taobao.product.exportSkuList',
+          page: 'builtin:taobao-detail',
+          url: (ctx && ctx.url) || null,
+          skuCount: list.length,
+          skus: list,
+          note: Array.isArray(skus) ? null : '页面未返回 SKU 列表（未打开商品详情页或页面结构已变）'
+        }
+      },
+      'taobao.product.prepareExport': async (ctx) => ({
+        capability: 'taobao.product.prepareExport',
+        page: 'builtin:taobao-detail',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url),
+        note: isTaobaoHost(ctx && ctx.url) ? null : '当前页面不在淘宝/天猫域，准备阶段未就绪'
+      })
+    },
+    automationActions: {
+      'taobao.product.prepareExport': async (ctx) => ({
+        capability: 'taobao.product.prepareExport',
+        page: 'builtin:taobao-detail',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url)
+      })
+    },
+    extract: async (ctx) => {
+      const skus = await tryEval(ctx, SKU_SOURCE)
+      return {
+        page: 'builtin:taobao-detail',
+        url: (ctx && ctx.url) || null,
+        skuCount: Array.isArray(skus) ? skus.length : 0
+      }
+    }
+  },
+  {
+    id: 'builtin:taobao-search',
+    match: (ctx) => isTaobaoHost(ctx && ctx.url) && /search|\?q=|s\.taobao/i.test(String((ctx && ctx.url) || '')),
+    actions: {
+      'taobao.search.collectItems': async (ctx) => {
+        const items = await tryEval(ctx, ITEM_SOURCE)
+        const list = Array.isArray(items) ? items : []
+        return {
+          capability: 'taobao.search.collectItems',
+          page: 'builtin:taobao-search',
+          url: (ctx && ctx.url) || null,
+          itemCount: list.length,
+          items: list,
+          note: Array.isArray(items) ? null : '页面未返回商品列表（未打开搜索结果页或页面结构已变）'
+        }
+      },
+      'taobao.search.prepareCollection': async (ctx) => ({
+        capability: 'taobao.search.prepareCollection',
+        page: 'builtin:taobao-search',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url),
+        note: isTaobaoHost(ctx && ctx.url) ? null : '当前页面不在淘宝/天猫域，准备阶段未就绪'
+      })
+    },
+    automationActions: {
+      'taobao.search.prepareCollection': async (ctx) => ({
+        capability: 'taobao.search.prepareCollection',
+        page: 'builtin:taobao-search',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url)
+      })
+    },
+    extract: async (ctx) => {
+      const items = await tryEval(ctx, ITEM_SOURCE)
+      return {
+        page: 'builtin:taobao-search',
+        url: (ctx && ctx.url) || null,
+        itemCount: Array.isArray(items) ? items.length : 0
+      }
+    }
+  },
+  {
+    id: 'builtin:taobao-shop',
+    match: (ctx) => isTaobaoHost(ctx && ctx.url) && /shop|store/i.test(String((ctx && ctx.url) || '')),
+    actions: {
+      'taobao.shop.listProducts': async (ctx) => {
+        const items = await tryEval(ctx, ITEM_SOURCE)
+        const list = Array.isArray(items) ? items : []
+        return {
+          capability: 'taobao.shop.listProducts',
+          page: 'builtin:taobao-shop',
+          url: (ctx && ctx.url) || null,
+          itemCount: list.length,
+          items: list,
+          note: Array.isArray(items) ? null : '页面未返回在架商品列表（未打开店铺页或页面结构已变）'
+        }
+      },
+      'taobao.shop.prepareListing': async (ctx) => ({
+        capability: 'taobao.shop.prepareListing',
+        page: 'builtin:taobao-shop',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url),
+        note: isTaobaoHost(ctx && ctx.url) ? null : '当前页面不在淘宝/天猫域，准备阶段未就绪'
+      })
+    },
+    automationActions: {
+      'taobao.shop.prepareListing': async (ctx) => ({
+        capability: 'taobao.shop.prepareListing',
+        page: 'builtin:taobao-shop',
+        url: (ctx && ctx.url) || null,
+        ready: isTaobaoHost(ctx && ctx.url)
+      })
+    },
+    extract: async (ctx) => {
+      const items = await tryEval(ctx, ITEM_SOURCE)
+      return {
+        page: 'builtin:taobao-shop',
+        url: (ctx && ctx.url) || null,
+        itemCount: Array.isArray(items) ? items.length : 0
+      }
+    }
+  }
+]
+
+module.exports = { manifest, tools, execute, pages, fetchImpl: undefined }
