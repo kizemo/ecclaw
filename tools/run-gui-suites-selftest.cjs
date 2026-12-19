@@ -56,6 +56,81 @@ const check = (group, name, cond, detail) => {
   }
 }
 
+/* ---------------- T20 · C56 环 2：沙箱实例登记表 + 跨进程回收（新增组） ----------------
+ *
+ * 组号说明：C56 环 2 新增的组用 **T20**（T1–T19 已被历链占用；T17 是 C18 的
+ * 「夹具世代 preflight」组、T18 是 C19 的「PS 输出捕获解码层」组、T19 是既有的
+ * 其它组）⇒ 组名不重名 ⇒ 按组统计断言数时不会被历史组污染。
+ * ---------------------------------------------------------------------------
+ *
+ * 覆盖：登记 / 同 pid 幂等 / 注销 / 按 scope+roundId 过滤 / 回收只动命中项且只调一次终止。
+ * 全程**不起 Electron、不杀任何真实进程**（终止函数注入假实现）⇒ 仍是纯 node 自测。
+ * 登记表路径用 ECCLAW_SANDBOX_REGISTRY 覆盖到临时目录 ⇒ 不碰真实轮次的表。
+ */
+{
+  const regFile = path.join(ROOT, 'sandbox-instances-selftest.json')
+  process.env.ECCLAW_SANDBOX_REGISTRY = regFile
+  const LIB = require(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs'))
+  const dropReg = () => { try { fs.unlinkSync(regFile) } catch { /* 不存在 */ } }
+  dropReg()
+
+  const inst = {
+    pid: 900001,
+    port: 9243,
+    desktopName: 'ecclaw-t9243',
+    userDataDir: 'C:/Temp/ecclaw-verify/selftest-ph106'
+  }
+  const iso = {
+    pid: 900002,
+    port: 9244,
+    desktopName: 'ecclaw-t9244',
+    userDataDir: 'C:/Temp/ecclaw-verify/selftest-iso'
+  }
+  LIB.registerSandboxInstance(inst, { scope: 'self', roundId: 'round-A' })
+  check('T20', '登记后表里有一条', LIB.listSandboxInstances().length === 1)
+  LIB.registerSandboxInstance(inst, { scope: 'self', roundId: 'round-A' })
+  check('T20', '同 pid 重复登记幂等（不产生第二条）', LIB.listSandboxInstances().length === 1)
+  const row = LIB.listSandboxInstances()[0]
+  check(
+    'T20',
+    '条目字段完整（port / userDataDir / scope / roundId）',
+    row.port === 9243 &&
+      row.userDataDir === inst.userDataDir &&
+      row.scope === 'self' &&
+      row.roundId === 'round-A'
+  )
+  LIB.registerSandboxInstance(iso, { scope: 'isolated', roundId: 'round-A' })
+  check('T20', '按 scope 过滤只取命中项', LIB.listSandboxInstances({ scope: 'self' }).length === 1)
+  check('T20', '按 roundId 过滤只取命中项', LIB.listSandboxInstances({ roundId: 'round-A' }).length === 2)
+  check(
+    'T20',
+    '按 scope+roundId 组合过滤',
+    LIB.listSandboxInstances({ scope: 'isolated', roundId: 'round-A' }).length === 1
+  )
+  check(
+    'T20',
+    '轮次不匹配的条目取不到',
+    LIB.listSandboxInstances({ scope: 'self', roundId: 'round-B' }).length === 0
+  )
+
+  const killedDirs = []
+  const out = LIB.reclaimSandboxInstances({
+    scope: 'self',
+    roundId: 'round-A',
+    kill: (dir) => { killedDirs.push(dir); return { ok: true, pids: [111] } }
+  })
+  check('T20', '回收只动命中 scope+roundId 的条目', out.length === 1 && out[0].pid === 900001)
+  check(
+    'T20',
+    '终止函数只对命中项调用一次（非命中 scope 不误杀）',
+    killedDirs.length === 1 && killedDirs[0] === inst.userDataDir
+  )
+  check('T20', '回收后命中条目已注销', LIB.listSandboxInstances({ scope: 'self' }).length === 0)
+  LIB.unregisterSandboxInstance(900002)
+  check('T20', '注销后表空', LIB.listSandboxInstances().length === 0)
+  dropReg()
+}
+
 /**
  * 收尾（打印结果并退出）。
  * T16 是**异步**用例（要等端口释放窗口）⇒ 收尾改由 T16 链尾调用，
@@ -782,8 +857,13 @@ console.log('')
       check(g, '⑧ 跑批器四处 PS 捕获统一走 buffer', bufCount === 4, 'buffer=' + bufCount)
       check(g, '⑧ 跑批器引用了解码层', runnerSrc.includes('ps-decode.cjs'))
       const libSrc = fs.readFileSync(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs'), 'utf8')
-      check(g, '⑧ 沙箱库两处 PS 捕获走 buffer（A7 不动）',
-        (libSrc.match(/encoding: 'buffer'/g) || []).length === 2,
+      // C56 · 环 2（新基线 2 → 3）：沙箱库的**全部** PS 捕获都走 buffer + 解码层 ——
+      // killElectronByUserDataDir 原先既无 encoding 也无解码层（默认 utf8 硬解），
+      // 本环补齐成 buffer + decodePsOutput（输出含中文时不再出 U+FFFD）；
+      // 端口探活 psPortListening 已改走 node 子进程 TCP 探测 ⇒ 不新增 PS 捕获点，
+      // `tools/ps-decode-selftest.cjs` ⑹ 组的普查基线 8 逐字不动（该文件不在本环写集内）。
+      check(g, '⑧ 沙箱库三处 PS 捕获统一走 buffer（C56 环 2：新基线 2 → 3）',
+        (libSrc.match(/encoding: 'buffer'/g) || []).length === 3,
         'buffer=' + (libSrc.match(/encoding: 'buffer'/g) || []).length)
       check(g, '⑧ 沙箱库不再有 encoding:utf8', !libSrc.includes("encoding: 'utf8'"))
     }

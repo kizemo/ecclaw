@@ -10,6 +10,7 @@ const {
   launchSandboxInstance,
   waitForCdpTarget,
   stopSandboxInstance,
+  killElectronByUserDataDir,
   resetTempDir
 } = require('../lib/launch-sandbox-instance.cjs')
 
@@ -18,7 +19,14 @@ let inst = null
 const { connect, client, waitFor } = require('../lib/cdp-client.cjs')
 
 // REPO_ROOT 来自仓内共享库（本文件在 tools/suites/ 下 → 仓库根自动推导）
-const CDP_PORT = 9233
+/**
+ * C56 · 环 2：**端口与 phase105 解耦**。
+ * 旧值 9233 与 tools/suites/phase105-e2e.cjs 共用 ⇒ 两个自带实例族互相踩：
+ * 谁的清理慢一拍，另一方就绑不上端口 ⇒ `waitForCdpTarget` 连到**别人的实例**
+ * ⇒ 「恢复的 URL 与关闭前一致」取到旧标签页数组 ⇒ 环境型假红（C55 环 4 实测）。
+ * phase105 不在本环写集内 ⇒ 只改本套件的端口（9243 全仓未用）。
+ */
+const CDP_PORT = 9243
 const USER_DATA_NAME = 'ph106-userdata'
 const USER_DATA = path.join(TEMP_ROOT, USER_DATA_NAME)
 // 平台包目录：隔离 userData 后仍指向真实平台包（否则 agent 找不到包）
@@ -44,9 +52,39 @@ const launchInstance = () =>
     desktopName: 'ecclaw-t' + CDP_PORT,
     downloadsDir: process.env.ECCLAW_DOWNLOADS_DIR || '',
     userDataDir: USER_DATA,
-    localPackagesDir: LOCAL_PACKAGES_DIR
+    localPackagesDir: LOCAL_PACKAGES_DIR,
+    // C56 · 环 2：登记在册 ⇒ 跑批器可跨进程回收本轮孤儿（双证：登记表 + --user-data-dir）
+    scope: 'self',
+    // C56 · 环 2：端口预清失败 ⇒ fail-closed（宁可不跑，也不连到别人的实例）
+    requirePortFree: true
   })
-const killInstance = (inst) => stopSandboxInstance(inst.pid)
+
+/**
+ * C56 · 环 2：**无条件清理**（泄漏治本 · 责任方在本套件）。
+ *
+ * 环 1 一手取证坐实（docs/relay/stage-1-c56-inventory.md §2.2）：
+ * 旧实现的回收**只挂在两处**——尾部一行 `killInstance`（仅正常跑完才执行）
+ * 与 `.catch`（仅抛异常才执行）⇒ **没有 finally、没有 exit/SIGTERM 钩子**。
+ * 于是套件进程一旦被外力终止（跑批器 spawnSync 超时那一刀、或人工 kill），
+ * 这条回收路径根本不存在 ⇒ electron 实例（孙进程）成为**孤儿**、继续占着调试端口
+ * ⇒ 下一个套件（或本套件的下一次运行）连到**别人的实例** ⇒ 环境型假红。
+ *
+ * 现在：**四条路径都清** —— 正常路径、抛异常路径、process 的 exit 钩子、
+ * SIGINT / SIGTERM 钩子；清理动作**幂等**（重复执行无副作用）。
+ * 按 --user-data-dir 的精确终止保留为**兜底**（主进程已死但子进程还活着的情形），
+ * 但它不再是唯一修复。
+ */
+let cleaned = false
+function cleanup() {
+  if (cleaned) return
+  cleaned = true
+  if (!inst) return
+  try { stopSandboxInstance(inst.pid) } catch { /* 已退出 */ }
+  try { killElectronByUserDataDir(USER_DATA) } catch { /* 忽略 */ }
+}
+process.on('exit', cleanup)
+process.on('SIGINT', () => { cleanup(); process.exit(130) })
+process.on('SIGTERM', () => { cleanup(); process.exit(143) })
 
 ;(async () => {
   resetTempDir(USER_DATA)
@@ -141,11 +179,13 @@ const killInstance = (inst) => stopSandboxInstance(inst.pid)
   await sleep(400)
   check('点菜单入口能打开搜索面板', (await panelOpen()) === true)
 
-  killInstance(inst)
   try { ws.close() } catch { /* noop */ }
   console.log(`[*] SUMMARY ${pass} PASS / ${fail} FAIL`)
+  // C56 · 环 2：正常路径也显式清一次（exit 钩子是兜底，不依赖它单独生效）
+  cleanup()
   process.exit(fail ? 1 : 0)
 })().catch((e) => {
-  console.error('e2e 崩溃：' + e.stack); if (inst) stopSandboxInstance(inst.pid)
+  console.error('e2e 崩溃：' + e.stack)
+  cleanup()
   process.exit(1)
 })

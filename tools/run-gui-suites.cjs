@@ -306,7 +306,9 @@ function startIsolatedInstance(port) {
     port,
     desktopName: 'ecclaw-t' + port,
     downloadsDir: process.env.ECCLAW_DOWNLOADS_DIR || '',
-    userDataDir: userData
+    userDataDir: userData,
+    // C56 · 环 2：scope 标成 isolated ⇒ 跑批器的「自带实例回收」不碰它
+    scope: 'isolated'
   })
   return inst.pid
 }
@@ -871,6 +873,41 @@ async function reclaimOwnFixtures(reason) {
   console.log(`    夹具回收完成（${reason}）`)
 }
 
+/**
+ * C56 · 环 2：**自带实例族（SELF）的实例回收** —— 对称于 reclaimOwnFixtures。
+ *
+ * 为什么必须补这一段（C56 环 1 一手取证，docs/relay/stage-1-c56-inventory.md §2.2）：
+ * 自带实例族的回收此前**只有一条路径** —— 套件自己尾部那行 killInstance；
+ * 套件被跑批器的 spawnSync 超时那一刀（或人工 kill）掐死时，这条路径根本不存在
+ * ⇒ electron 实例（孙进程）成为**孤儿**、继续占着调试端口、跨批次存活
+ * （C55 环 4 实测：残留 6 个 electron.exe + 主进程仍 LISTEN 9233
+ *   ⇒ phase106 的「恢复的 URL 与关闭前一致」连到**别人的实例** ⇒ 环境型假红）。
+ *
+ * 口径：只回收**本轮自己起的** SELF 族实例 ——
+ *   - 轮次：登记表里的 roundId 必须等于本轮（别人的轮次不碰）；
+ *   - 归属：scope=self（跑批器自己起的 isolated / fixture 实例不碰）；
+ *   - 终止：按条目的 --user-data-dir 精确终止 electron（双证：登记表 + 命令行）。
+ * 孤儿被回收后从登记表摘掉 ⇒ 表不会无限增长。
+ */
+let currentRoundId = ''
+function reclaimSelfInstances(reason, roundId) {
+  const rid = roundId === undefined ? currentRoundId : roundId
+  let out = []
+  try {
+    const { reclaimSandboxInstances } = require(path.join(LIB_DIR, 'launch-sandbox-instance.cjs'))
+    out = reclaimSandboxInstances({ scope: 'self', roundId: rid })
+  } catch (e) {
+    console.log('    提示：自带实例回收异常（' + (e && e.message ? e.message : e) + '）')
+    return
+  }
+  for (const r of out) {
+    console.log(
+      `    自带实例回收 端口=${r.port}：pid=${r.pid} · 杀掉=${r.killed.length ? r.killed.join(',') : '无'}` +
+      ` · 仍存活=${r.stillAlive ? '是' : '否'} · ${reason}`
+    )
+  }
+}
+
 async function main() {
   const all = fs
     .readdirSync(SUITES_DIR)
@@ -880,6 +917,8 @@ async function main() {
   const args = process.argv.slice(2)
   const roundStartedAt = new Date().toISOString()
   const roundId = `${roundStartedAt.replace(/[:.]/g, '-')}-${process.pid}`
+  // C56 · 环 2：本轮轮次号（Catch 路径的回收也要用到 ⇒ 提到模块级）
+  currentRoundId = roundId
   if (args.includes('--list')) {
     const self = all.filter((f) => SELF.includes(suiteKey(f)))
     const iso = all.filter((f) => ISOLATED.includes(suiteKey(f)))
@@ -1041,10 +1080,15 @@ async function main() {
   const baseEnv = {
     ...process.env,
     ECCLAW_SANDBOX: '1', // 抢前台动作按此跳过（铁律 15）
+    // C56 · 环 2：轮次号随环境变量下发给套件 ⇒ 套件起的实例在登记表里带 roundId
+    // ⇒ 跑批器只回收**本轮自己起的**实例（不碰别人的轮次）
+    ECCLAW_RUN_ROUND_ID: roundId,
     ECCLAW_LOCAL_PACKAGES_DIR:
       process.env.ECCLAW_LOCAL_PACKAGES_DIR ||
       path.join(process.env.APPDATA || '', 'ecclaw', 'platform-packages')
   }
+  // 跑批器自己起的实例（隔离族 / 夹具族）也要带同一个 roundId（否则表里认不出轮次）
+  process.env.ECCLAW_RUN_ROUND_ID = roundId
 
   // execSuite / classifyRcFailure / account 已提升到模块顶层（C15 可测性改造，
   // 供 tools/run-gui-suites-selftest.cjs require；行为与原嵌套版逐字等价 + K2/K6 裁定）。
@@ -1129,6 +1173,8 @@ async function main() {
   for (const f of selfSuites) {
     console.log(`\n===== ${f}（自带实例） =====`)
     finishSuite(f, [execSuite(f, baseEnv, [])], null)
+    // C56 · 环 2：每套跑完立即回收**本轮自己起的**自带实例（对称于 reclaimOwnFixtures）
+    reclaimSelfInstances(`套件 ${f} 跑完`, roundId)
   }
 
   /* ---- ② 隔离 profile 共享实例族：跑批器起一个隔离实例 ---- */
@@ -1207,6 +1253,8 @@ async function main() {
         desktopName: 'ecclaw-t' + entry.port,
         downloadsDir: process.env.ECCLAW_DOWNLOADS_DIR || '',
         userDataDir: userData,
+        // C56 · 环 2：scope 标成 fixture ⇒ 跑批器的「自带实例回收」不碰它
+        scope: 'fixture',
         // 只给这一个实例的 env（不污染跑批器进程环境、不外溢到 REAL / ISOLATED 实例）
         env: {
           ...entry.env,
@@ -1426,6 +1474,7 @@ async function main() {
     `\n=== ALL: ${totalPass} PASS / ${totalFail} FAIL / ${totalSkip} SKIP` +
     `${totalRcFail ? ` / ${totalRcFail} RC_FAIL` : ''}（${bad} 个套件有红）===`
   )
+  reclaimSelfInstances('跑批结束')
   await reclaimOwnFixtures('跑批结束')
   process.exit(bad ? 1 : 0)
 }
@@ -1469,6 +1518,7 @@ module.exports = {
 if (require.main === module) {
   main().catch(async (e) => {
     console.error('跑批器崩溃：' + (e && e.stack ? e.stack : e))
+    reclaimSelfInstances('跑批器异常')
     await reclaimOwnFixtures('跑批器异常')
     process.exit(2)
   })

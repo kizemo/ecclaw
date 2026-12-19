@@ -19,9 +19,22 @@ import {
   type PackageManifestV1
 } from './protocol'
 
-export interface PackageRegistryMatch {
+/**
+ * 注册表条目（<root>/index.json 的 packages[] 一项）——
+ * match / matchPriority 是匹配规则的权威来源；其余字段是发布元数据（旧入口的
+ * `PlatformPackageInfo.registry` 字段要整条透出，故此处保留全字段）。
+ */
+export interface PackageRegistryEntry {
+  packageId?: string
+  displayName?: string
+  version?: string
+  channel?: string
   match?: string[]
   matchPriority?: number
+  packageUrl?: string
+  installedVersion?: string
+  installedChannel?: string
+  installStatus?: string
 }
 
 export interface LoadedPage {
@@ -109,7 +122,7 @@ function statFile(file: string): { exists: boolean; bytes: number } {
  */
 export function loadPackageDir(
   dir: string,
-  registryEntry?: PackageRegistryMatch
+  registryEntry?: PackageRegistryEntry
 ): LoadedPackage | null {
   const manifestFile = path.join(dir, 'manifest.json')
   let raw: unknown
@@ -215,10 +228,24 @@ export function loadPackageDir(
   return { dir, manifest, matchPatterns, matchPriority, pages, issues, ok }
 }
 
+/** 读包目录里清单声明的 packageId（读不出就回目录名）。 */
+function manifestPackageId(dir: string): string | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as {
+      packageId?: unknown
+    }
+    return typeof raw?.packageId === 'string' && raw.packageId.trim().length > 0
+      ? raw.packageId
+      : null
+  } catch {
+    return null
+  }
+}
+
 /** 扫描一个根目录下的全部包（直布局 + 版本化布局），跳过读不出清单的目录。 */
 export function loadPackagesFromRoot(
   root: string,
-  registry?: Map<string, PackageRegistryMatch>
+  registry?: Map<string, PackageRegistryEntry>
 ): LoadedPackage[] {
   const out: LoadedPackage[] = []
   let entries: string[] = []
@@ -231,23 +258,26 @@ export function loadPackagesFromRoot(
     if (id === 'index.json' || id === 'index.json.prev' || id === 'retry-state.json') continue
     const dir = resolvePackageDir(root, id)
     if (!dir) continue
-    const loaded = loadPackageDir(dir, registry?.get(id))
+    // 注册表按 **清单里的 packageId** 取（版本化布局下目录名 ≠ packageId）；
+    // 取不到再回落到目录名。
+    const registryEntry = registry?.get(manifestPackageId(dir) ?? id) ?? registry?.get(id)
+    const loaded = loadPackageDir(dir, registryEntry)
     if (loaded) out.push(loaded)
   }
   return out
 }
 
 /** 读根注册表 index.json 的 packages[]（match / matchPriority 的权威来源）。 */
-export function readPackageRegistry(root: string): Map<string, PackageRegistryMatch> {
-  const map = new Map<string, PackageRegistryMatch>()
+export function readPackageRegistry(root: string): Map<string, PackageRegistryEntry> {
+  const map = new Map<string, PackageRegistryEntry>()
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(root, 'index.json'), 'utf8')) as {
-      packages?: PackageRegistryMatch[]
+      packages?: PackageRegistryEntry[]
     }
     for (const entry of raw?.packages ?? []) {
       if (entry && typeof entry === 'object') {
-        const id = (entry as { packageId?: string }).packageId
-        if (id) map.set(id, entry)
+        const id = entry.packageId
+        if (id) map.set(id, { ...entry, packageId: id })
       }
     }
   } catch {

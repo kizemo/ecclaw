@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packageId": "ecclaw-fixture-sites-only",
+  "displayName": "只有 sites 的夹具包（sites 不是域名）",
+  "version": "1.0.0",
+  "sites": ["sitesonly"],
+  "pages": [
+    { "id": "sites:home", "path": "home", "type": "page" }
+  ]
+}

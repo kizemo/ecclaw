@@ -111,8 +111,37 @@ check('挂载：非淘宝 URL 不挂载（负例 · fail-closed）',
   resolveMountForUrl('https://www.example.org/', roots) === null)
 check('挂载：裸 apex 命中（清单同时声明了 apex 与 *.apex）',
   resolveMountForUrl('https://taobao.com/', roots)?.packageId === 'taobao')
-check('挂载：docs 悬空的 1688 包不挂载（ok=false）',
-  resolveMountForUrl('https://detail.1688.com/offer/1.html', roots) === null)
+
+/* ---------------- 1688 包：docs 悬空已治本（C56 环 3 · Y3-1 / Y3-2） ---------------- */
+const PKG1688 = path.join(BUNDLED, '1688')
+const loaded1688 = loadPackageDir(PKG1688)
+check('加载器：1688 包 ok（docs 指针已补齐，不再悬空）', loaded1688?.ok === true,
+  loaded1688 ? loaded1688.issues.map((i) => `${i.code}/${i.severity}`).join(',') : 'null')
+check('加载器：1688 两篇站点知识文档均存在且非空',
+  (loaded1688?.pages ?? []).length === 2 &&
+  (loaded1688?.pages ?? []).every((page) => page.docsExists && page.docsBytes > 0),
+  (loaded1688?.pages ?? []).map((page) => `${page.id}:${page.docsBytes}B`).join(' '))
+const mount1688 = resolveMountForUrl('https://detail.1688.com/offer/1.html', roots)
+check('挂载：1688 URL 命中 1688 包（正例 · Y3-2）', mount1688?.packageId === '1688',
+  mount1688?.packageId ?? 'null')
+check('挂载：1688 挂载结果带回 2 篇站点知识文档正文',
+  (mount1688?.docs ?? []).length === 2 &&
+  (mount1688?.docs ?? []).every((doc) => doc.content.trim().length > 0),
+  (mount1688?.docs ?? []).map((doc) => `${doc.pageId}:${doc.bytes}B`).join(' '))
+check('挂载：1688 apex 命中（清单同时声明了 apex 与 *.apex）',
+  resolveMountForUrl('https://1688.com/', roots)?.packageId === '1688')
+check('挂载：非 1688 域名不挂载 1688（负例 · Y3-3）',
+  resolveMountForUrl('https://www.1688-example.com/', roots) === null)
+check('挂载：淘宝 URL 命中的仍是淘宝包（1688 不抢命中）',
+  resolveMountForUrl('https://item.taobao.com/item.htm?id=1', roots)?.packageId === 'taobao')
+
+/* ---------------- 真负例：故意悬空的包 ⇒ 不挂载（fail-closed · Y3-3） ---------------- */
+const FIXTURES = path.join(HERE, '__fixtures__')
+const fixtureRoots = [FIXTURES]
+check('挂载：真负例 · 故意悬空的夹具包不挂载（ok=false）',
+  resolveMountForUrl('https://broken.example.com/x', fixtureRoots) === null)
+check('挂载：真负例对照 · 同一根下合规夹具包可挂载（证明上一条不是空判）',
+  resolveMountForUrl('https://fixture.example.com/x', fixtureRoots)?.packageId === 'ecclaw-fixture')
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n=== c55 taobao package selftest: ${results.length - failed.length}/${results.length} PASS, FAIL=${failed.length} ===`)

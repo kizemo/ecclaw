@@ -41,7 +41,10 @@ const {
   resolvePackagesForUrl,
   resolveMountedPackage
 } = await import('./site-match.ts')
-const { loadPackageDir, resolvePackageDir } = await import('./loader.ts')
+const { loadPackageDir, resolvePackageDir, loadPackagesFromRoot, readPackageRegistry } =
+  await import('./loader.ts')
+const { listPackagesFromRoots, matchPackagesByHost, readPackageDocFromRoots } =
+  await import('./adapter.ts')
 
 const results = []
 function check(name, ok, detail) {
@@ -187,6 +190,65 @@ check('加载器：版本化布局按 current.json 解析',
   versionedDir ?? 'null')
 const versioned = versionedDir ? loadPackageDir(versionedDir) : null
 check('加载器：版本化夹具包 ok', versioned?.ok === true && versioned.manifest.packageId === 'ecclaw-fixture-versioned')
+
+/* ---------------- 旧入口收敛（C56 环 3 · Y3-4）：单一真源 ---------------- */
+const ROOT = path.resolve(HERE, '..', '..', '..')
+const BUNDLED = path.join(ROOT, 'resources', 'platform-packages')
+const pkgRoots = [{ root: BUNDLED, origin: 'bundled' }]
+const fixtureRoots = [{ root: FIXTURES, origin: 'bundled' }]
+
+const legacy = listPackagesFromRoots(pkgRoots)
+check('收敛：旧入口列出全部内置包', legacy.length === 5, `packages=${legacy.length}`)
+check('收敛：旧入口按 packageId 排序',
+  legacy.map((p) => p.manifest.packageId).join(',') ===
+    [...legacy.map((p) => p.manifest.packageId)].sort().join(','),
+  legacy.map((p) => p.manifest.packageId).join(','))
+const legacy1688 = legacy.find((p) => p.manifest.packageId === '1688')
+eq('收敛：1688 包的 match 与清单逐字一致', legacy1688?.manifest.match, ['1688.com', '*.1688.com'])
+eq('收敛：1688 包的 sites 仍是站点种类（展示元数据）', legacy1688?.manifest.sites, ['1688'])
+check('收敛：旧入口带出包内站点知识文档清单',
+  (legacy1688?.docs ?? []).length === 2, (legacy1688?.docs ?? []).join(' '))
+
+check('收敛：sites 不再被当成域名（旧实现的 ?? sites 兜底已删除）',
+  matchPackagesByHost('sitesonly', fixtureRoots).length === 0)
+check('收敛：只有 sites 没有 match 的夹具包被正常列出（上一条不是空判）',
+  listPackagesFromRoots(fixtureRoots).some((p) => p.manifest.packageId === 'ecclaw-fixture-sites-only'))
+check('收敛：旧入口不返回 ok=false 的包（不绕过挂载闸门）',
+  matchPackagesByHost('broken.example.com', fixtureRoots).length === 0)
+check('收敛：大小写与尾点归一后旧入口仍命中 1688',
+  matchPackagesByHost('DETAIL.1688.COM.', pkgRoots).some((p) => p.manifest.packageId === '1688'))
+
+const loadedBundled = loadPackagesFromRoot(BUNDLED, readPackageRegistry(BUNDLED))
+const protoCandidates = loadedBundled
+  .filter((pkg) => pkg.ok)
+  .map((pkg) => ({
+    packageId: pkg.manifest.packageId,
+    match: pkg.matchPatterns,
+    matchPriority: pkg.matchPriority
+  }))
+const compareUrls = [
+  'https://taobao.com/',
+  'https://s.taobao.com/search?q=x',
+  'https://www.tmall.com/',
+  'https://detail.1688.com/offer/1.html',
+  'https://1688.com/',
+  'http://localhost:8897/',
+  'https://example.org/',
+  'https://www.1688-example.com/'
+]
+for (const url of compareUrls) {
+  const host = new URL(url).hostname
+  const newIds = resolvePackagesForUrl(url, protoCandidates).map((c) => c.packageId)
+  const oldIds = matchPackagesByHost(host, pkgRoots).map((p) => p.manifest.packageId)
+  eq(`收敛：旧入口与新协议命中一致 · ${url}`, oldIds, newIds)
+}
+
+const legacyDoc = readPackageDocFromRoots('1688', 'al/1688/search-results.md', pkgRoots)
+check('收敛：旧 readPackageDoc 按 loader 的 docsPath 读到正文',
+  typeof legacyDoc === 'string' && legacyDoc.includes('1688'),
+  legacyDoc ? `${legacyDoc.length} 字符` : 'null')
+check('收敛：旧 readPackageDoc 读不到时返回 null',
+  readPackageDocFromRoots('1688', 'al/1688/not-there.md', pkgRoots) === null)
 
 /* ---------------- 汇总 ---------------- */
 const failed = results.filter((r) => !r.ok)
