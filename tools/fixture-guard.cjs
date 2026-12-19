@@ -307,10 +307,13 @@ function killFixtureOwner(spec, owner) {
     }
   }
   try {
+    // C57 · 环 2：显式丢弃 taskkill 三路 stdio，避免 pid 已退出时的 stderr 噪音行；
+    // 失败仍走 catch 的 e.status 结构化错误（返回 ok:false + rc）。
     execFileSync('taskkill', ['/PID', String(cur.pid), '/F'], {
       encoding: 'utf8',
       timeout: 20000,
-      windowsHide: true
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'ignore']
     })
   } catch (e) {
     const rc = e && typeof e.status === 'number' ? e.status : '?'

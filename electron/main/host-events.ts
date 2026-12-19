@@ -382,6 +382,30 @@ let diskIndexDisabled = false
 /** stat 不到的文件（读得到但索引不了）⇒ 指纹核对时跳过 */
 const unindexableFiles = new Set<string>()
 
+/**
+ * C57：索引最近一次建立 / 校验通过时的**目录指纹**（目录 mtime/ctime）。
+ * 目录指纹没变 **且** readdir 名单与索引键集合逐一相等 ⇒ 目录项（增/删/改名）没变 ⇒
+ * 跳过逐文件 statSync（校验从 O(files) 次系统调用降到 1 次 dir stat + 纯内存名单比对）。
+ * 指纹变化 / 名单不等 ⇒ 仍走原逐文件 stat 精确校验，再不符就 scanDiskOnce 重建。
+ * 明确代价：外部进程原地改写既有文件内容（不改目录项、不改文件大小）不在快路径检出；
+ * 宿主目录是宿主私有的 userData，唯一写者是宿主自身（写入走 appendToDisk + indexAppend）。
+ */
+interface DirStamp {
+  mtimeMs: number
+  ctimeMs: number
+}
+let diskIndexStamp: DirStamp | null = null
+
+/** 当前事件目录的指纹（目录不存在 / 读不到 ⇒ null） */
+function currentDirStamp(): DirStamp | null {
+  try {
+    const st = fs.statSync(logDir())
+    return { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
+  } catch {
+    return null
+  }
+}
+
 /** 这条事件能不能进索引（不能 ⇒ 索引作废并回落全盘扫描，保证结果与优化前一致） */
 function indexableEvent(event: HostEvent): boolean {
   // at 必须是非空字符串：dayOf/slice 都按字符串口径，空串会让汇总的「首末时间」走 falsy 口径，
@@ -520,13 +544,22 @@ function scanDiskOnce(): { maxSeq: number; index: Map<string, FileAggregate>; di
   return { maxSeq: max, index, disabled }
 }
 
-/** 索引是否还跟盘上文件对得上（对不上就重建） */
-function indexMatchesDisk(index: Map<string, FileAggregate>): boolean {
-  let files: LogFile[]
-  try {
-    files = listLogFiles()
-  } catch {
-    return false
+/**
+ * 索引是否还跟盘上文件对得上（对不上就重建）。
+ * files 由调用方传入（同一次汇总只 readdir 一次）。
+ * C57 快路径：目录指纹与上次校验时相同 ⇒ 目录项不可能变化 ⇒ 名单与索引键对上即可，
+ * 不再逐文件 statSync；指纹不同 / 尚无数目录指纹 ⇒ 走原逐 file 精确校验。
+ */
+function indexMatchesDisk(index: Map<string, FileAggregate>, files: LogFile[]): boolean {
+  const stamp = currentDirStamp()
+  if (stamp && diskIndexStamp && stamp.mtimeMs === diskIndexStamp.mtimeMs && stamp.ctimeMs === diskIndexStamp.ctimeMs) {
+    let expected = 0
+    for (const f of files) {
+      if (unindexableFiles.has(f.file)) continue
+      expected += 1
+      if (!index.has(f.file)) return false
+    }
+    return expected === index.size
   }
   for (const f of files) {
     if (unindexableFiles.has(f.file)) continue
@@ -539,24 +572,30 @@ function indexMatchesDisk(index: Map<string, FileAggregate>): boolean {
       return false
     }
   }
+  diskIndexStamp = stamp
   return true
 }
 
-/** 拿到可用的索引（过期就重建；重建不了就返回 null ⇒ 回落全盘扫描） */
-function ensureDiskIndex(): Map<string, FileAggregate> | null {
+/** 拿到可用的索引 + 同一次 readdir 的文件名单（过期就重建；重建不了就返回 null ⇒ 回落全盘扫描） */
+function ensureDiskIndex(): { index: Map<string, FileAggregate>; files: LogFile[] } | null {
   if (diskIndexDisabled) return null
-  if (diskIndex && indexMatchesDisk(diskIndex)) return diskIndex
+  const files = listLogFiles()
+  if (diskIndex && indexMatchesDisk(diskIndex, files)) return { index: diskIndex, files }
+  const stamp = currentDirStamp()
   try {
     const scanned = scanDiskOnce()
     if (scanned.disabled) {
       diskIndexDisabled = true
       diskIndex = null
+      diskIndexStamp = null
       return null
     }
     diskIndex = scanned.index
-    return diskIndex
+    diskIndexStamp = stamp
+    return { index: diskIndex, files: listLogFiles() }
   } catch {
     diskIndex = null
+    diskIndexStamp = null
     return null
   }
 }
@@ -673,12 +712,13 @@ function summarizeFromIndex(
   bucket: HostEventTrendBucket
 ): HostEventSummary | null {
   if (!isPackageOnlyFilter(filter)) return null
-  const index = ensureDiskIndex()
-  if (!index) return null
+  const ensured = ensureDiskIndex()
+  if (!ensured) return null
+  const { index, files } = ensured
   const pkgKey = filter.packageId as string
   let merged: PackageAggregate | null = null
   // 文件序必须与 scanDiskEvents 一致（(day, part) 升序）⇒ kinds/days 的插入序才一致
-  for (const f of listLogFiles()) {
+  for (const f of files) {
     const entry = index.get(f.file)
     if (!entry) return null
     const agg = entry.packages.get(pkgKey)
@@ -1249,6 +1289,7 @@ export function clearHostEvents(): void {
 export function initHostEventLog(): void {
   sweepDisk()
   compressOldLogs()
+  const stamp = currentDirStamp()
   const scanned = scanDiskOnce()
   // 续号：让 seq 在重启后继续往上走（全局单调），否则落盘里会出现多个 seq 空间
   seq = Math.max(seq, scanned.maxSeq)
@@ -1256,8 +1297,10 @@ export function initHostEventLog(): void {
     // 数据形态异常 ⇒ 索引作废，一律回落到全盘扫描（结果不变，只是慢）
     diskIndexDisabled = true
     diskIndex = null
+    diskIndexStamp = null
   } else {
     diskIndex = scanned.index
+    diskIndexStamp = stamp
   }
 }
 

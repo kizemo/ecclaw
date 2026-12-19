@@ -901,6 +901,93 @@ console.log('')
         li >= 0 && lines[li].includes('::new($false)'), li >= 0 ? lines[li] : '(none)')
     }
   }
+
+  // ---- T21 跑批器 taskkill 噪音治本（C57 · 环 2）--------------------------------
+  // 既有断言逐字保留；本组**只增不改**。行为探针只杀本测试自己起的普通 node 进程
+  // （不是 Electron、不是夹具）⇒ 不碰业务目录/用户数据/真实轮次的登记表。
+  {
+    const g = 'T21'
+    const { spawn, spawnSync } = require('node:child_process')
+    const LIB = require(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs'))
+
+    // ① 源码级：两处 taskkill 调用点都显式丢弃三路 stdio（防回归）
+    const libSrc = fs.readFileSync(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs'), 'utf8')
+    const stopFn = libSrc.slice(libSrc.indexOf('function stopSandboxInstance'), libSrc.indexOf('function stopSandboxPort'))
+    check(g, '① 沙箱库 stopSandboxInstance 的 taskkill 调用带 stdio 全 ignore',
+      /execFileSync\('taskkill\.exe'[\s\S]*?stdio:\s*\['ignore',\s*'ignore',\s*'ignore'\]/.test(stopFn))
+    check(g, '① 沙箱库保留 /F /T /PID 参数与 timeout(20000) 语义',
+      stopFn.includes("'/F', '/T', '/PID'") && stopFn.includes('timeout: 20000'))
+    const fgSrc = fs.readFileSync(path.join(__dirname, 'fixture-guard.cjs'), 'utf8')
+    const killFn = fgSrc.slice(fgSrc.indexOf('function killFixtureOwner'), fgSrc.indexOf('async function startFixture'))
+    check(g, '① fixture-guard killFixtureOwner 的 taskkill 调用带 stdio 全 ignore',
+      /execFileSync\('taskkill'[\s\S]*?stdio:\s*\['ignore',\s*'ignore',\s*'ignore'\]/.test(killFn))
+    check(g, '① fixture-guard 仍按 e.status 返回结构化错误',
+      killFn.includes("typeof e.status === 'number'") && killFn.includes('taskkill /PID '))
+
+    // ② 行为级：对已退出 pid 回收 ⇒ 子进程 stderr 严判 0 字节 + 登记表条目摘除
+    const dead = spawnSync(process.execPath, ['-e', 'process.exit(0)'], { windowsHide: true })
+    const deadPid = dead.pid
+    check(g, '② 前置：拿到已退出的 pid 且判死', Number.isFinite(deadPid) && LIB.isPidAlive(deadPid) === false,
+      'pid=' + deadPid + ' alive=' + LIB.isPidAlive(deadPid))
+    const regFile = path.join(ROOT, `sandbox-instances-t21-${process.pid}.json`)
+    const probePath = child('t21-stop-dead.cjs',
+      'const LIB = require(' + JSON.stringify(path.join(__dirname, 'lib', 'launch-sandbox-instance.cjs')) + ')\n' +
+      'const deadPid = Number(process.argv[2])\n' +
+      'process.env.ECCLAW_SANDBOX_REGISTRY = process.argv[3]\n' +
+      'LIB.registerSandboxInstance({ pid: deadPid, port: 9251, desktopName: "ecclaw-t9251", userDataDir: "C:/Temp/ecclaw-verify/selftest-c57" }, { scope: "self", roundId: "c57-t21" })\n' +
+      'LIB.stopSandboxInstance(deadPid)\n' +
+      'const left = LIB.listSandboxInstances({ scope: "self", roundId: "c57-t21" }).filter((x) => x.pid === deadPid).length\n' +
+      'process.stdout.write("left=" + left)\n')
+    const r1 = spawnSync(process.execPath, [probePath, String(deadPid), regFile], {
+      encoding: 'utf8', timeout: 30000, windowsHide: true
+    })
+    check(g, '② 对已退出 pid 回收：子进程 stderr 0 字节（无 taskkill 噪音）', r1.stderr === '',
+      'stderr=' + JSON.stringify(String(r1.stderr || '').slice(0, 120)))
+    check(g, '② 回收后登记表条目已摘除且进程正常退出', r1.status === 0 && r1.stdout === 'left=0',
+      'rc=' + r1.status + ' stdout=' + JSON.stringify(r1.stdout))
+    try { fs.unlinkSync(regFile) } catch { /* 不存在 */ }
+
+    // ③ fixture-guard 同形姿势：encoding:utf8 + stdio ignore 仍拿到数值 status
+    const fgProbe = child('t21-taskkill-status.cjs',
+      'const { execFileSync } = require("node:child_process")\n' +
+      'let out = "none"\n' +
+      'try { execFileSync("taskkill", ["/PID", String(process.argv[2]), "/F"], { encoding: "utf8", timeout: 20000, windowsHide: true, stdio: ["ignore", "ignore", "ignore"] }) }\n' +
+      'catch (e) { out = typeof e.status === "number" ? "status=" + e.status : "type=" + typeof e.status }\n' +
+      'process.stdout.write(out)\n')
+    const r2 = spawnSync(process.execPath, [fgProbe, String(deadPid)], {
+      encoding: 'utf8', timeout: 30000, windowsHide: true
+    })
+    check(g, '③ fixture-guard 同形姿势：stderr 0 字节且 e.status 仍是数值', r2.stderr === '' && /^status=\d+$/.test(r2.stdout),
+      'rc=' + r2.status + ' stderr=' + JSON.stringify(String(r2.stderr || '').slice(0, 120)) + ' stdout=' + JSON.stringify(r2.stdout))
+
+    // ④ 回收语义不变：仍按 /T 连进程树终止存活假树（普通 node 父子进程）
+    const treeScript = child('t21-tree-parent.cjs',
+      'const { spawn } = require("node:child_process")\n' +
+      'const gc = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true })\n' +
+      'process.stdout.write(String(gc.pid) + "\\n")\n' +
+      'setInterval(() => {}, 1000)\n')
+    const parent = spawn(process.execPath, [treeScript], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    let gcPid = 0
+    parent.stdout.on('data', (b) => {
+      const m = /(\d+)/.exec(String(b))
+      if (m && !gcPid) gcPid = Number(m[1])
+    })
+    for (let i = 0; i < 50 && !gcPid; i++) await new Promise((r) => setTimeout(r, 100))
+    check(g, '④ 前置：假进程树已起（父 pid + 孙 pid）',
+      parent.pid > 0 && gcPid > 0 && LIB.isPidAlive(parent.pid) && LIB.isPidAlive(gcPid),
+      'parent=' + parent.pid + ' gc=' + gcPid)
+    LIB.stopSandboxInstance(parent.pid)
+    let bothDead = false
+    for (let i = 0; i < 50; i++) {
+      if (!LIB.isPidAlive(parent.pid) && !LIB.isPidAlive(gcPid)) { bothDead = true; break }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    check(g, '④ 回收语义不变：/T 连进程树终止（父子皆死）', bothDead,
+      'parentAlive=' + LIB.isPidAlive(parent.pid) + ' gcAlive=' + LIB.isPidAlive(gcPid))
+    if (!bothDead) {
+      try { process.kill(parent.pid); process.kill(gcPid) } catch { /* 尽力 */ }
+    }
+  }
 })().then(finish, (e) => {
   failures.push('T16 · 异步用例异常')
   console.log(`  FAIL T16 · 异步用例异常 :: ${e && e.stack ? e.stack : e}`)

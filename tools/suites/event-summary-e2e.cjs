@@ -155,6 +155,27 @@ async function bridge(op, params = {}) {
   const sumKind = await call('ecclaw_event_summary', { kind: 'observe' })
   record('按 kind 过滤只返回 observe', Object.keys(sumKind?.byKind ?? {}).every((k) => k === 'observe'), JSON.stringify(sumKind?.byKind))
 
+  // C57 环 3：聚合索引快路径（只带 packageId）与全盘扫描路径（无过滤）对同一包逐字段等值
+  const fullPkg = (sum?.byPackage ?? []).find((p) => p.packageId === 'ecclaw-observer-demo')
+  const idxPkg = (sumPkg?.byPackage ?? [])[0]
+  record(
+    '索引汇总与全盘扫描汇总逐字段等值（C57 环 3）',
+    !!fullPkg && !!idxPkg &&
+      sumPkg.total === fullPkg.count &&
+      idxPkg.count === fullPkg.count &&
+      idxPkg.firstSeq === fullPkg.firstSeq && idxPkg.lastSeq === fullPkg.lastSeq &&
+      idxPkg.firstAt === fullPkg.firstAt && idxPkg.lastAt === fullPkg.lastAt &&
+      JSON.stringify(idxPkg.kinds) === JSON.stringify(fullPkg.kinds) &&
+      JSON.stringify(sumPkg.byKind) === JSON.stringify(fullPkg.kinds),
+    `idx=${JSON.stringify(idxPkg)} full=${JSON.stringify(fullPkg)}`
+  )
+  const sumPkg2 = await call('ecclaw_event_summary', { packageId: 'ecclaw-observer-demo' })
+  record(
+    '索引汇总二次调用结果一致（C57 环 3 快路径稳定）',
+    JSON.stringify(sumPkg2) === JSON.stringify(sumPkg),
+    `total=${sumPkg2?.total}`
+  )
+
   /* ---- 汇总（宿主桥 op） ---- */
   const bSum = await bridge('event-summary', {})
   record('桥 op event-summary 同形', bSum && typeof bSum.total === 'number' && Array.isArray(bSum.byPackage) && Array.isArray(bSum.byDay), JSON.stringify(bSum).slice(0, 200))

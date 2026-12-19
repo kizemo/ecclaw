@@ -311,9 +311,13 @@ async function waitForCdpTarget(port, matcher, opts) {
 function stopSandboxInstance(pid) {
   if (!pid) return
   try {
+    // C57 · 环 2：taskkill 的 stderr 默认继承父进程 stderr ⇒ pid 已退出时会漏出
+    // 「错误: 没有找到进程 "<pid>"。」噪音行。显式丢弃三路 stdio（仍保持非零退出抛错 ⇒
+    // catch 语义与 /F /T /PID 参数、timeout、windowsHide 全部不变）。
     execFileSync('taskkill.exe', ['/F', '/T', '/PID', String(pid)], {
       timeout: 20000,
-      windowsHide: true
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'ignore']
     })
   } catch {
     /* 已退出 */
