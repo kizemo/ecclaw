@@ -72,9 +72,10 @@ const PORT_RELEASE_POLL_MS = 500
  * （C54 环 1 实测冷启动 322 ms）—— 是**每次属主探测要 5~7 s**
  * （旧口径 `Get-NetTCPConnection` + `Get-CimInstance`，见 detectPortOwner）
  * ⇒ 20 s 预算被探测吃光，探测再慢一点就只剩一句「等待端口超时」。
- * 现在探测换成 netstat（毫秒级）⇒ 60 s 是**余量**，不是**补丁**。
+ * 现在探测换成 netstat（毫秒级）；但 C53 实测夹具就绪耗时最长到 66 s，
+ * 60 s 预算余量不足 ⇒ C58 提到 120 s（相对 66 s 留 54 s 余量）。
  */
-const FIXTURE_START_TIMEOUT_MS = 60000
+const FIXTURE_START_TIMEOUT_MS = 120000
 
 /**
  * 夹具口径表（端口写死；Stage 1 §7.7：夹具端口集合 = {8897, 8898}，
@@ -525,9 +526,15 @@ async function reclaimStartedFixtures(fixtures) {
 
 /* ---------------- preflight ---------------- */
 
-/** 默认依赖（可注入 ⇒ 自测不起 Electron、不起真夹具、不杀任何进程） */
+/**
+ * 默认依赖（可注入 ⇒ 自测不起 Electron、不起真夹具、不杀任何进程）
+ *
+ * C58 · 环 3：生产默认走三态探测 detectOwner（unknown 必须 fail-closed）；
+ * findOwner 默认置 null，只给旧自测注入的兼容路径用（findOwner 是函数时才走它）。
+ */
 const defaultDeps = {
-  findOwner: findPortOwnerDetail,
+  findOwner: null,
+  detectOwner: detectPortOwner,
   killOwner: killFixtureOwner,
   startFixture,
   waitReleased: waitPortReleased,
@@ -547,10 +554,6 @@ async function ensureFixture(spec, ctx) {
   const tempCopySha256 = sha256File(path.join(TEMP_FIXTURE_DIR, spec.script))
   const drift =
     tempCopySha256 !== null && repoCopySha256 !== null && tempCopySha256 !== repoCopySha256
-  const owner = await c.findOwner(spec.port)
-  // C26：留住「分类判定那一刻」的原始分类（事实面）⇒ previousState。
-  // force 降级只改处置分支（策略面），**不污染** previousState。
-  const classified = classifyOwnerState(owner, spec, c.roundStartedAtMs)
   const base = {
     port: spec.port,
     scriptPath,
@@ -564,8 +567,48 @@ async function ensureFixture(spec, ctx) {
     creationDate: '',
     startedAt: '',
     owner: null,
-    previousState: classified
+    previousState: 'unknown'
   }
+  let owner
+  if (typeof c.findOwner === 'function') {
+    // 兼容旧注入口径（既有自测 ①–⑪ 注入 findOwner）
+    owner = await c.findOwner(spec.port)
+  } else {
+    // C58 · 环 3：生产走三态探测（found / none / unknown）
+    const d = await (typeof c.detectOwner === 'function'
+      ? c.detectOwner(spec.port)
+      : { status: 'unknown', owner: null, reason: 'detectOwner 未注入' })
+    if (!d || d.status === 'unknown') {
+      // unknown = 探测本身失败（不可判定）⇒ fail-closed：不起夹具、不杀进程
+      return {
+        ...base,
+        state: 'failed',
+        action: 'aborted',
+        ownerState: 'unknown',
+        previousState: 'unknown',
+        reason:
+          '端口 ' + spec.port + ' 属主探测失败（不可判定）⇒ fail-closed（不起夹具、不杀进程）：' +
+          ((d && d.reason) || '')
+      }
+    }
+    if (d.status !== 'found' && d.status !== 'none') {
+      return {
+        ...base,
+        state: 'failed',
+        action: 'aborted',
+        ownerState: 'unknown',
+        previousState: 'unknown',
+        reason:
+          '端口 ' + spec.port + ' 属主探测失败（不可判定）⇒ fail-closed（不起夹具、不杀进程）：' +
+          '未知探测状态 ' + String(d.status)
+      }
+    }
+    owner = d.status === 'found' ? d.owner : null
+  }
+  // C26：留住「分类判定那一刻」的原始分类（事实面）⇒ previousState。
+  // force 降级只改处置分支（策略面），**不污染** previousState。
+  const classified = classifyOwnerState(owner, spec, c.roundStartedAtMs)
+  base.previousState = classified
   let state = classified
   if (c.force && (state === 'fresh' || state === 'stale')) state = 'stale'
 
@@ -709,13 +752,16 @@ async function preflight(opts) {
   return { ok: !aborted, aborted, reasons, manifest, manifestWrite: w, fixtures }
 }
 
-/** 中止标记载荷（`LOG_DIR/gui-run-abort.json`；**不删、不覆盖**旧的 gui-summary.txt） */
+/** 中止标记载荷（`LOG_DIR/gui-run-abort.json`；C58 · 环 3 起增补 name/commandLine 属主身份） */
 function buildAbortPayload(roundId, startedAt, reason, fixtures) {
   const list = Object.values(fixtures || {}).map((f) => ({
     port: f.port,
     state: f.state,
     action: f.action,
     pid: f.pid,
+    // C58 · 环 3：属主身份（name / commandLine）进中止载荷 ⇒ 事后可核验异主是谁
+    name: f.name || '',
+    commandLine: f.commandLine || '',
     creationDate: f.creationDate,
     reason: f.reason,
     // C26：处置前的世代分类（原始分类，force 不污染）。
@@ -1030,6 +1076,96 @@ async function runSelftest() {
       JSON.stringify(onDisk && onDisk.fixtures && onDisk.fixtures['8897']))
   }
 
+  // ⑫ C58 · 环 3：三态属主探测（unknown ⇒ fail-closed）+ 预算 + 中止载荷
+  //    注入 detectOwner 覆盖 defaultDeps 的 detectPortOwner（findOwner: null 关掉旧兼容路径）
+  //    ⇒ 全程不跑真实 powershell、不起夹具、不杀任何进程。
+  {
+    const runWithDetect = async (detectOwner) => {
+      const { w, deps } = makeWorld({ owner: null })
+      const res = await preflight({
+        ports: [8897],
+        roundStartedAt: new Date(ROUND_START).toISOString(),
+        roundId: 'selftest-c58-r3',
+        logDir: SELFTEST_LOG_DIR,
+        deps: { ...deps, findOwner: null, detectOwner }
+      })
+      return { res, w }
+    }
+
+    // unknown ⇒ 不可判定 ⇒ fail-closed（不起夹具、不杀进程、previousState=unknown）
+    {
+      const { res, w } = await runWithDetect(async () => ({
+        status: 'unknown',
+        owner: null,
+        reason: 'fake probe timeout'
+      }))
+      const f = res.fixtures['8897']
+      check('⑫ unknown ⇒ state=failed + action=aborted',
+        f && f.state === 'failed' && f.action === 'aborted', JSON.stringify(f))
+      check('⑫ unknown ⇒ 不起夹具（started 为空）', w.started.length === 0, JSON.stringify(w.started))
+      check('⑫ unknown ⇒ 不杀进程（killed 为空）', w.killed.length === 0, JSON.stringify(w.killed))
+      check('⑫ unknown ⇒ reason 含探测原因',
+        f && String(f.reason).includes('fake probe timeout'), f && f.reason)
+      check('⑫ unknown ⇒ previousState=unknown',
+        f && f.previousState === 'unknown', f && String(f.previousState))
+    }
+
+    // none ⇒ 按 missing 处置（起夹具）
+    {
+      const { res, w } = await runWithDetect(async () => ({ status: 'none', owner: null, reason: '' }))
+      const f = res.fixtures['8897']
+      check('⑫ none ⇒ 按缺失处置：state=fresh + action=started',
+        f && f.state === 'fresh' && f.action === 'started', JSON.stringify(f))
+      check('⑫ none ⇒ 起了一次夹具 8897',
+        w.started.length === 1 && w.started[0] === 8897, JSON.stringify(w.started))
+      check('⑫ none ⇒ previousState=missing',
+        f && f.previousState === 'missing', f && String(f.previousState))
+    }
+
+    // found + 新鲜夹具属主 ⇒ 不动
+    {
+      const fresh = fixtureOwner(111, new Date(ROUND_START + 1000).toISOString(), 'fixture-writer.cjs')
+      const { res, w } = await runWithDetect(async () => ({ status: 'found', owner: fresh, reason: '' }))
+      const f = res.fixtures['8897']
+      check('⑫ found 新鲜属主 ⇒ state=fresh + action=none',
+        f && f.state === 'fresh' && f.action === 'none', JSON.stringify(f))
+      check('⑫ found 新鲜属主 ⇒ 不重启（零进程变更）',
+        w.started.length === 0 && w.killed.length === 0, JSON.stringify({ started: w.started, killed: w.killed }))
+    }
+
+    // 预算：120 s（≥90 s）且已导出
+    check('⑫ FIXTURE_START_TIMEOUT_MS = 120000 且 >= 90000',
+      FIXTURE_START_TIMEOUT_MS === 120000 && FIXTURE_START_TIMEOUT_MS >= 90000,
+      String(FIXTURE_START_TIMEOUT_MS))
+
+    // defaultDeps 接线（源码级：生产默认走 detectOwner 三态探测）
+    const selfSrc = fs.readFileSync(__filename, 'utf8')
+    check('⑫ defaultDeps 接线 detectOwner: detectPortOwner',
+      /detectOwner:\s*detectPortOwner/.test(selfSrc))
+
+    // buildAbortPayload 增补 name / commandLine 字段
+    const ab = buildAbortPayload('r-ab', '2026-12-03T00:00:00.000Z', '理由', {
+      8898: {
+        port: 8898,
+        state: 'foreign',
+        action: 'aborted',
+        pid: 9,
+        name: 'node.exe',
+        commandLine: '"node.exe" C:\\tmp\\decoy-not-a-fixture.cjs',
+        creationDate: 'c',
+        reason: '异主'
+      }
+    })
+    check('⑫ buildAbortPayload 条目含 name/commandLine',
+      ab.fixtures[0].name === 'node.exe' &&
+      ab.fixtures[0].commandLine.includes('decoy-not-a-fixture'),
+      JSON.stringify(ab.fixtures[0]))
+    const abEmpty = buildAbortPayload('r-ab2', 't', 'r', { 8898: { port: 8898, state: 'foreign' } })
+    check('⑫ buildAbortPayload 缺 name/commandLine 时补空串',
+      abEmpty.fixtures[0].name === '' && abEmpty.fixtures[0].commandLine === '',
+      JSON.stringify(abEmpty.fixtures[0]))
+  }
+
   console.log('')
   console.log('=== 自测结果：PASS ' + pass + ' / FAIL ' + failures.length)
   if (failures.length) {
@@ -1044,6 +1180,7 @@ async function runSelftest() {
 
 module.exports = {
   FIXTURE_SPECS,
+  FIXTURE_START_TIMEOUT_MS,
   FRESH_TOLERANCE_MS,
   PORT_RELEASE_WAIT_MS,
   sha256File,

@@ -23,6 +23,11 @@
  *      若夹具沿用同名 pkg，宿主按 pkg 汇总会把「残留 + 新文件」算成双倍
  *      （day 桶 6/0/10 ⇒ phase3m 必红）。换代包名 ⇒ 旧残留天然不串味，
  *      且**不需要删用户目录里的任何文件**。
+ *      **v3 后缀（C58 · 环 2 改名后的迁移缺口）**：C58 起夹具改落独立命名空间
+ *      `fixture-events-<day>`，但 C58 前播种器用高 part 分片（`.99`）写进宿主
+ *      `events-*` 命名空间，若同一锚点日既有旧分片又有新文件，两份 pkg 都是
+ *      `__p3m_trend__v2@<d0>` ⇒ 按 pkg 过滤会读成双份。换代到 v3 ⇒ 旧 `.99`
+ *      残留天然不串味，同样不删用户目录里的任何文件（同 v1→v2 先例）。
  *   3. **归档形态（.gz）由本模块直接写**：
  *      宿主只在**启动时**压缩明文（initHostEventLog → sweepDisk）⇒ 套件跑前
  *      无法保证明文已被压成 .gz（老夹具就是靠「上次启动顺手压掉」才稳定）。
@@ -48,18 +53,19 @@ const SPEC = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'p3m-fixture-meta.js
 const DAY_MS = 86_400_000
 
 /**
- * 夹具专用分片号（C54 · 目标②：夹具与宿主日归档**命名隔离**）。
+ * 夹具命名空间隔离（C58 · 环 2：夹具与宿主日归档**物理隔离**）。
  *
  * 宿主的落盘文件名口径（electron/main/host-events.ts 的 LOG_FILE_RE）：
  *   `events-DAY.jsonl`（当天第 0 片）· `events-DAY.N.jsonl`（第 N 片）· 末尾 `.gz`（归档）。
- * 宿主的 `compressOldLogs()` 把明文片压成 `events-DAY.jsonl.gz` ——
- * **part 0 的归档槽位就是宿主自己的日归档**。
- * 旧版夹具写的就是 `events-DAY.jsonl.gz` ⇒ 与宿主日归档**同名同槽**：
- *   夹具播种会覆盖宿主当天归档（用户数据丢失），宿主压缩会覆盖夹具数据（phase3m 假红）。
- * 宿主自己滚片只到 `.1` / `.2`（8 MB 一片），`.99` 是留给夹具的隔离号 ⇒
- * 夹具落 `events-DAY.99.jsonl.gz`，**宿主同名日归档一个字节都不碰**。
+ * 宿主的日归档槽位就是 `events-DAY.jsonl.gz` —— 旧版夹具（`.99` 分片）虽换了分片号，
+ * 仍落在宿主 `events-*` 命名空间里：宿主清理 / 压缩 / 容量淘汰按 `events-*` 正则扫盘，
+ * 迟早会碰夹具；夹具播种同样与宿主共享槽位语义。
+ * 现在夹具改用**独立命名空间**：
+ *   `fixture-events-<day>.jsonl` / `fixture-events-<day>.jsonl.gz`
+ * 文件名永不匹配宿主 LOG_FILE_RE ⇒ 夹具播种物理上无法覆盖宿主日归档。
+ * 宿主侧用 FIXTURE_FILE_RE 把这些文件**只读可见**（回放 / 汇总 / 导出仍能读到），
+ * 但写 / 压缩 / 清理 / 容量淘汰只认宿主命名空间（fixture === false）。
  */
-const SHARD_PART = 99
 
 /** UTC 日期串（YYYY-MM-DD） */
 function dayOf(ms) {
@@ -88,8 +94,8 @@ function resolveFixture(now = new Date()) {
     d2: days[2],
     pkg,
     count: SPEC.stamps.length,
-    plain: path.join(dir, `events-${days[0]}.${SHARD_PART}.jsonl`),
-    gz: path.join(dir, `events-${days[0]}.${SHARD_PART}.jsonl.gz`),
+    plain: path.join(dir, `fixture-events-${days[0]}.jsonl`),
+    gz: path.join(dir, `fixture-events-${days[0]}.jsonl.gz`),
     stamps: events.map((e) => e.at),
     events
   }
@@ -103,7 +109,14 @@ function seedFixture(now = new Date()) {
   const fx = resolveFixture(now)
   const body = fx.events.map((e) => JSON.stringify(e)).join('\n') + '\n'
   fs.mkdirSync(path.dirname(fx.gz), { recursive: true })
-  fs.writeFileSync(fx.gz, zlib.gzipSync(Buffer.from(body, 'utf8')))
+  // 原子写（临时名 → rename）：夹具是**宿主之外**的写者。同一锚点日上一轮已播种过同名文件时，
+  // 原地覆写不改目录项（目录 mtime/ctime 不变、长度也可能相同）⇒ 宿主启动时建立的聚合索引
+  // 会被目录指纹快路径（host-events.ts · indexMatchesDisk）判成「盘没变」而不重建
+  // ⇒ 汇总按 pkg 过滤时只看得见旧内容（C58 实测：v3 换代后 trend 仍全空）。
+  // rename 产生目录项变更 ⇒ 目录指纹变化 ⇒ 宿主回落逐文件精确校验并重建索引。
+  const tmp = `${fx.gz}.tmp-${process.pid}`
+  fs.writeFileSync(tmp, zlib.gzipSync(Buffer.from(body, 'utf8')))
+  fs.renameSync(tmp, fx.gz)
   return fx
 }
 

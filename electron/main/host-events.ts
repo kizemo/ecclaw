@@ -106,6 +106,13 @@ export function setHostEventEmitter(fn: Emitter | null): void {
 /** 落盘文件名：events-2026-11-02.jsonl / events-2026-11-02.1.jsonl（分片）/ 末尾 .gz（压缩归档） */
 const LOG_FILE_RE = /^events-(\d{4}-\d{2}-\d{2})(?:\.(\d+))?\.jsonl(\.gz)?$/
 
+/**
+ * 夹具命名空间（C58 · 环 2）：`fixture-events-<day>.jsonl` / `.jsonl.gz`。
+ * 与宿主日归档 `events-*` 物理隔离：读路径（回放 / 汇总 / 导出 / 概况）照常可见并建索引，
+ * 但写入 / 压缩 / 清理 / 容量淘汰只认宿主命名空间（fixture === false）—— 夹具文件永不被宿主改写或删除。
+ */
+const FIXTURE_FILE_RE = /^fixture-events-(\d{4}-\d{2}-\d{2})\.jsonl(\.gz)?$/
+
 /** 一个落盘文件（day = 日期，part = 分片序号，0 = 当天第一个文件；gz = 已压缩归档） */
 interface LogFile {
   day: string
@@ -113,6 +120,8 @@ interface LogFile {
   file: string
   /** true = 压缩归档（.gz） */
   gz: boolean
+  /** true = 夹具命名空间（fixture-events-*，只读可见，宿主不写/不压/不删） */
+  fixture: boolean
 }
 
 /** 事件日志目录 */
@@ -142,15 +151,31 @@ function listLogFiles(): LogFile[] {
   const out: LogFile[] = []
   for (const name of names) {
     const m = LOG_FILE_RE.exec(name)
-    if (!m) continue
+    if (m) {
+      out.push({
+        day: m[1],
+        part: m[2] ? Number(m[2]) : 0,
+        file: path.join(logDir(), name),
+        gz: Boolean(m[3]),
+        fixture: false
+      })
+      continue
+    }
+    const fm = FIXTURE_FILE_RE.exec(name)
+    if (!fm) continue
     out.push({
-      day: m[1],
-      part: m[2] ? Number(m[2]) : 0,
+      day: fm[1],
+      part: 0,
       file: path.join(logDir(), name),
-      gz: Boolean(m[3])
+      gz: Boolean(fm[2]),
+      fixture: true
     })
   }
-  out.sort((a, b) => (a.day === b.day ? a.part - b.part : a.day < b.day ? -1 : 1))
+  out.sort((a, b) => {
+    if (a.day !== b.day) return a.day < b.day ? -1 : 1
+    if (a.part !== b.part) return a.part - b.part
+    return (a.fixture ? 1 : 0) - (b.fixture ? 1 : 0)
+  })
   return out
 }
 
@@ -165,6 +190,7 @@ function readLog(file: string, gz: boolean): string {
  * 先写归档、确认写成了，再删明文 —— 中途失败就保持原样，宁可多占点磁盘也不能丢数据。
  */
 function compressLogFile(f: LogFile): boolean {
+  if (f.fixture) return false
   try {
     const raw = fs.readFileSync(f.file)
     const gz = zlib.gzipSync(raw)
@@ -184,7 +210,7 @@ function compressOldLogs(): number {
   let n = 0
   try {
     for (const f of listLogFiles()) {
-      if (f.gz || f.day >= today) continue
+      if (f.fixture || f.gz || f.day >= today) continue
       if (compressLogFile(f)) n += 1
     }
   } catch {
@@ -211,7 +237,7 @@ function appendToDisk(event: HostEvent): void {
     fs.mkdirSync(logDir(), { recursive: true })
     const day = dayOf(event.at)
     const line = `${JSON.stringify(event)}\n`
-    const files = listLogFiles().filter((f) => f.day === day)
+    const files = listLogFiles().filter((f) => f.day === day && !f.fixture && !f.gz)
     let target = files.length > 0 ? files[files.length - 1] : { day, part: 0, file: logFile(day, 0) }
     if (fileBytes(target.file) + Buffer.byteLength(line) > MAX_FILE_BYTES) {
       target = { day, part: target.part + 1, file: logFile(day, target.part + 1) }
@@ -238,7 +264,7 @@ function appendToDisk(event: HostEvent): void {
 /** 目录总体积超上限 → 从最老的一天开始整日删 */
 function trimToSize(): void {
   try {
-    const files = listLogFiles()
+    const files = listLogFiles().filter((f) => !f.fixture)
     let bytes = files.reduce((sum, f) => sum + fileBytes(f.file), 0)
     if (bytes <= MAX_TOTAL_BYTES) return
     const days = [...new Set(files.map((f) => f.day))].sort()
@@ -270,6 +296,7 @@ function sweepDisk(): void {
     const plainCutoff = Date.now() - RETAIN_DAYS * 24 * 3600_000
     const archiveCutoff = Date.now() - ARCHIVE_DAYS * 24 * 3600_000
     for (const f of listLogFiles()) {
+      if (f.fixture) continue
       const day = Date.parse(`${f.day}T00:00:00Z`)
       if (!Number.isFinite(day)) continue
       if (f.gz) {

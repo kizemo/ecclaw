@@ -314,7 +314,16 @@ const CHAT_TEXT = '阶段八十八：从会话拉起画布'
     const list = await window.ecclaw.canvas.listDocuments();
     const hit = (list||[]).find(d => d.title.includes('阶段八十八'));
     if (!hit) return { found: false };
-    const sel = document.querySelector('[data-testid="canvas-doc-select"]');
+    // 固定 sleep 不等价于「控件已渲染」：切到画布视图后下拉框晚出现 ⇒ sel=null ⇒
+    // setter.call(null, …) 抛 Illegal invocation（2026-12-19 C58 全量 L1 实测假红 rc=1）。
+    // 改为轮询等下拉框出现（同 phase3m-e2e C53 先例）；超时仍返回 found:false ⇒ 判红，不放过真回归。
+    let sel = null;
+    for (let i = 0; i < 60; i++) {
+      sel = document.querySelector('[data-testid="canvas-doc-select"]');
+      if (sel) break;
+      await new Promise(r => setTimeout(r, 250));
+    }
+    if (!sel) return { found: false, reason: 'NO_SELECT' };
     const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
     setter.call(sel, hit.documentId);
     sel.dispatchEvent(new Event('change', { bubbles: true }));

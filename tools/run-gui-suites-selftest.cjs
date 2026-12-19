@@ -586,7 +586,7 @@ console.log('')
     const iSum = src.indexOf('const sumFile =')
     check(g, '② preflight 落在套件筛选之后', iSel > 0 && iPre > iSel, `sel=${iSel} pre=${iPre}`)
     check(g, '② preflight 落在取锁之后', iLock > 0 && iPre > iLock, `lock=${iLock} pre=${iPre}`)
-    check(g, '② preflight 落在 summary 落盘之前（失败 ⇒ 走不到写 summary）',
+    check(g, '② 正常 summary 落盘仍在 preflight 之后（abort 分支自写 ABORT-only summary）',
       iPre > 0 && iSum > iPre, `pre=${iPre} sum=${iSum}`)
     check(g, '② 夹具端口绝不进 precleanPort（禁按端口裸杀）',
       !/precleanPort\(\s*(8897|8898)/.test(src))
@@ -623,7 +623,7 @@ console.log('')
       JSON.stringify(Object.keys(JSON.parse(JSON.stringify(abort.fixtures[0])))))
 
     // ④ 端到端：非夹具进程占住 8898 ⇒ 跑批器必须 fail-closed
-    //    （exit 2 · 不写 gui-summary.txt · 写 gui-run-abort.json · **不杀**该进程）
+    //    （exit 2 · 写 ABORT-only gui-summary.txt · 写 gui-run-abort.json · **不杀**该进程）
     const logDir = path.join(ROOT, `T17-logdir-${Date.now()}`)
     const t17Root = path.join(ROOT, `T17-root-${Date.now()}`)
     fs.mkdirSync(logDir, { recursive: true })
@@ -672,8 +672,18 @@ console.log('')
         })
         check(g, '④ preflight 拒跑 ⇒ 退出码 2', r.rc === 2, 'rc=' + r.rc + ' :: ' + r.all.slice(-300))
         check(g, '④ 显著告警（!! 行）', r.all.includes('!!'), r.all.slice(-300))
-        check(g, '④ 不写 gui-summary.txt（不产出错误基线）',
-          fs.existsSync(path.join(logDir, 'gui-summary.txt')) === false)
+        // C58 · 环 3：abort 分支写 ABORT-only 摘要（无套件 PASS 行 ⇒ 差分器安全）
+        const sumPath = path.join(logDir, 'gui-summary.txt')
+        check(g, '④ abort 分支写 gui-summary.txt（ABORT-only 摘要）', fs.existsSync(sumPath), sumPath)
+        let sumText = ''
+        try { sumText = fs.readFileSync(sumPath, 'utf8') } catch { sumText = '' }
+        check(g, '④ 中止摘要含 ABORT 标记',
+          sumText.includes('ABORT') && sumText.includes('aborted'), sumText.slice(0, 200))
+        check(g, '④ 中止摘要含诱饵属主 pid 与命令行（decoy-not-a-fixture）',
+          sumText.includes(String(decoyPid)) && sumText.includes('decoy-not-a-fixture'),
+          sumText.slice(0, 500))
+        check(g, '④ 中止摘要不含套件 PASS 行（^(\\S+): PASS= 正则不命中）',
+          sumText.split(/\r?\n/).every((l) => !/^(\S+):\s*PASS=/.test(l)), sumText)
         const abortPath = path.join(logDir, 'gui-run-abort.json')
         check(g, '④ 写中止标记 gui-run-abort.json', fs.existsSync(abortPath), abortPath)
         if (fs.existsSync(abortPath)) {
@@ -685,6 +695,12 @@ console.log('')
             j.fixtures[0].state === 'foreign', JSON.stringify(j.fixtures[0]))
           check(g, '④ 中止标记记着处置前的世代分类（previousState=foreign）',
             j.fixtures[0].previousState === 'foreign', JSON.stringify(j.fixtures[0]))
+          check(g, '④ 中止标记带属主身份 name/commandLine（含 node 与 decoy）',
+            typeof j.fixtures[0].name === 'string' &&
+            j.fixtures[0].name.toLowerCase().includes('node') &&
+            typeof j.fixtures[0].commandLine === 'string' &&
+            j.fixtures[0].commandLine.includes('decoy-not-a-fixture'),
+            JSON.stringify(j.fixtures[0]))
         }
         check(g, '④ **不杀**第三方进程（守卫负例）', fg.pidAlive(decoyPid) === true)
       } finally {
@@ -987,6 +1003,212 @@ console.log('')
     if (!bothDead) {
       try { process.kill(parent.pid); process.kill(gcPid) } catch { /* 尽力 */ }
     }
+  }
+
+  // ---- C58① 夹具/宿主日归档命名空间隔离（C58 · 环 2）---------------------------
+  // 既有断言逐字保留；本组**只增不改**。只在 C:/Temp 临时目录里播种夹具，
+  // 全程不碰真实用户目录、不起 Electron、不跑任何套件。
+  {
+    const g = 'C58① 夹具/宿主日归档命名空间隔离'
+    const crypto = require('node:crypto')
+    const { spawnSync } = require('node:child_process')
+    const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+    const FIXTURE_LIB = path.join(__dirname, 'lib', 'p3m-fixture.cjs')
+    const meta = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'p3m-fixture-meta.json'), 'utf8'))
+    const DAY_MS = 86_400_000
+    const now = new Date()
+    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    const d0 = new Date(todayUtc - meta.anchorOffsetDays * DAY_MS).toISOString().slice(0, 10)
+
+    // ① Y2-1 覆写不可能：预置宿主日归档哨兵，播种夹具后哨兵逐字节不变
+    const tmp = 'C:/Temp/c58-r2-' + process.pid
+    const hostDir = path.join(tmp, 'host-events')
+    fs.mkdirSync(hostDir, { recursive: true })
+    const sentinel = path.join(hostDir, `events-${d0}.jsonl.gz`)
+    const sentinelBytes = Buffer.from('HOST-ARCHIVE-SENTINEL-' + d0 + '-DO-NOT-OVERWRITE\n', 'utf8')
+    fs.writeFileSync(sentinel, sentinelBytes)
+    const shaBefore = sha256(fs.readFileSync(sentinel))
+
+    const probeCode =
+      'const fx = require(' + JSON.stringify(FIXTURE_LIB) + ')\n' +
+      'const out = fx.seedFixture()\n' +
+      'process.stdout.write(JSON.stringify({ plain: out.plain, gz: out.gz, d0: out.d0, count: out.count }))\n'
+    const r = spawnSync(process.execPath, ['-e', probeCode], {
+      encoding: 'utf8',
+      timeout: 30000,
+      windowsHide: true,
+      env: { ...process.env, ECCLAW_USERDATA_DIR: tmp }
+    })
+    const fsx = (() => { try { return JSON.parse(r.stdout) } catch { return null } })()
+    check(g, '① 播种子进程正常退出且返回夹具口径', r.status === 0 && !!fsx,
+      'rc=' + r.status + ' stderr=' + JSON.stringify(String(r.stderr || '').slice(0, 160)))
+
+    const shaAfter = sha256(fs.readFileSync(sentinel))
+    check(g, '① Y2-1 宿主日归档哨兵 sha256 播种前后不变（夹具物理上无法覆写）',
+      shaBefore === shaAfter && fs.readFileSync(sentinel).equals(sentinelBytes),
+      `before=${shaBefore.slice(0, 16)} after=${shaAfter.slice(0, 16)}`)
+
+    const fxGz = path.join(hostDir, `fixture-events-${d0}.jsonl.gz`)
+    check(g, '① 夹具落在独立命名空间 fixture-events-<d0>.jsonl.gz', fs.existsSync(fxGz), fxGz)
+    check(g, '① 返回的 plain/gz 文件名都以 fixture-events- 开头',
+      !!fsx && path.basename(fsx.plain).startsWith('fixture-events-') && path.basename(fsx.gz).startsWith('fixture-events-'),
+      JSON.stringify(fsx))
+    check(g, '① 不再产生旧分片名 events-<d0>.99.jsonl.gz',
+      !fs.existsSync(path.join(hostDir, `events-${d0}.99.jsonl.gz`)))
+    const entries = fs.readdirSync(hostDir)
+    check(g, '① 目录里只有哨兵与夹具两份文件',
+      entries.length === 2 &&
+      entries.includes(`events-${d0}.jsonl.gz`) &&
+      entries.includes(`fixture-events-${d0}.jsonl.gz`),
+      JSON.stringify(entries))
+
+    // ② Y2-2 源码级：命名空间隔离与写/压/清/淘汰排除
+    const hostSrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main', 'host-events.ts'), 'utf8')
+    check(g, '② 宿主 LOG_FILE_RE 逐字保留',
+      hostSrc.includes('const LOG_FILE_RE = /^events-(\\d{4}-\\d{2}-\\d{2})(?:\\.(\\d+))?\\.jsonl(\\.gz)?$/'))
+    check(g, '② 宿主新增 FIXTURE_FILE_RE 独立命名空间',
+      /const FIXTURE_FILE_RE = \/\^fixture-events-/.test(hostSrc))
+    const slice = (a, b) => {
+      const i = hostSrc.indexOf(a)
+      const j = hostSrc.indexOf(b, i)
+      return i >= 0 && j > i ? hostSrc.slice(i, j) : ''
+    }
+    const appendFn = slice('function appendToDisk(', 'function trimToSize(')
+    const trimFn = slice('function trimToSize(', 'function sweepDisk(')
+    const sweepFn = slice('function sweepDisk(', 'function scanDiskEvents(')
+    const compressOldFn = slice('function compressOldLogs(', 'function fileBytes(')
+    const compressOneFn = slice('function compressLogFile(', 'function compressOldLogs(')
+    check(g, '② appendToDisk 只挑宿主命名空间（!f.fixture && !f.gz）',
+      /!f\.fixture/.test(appendFn) && /!f\.gz/.test(appendFn))
+    check(g, '② trimToSize 只淘汰宿主文件（!f.fixture）', /!f\.fixture/.test(trimFn))
+    check(g, '② sweepDisk 跳过夹具条目（if (f.fixture) continue）',
+      /if \(f\.fixture\) continue/.test(sweepFn))
+    check(g, '② compressOldLogs 跳过夹具条目（f.fixture ||）', /f\.fixture \|\|/.test(compressOldFn))
+    check(g, '② compressLogFile 顶部有 fail-closed 守卫（if (f.fixture) return false）',
+      /function compressLogFile\([\s\S]*?if \(f\.fixture\) return false/.test(compressOneFn))
+    check(g, '② 宿主源码里 !f.fixture 出现次数 >= 2 且含 f.fixture ||',
+      (hostSrc.match(/!f\.fixture/g) || []).length >= 2 && hostSrc.includes('f.fixture ||'),
+      'count=' + (hostSrc.match(/!f\.fixture/g) || []).length)
+
+    const fxSrc = fs.readFileSync(FIXTURE_LIB, 'utf8')
+    check(g, '② 夹具源码不再含 SHARD_PART / .99.jsonl',
+      !fxSrc.includes('SHARD_PART') && !fxSrc.includes('.99.jsonl'))
+    check(g, '② 夹具源码使用 fixture-events- 命名空间', fxSrc.includes('fixture-events-'))
+
+    // 收尾：清理本次 C:/Temp 临时目录（允许路径）
+    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* 尽力 */ }
+  }
+
+  // ---- C58② 跑批器 preflight 端口归属 fail-closed + abort summary（C58 · 环 3）------
+  // 既有断言逐字保留；本组**只增不改**。不跑真实 powershell / 不起夹具 / 不杀进程。
+  {
+    const g = 'C58② 跑批器 preflight 端口归属 fail-closed + abort summary'
+    const fg = require(path.join(__dirname, 'fixture-guard.cjs'))
+
+    // ① buildAbortSummary 纯函数形态与差分器安全
+    check(g, '① buildAbortSummary 是导出函数', typeof R.buildAbortSummary === 'function')
+    const sample = R.buildAbortSummary({
+      roundId: 'r-c58',
+      startedAt: '2026-12-19T00:00:00.000Z',
+      reason: '端口 8898：异主',
+      fixtures: {
+        8898: {
+          port: 8898,
+          state: 'foreign',
+          action: 'aborted',
+          pid: 4321,
+          name: 'node.exe',
+          commandLine: '"node.exe" C:\\tmp\\decoy-not-a-fixture.cjs',
+          creationDate: '2026-12-19T00:00:00.000+08:00',
+          reason: '端口属主不是夹具',
+          previousState: 'foreign'
+        }
+      }
+    })
+    const sLines = sample.split(/\r?\n/)
+    check(g, '① 首行标记 === RUN: aborted ===', sLines[0] === '=== RUN: aborted ===', sLines[0])
+    check(g, '① 含 ABORT 标记与 round_id/started_at/reason',
+      sample.includes('  === ABORT: preflight fail-closed ===') &&
+      sample.includes('  round_id: r-c58') &&
+      sample.includes('  started_at: 2026-12-19T00:00:00.000Z') &&
+      sample.includes('  reason: 端口 8898：异主'),
+      sample.slice(0, 400))
+    check(g, '① 含夹具属主字段（port/state/action/pid/name/commandLine/reason/previousState）',
+      sample.includes('  port=8898 state=foreign action=aborted pid=4321 name=node.exe creationDate=') &&
+      sample.includes('    commandLine: "node.exe" C:\\tmp\\decoy-not-a-fixture.cjs') &&
+      sample.includes('    reason: 端口属主不是夹具') &&
+      sample.includes('    previousState: foreign'),
+      sample)
+    check(g, '① 所有详情行缩进（除首行外均以空格开头）',
+      sLines.slice(1).filter(Boolean).every((l) => /^\s/.test(l)), JSON.stringify(sLines.slice(1)))
+    check(g, '① 无任何行命中 ^(\\S+):\\s*PASS=（差分器正则安全）',
+      sLines.every((l) => !/^(\S+):\s*PASS=/.test(l)), sample)
+    const sampleNoPrev = R.buildAbortSummary({
+      roundId: 'r', startedAt: 't', reason: 'x', fixtures: { 8897: { port: 8897 } }
+    })
+    check(g, '① 缺字段时不抛且 detail 写空',
+      sampleNoPrev.includes('    previousState: ') &&
+      sampleNoPrev.split(/\r?\n/).every((l) => !/^(\S+):\s*PASS=/.test(l)),
+      sampleNoPrev)
+
+    // ② 源码级：abort 分支先写 gui-summary.txt 再 exit 2 + 三态接线 + 预算
+    const runnerSrc = fs.readFileSync(RUNNER, 'utf8')
+    const iAbortCall = runnerSrc.indexOf(
+      'buildAbortSummary({ roundId, startedAt: roundStartedAt, reason, fixtures: pre.fixtures })')
+    const iAbortPath = runnerSrc.indexOf("const sumAbortPath = path.join(dirs.runDir, 'gui-summary.txt')")
+    const iAbortExit = runnerSrc.indexOf('process.exit(2)', iAbortCall > 0 ? iAbortCall : 0)
+    check(g, '② abort 分支写 gui-summary.txt 在 process.exit(2) 之前',
+      iAbortPath > 0 && iAbortCall > iAbortPath && iAbortExit > iAbortCall,
+      `path=${iAbortPath} call=${iAbortCall} exit=${iAbortExit}`)
+    const abortSlice = iAbortPath > 0 && iAbortExit > iAbortPath
+      ? runnerSrc.slice(iAbortPath, iAbortExit) : ''
+    check(g, '② abort 分支 writeFileSync 到 gui-summary.txt 路径',
+      abortSlice.includes('writeFileSync(') && abortSlice.includes('sumAbortPath'), abortSlice.slice(0, 200))
+    const fgSrc = fs.readFileSync(path.join(__dirname, 'fixture-guard.cjs'), 'utf8')
+    check(g, '② fixture-guard 三态接线 detectOwner: detectPortOwner',
+      /detectOwner:\s*detectPortOwner/.test(fgSrc))
+    check(g, '② FIXTURE_START_TIMEOUT_MS 数值 >= 90000（120000）',
+      typeof fg.FIXTURE_START_TIMEOUT_MS === 'number' &&
+      fg.FIXTURE_START_TIMEOUT_MS >= 90000 &&
+      fg.FIXTURE_START_TIMEOUT_MS === 120000,
+      String(fg.FIXTURE_START_TIMEOUT_MS))
+    const bridgeBudgets = [...runnerSrc.matchAll(/waitBridgeFile\([^()]*?,\s*(\d+)\s*\)/g)].map((m) => Number(m[1]))
+    check(g, '② waitBridgeFile 调用预算两处 >= 90000（旧 60000 已提）',
+      bridgeBudgets.filter((n) => n >= 90000).length >= 2 && !bridgeBudgets.includes(60000),
+      JSON.stringify(bridgeBudgets))
+
+    // ③ fixture-guard 行为级：注入 detectOwner unknown ⇒ fail-closed（不起夹具、不杀进程）
+    const tmpLogDir = 'C:/Temp/c58-r3-' + process.pid
+    const started = []
+    const killed = []
+    const res = await fg.preflight({
+      ports: [8897],
+      roundStartedAt: new Date().toISOString(),
+      roundId: 'c58-r3-selftest',
+      logDir: tmpLogDir,
+      deps: {
+        findOwner: null,
+        detectOwner: async () => ({ status: 'unknown', owner: null, reason: 'fake probe timeout' }),
+        startFixture: async (spec) => {
+          started.push(spec.port)
+          return { ok: true, pid: 1, owner: null, reason: 'fake' }
+        },
+        killOwner: async (spec, owner) => {
+          killed.push(owner && owner.pid)
+          return { ok: true, reason: 'fake' }
+        },
+        waitReleased: async () => ({ released: true, waitedMs: 1, attempts: 1 }),
+        probe: async () => false
+      }
+    })
+    const f = res.fixtures['8897']
+    check(g, '③ unknown ⇒ state=failed + action=aborted',
+      f && f.state === 'failed' && f.action === 'aborted', JSON.stringify(f))
+    check(g, '③ unknown ⇒ 不起夹具（started 为空）', started.length === 0, JSON.stringify(started))
+    check(g, '③ unknown ⇒ 不杀进程（killed 为空）', killed.length === 0, JSON.stringify(killed))
+    check(g, '③ unknown ⇒ previousState=unknown 且 reason 含探测原因',
+      f && f.previousState === 'unknown' && String(f.reason).includes('fake probe timeout'),
+      JSON.stringify(f))
   }
 })().then(finish, (e) => {
   failures.push('T16 · 异步用例异常')

@@ -487,6 +487,41 @@ function buildPortResidueSection(entries) {
 }
 
 /**
+ * preflight 失败时的 ABORT-only 摘要（C58 · 环 3；写进 gui-summary.txt）。
+ *
+ * 契约：**只**含中止标记与夹具属主详情（全部缩进），**绝不**产出套件行
+ * `^(\S+): PASS=` 形态（差分器 tools/regress-diff.cjs 的 summary 解析不受影响）。
+ * 正常轮的 summary 生成路径不变。
+ */
+function buildAbortSummary(opts) {
+  const o = opts || {}
+  const fixtures = o.fixtures || {}
+  const oneLine = (v) => String(v === undefined || v === null ? '' : v).replace(/\r?\n/g, ' ')
+  const lines = [
+    '=== RUN: aborted ===',
+    '  === ABORT: preflight fail-closed ===',
+    '  round_id: ' + oneLine(o.roundId),
+    '  started_at: ' + oneLine(o.startedAt),
+    '  reason: ' + oneLine(o.reason)
+  ]
+  for (const f of Object.values(fixtures)) {
+    if (!f) continue
+    lines.push(
+      '  port=' + oneLine(f.port) +
+      ' state=' + oneLine(f.state) +
+      ' action=' + oneLine(f.action) +
+      ' pid=' + oneLine(f.pid) +
+      ' name=' + oneLine(f.name) +
+      ' creationDate=' + oneLine(f.creationDate)
+    )
+    lines.push('    commandLine: ' + oneLine(f.commandLine))
+    lines.push('    reason: ' + oneLine(f.reason))
+    lines.push('    previousState: ' + oneLine(f.previousState))
+  }
+  return lines.join('\n') + '\n'
+}
+
+/**
  * 收尾核验（Stage 1 §4.1）：
  *   停机 → 等端口释放 → 未释放则**恰好 1 轮**二次停机兜底 → 仍未释放则告警。
  *
@@ -1020,8 +1055,9 @@ async function main() {
    *   ② 必须在互斥锁**之内** —— 两个跑批器并发时若在取锁前各起夹具会互相踩；
    *   ③ 必须知道本轮选了哪些套件 ⇒ 才知道哪些夹具端口是必须的。
    *
-   * 失败 ⇒ 显著告警 + 写中止标记 + **拒绝开跑**（exit 2 · 不产出 gui-summary.txt
-   * ⇒ 不产出错误基线；旧 summary 保留但**不得**喂差分器）。
+   * 失败 ⇒ 显著告警 + 写中止标记 + 写 ABORT-only 摘要（gui-summary.txt，
+   * 只含中止标记与夹具属主详情，**不含任何套件 PASS 行** ⇒ 不会成为错误基线）
+   * + **拒绝开跑**（exit 2）。
    * ⚠️ 这是与 C17「端口残留只告警、不改退出码」**不同的面**：那是调试端口的环境态，
    *    这是「跑批前提不具备」⇒ 必须 fail-closed。
    */
@@ -1059,7 +1095,19 @@ async function main() {
       } catch (e) {
         console.log(`    提示：中止标记写不下去（${e && e.message ? e.message : e}）`)
       }
-      console.log('    本轮**不产出** gui-summary.txt（不写错误基线）；旧 summary 保留且**不得**喂差分器。')
+      // C58 · 环 3：abort 分支也写 gui-summary.txt（ABORT-only 摘要：无任何套件 PASS 行
+      // ⇒ 差分器不会把它当正常基线；失败诊断信息随 summary 一起留档）
+      const sumAbortPath = path.join(dirs.runDir, 'gui-summary.txt')
+      try {
+        fs.writeFileSync(
+          sumAbortPath,
+          buildAbortSummary({ roundId, startedAt: roundStartedAt, reason, fixtures: pre.fixtures }),
+          'utf8'
+        )
+        console.log(`    已写中止摘要（ABORT-only，不含套件 PASS 行）：${sumAbortPath}`)
+      } catch (e) {
+        console.log(`    提示：中止摘要写不下去（${e && e.message ? e.message : e}）`)
+      }
       await reclaimOwnFixtures('preflight fail-closed')
       process.exit(2)
     }
@@ -1276,7 +1324,7 @@ async function main() {
           // 兜底：仓内 resources（应用启动时会把该脚本复制进状态目录，通常已存在）
           hostServer = path.join(__dirname, '..', 'resources', 'mcp', 'host-server.mjs')
         }
-        const bridge = await waitBridgeFile(bridgeFile, 60000)
+        const bridge = await waitBridgeFile(bridgeFile, 90000)
         if (!bridge) throw new Error(`隔离 profile 的宿主桥接文件未就绪：${bridgeFile}`)
         console.log(
           `    隔离 profile：user-data=${userData} · 桥接文件=${bridgeFile}（port=${bridge.port}）`
@@ -1345,7 +1393,7 @@ async function main() {
       await sleep(6000)
     }
     try {
-      let bridge = await waitBridgeFile(bridgeFile, 60000)
+      let bridge = await waitBridgeFile(bridgeFile, 90000)
       if (!bridge) {
         console.log(`!! 桥接文件未就绪：${bridgeFile}（MCP 宿主桥相关套件会红）`)
       }
@@ -1511,6 +1559,7 @@ module.exports = {
   findPortOwnerPids,
   buildPortResidueWarning,
   buildPortResidueSection,
+  buildAbortSummary,
   releasePortWithFallback,
   precleanPort
 }
