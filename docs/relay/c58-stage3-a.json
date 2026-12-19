@@ -1,0 +1,19 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "C58 stage 3: runner preflight ownership fix (three-state owner detection fail-closed on unknown, FIXTURE_START_TIMEOUT_MS 120000, abort writes ABORT-only gui-summary.txt with owner info, normal run unchanged)",
+    "status": "pending",
+    "session_id": "eb581dc7-8571-419b-8ab7-4400b7c16316",
+    "deliverable": "docs/relay/stage-3-c58-inventory.md",
+    "write_set": [
+      "tools/run-gui-suites.cjs",
+      "tools/fixture-guard.cjs",
+      "tools/run-gui-suites-selftest.cjs",
+      "docs/relay/stage-3-c58-inventory.md",
+      "docs/relay/c58-stage3-a.json",
+      "docs/relay/c58-stage3-b.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y3: runner preflight port-ownership defect fixed per stage-1 section 3.2. Evidence: fixture-guard.cjs FIXTURE_START_TIMEOUT_MS 60000->120000 exported, defaultDeps detectOwner=detectPortOwner with ensureFixture three-state (unknown -> state=failed action=aborted ownerState=unknown previousState=unknown no start no kill; none -> missing; found -> classify), buildAbortPayload additive name/commandLine, selftest group 12 (+14) PASS 66 / FAIL 0 (baseline 52); run-gui-suites.cjs exported pure buildAbortSummary (ABORT marker + indented owner lines, zero ^(\\S+): PASS= lines) written to gui-summary.txt in preflight abort branch before reclaim/exit 2, gui-run-abort.json and exit 2 unchanged, waitBridgeFile budgets 60000->90000 twice, normal summary path unchanged; run-gui-suites-selftest PASS 219 / FAIL 0 (baseline 199, +20 = T17-4 net +4 updated to new contract with E2E decoy on 8898 + new group C58-2 16 assertions). Zero git write, zero deletion, zero new deps, mcp-bridge.ts untouched (MCP 27), docs/relay/*.ps1 untouched, probes only C:/Temp. Gate four tables and full L1 deferred to ring 4."
+  }
+}

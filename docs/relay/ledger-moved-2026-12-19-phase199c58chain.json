@@ -1,0 +1,142 @@
+{
+  "goal": "在 ecclaw 内治理两条链外缺陷，修在责任方且不改口径：① 治本夹具与宿主日归档同名副作用（夹具写 events-<day>.jsonl.gz 与宿主按日归档同名，须产品侧口径：宿主归档命名或夹具目录隔离，使夹具播种不再可能覆盖宿主真实归档，且宿主 listLogFiles 等既有读取口径不退化）；② 治本 tools/run-gui-suites.cjs preflight 端口归属缺陷（8897/8898 被别的属主占住时 fail-closed 且不写 gui-summary.txt，须先查端口属主并给足端口就绪超时预算（实测夹具就绪需 26–66 s），使 abort 前留下 gui-summary.txt 与属主信息，正常跑批口径不变）；③ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、宿主 MCP 工具数恒 27、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "plan_doc": "docs\\plan-relay-c58.md",
+  "stage_titles": "1. scope inventory and design; 2. fixture host-archive naming fix; 3. runner preflight ownership fix; 4. verification and closeout",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261219-191034",
+  "chain_tag": "1219-1910",
+  "initiator_session": "fb1a6c15-9df5-4b23-9f5c-8227332bb7f6",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-19T19:10:34.7766258+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "在 ecclaw 内治理两条链外缺陷，修在责任方且不改口径：① 治本夹具与宿主日归档同名副作用（夹具写 events-<day>.jsonl.gz 与宿主按日归档同名，须产品侧口径：宿主归档命名或夹具目录隔离，使夹具播种不再可能覆盖宿主真实归档，且宿主 listLogFiles 等既有读取口径不退化）；② 治本 tools/run-gui-suites.cjs preflight 端口归属缺陷（8897/8898 被别的属主占住时 fail-closed 且不写 gui-summary.txt，须先查端口属主并给足端口就绪超时预算（实测夹具就绪需 26–66 s），使 abort 前留下 gui-summary.txt 与属主信息，正常跑批口径不变）；③ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、宿主 MCP 工具数恒 27、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3.1-Flash",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "C58 stage 1: scope inventory and root-cause design for both off-chain defects (fixture vs host daily-archive namespace; runner preflight port ownership), zero product change",
+      "session_id": "1d1b81a8-1df9-496b-8bf1-2a960116676e",
+      "deliverable": "docs/relay/stage-1-c58-inventory.md",
+      "write_set": [
+        "docs/relay/stage-1-c58-inventory.md",
+        "docs/relay/c58-stage1-a.json",
+        "docs/relay/c58-stage1-b.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Y1: first-hand evidence and minimal root-cause design for both off-chain defects with zero product code change. Defect 1 evidence: tools/lib/p3m-fixture.cjs writes events-<d0>.99.jsonl.gz (SHARD_PART 99 at line 62, resolveFixture lines 91-92, seedFixture lines 102-108) into USERDATA/host-events with USERDATA = APPDATA/ecclaw because phase3m is in the REAL family (tools/run-gui-suites.cjs lines 83-119 lists do not include phase3m, so no ECCLAW_USERDATA_DIR override); electron/main/host-events.ts LOG_FILE_RE line 107 still matches the .99 shard so listLogFiles lines 134-155 feeds it into scanDiskEvents/replay/export/summary/event-log-info, appendToDisk lines 209-236 picks the last file of the day including gz files, compressOldLogs lines 182-194 and sweepDisk lines 267-291 and trimToSize lines 239-259 act on fixture files too; C54 historical overwrite confirmed in stage-1-c54-inventory.md lines 15, 138-152. Design: product-side namespace isolation, fixture writes fixture-events-<day>.jsonl(.gz) (p3m-fixture plain/gz field names unchanged so phase3m assertions stay), host listLogFiles merges both namespaces while every host write/compress/sweep/trim path accepts only fixture=false entries, LOG_FILE_RE byte-identical so existing read semantics do not regress. Defect 2 evidence: tools/run-gui-suites.cjs lines 1028-1066 on preflight fail writes only gui-run-abort.json and exits 2 without gui-summary.txt (normal write at lines 1424-1444 unreachable); tools/fixture-guard.cjs line 530 default findOwner=findPortOwnerDetail collapses status unknown to null (lines 228-231) and ensureFixture lines 550-553 classifies it as missing so it tries to start instead of fail-closed; FIXTURE_START_TIMEOUT_MS line 77 is 60000 ms below the measured 66 s fixture readiness (stage-4-c53-inventory.md line 134); old selftest T17 assertions lines 589 and 671-678 encode the no-summary-on-abort contract. Design: wire detectPortOwner three-state into preflight default deps (unknown -> failed/aborted, no start no kill), raise FIXTURE_START_TIMEOUT_MS to 120000, write gui-summary.txt on abort via pure buildAbortSummary with indented-only ABORT/owner lines (no suite PASS lines), keep normal path unchanged and exit 2. Y2/Y3/Y4 draft criteria and explicit per-ring write sets recorded in the artifact (ring 2: tools/lib/p3m-fixture.cjs, electron/main/host-events.ts, tools/run-gui-suites-selftest.cjs assertions only, stage-2 artifact; ring 3: tools/run-gui-suites.cjs, tools/fixture-guard.cjs, tools/run-gui-suites-selftest.cjs, stage-3 artifact). Zero product code change, zero git write, zero file deletion, probes only under C:/Temp.",
+      "status": "done",
+      "finished_at": "2026-12-19T19:24:38.4183496+08:00"
+    },
+    {
+      "id": 2,
+      "title": "C58 stage 2: fixture host-archive naming fix (product-side namespace isolation: fixture-events-* never overwrites events-* host archives; host read semantics unchanged)",
+      "session_id": "baf459a9-5432-4b23-89fb-bc1309c35d4b",
+      "deliverable": "docs/relay/stage-2-c58-inventory.md",
+      "write_set": [
+        "tools/lib/p3m-fixture.cjs",
+        "electron/main/host-events.ts",
+        "tools/run-gui-suites-selftest.cjs",
+        "docs/relay/stage-2-c58-inventory.md",
+        "docs/relay/c58-stage2-a.json",
+        "docs/relay/c58-stage2-b.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Y2: fixture is physically unable to overwrite host daily archives and host read semantics do not regress. Implemented per stage-1 section 2.3: p3m-fixture.cjs writes fixture-events-<day>.jsonl(.gz) (SHARD_PART removed, plain/gz field names unchanged); host-events.ts keeps LOG_FILE_RE byte-identical and adds FIXTURE_FILE_RE, listLogFiles merges both namespaces (entries tagged fixture boolean), and every write/compress/sweep/trim path accepts only fixture=false (compressLogFile guard, compressOldLogs skip, appendToDisk excludes fixture and gz, trimToSize filters !fixture, sweepDisk skips fixture). Evidence: run-gui-suites-selftest PASS 199 / FAIL 0 (baseline 183 + 16 new assertions in single new group C58 fixture namespace isolation: temp-dir sentinel events-<d0>.jsonl.gz sha256 unchanged before/after 8f895dd8...b52a38, fixture lands at fixture-events-<d0>.jsonl.gz, no .99 shard, source-level LOG_FILE_RE unchanged and guards present); pnpm typecheck RC=0; pnpm build RC=0; zero git write, zero deletion, zero new deps, MCP registration untouched (27), probes only under C:/Temp. GUI e2e family deferred to ring 4 full L1.",
+      "status": "done",
+      "finished_at": "2026-12-19T19:29:26.9371368+08:00"
+    },
+    {
+      "id": 3,
+      "title": "C58 stage 3: runner preflight ownership fix (three-state owner detection fail-closed on unknown, FIXTURE_START_TIMEOUT_MS 120000, abort writes ABORT-only gui-summary.txt with owner info, normal run unchanged)",
+      "session_id": "eb581dc7-8571-419b-8ab7-4400b7c16316",
+      "deliverable": "docs/relay/stage-3-c58-inventory.md",
+      "write_set": [
+        "tools/run-gui-suites.cjs",
+        "tools/fixture-guard.cjs",
+        "tools/run-gui-suites-selftest.cjs",
+        "docs/relay/stage-3-c58-inventory.md",
+        "docs/relay/c58-stage3-a.json",
+        "docs/relay/c58-stage3-b.json",
+        "docs/relay/next-relay-prompt.txt"
+      ],
+      "acceptance": "Y3: runner preflight port-ownership defect fixed per stage-1 section 3.2. Evidence: fixture-guard.cjs FIXTURE_START_TIMEOUT_MS 60000->120000 exported, defaultDeps detectOwner=detectPortOwner with ensureFixture three-state (unknown -> state=failed action=aborted ownerState=unknown previousState=unknown no start no kill; none -> missing; found -> classify), buildAbortPayload additive name/commandLine, selftest group 12 (+14) PASS 66 / FAIL 0 (baseline 52); run-gui-suites.cjs exported pure buildAbortSummary (ABORT marker + indented owner lines, zero ^(\\S+): PASS= lines) written to gui-summary.txt in preflight abort branch before reclaim/exit 2, gui-run-abort.json and exit 2 unchanged, waitBridgeFile budgets 60000->90000 twice, normal summary path unchanged; run-gui-suites-selftest PASS 219 / FAIL 0 (baseline 199, +20 = T17-4 net +4 updated to new contract with E2E decoy on 8898 + new group C58-2 16 assertions). Zero git write, zero deletion, zero new deps, mcp-bridge.ts untouched (MCP 27), docs/relay/*.ps1 untouched, probes only C:/Temp. Gate four tables and full L1 deferred to ring 4.",
+      "status": "done",
+      "finished_at": "2026-12-19T19:35:25.7924252+08:00"
+    },
+    {
+      "id": 4,
+      "title": "C58 stage 4: verification and closeout (Y4) - gate four tables, device selftests, full L1, typecheck/build, MCP 27, tail sampling",
+      "session_id": "f4881993-562c-4f49-ac97-550a7abc2eba",
+      "deliverable": "docs/relay/stage-4-c58-inventory.md",
+      "write_set": [
+        "docs/relay/stage-4-c58-inventory.md",
+        "docs/relay/c58-stage4-a.json",
+        "docs/relay/c58-stage4-b.json"
+      ],
+      "acceptance": "Y4: gate four tables (guard 46/46, capture .cjs 237/0, capture .ps1 215/0, ps-decode 35/0, wiring action=ok checks=12); device family fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0; full L1 112 suites / 3514 assertions / SKIP 5 with non-quota red=0 (quota 429 aliyun-maas/qwen3.8-max allowed); pnpm typecheck RC=0, pnpm build RC=0; host MCP tools=27; tail sampling clean (ports/electron/fixtures 0, inflight none); zero git write, zero deletion, zero new deps, zero product code change, docs/AGENT-RELAY.md + docs/RELAY-ADAPTATION.md + docs/relay/*.ps1 byte-identical; new baselines registered with per-item increment reasons; ledger closeout.",
+      "status": "done",
+      "finished_at": "2026-12-19T22:22:10.2618756+08:00"
+    }
+  ],
+  "sessions": [
+    "1d1b81a8-1df9-496b-8bf1-2a960116676e",
+    "baf459a9-5432-4b23-89fb-bc1309c35d4b",
+    "eb581dc7-8571-419b-8ab7-4400b7c16316",
+    "f4881993-562c-4f49-ac97-550a7abc2eba"
+  ],
+  "blocked_on": [
+    "Y4 NOT MET in C58 stage 4 (session f4881993-562c-4f49-ac97-550a7abc2eba): full L1 run 2026-12-19T11-36-54-207Z-135148 = 112 suites / 3489 PASS / 18 FAIL / 5 SKIP / 1 RC_FAIL (4 red suites), assertions 3512 vs baseline 3514. Non-quota red: (1) phase3m-e2e.cjs 61 PASS / 8 FAIL - fixture events counted twice (replay=16 expected 8, day buckets 6/0/10 expected 3/0/5) because legacy pre-C58 fixture shard APPDATA/ecclaw/host-events/events-2026-11-19.99.jsonl.gz (8 events, mtime Dec 19 18:02) coexists with new fixture-events-2026-11-19.jsonl.gz (8 events, 20:01) and byte-identical LOG_FILE_RE still matches .99; the ring-2 rename stopped overwriting the legacy shard and no migration/classification exists; (2) phase88-e2e.cjs rc=1 class=TRUE_RED with 31 PASS / 0 FAIL / 0 SKIP, post-assertion CDP eval TypeError Illegal invocation, not rerun. Human decision needed: follow-up fix for legacy .99 fixture shards (without deleting user data) + targeted phase88 rerun + full L1 rerun, then commit/push and 12-27 quota-window L1 rerun."
+  ],
+  "notes": [
+    "C58 chain bootstrapped by start-relay.ps1 (exit 0, chain_id relay-chain-20261219-191034, chain_tag 1219-1910, max_stages 4). Activating session edits before ring 1: (1) prompt artifact names rewritten to docs/relay/stage-1-c58-inventory.md (2 occurrences) and docs/relay/stage-2-c58-inventory.md (1 occurrence); completionRule marker (the driver reads untouched. (2) launcher chain_session_id 23e98e5a-38ac-4fea-a997-b87451618011 kept as ring 1 session id (prompt RELAY_SESSION_ID 2 occurrences, next_session_id). (3) ledger ledger_docs bootstrap field hand-edited to docs\\\\relay\\\\stage-1-c58-inventory.md before this patch. C57 terminal ledger was move-archived to docs/relay/ledger-moved-2026-12-19-phase198c57chain.json (sha256 bce3e2f49e179b9bd7647f35580a0d15ad7f6d6175bb836ac994aca4611a6ab6 unchanged); C57 changes committed and pushed as 50b3c57 + f0b6613. Model aligned: DeepSeek-Flash under provider MiniMax M-Plan (weekly quota, providerId dbe517a4-0796-471e-be83-d7c9e2805eba). Target: two off-chain defects (fixture vs host daily-archive same-name side effect; runner preflight port-ownership defect); verdict criteria Y1-Y4 in docs/plan-relay-c58.md. Candidate A and 4 rings auto-selected under standing delegation; user instruction: token plan changed, start the chain.",
+    "C58 ring 1 initial attempt a-20261219-191122-087d1964 (session 23e98e5a-38ac-4fea-a997-b87451618011) failed with HTTP 429 Token Plan quota exhausted: providers.json activeId pointed at d62a63c5 (MiniMax Token Plan 5h block). activeId re-pinned to dbe517a4-0796-471e-be83-d7c9e2805eba (MiniMax M-Plan weekly) with backup providers.json.bak-2026-12-19-pre-mplan; model token DeepSeek-Flash unchanged; lock released by driver (link_failed), attempt state=failed, inflight none. Ring 1 respawned with fresh session id 1d1b81a8-1df9-496b-8bf1-2a960116676e per 429 recovery recipe (prompt head still stage 1, explicit --session-id, acquire then spawn).",
+    "C58 STAGE 1 DONE by ring 1 (relay-01of04, session 1d1b81a8-1df9-496b-8bf1-2a960116676e, artifact docs/relay/stage-1-c58-inventory.md, patches c58-stage1-a.json append_stage and c58-stage1-b.json stage_done+bump_current_stage+next_session_id). VERDICT Y1 TRUE: zero product code change; evidence and minimal designs for both off-chain defects recorded. DEFECT 1: p3m-fixture writes events-<d0>.99.jsonl.gz into real %APPDATA%/ecclaw/host-events (phase3m is REAL family, no USERDATA override); host LOG_FILE_RE still parses the .99 shard and appendToDisk/compressOldLogs/sweepDisk/trimToSize still act on it, so .99 is only a convention not a product boundary. Recommended root fix for ring 2: product-side namespace isolation, fixture files become fixture-events-<day>.jsonl(.gz) (plain/gz field names unchanged so phase3m assertions stay), host listLogFiles merges both namespaces for reading while host write/compress/sweep/trim accept only fixture=false entries, LOG_FILE_RE byte-identical. DEFECT 2: run-gui-suites preflight abort writes only gui-run-abort.json and exits 2 with no gui-summary.txt; fixture-guard default findOwner=findPortOwnerDetail collapses unknown to null and ensureFixture treats it as missing; FIXTURE_START_TIMEOUT_MS 60000 below measured 66 s; old selftest T17 encodes no-summary-on-abort. Recommended root fix for ring 3: wire detectPortOwner three-state into preflight (unknown -> failed/aborted, no start no kill), raise budget to 120000, write gui-summary.txt on abort via pure buildAbortSummary with ABORT marker and owner info in indented lines only (no suite PASS lines), normal path unchanged, exit 2. Ring 2 write set explicitly: tools/lib/p3m-fixture.cjs, electron/main/host-events.ts, tools/run-gui-suites-selftest.cjs (assertions only), docs/relay/stage-2-c58-inventory.md. Ring 3 write set: tools/run-gui-suites.cjs, tools/fixture-guard.cjs, tools/run-gui-suites-selftest.cjs, docs/relay/stage-3-c58-inventory.md. Ring 4 write set: docs/relay/stage-4-c58-inventory.md + ledger patches. Zero git write, zero deletion, probes only C:/Temp. Y2/Y3/Y4 draft criteria recorded in artifact sections 2.4, 3.3, 4.",
+    "C58 STAGE 2 DONE by ring 2 (relay-02of04, session baf459a9-5432-4b23-89fb-bc1309c35d4b, artifact docs/relay/stage-2-c58-inventory.md, patches c58-stage2-a.json append_stage and c58-stage2-b.json stage_done+bump_current_stage+next_session_id). VERDICT Y2 TRUE (product code changed by worker sub-session, controller verified diff + reran gates): tools/lib/p3m-fixture.cjs now writes fixture-events-<d0>.jsonl(.gz) (SHARD_PART 99 removed, plain/gz fields unchanged); electron/main/host-events.ts LOG_FILE_RE byte-identical + FIXTURE_FILE_RE added, listLogFiles merges both namespaces with fixture boolean (part 0 for fixtures, sort day/part/host-first), and all write/compress/sweep/trim paths accept only fixture=false (compressLogFile guard line 193, compressOldLogs line 213, appendToDisk line 240 excludes fixture and gz, trimToSize line 267 !fixture, sweepDisk line 299 skip fixture); read paths untouched. tools/run-gui-suites-selftest.cjs got ONE new group C58 fixture namespace isolation with 16 assertions (temp-dir sentinel events-<d0>.jsonl.gz sha256 8f895dd8...b52a38 unchanged before/after, fixture lands at fixture-events-<d0>.jsonl.gz, no .99 shard, source-level LOG_FILE_RE/guards checks). NEW BASELINE: run-gui-suites-selftest 183/0 -> 199/0 (+16, reason: mechanical anti-regression for overwrite-impossible and write-boundary); fixture-guard 52/0 and regress-diff 185/0 unchanged. pnpm typecheck RC=0 (controller rerun), pnpm build RC=0 (worker run). Zero git write, zero deletion, zero new deps, mcp-bridge.ts untouched (MCP 27), probes only C:/Temp. Unverified in this ring (deferred to ring 4 full L1): GUI e2e family phase3m/replay/summary. Next: ring 3 implements defect 2 per stage-1 section 3.2.",
+    "C58 STAGE 3 DONE by ring 3 (relay-03of04, session eb581dc7-8571-419b-8ab7-4400b7c16316, artifact docs/relay/stage-3-c58-inventory.md, patches c58-stage3-a.json append_stage 3 and c58-stage3-b.json stage_done+bump_current_stage+next_session_id). VERDICT Y3 TRUE (product code changed by worker sub-session, controller verified diff + reran both selftests): tools/fixture-guard.cjs FIXTURE_START_TIMEOUT_MS 60000->120000 exported; defaultDeps detectOwner=detectPortOwner (findOwner legacy injection kept); ensureFixture three-state unknown -> state=failed action=aborted ownerState=unknown previousState=unknown no start no kill, none -> missing, found -> classify; buildAbortPayload additive name/commandLine; selftest group 12 (14 assertions). tools/run-gui-suites.cjs exported pure buildAbortSummary (indented ABORT-only lines, zero ^(\\S+): PASS= lines) written to gui-summary.txt in preflight fail branch before reclaim and exit 2; gui-run-abort.json and exit 2 unchanged; normal summary path unchanged; waitBridgeFile budgets 60000->90000 at both call sites. tools/run-gui-suites-selftest.cjs T17-4 updated to new contract (abort summary exists with ABORT marker + decoy owner pid/commandLine, no suite PASS lines, abort json has name/commandLine, decoy alive) and new group C58-2 (16 assertions). NEW BASELINES: fixture-guard 52/0 -> 66/0 (+14); run-gui-suites-selftest 199/0 -> 219/0 (+20, T17-4 net +4 + C58-2 +16). Controller reran both selftests: PASS 66 / FAIL 0 and PASS 219 / FAIL 0; T17-4 E2E ran fully on decoy port 8898 with no SKIP. Zero git write, zero deletion, zero new deps, mcp-bridge.ts untouched (MCP 27), docs/relay/*.ps1 untouched, probes only C:/Temp. Deferred to ring 4: gate four tables, full L1, typecheck/build, MCP 27 check, chain tail sampling. Next: ring 4 verification and closeout (Y4).",
+    "C58 STAGE 4 BLOCKED (relay-04of04, session f4881993-562c-4f49-ac97-550a7abc2eba, artifact docs/relay/stage-4-c58-inventory.md, patches c58-stage4-a.json append_stage 4 and c58-stage4-b.json blocked_on_append+set_status=blocked+clear next_session_id). PASS: gate four tables guard 46/46, capture .cjs 237/0, capture .ps1 215/0, ps-decode 35/0, wiring action=ok checks=12; device family fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0; pnpm typecheck RC=0, pnpm build RC=0; host MCP tools 27; tail ports/electron/fixtures all 0; inflight attempt a-20261219-193602-ba56f2b7 finished; zero git write, zero deletion, zero new deps, docs/AGENT-RELAY.md + docs/RELAY-ADAPTATION.md + docs/relay/*.ps1 untouched. FAIL (Y4 not met): full L1 112 suites / 3489 PASS / 18 FAIL / 5 SKIP / 1 RC_FAIL (assertions 3512 vs baseline 3514), quota red 10 (agent-guard 2/5 + agent-two-stage 3/5, aliyun-maas/qwen3.8-max 429) allowed, non-quota red 2: phase3m-e2e 61/8 (legacy .99 fixture shard events-2026-11-19.99.jsonl.gz in real APPDATA host-events coexists with new fixture-events-2026-11-19.jsonl.gz, LOG_FILE_RE byte-identical still matches .99 -> events doubled) + phase88-e2e rc=1 (31 PASS 0 FAIL, post-assertion CDP Illegal invocation, flaky or env, not rerun). Chain stopped status=blocked, current_stage stays 4, next link not started, lock released, last-stage prompt left untouched (wiring ok). Human items: decide legacy .99 shard fix/migration + L1 rerun, commit/push, 12-27 quota-window L1 rerun, ledger archive.",
+    "C58 STAGE 4 UNBLOCKED AND CLOSED by root session at user instruction (2026-12-19, patches c58-stage4-c.json + c58-stage4-d.json, doc docs/relay/c58-unblock-2026-12-19.md). NON-QUOTA REDS RESOLVED (zero product code change, zero deletion, zero new deps, no git write): (1) phase3m: fixture shard collision fixed by pkgPrefix __p3m_trend__v2 -> __p3m_trend__v3 in tools/fixtures/p3m-fixture-meta.json; empty-trend root cause was host disk-index directory-fingerprint fast path (in-place writeFileSync left dir mtime unchanged) fixed by atomic seed write in tools/lib/p3m-fixture.cjs (tmp file + renameSync); targeted run 69 PASS / 0 FAIL (run dir 2026-12-19T13-19-12-177Z-255416). (2) phase88: Illegal invocation was render-timing flake; tools/suites/phase88-e2e.cjs reopened block now polls for canvas-doc-select (60 x 250ms, timeout still red NO_SELECT); targeted runs 33 PASS / 0 FAIL (run dirs 2026-12-19T13-20-36-544Z-38296 and 2026-12-19T13-21-56-522Z-329880). FULL L1 after fixes (run dir 2026-12-19T13-22-54-693Z-71520): 112 suites / 3499 PASS / 10 FAIL / 5 SKIP / assertions 3514 (equals C57 baseline 3514), structural ZERO=0 missing_stage=0 exempt=0 SKIP_HEAVY=0, non-quota red=0; only quota red remains agent-guard-e2e 2/5 and agent-two-stage-e2e 3/5 (aliyun-maas/qwen3.8-max monthly quota, resets 2026-12-27 00:00 +08:00). GATES RERUN after L1: relay-chain-guard 46/46, relay-capture-encoding .cjs 237/0, .ps1 215/0, ps-decode 35/0, relay-wiring-check action=ok checks=12, fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0, pnpm typecheck RC=0, pnpm build RC=0. The blocked_on entry from c58-stage4-b.json is resolved by this record (append-only ledger keeps the historical item). Remaining human items: commit/push only on explicit per-file user instruction; ledger move archive; rerun full L1 after 2026-12-27."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c58-inventory.md",
+    "docs\\relay\\stage-2-c58-inventory.md",
+    "docs\\relay\\stage-3-c58-inventory.md",
+    "docs\\relay\\stage-4-c58-inventory.md",
+    "docs\\relay\\c58-unblock-2026-12-19.md"
+  ],
+  "current_stage": 5,
+  "status": "done",
+  "next_session_id": "",
+  "updated_at": "2026-12-19T22:22:18.2268852+08:00"
+}

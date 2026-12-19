@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "C58 stage 4: verification and closeout (Y4) - gate four tables, device selftests, full L1, typecheck/build, MCP 27, tail sampling",
+    "status": "pending",
+    "session_id": "f4881993-562c-4f49-ac97-550a7abc2eba",
+    "deliverable": "docs/relay/stage-4-c58-inventory.md",
+    "write_set": [
+      "docs/relay/stage-4-c58-inventory.md",
+      "docs/relay/c58-stage4-a.json",
+      "docs/relay/c58-stage4-b.json"
+    ],
+    "acceptance": "Y4: gate four tables (guard 46/46, capture .cjs 237/0, capture .ps1 215/0, ps-decode 35/0, wiring action=ok checks=12); device family fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0; full L1 112 suites / 3514 assertions / SKIP 5 with non-quota red=0 (quota 429 aliyun-maas/qwen3.8-max allowed); pnpm typecheck RC=0, pnpm build RC=0; host MCP tools=27; tail sampling clean (ports/electron/fixtures 0, inflight none); zero git write, zero deletion, zero new deps, zero product code change, docs/AGENT-RELAY.md + docs/RELAY-ADAPTATION.md + docs/relay/*.ps1 byte-identical; new baselines registered with per-item increment reasons; ledger closeout."
+  }
+}

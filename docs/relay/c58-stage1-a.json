@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C58 stage 1: scope inventory and root-cause design for both off-chain defects (fixture vs host daily-archive namespace; runner preflight port ownership), zero product change",
+    "status": "pending",
+    "session_id": "1d1b81a8-1df9-496b-8bf1-2a960116676e",
+    "deliverable": "docs/relay/stage-1-c58-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-c58-inventory.md",
+      "docs/relay/c58-stage1-a.json",
+      "docs/relay/c58-stage1-b.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y1: first-hand evidence and minimal root-cause design for both off-chain defects with zero product code change. Defect 1 evidence: tools/lib/p3m-fixture.cjs writes events-<d0>.99.jsonl.gz (SHARD_PART 99 at line 62, resolveFixture lines 91-92, seedFixture lines 102-108) into USERDATA/host-events with USERDATA = APPDATA/ecclaw because phase3m is in the REAL family (tools/run-gui-suites.cjs lines 83-119 lists do not include phase3m, so no ECCLAW_USERDATA_DIR override); electron/main/host-events.ts LOG_FILE_RE line 107 still matches the .99 shard so listLogFiles lines 134-155 feeds it into scanDiskEvents/replay/export/summary/event-log-info, appendToDisk lines 209-236 picks the last file of the day including gz files, compressOldLogs lines 182-194 and sweepDisk lines 267-291 and trimToSize lines 239-259 act on fixture files too; C54 historical overwrite confirmed in stage-1-c54-inventory.md lines 15, 138-152. Design: product-side namespace isolation, fixture writes fixture-events-<day>.jsonl(.gz) (p3m-fixture plain/gz field names unchanged so phase3m assertions stay), host listLogFiles merges both namespaces while every host write/compress/sweep/trim path accepts only fixture=false entries, LOG_FILE_RE byte-identical so existing read semantics do not regress. Defect 2 evidence: tools/run-gui-suites.cjs lines 1028-1066 on preflight fail writes only gui-run-abort.json and exits 2 without gui-summary.txt (normal write at lines 1424-1444 unreachable); tools/fixture-guard.cjs line 530 default findOwner=findPortOwnerDetail collapses status unknown to null (lines 228-231) and ensureFixture lines 550-553 classifies it as missing so it tries to start instead of fail-closed; FIXTURE_START_TIMEOUT_MS line 77 is 60000 ms below the measured 66 s fixture readiness (stage-4-c53-inventory.md line 134); old selftest T17 assertions lines 589 and 671-678 encode the no-summary-on-abort contract. Design: wire detectPortOwner three-state into preflight default deps (unknown -> failed/aborted, no start no kill), raise FIXTURE_START_TIMEOUT_MS to 120000, write gui-summary.txt on abort via pure buildAbortSummary with indented-only ABORT/owner lines (no suite PASS lines), keep normal path unchanged and exit 2. Y2/Y3/Y4 draft criteria and explicit per-ring write sets recorded in the artifact (ring 2: tools/lib/p3m-fixture.cjs, electron/main/host-events.ts, tools/run-gui-suites-selftest.cjs assertions only, stage-2 artifact; ring 3: tools/run-gui-suites.cjs, tools/fixture-guard.cjs, tools/run-gui-suites-selftest.cjs, stage-3 artifact). Zero product code change, zero git write, zero file deletion, probes only under C:/Temp."
+  }
+}

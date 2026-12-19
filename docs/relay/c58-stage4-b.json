@@ -1,0 +1,16 @@
+{
+  "blocked_on_append": [
+    "Y4 NOT MET in C58 stage 4 (session f4881993-562c-4f49-ac97-550a7abc2eba): full L1 run 2026-12-19T11-36-54-207Z-135148 = 112 suites / 3489 PASS / 18 FAIL / 5 SKIP / 1 RC_FAIL (4 red suites), assertions 3512 vs baseline 3514. Non-quota red: (1) phase3m-e2e.cjs 61 PASS / 8 FAIL - fixture events counted twice (replay=16 expected 8, day buckets 6/0/10 expected 3/0/5) because legacy pre-C58 fixture shard APPDATA/ecclaw/host-events/events-2026-11-19.99.jsonl.gz (8 events, mtime Dec 19 18:02) coexists with new fixture-events-2026-11-19.jsonl.gz (8 events, 20:01) and byte-identical LOG_FILE_RE still matches .99; the ring-2 rename stopped overwriting the legacy shard and no migration/classification exists; (2) phase88-e2e.cjs rc=1 class=TRUE_RED with 31 PASS / 0 FAIL / 0 SKIP, post-assertion CDP eval TypeError Illegal invocation, not rerun. Human decision needed: follow-up fix for legacy .99 fixture shards (without deleting user data) + targeted phase88 rerun + full L1 rerun, then commit/push and 12-27 quota-window L1 rerun."
+  ],
+  "set_status": "blocked",
+  "next_session_id": "",
+  "sessions_append": ["f4881993-562c-4f49-ac97-550a7abc2eba"],
+  "notes_append": [
+    "C58 STAGE 4 BLOCKED (relay-04of04, session f4881993-562c-4f49-ac97-550a7abc2eba, artifact docs/relay/stage-4-c58-inventory.md, patches c58-stage4-a.json append_stage 4 and c58-stage4-b.json blocked_on_append+set_status=blocked+clear next_session_id). PASS: gate four tables guard 46/46, capture .cjs 237/0, capture .ps1 215/0, ps-decode 35/0, wiring action=ok checks=12; device family fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0; pnpm typecheck RC=0, pnpm build RC=0; host MCP tools 27; tail ports/electron/fixtures all 0; inflight attempt a-20261219-193602-ba56f2b7 finished; zero git write, zero deletion, zero new deps, docs/AGENT-RELAY.md + docs/RELAY-ADAPTATION.md + docs/relay/*.ps1 untouched. FAIL (Y4 not met): full L1 112 suites / 3489 PASS / 18 FAIL / 5 SKIP / 1 RC_FAIL (assertions 3512 vs baseline 3514), quota red 10 (agent-guard 2/5 + agent-two-stage 3/5, aliyun-maas/qwen3.8-max 429) allowed, non-quota red 2: phase3m-e2e 61/8 (legacy .99 fixture shard events-2026-11-19.99.jsonl.gz in real APPDATA host-events coexists with new fixture-events-2026-11-19.jsonl.gz, LOG_FILE_RE byte-identical still matches .99 -> events doubled) + phase88-e2e rc=1 (31 PASS 0 FAIL, post-assertion CDP Illegal invocation, flaky or env, not rerun). Chain stopped status=blocked, current_stage stays 4, next link not started, lock released, last-stage prompt left untouched (wiring ok). Human items: decide legacy .99 shard fix/migration + L1 rerun, commit/push, 12-27 quota-window L1 rerun, ledger archive."
+  ],
+  "ledger_docs_append": [
+    "docs\\relay\\stage-2-c58-inventory.md",
+    "docs\\relay\\stage-3-c58-inventory.md",
+    "docs\\relay\\stage-4-c58-inventory.md"
+  ]
+}
