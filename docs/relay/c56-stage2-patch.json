@@ -1,0 +1,30 @@
+{
+  "stage_done": 2,
+  "stage_fields": {
+    "model": "minimax/MiniMax-M3.1-Flash",
+    "tool_calls": 70,
+    "verdict": "Y2 成立（已验证）：phase106 泄漏根因治本 —— 套件侧无条件清理（exit/SIGINT/SIGTERM 三钩子 + 幂等 cleanup）+ 跑批器侧跨进程沙箱实例登记表三点回收（每套跑完/跑批结束/跑批器异常）+ 106 端口 9233→9243 与 phase105 解耦 + requirePortFree fail-closed。实测：连跑 2 轮 phase106 PASS=15 FAIL=0 且跑后 ph106=0、9233/9243 FREE；孤儿场景（taskkill /F 不带 /T 杀套件）由跑批器按登记表精确终止 6 个 electron pid、杀后登记表空、ph106=0。自测族：run-gui-suites-selftest 173/0（162 基线 + T20 新组 11 条）、fixture-guard 52/0、regress-diff 185/0、ps-decode 35/0（⑹ 普查基线 8 处不变）。新基线登记 2 条（自测 162→173；T18 ⑧ 沙箱库 buffer 计数 2→3）。产物：docs/relay/stage-2-c56-inventory.md。"
+  },
+  "append_stage": {
+    "id": 3,
+    "title": "C56 stage 3 [1219-0947]: 1688 package docs pointers dangling + legacy matchPackages convergence (Y3)",
+    "deliverable": "docs/relay/stage-3-c56-inventory.md",
+    "write_set": [
+      "resources/platform-packages/1688/**",
+      "resources/platform-packages/taobao/**",
+      "electron/main/platform-packages.ts",
+      "electron/main/platform-package/**",
+      "electron/main/host-service.ts",
+      "electron/main/host-bridge.ts",
+      "tools/**",
+      "docs/relay/stage-3-c56-inventory.md"
+    ],
+    "acceptance": "Y3",
+    "session_id": "6310406c-2e87-442e-9d19-cd713903ee2c",
+    "model": "minimax/MiniMax-M3.1-Flash",
+    "status": "pending"
+  },
+  "bump_current_stage": true,
+  "next_session_id": "6310406c-2e87-442e-9d19-cd713903ee2c",
+  "notes_append": "C56 stage 2 (relay-02of04, session c0ffa739-a2de-4b3c-931f-91174f8c5141) closed: Y2 成立. Leak root cause fixed at both responsible sides (suite unconditional cleanup + runner cross-process sandbox-instance registry reclaim + port decoupling 9233 -> 9243 + requirePortFree fail-closed); orphan scenario proven reclaimed by the runner (registry entry -> 6 electron pids killed -> registry empty). New baselines registered: run-gui-suites-selftest 162 -> 173 (T20 group, 11 assertions), T18 8th sub-check sandbox-lib buffer count 2 -> 3. No git writes, no file deletions, no new dependencies, host MCP tool surface unchanged (27). Deliverable: docs/relay/stage-2-c56-inventory.md. Next stage 3 (Y3: 1688 docs pointers + legacy matchPackages convergence) session 6310406c-2e87-442e-9d19-cd713903ee2c."
+}
