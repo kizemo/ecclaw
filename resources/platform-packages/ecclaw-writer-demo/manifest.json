@@ -9,6 +9,6 @@
   "match": ["127.0.0.1", "localhost"],
   "runtime": "runtime.cjs",
   "pages": [
-    { "id": "builtin:ecclaw-writer-demo", "path": "writer", "type": "demo", "docs": "docs/ecclaw/writer-demo/writer.md" }
+    { "id": "builtin:ecclaw-writer-demo", "path": "writer", "type": "demo", "docs": "docs/ecclaw/writer-demo/writer.md", "actions": ["ecclaw-writer-demo.write.click", "ecclaw-writer-demo.write.scroll", "ecclaw-writer-demo.write.intercept", "ecclaw-writer-demo.write.navigate"] }
   ]
 }

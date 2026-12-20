@@ -19,7 +19,7 @@
 
 ## 本包在该页面可执行的动作
 
-本包的 `manifest.pages[]` **未声明 `actions`**（老包口径：能力表为空时不拦截动作执行）。
+本页 `manifest.pages[]` 不单独声明 `actions`；包级能力表已由 `demo` 页声明 `ecclaw-observer-demo.observe.echo`（三段合规）。
 包内 `runtime.cjs`（pages 形态）提供的观察器定义：
 
 | 能力 id / 通道 | 作用 | 备注 |
@@ -32,4 +32,4 @@
 1. **poll 模式无 `context.event`** —— 读的是页面状态（`url` / `title`），不要等网络事件。
 2. **`intervalMs: 800` 是包内固定值** —— 不要在文档/agent 侧假设可调；调节属 runtime 形态变更。
 3. **与 `demo` 页共用 URL** —— 区分靠 page id / 观察器 id（`ecclaw-demo-poll`），不要按 URL 判页。
-4. **runtime 动作 id 两段形态不可声明进 manifest** —— 同 `demo` 页说明。
+4. **包级能力表来自 `demo` 页的 `actions` 声明** —— 本页无独立动作，id 与声明规则同 `demo` 页说明。

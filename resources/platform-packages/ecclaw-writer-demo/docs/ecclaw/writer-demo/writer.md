@@ -22,18 +22,18 @@
 
 ## 本包在该页面可执行的动作
 
-本包的 `manifest.pages[]` **未声明 `actions`**（老包口径：能力表为空时不拦截动作执行）。
+本包在 `writer` 页的 `manifest.pages[]` **已声明 `actions`**（四个点分三段能力 id，均符合 `CAPABILITY_ID_RE`）。
 包内 `runtime.cjs`（pages 形态）提供四个写操作通道动作：
 
 | 能力 id | 作用 | 备注 |
 |---|---|---|
-| `ecclaw-writer-demo.click` | `browser.click({ selector:'#btn-increment', text:'加一' })` → 返回 `{ before, after, click }` | 依赖宿主注入 `@dabi/plugins` SDK |
-| `ecclaw-writer-demo.scroll` | `browser.scroll({ deltaY:300, target:{ selector:'#scroll-box' } })` → 返回 `{ state, scroll }` | 读 `scrollTop` / 矩形位置 |
-| `ecclaw-writer-demo.intercept` | `browser.interceptNext('*api/writer/echo*')` + 页面内 fetch 触发 → 返回 `{ url, status, bodyPreview }` | 先 arm 拦截再触发 |
-| `ecclaw-writer-demo.navigate` | 先 `browser.waitForNavigation()` 再点 `#nav-link` → 返回 `{ url }` | 先 arm 等待再触发 |
+| `ecclaw-writer-demo.write.click` | `browser.click({ selector:'#btn-increment', text:'加一' })` → 返回 `{ before, after, click }` | 依赖宿主注入 `@dabi/plugins` SDK |
+| `ecclaw-writer-demo.write.scroll` | `browser.scroll({ deltaY:300, target:{ selector:'#scroll-box' } })` → 返回 `{ state, scroll }` | 读 `scrollTop` / 矩形位置 |
+| `ecclaw-writer-demo.write.intercept` | `browser.interceptNext('*api/writer/echo*')` + 页面内 fetch 触发 → 返回 `{ url, status, bodyPreview }` | 先 arm 拦截再触发 |
+| `ecclaw-writer-demo.write.navigate` | 先 `browser.waitForNavigation()` 再点 `#nav-link` → 返回 `{ url }` | 先 arm 等待再触发 |
 
-> runtime 内动作 id 为**两段**形态（`ecclaw-writer-demo.<action>`），不匹配 manifest 的
-> 三段能力正则 `CAPABILITY_ID_RE`，因此**未声明**进 manifest（声明即 `capability_id_invalid` error）。
+> 能力 id 为点分三段形态（`ecclaw-writer-demo` · 域 `write` · 动作 `click`/`scroll`/`intercept`/`navigate`），
+> 匹配 manifest 的三段能力正则 `CAPABILITY_ID_RE`，已声明进 manifest（`builtin:ecclaw-writer-demo` 页 `actions`）。
 
 ## 坑（踩过的别再踩）
 
@@ -42,5 +42,5 @@
 3. **先 arm 再触发** —— `interceptNext` / `waitForNavigation` 都要先发起等待，再触发页面动作，否则漏事件。
 4. **`localhost` 上 observer-demo 与 writer-demo 同优先级 0** —— 挂载赢家固定为 `ecclaw-observer-demo`；
    改优先级会改变既有匹配语义，不要动。
-5. **runtime 动作 id 两段形态不可声明进 manifest** —— 见上表说明。
+5. **能力 id 与 manifest 声明必须同步** —— 改 runtime `actions` 键名要同时改 manifest `actions`，否则能力校验会拦截调用。
 6. **站点匹配不认 `sites` 字段** —— `sites: ["localhost"]` 只是站点种类，匹配只看主机名。

@@ -42,7 +42,7 @@ const writerPage = {
 
   actions: {
     /** 点击：#btn-increment（按文本命中）→ 计数应当 +1 */
-    'ecclaw-writer-demo.click': async (c) => {
+    'ecclaw-writer-demo.write.click': async (c) => {
       const before = await readCount(c)
       const result = await sdk().browser.click(
         { selector: '#btn-increment', text: '加一' },
@@ -54,7 +54,7 @@ const writerPage = {
     },
 
     /** 滚动：把 #scroll-box 容器往下滚 300px → scrollTop 应当变大 */
-    'ecclaw-writer-demo.scroll': async (c) => {
+    'ecclaw-writer-demo.write.scroll': async (c) => {
       await c.sleep(500)
       const result = await sdk().browser.scroll(
         { deltaY: 300, target: { selector: '#scroll-box' } },
@@ -72,7 +72,7 @@ const writerPage = {
     },
 
     /** 拦截：抓下一次 /api/writer/echo 响应的 body */
-    'ecclaw-writer-demo.intercept': async (c) => {
+    'ecclaw-writer-demo.write.intercept': async (c) => {
       const task = sdk().browser.interceptNext('*api/writer/echo*', { timeoutMs: 10000 })
       const trigger = task.catch(() => null)
       await c.eval(
@@ -88,7 +88,7 @@ const writerPage = {
     },
 
     /** 跳转：先 arm waitForNavigation，再点链接 → 拿到落地 URL */
-    'ecclaw-writer-demo.navigate': async (c) => {
+    'ecclaw-writer-demo.write.navigate': async (c) => {
       const navigation = sdk().browser.waitForNavigation({ timeoutMs: 10000 })
       const guard = navigation.catch(() => null)
       await sdk().browser.click({ selector: '#nav-link' }, { timeoutMs: 8000 })

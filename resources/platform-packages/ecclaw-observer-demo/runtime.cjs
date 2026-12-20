@@ -63,7 +63,7 @@ const demoPage = {
 
   /** 一个最小动作（只为让能力目录不为空；执行动作走同一条 context 通道） */
   actions: {
-    'ecclaw-observer-demo.echo': async (c) => ({
+    'ecclaw-observer-demo.observe.echo': async (c) => ({
       url: c.url,
       title: c.title,
       tabId: c.tabId,

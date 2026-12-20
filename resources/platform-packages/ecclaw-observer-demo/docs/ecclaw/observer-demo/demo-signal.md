@@ -20,7 +20,7 @@
 
 ## 本包在该页面可执行的动作
 
-本包的 `manifest.pages[]` **未声明 `actions`**（老包口径：能力表为空时不拦截动作执行）。
+本页 `manifest.pages[]` 不单独声明 `actions`；包级能力表已由 `demo` 页声明 `ecclaw-observer-demo.observe.echo`（三段合规）。
 包内 `runtime.cjs`（pages 形态）提供的观察器定义：
 
 | 能力 id / 通道 | 作用 | 备注 |
@@ -34,4 +34,4 @@
 2. **`installScript` 写的是全局计数器** —— 页面导航后需重新安装（`lifecycle: page`）。
 3. **`stopScript` 只删全局变量** —— 不保证清掉已发出的 console 历史消息。
 4. **与 `demo` / `demo-poll` 共用 URL** —— 区分靠 page id / 观察器 id（`ecclaw-demo-signal`）。
-5. **runtime 动作 id 两段形态不可声明进 manifest** —— 同 `demo` 页说明。
+5. **包级能力表来自 `demo` 页的 `actions` 声明** —— 本页无独立动作，id 与声明规则同 `demo` 页说明。
