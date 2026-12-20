@@ -9,8 +9,8 @@
   "match": ["127.0.0.1", "localhost"],
   "runtime": "runtime.cjs",
   "pages": [
-    { "id": "builtin:ecclaw-observer-demo", "path": "demo", "type": "demo" },
-    { "id": "builtin:ecclaw-observer-demo-poll", "path": "demo", "type": "demo" },
-    { "id": "builtin:ecclaw-observer-demo-signal", "path": "demo", "type": "demo" }
+    { "id": "builtin:ecclaw-observer-demo", "path": "demo", "type": "demo", "docs": "docs/ecclaw/observer-demo/demo.md" },
+    { "id": "builtin:ecclaw-observer-demo-poll", "path": "demo", "type": "demo", "docs": "docs/ecclaw/observer-demo/demo-poll.md" },
+    { "id": "builtin:ecclaw-observer-demo-signal", "path": "demo", "type": "demo", "docs": "docs/ecclaw/observer-demo/demo-signal.md" }
   ]
 }

@@ -32,6 +32,7 @@ const TAOBAO = path.join(BUNDLED, 'taobao')
 const { CAPABILITY_ID_RE } = await import('./protocol.ts')
 const { resolveMountForUrl } = await import('./mount.ts')
 const { loadPackageDir } = await import('./loader.ts')
+const { readPackageDocFromRoots } = await import('./adapter.ts')
 
 const results = []
 function check(name, ok, detail) {
@@ -135,6 +136,83 @@ check('挂载：非 1688 域名不挂载 1688（负例 · Y3-3）',
 check('挂载：淘宝 URL 命中的仍是淘宝包（1688 不抢命中）',
   resolveMountForUrl('https://item.taobao.com/item.htm?id=1', roots)?.packageId === 'taobao')
 
+/* ---------------- C59 环 2 · Y2-1：douyin / 两示例包按新协议补齐 docs ---------------- */
+const pkgRootsC59 = [{ root: BUNDLED, origin: 'bundled' }]
+const C59_DOC_CASES = [
+  {
+    pkgId: 'douyin',
+    dir: path.join(BUNDLED, 'douyin'),
+    pages: [
+      ['builtin:douyin-creator-home', 'dy/douyin/creator-home.md'],
+      ['builtin:douyin-video-list', 'dy/douyin/video-list.md']
+    ],
+    mountUrl: 'https://www.douyin.com/',
+    extraUrl: 'https://fxg.jinritemai.com/'
+  },
+  {
+    pkgId: 'ecclaw-observer-demo',
+    dir: path.join(BUNDLED, 'ecclaw-observer-demo'),
+    pages: [
+      ['builtin:ecclaw-observer-demo', 'ecclaw/observer-demo/demo.md'],
+      ['builtin:ecclaw-observer-demo-poll', 'ecclaw/observer-demo/demo-poll.md'],
+      ['builtin:ecclaw-observer-demo-signal', 'ecclaw/observer-demo/demo-signal.md']
+    ],
+    mountUrl: 'http://127.0.0.1:8897/',
+    extraUrl: 'http://localhost:8897/'
+  },
+  {
+    pkgId: 'ecclaw-writer-demo',
+    dir: path.join(BUNDLED, 'ecclaw-writer-demo'),
+    pages: [['builtin:ecclaw-writer-demo', 'ecclaw/writer-demo/writer.md']],
+    mountUrl: null,
+    extraUrl: null
+  }
+]
+for (const c of C59_DOC_CASES) {
+  const pkg = loadPackageDir(c.dir)
+  check(`C59：${c.pkgId} 包 loader ok=true`, pkg?.ok === true,
+    pkg ? pkg.issues.map((i) => `${i.code}/${i.severity}`).join(',') || 'no-issues' : 'null')
+  const codes = (pkg?.issues ?? []).map((i) => i.code)
+  check(`C59：${c.pkgId} 无 page_docs_missing / docs_missing / docs_empty`,
+    !codes.includes('page_docs_missing') && !codes.includes('docs_missing') && !codes.includes('docs_empty'),
+    codes.join(',') || 'none')
+  check(`C59：${c.pkgId} 页面数与声明一致且每页 docs 实体非空`,
+    (pkg?.pages ?? []).length === c.pages.length &&
+      (pkg?.pages ?? []).every((p) => p.docsExists && p.docsBytes > 0),
+    (pkg?.pages ?? []).map((p) => `${p.id}:${p.docsBytes}B`).join(' '))
+  for (const [pageId, relDoc] of c.pages) {
+    const doc = readPackageDocFromRoots(c.pkgId, relDoc, pkgRootsC59)
+    check(`C59：${c.pkgId} readPackageDocFromRoots 可读 ${pageId}`,
+      typeof doc === 'string' && doc.trim().length > 0,
+      doc ? `${doc.length} 字符` : 'null')
+  }
+  if (c.mountUrl) {
+    const mount = resolveMountForUrl(c.mountUrl, roots)
+    check(`C59：${c.pkgId} 挂载 ${c.mountUrl} 带回全部页面文档`,
+      mount?.packageId === c.pkgId && (mount?.docs ?? []).length === c.pages.length &&
+        (mount?.docs ?? []).every((d) => d.content.trim().length > 0),
+      mount ? `${mount.packageId}:docs=${mount.docs.length}` : 'null')
+    const extra = resolveMountForUrl(c.extraUrl, roots)
+    check(`C59：${c.pkgId} 挂载 ${c.extraUrl} 同样命中`, extra?.packageId === c.pkgId,
+      extra?.packageId ?? 'null')
+  }
+}
+const writerMount = resolveMountForUrl('http://localhost:8897/writer', roots)
+check('C59：localhost 挂载赢家仍是 ecclaw-observer-demo（匹配语义未变，writer-demo 被同优先级遮蔽）',
+  writerMount?.packageId === 'ecclaw-observer-demo',
+  writerMount?.packageId ?? 'null')
+
+/* ---------------- C59 环 2 · Y2-1：1688 / taobao 不退化 ---------------- */
+const pkg1688C59 = loadPackageDir(PKG1688)
+const codes1688 = (pkg1688C59?.issues ?? []).map((i) => i.code)
+check('C59：1688 包无 page_docs_missing', !codes1688.includes('page_docs_missing'), codes1688.join(',') || 'none')
+const taobaoMountC59 = resolveMountForUrl('https://item.taobao.com/item.htm?id=1', roots)
+check('C59：taobao 挂载能力数仍为 6 且 observable docs=3',
+  taobaoMountC59?.packages[0]?.capabilities.length === 6 && (taobaoMountC59?.docs ?? []).length === 3,
+  taobaoMountC59 ? `caps=${taobaoMountC59.packages[0].capabilities.length}:docs=${taobaoMountC59.docs.length}` : 'null')
+check('C59：未申报站点仍 fail-closed（example.org ⇒ null）',
+  resolveMountForUrl('https://example.org/', roots) === null)
+
 /* ---------------- 真负例：故意悬空的包 ⇒ 不挂载（fail-closed · Y3-3） ---------------- */
 const FIXTURES = path.join(HERE, '__fixtures__')
 const fixtureRoots = [FIXTURES]
@@ -142,6 +220,45 @@ check('挂载：真负例 · 故意悬空的夹具包不挂载（ok=false）',
   resolveMountForUrl('https://broken.example.com/x', fixtureRoots) === null)
 check('挂载：真负例对照 · 同一根下合规夹具包可挂载（证明上一条不是空判）',
   resolveMountForUrl('https://fixture.example.com/x', fixtureRoots)?.packageId === 'ecclaw-fixture')
+
+/* ---------------- C59 环 3 · Y3-1：站点匹配接进真实浏览器导航事件流 ---------------- */
+const MAIN_DIR = path.resolve(HERE, '..')
+const BH_SRC = fs.readFileSync(path.join(MAIN_DIR, 'browser-host.ts'), 'utf8')
+const HS_SRC = fs.readFileSync(path.join(MAIN_DIR, 'host-service.ts'), 'utf8')
+const HB_SRC = fs.readFileSync(path.join(MAIN_DIR, 'host-bridge.ts'), 'utf8')
+
+check('C59环3：browser-host 暴露 setNavigateMountResolver 与 navigationMount',
+  BH_SRC.includes('setNavigateMountResolver(') && BH_SRC.includes('navigationMount():'))
+check('C59环3：browser-host did-navigate 调用 recordNavigateMount（真实导航解析挂载）',
+  /wc\.on\('did-navigate',[^)]*\)\s*=>\s*\{[\s\S]*?this\.recordNavigateMount\(tab\.id, navUrl\)/.test(BH_SRC))
+check('C59环3：browser-host did-navigate-in-page 仅在 isMainFrame === true 时触发解析',
+  /wc\.on\('did-navigate-in-page',\s*\(_event,\s*navUrl:\s*string,\s*isMainFrame:\s*boolean\)\s*=>\s*\{[\s\S]*?if \(isMainFrame === true\) this\.recordNavigateMount\(tab\.id, navUrl\)/.test(BH_SRC))
+check('C59环3：recordNavigateMount 恰有两处调用（did-navigate + in-page 主帧）',
+  (BH_SRC.match(/this\.recordNavigateMount\(/g) ?? []).length === 2)
+check('C59环3：browser-host 不反向 import host-service / 平台包匹配（防循环依赖）',
+  !/from '\.\/host-service'/.test(BH_SRC) && !BH_SRC.includes('resolveMountForUrl('))
+check('C59环3：host-service initHost 注入 setNavigateMountResolver',
+  /host\.setNavigateMountResolver\(\(url\)\s*=>/.test(HS_SRC))
+check('C59环3：host-service 注入回调复用 resolveMountForUrl 与 bundled/local 两处 roots',
+  HS_SRC.includes('resolveMountForUrl(url, [paths.bundledPackagesDir(), paths.localPackagesDir()])?.packageId ?? null'))
+check('C59环3：host-service 导出 hostNavigationMount 并委托 BrowserHost.navigationMount()',
+  HS_SRC.includes('export function hostNavigationMount()') && HS_SRC.includes('.navigationMount()'))
+check('C59环3：host-bridge 导入 hostNavigationMount',
+  /import \{[\s\S]*?hostNavigationMount[\s\S]*?\} from '\.\/host-service'/.test(HB_SRC))
+check('C59环3：host-bridge capabilitiesPayload 追加 navigationMount additive 字段',
+  HB_SRC.includes('mounted: currentMountPayload(),') && HB_SRC.includes('navigationMount: navigationMountPayload()'))
+check('C59环3：真实导航目标 detail.1688.com ⇒ 命中 1688',
+  resolveMountForUrl('https://detail.1688.com/offer/1.html', roots)?.packageId === '1688')
+check('C59环3：真实导航目标 www.douyin.com ⇒ 命中 douyin',
+  resolveMountForUrl('https://www.douyin.com/', roots)?.packageId === 'douyin')
+check('C59环3：真实导航目标 item.taobao.com ⇒ 命中 taobao',
+  resolveMountForUrl('https://item.taobao.com/item.htm?id=1', roots)?.packageId === 'taobao')
+check('C59环3：did-navigate-in-page 主帧 hash 变化（s.taobao.com/#/shop）⇒ 仍命中 taobao',
+  resolveMountForUrl('https://s.taobao.com/#/shop', roots)?.packageId === 'taobao')
+check('C59环3：未申报站点 example.org ⇒ null（不误报）',
+  resolveMountForUrl('https://example.org/', roots) === null)
+check('C59环3：非 http(s)（about:blank）⇒ null（M1 fail-closed）',
+  resolveMountForUrl('about:blank', roots) === null)
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n=== c55 taobao package selftest: ${results.length - failed.length}/${results.length} PASS, FAIL=${failed.length} ===`)

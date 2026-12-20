@@ -90,6 +90,14 @@ let host: BrowserHost | null = null
 export function initHost(win: BrowserWindow, certWarningBaseUrl: string = ''): void {
   // 第十五阶段：按当前激活的店铺 profile 建 partition（默认仍是 `persist:ecclaw-host`）
   host = new BrowserHost(win, getActiveProfile().partition, certWarningBaseUrl, MAIN_WINDOW_KEY)
+  // C59 环 3：把站点匹配注入真实浏览器导航事件流（browser-host 不认识平台包，只收一个纯函数）
+  host.setNavigateMountResolver((url) => {
+    try {
+      return resolveMountForUrl(url, [paths.bundledPackagesDir(), paths.localPackagesDir()])?.packageId ?? null
+    } catch {
+      return null
+    }
+  })
   // C9：主窗口登记进宿主窗口注册表（跨窗广播的收件人之一）
   registerHostWindow(MAIN_WINDOW_KEY, win)
   // 第一百零五阶段：恢复上次的标签页会话（对齐达笔 panel session restore）
@@ -320,6 +328,11 @@ export async function hostRunObserve(
 /** 宿主当前状态（页面信息 + 摆放位置） */
 export function hostStatus(): HostStatus {
   return requireHost().status()
+}
+
+/** C59 环 3：最近一次真实导航事件（did-navigate / did-navigate-in-page 主帧）解析出的挂载包 */
+export function hostNavigationMount(): { tabId: number; url: string; packageId: string | null } | null {
+  return requireHost().navigationMount()
 }
 
 /* ------------------------------------------------------------------

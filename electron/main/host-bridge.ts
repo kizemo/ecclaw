@@ -26,7 +26,8 @@ import {
   hostProfiles,
   hostUseProfile,
   hostWriteOp,
-  hostResolveMount
+  hostResolveMount,
+  hostNavigationMount
 } from './host-service'
 import { listPackages } from './platform-packages'
 import { listDocuments, previewDocument } from './document-preview'
@@ -142,7 +143,17 @@ async function capabilitiesPayload(): Promise<unknown> {
         error: c?.error
       }
     }),
-    mounted: currentMountPayload()
+    mounted: currentMountPayload(),
+    navigationMount: navigationMountPayload()
+  }
+}
+
+/** C59 环 3：真实导航事件流解析出的挂载结果（additive 字段；宿主未初始化 ⇒ null） */
+function navigationMountPayload(): unknown {
+  try {
+    return hostNavigationMount()
+  } catch {
+    return null
   }
 }
 

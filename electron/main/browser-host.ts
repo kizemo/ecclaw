@@ -448,6 +448,14 @@ export class BrowserHost {
   private certExceptions = new CertExceptionStore()
   /** 证书失败待回跳的原始 URL（webContents → 原 URL；警告页显示期间用它对外表示标签 URL） */
   private certPending = new Map<Electron.WebContents, string>()
+  /**
+   * C59 环 3：站点匹配回调（由 host-service 在宿主初始化时注入）。
+   * 浏览器宿主不认识平台包：传进来的只是一个 URL → packageId | null 的纯函数，
+   * 保持 browser-host 不反向 import host-service（防循环依赖）。
+   */
+  private navigateMountResolver: ((url: string) => string | null) | null = null
+  /** C59 环 3：最近一次真实导航事件（did-navigate / did-navigate-in-page 主帧）解析出的挂载结果 */
+  private lastNavigateMount: { tabId: number; url: string; packageId: string | null } | null = null
 
   constructor(
     private owner: BrowserWindow,
@@ -851,6 +859,8 @@ export class BrowserHost {
     wc.on('did-navigate', (_event, navUrl: string) => {
       // 实际导航过的地址 —— 覆盖「打算去的地址」（用户可能又跳去了别处）
       tab.intendedUrl = navUrl
+      // C59 环 3：真实导航到申报站点 ⇒ 解析命中的平台包（未申报站点 ⇒ null，fail-closed）
+      this.recordNavigateMount(tab.id, navUrl)
       // 第一百八十三阶段：换页 → 旧的处罚/风险状态作废（新页加载完再检测）
       if (this.commercePenaltyByTab.delete(tab.id)) this.emitCommercePenalty()
       emit()
@@ -873,7 +883,9 @@ export class BrowserHost {
       }
       tab.navTyped = false
     })
-    wc.on('did-navigate-in-page', () => {
+    wc.on('did-navigate-in-page', (_event, navUrl: string, isMainFrame: boolean) => {
+      // C59 环 3：仅主帧的页内导航（hash / history API）触发站点匹配；子帧不触发
+      if (isMainFrame === true) this.recordNavigateMount(tab.id, navUrl)
       emit()
       this.schedulePersist()
     })
@@ -1215,6 +1227,29 @@ export class BrowserHost {
   /** 宿主当前状态（页面信息 + 摆放位置） */
   status(): { info: HostPageInfo; bounds: HostViewportBounds | null } {
     return { info: this.info(), bounds: this.currentViewport() }
+  }
+
+  /** C59 环 3：注入站点匹配回调（host-service 在宿主初始化时调用） */
+  setNavigateMountResolver(fn: ((url: string) => string | null) | null): void {
+    this.navigateMountResolver = fn
+  }
+
+  /** C59 环 3：最近一次真实导航事件解析出的挂载结果（只读；无导航 / 未注入 ⇒ null） */
+  navigationMount(): { tabId: number; url: string; packageId: string | null } | null {
+    return this.lastNavigateMount
+  }
+
+  /** C59 环 3：真实导航事件 → 站点匹配（回调抛错按未命中处理，不误报） */
+  private recordNavigateMount(tabId: number, url: string): void {
+    const resolver = this.navigateMountResolver
+    if (!resolver) return
+    let packageId: string | null = null
+    try {
+      packageId = resolver(url)
+    } catch {
+      packageId = null
+    }
+    this.lastNavigateMount = { tabId, url, packageId }
   }
 
   /* ------------------------------------------------------------------

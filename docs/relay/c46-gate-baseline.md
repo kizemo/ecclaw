@@ -85,3 +85,31 @@ C46 环 4（`relay-04of04`）在 `phase189` 登记进 `SELF` 后，对 §一 全
 | 13 | 台账 doctor | **`ok findings=0`** | 恒等 ✅ |
 
 **新增套件经跑批器实跑**：`node tools/run-gui-suites.cjs phase189` ⇒ `PASS=39 FAIL=0 SKIP=0`（SELF 族）。**未跑全量 L1**：本链不触发 L1 强制条件，L1 基线仍是 C43 的 **110 / 3418 / 0 / 5**（未重测）。
+
+## 七、C59 环 2 新增断言登记（2026-12-20）
+
+> 链：`relay-chain-20261220-090948` · 环 2（`relay-02of04`）· 写集：`resources/platform-packages/{1688,douyin,ecclaw-observer-demo,ecclaw-writer-demo}/**` · `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件 · `docs/relay/stage-2-c59-inventory.md`
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 47 / 0 | **70 / 0** | **+23** | C59 环 2 Y2：douyin（2 页）/ ecclaw-observer-demo（3 页）/ ecclaw-writer-demo（1 页）按新协议补齐 `docs` 声明与包内站点知识文档；新增断言逐包核 `loadPackageDir(...).ok === true`、无 `page_docs_missing`/`docs_missing`/`docs_empty`、每页 `docsExists && docsBytes > 0`、`readPackageDocFromRoots` 返回非空正文、`resolveMountForUrl` 挂载结果 `docs.length` 与页面数一致；并核 1688 无 `page_docs_missing`、taobao 能力数仍 6 且 docs=3、`example.org` 仍 `null`（fail-closed）、localhost 挂载赢家仍为 `ecclaw-observer-demo`（匹配语义未变） |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 本环未改该文件（匹配语义冻结） |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **70/70 PASS**（环 2 实跑）。
+- 本链新增自测/套件数：**0**（只向既有自测加断言，不新增套件）⇒ L1 套件数基线不变。
+- 台账基线：本链不触发全量 L1 强制条件（环 2 只改 `resources/platform-packages/*` 声明字段与 docs 实体 + 既有自测断言），全量 L1 属环 4。
+
+## 八、C59 环 3 新增断言登记（2026-12-20）
+
+> 链：`relay-chain-20261220-090948` · 环 3（`relay-03of04`）· 写集：`electron/main/browser-host.ts` · `electron/main/host-service.ts` · `electron/main/host-bridge.ts` · `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件 · `docs/relay/stage-3-c59-inventory.md`
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 70 / 0 | **86 / 0** | **+16** | C59 环 3 Y3：站点匹配接进真实浏览器导航事件流。10 条源码级断言核接线（browser-host 暴露 `setNavigateMountResolver`/`navigationMount`；`did-navigate` 调 `recordNavigateMount`；`did-navigate-in-page` 仅 `isMainFrame === true` 触发；`recordNavigateMount` 恰 2 处调用；browser-host 不反向 import host-service / 不调 `resolveMountForUrl`；host-service `initHost` 注入回调且复用 `resolveMountForUrl(url, [bundled, local])`；导出 `hostNavigationMount`；host-bridge 导入并追加 `navigationMount` additive 字段）；6 条功能断言核导航目标解析（1688 / douyin / taobao / 主帧 hash `s.taobao.com/#/shop` 命中 taobao / `example.org` ⇒ null / `about:blank` ⇒ null） |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 本环未改该文件（匹配语义冻结） |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **86/86 PASS**（环 3 实跑）。
+- 本链新增自测/套件数：**0**（只向既有自测加断言，不新增套件）⇒ L1 套件数基线不变。
+- 本环实跑：`pnpm typecheck` RC=0 · `pnpm build` RC=0 · 宿主 MCP 工具数 **27**（`resources/mcp/host-server.mjs` tool 定义 27 条；本环未改工具注册面）· 未改 `electron/main/mcp-bridge.ts`。
+- 全量 L1 属环 4。
+
