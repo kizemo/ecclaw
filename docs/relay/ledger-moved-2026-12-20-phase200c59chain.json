@@ -1,0 +1,104 @@
+{
+  "goal": "TARGET_C59=在 ecclaw 内推进平台包体系扩面，先取证后有改动、不改既有口径：① 一手普查五个内置平台包（1688 / douyin / ecclaw-observer-demo / ecclaw-writer-demo / taobao）相对新协议（platform-package protocol/loader 校验口径）的缺口，并核站点匹配当前只落在 host 侧调用点、未进入真实浏览器导航事件流的现状，产出逐包缺口清单与最小设计；② 按新协议补齐 1688 / douyin / 两个示例包的声明字段与包内站点知识文档，使 loader 校验通过、每个声明的 docs 路径有可读实体、既有 taobao 包与匹配语义不退化；③ 把站点匹配接进真实浏览器导航事件流（did-navigate / did-navigate-in-page），使真实导航到申报站点能命中对应包、未申报站点不误报，不新增第二个 MCP server、宿主 MCP 工具数恒 27；④ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "plan_doc": "docs\\plan-relay-c59.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261220-090948",
+  "chain_tag": "1220-0909",
+  "initiator_session": "mvs_a2984a3df9dd421d81d40efaa000384d",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-20T09:09:49.150396+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "TARGET_C59=在 ecclaw 内推进平台包体系扩面，先取证后有改动、不改既有口径：① 一手普查五个内置平台包（1688 / douyin / ecclaw-observer-demo / ecclaw-writer-demo / taobao）相对新协议（platform-package protocol/loader 校验口径）的缺口，并核站点匹配当前只落在 host 侧调用点、未进入真实浏览器导航事件流的现状，产出逐包缺口清单与最小设计；② 按新协议补齐 1688 / douyin / 两个示例包的声明字段与包内站点知识文档，使 loader 校验通过、每个声明的 docs 路径有可读实体、既有 taobao 包与匹配语义不退化；③ 把站点匹配接进真实浏览器导航事件流（did-navigate / did-navigate-in-page），使真实导航到申报站点能命中对应包、未申报站点不误报，不新增第二个 MCP server、宿主 MCP 工具数恒 27；④ 变更只落各环声明写集、链内零 git 写、零文件删除、零新增依赖、门禁四表旧断言全 PASS、全量 L1 的 SKIP 5 与非额度型红=0 口径不退化（额度型红允许），本链若新增套件或断言须逐条登记新基线与增量理由。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3.1-Flash",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "1cfd5850-33e8-411f-91e3-6e6a5b039998",
+    "2ec6a50a-a986-4d5a-ba8b-cb8b098000f2",
+    "5f5bdff9-8b8f-42d8-b93c-08d11b8eb7df"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 scope inventory",
+      "deliverable": "docs/relay/stage-1-c59-inventory.md",
+      "acceptance": "Y1: first-hand inventory of five platform packages vs protocol/loader plus navigation event stream gap; per-package gap list and minimal design for Y2/Y3; zero product code change",
+      "session_id": "1cfd5850-33e8-411f-91e3-6e6a5b039998",
+      "status": "done",
+      "finished_at": "2026-12-20T09:18:17.0425896+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 platform packages per protocol",
+      "deliverable": "docs/relay/stage-2-c59-inventory.md",
+      "acceptance": "Y2: complete 1688/douyin/ecclaw-observer-demo/ecclaw-writer-demo declared docs fields and in-package site knowledge docs per protocol; loader ok=true, every declared docs path readable; taobao and existing match semantics unchanged; new assertions registered",
+      "status": "done",
+      "finished_at": "2026-12-20T09:23:43.7387358+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 site match navigation wiring",
+      "deliverable": "docs/relay/stage-3-c59-inventory.md",
+      "acceptance": "Y3: wire site matching into real browser navigation event stream (did-navigate / did-navigate-in-page), declared sites match their package, undeclared sites do not false-positive, no second MCP server, host MCP tools stay 27, new assertions registered",
+      "session_id": "5f5bdff9-8b8f-42d8-b93c-08d11b8eb7df",
+      "status": "done",
+      "finished_at": "2026-12-20T09:27:38.7023132+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 verification closeout",
+      "deliverable": "docs/relay/stage-4-c59-inventory.md",
+      "acceptance": "Y4: gate four tables old assertions all PASS; full L1 suite/assertion counts not regressed (112 suites / 3514 / SKIP 5), non-quota red=0; typecheck/build RC=0; host MCP tools 27; new assertions registered; zero git write, zero file deletion",
+      "model": "DeepSeek-Flash",
+      "finished_at": "2026-12-20T09:57:00+08:00",
+      "verdict": "Y4 established (all criteria met). Gate four tables + wiring all green and equal to baseline: guard 46/46, capture .cjs 237/0, capture .ps1 215/0 (run alone, not concurrent with L1), ps-decode 35/0, wiring action=ok checks=12; runner family fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. Full L1 one round: 112 suites / 3514 assertions / 3499 PASS / 10 FAIL / 5 SKIP, structurally equal to the C58 baseline (112/3514/SKIP 5); ZERO 0 / missing-segment 0 / exempt 0 / SKIP_HEAVY 0; the 10 reds are 100% provider monthly-quota 429 (aliyun-maas/qwen3.8-max; log: status=429, 'Your token-plan 1-month quota has been exhausted. The quota will reset at 12-26 16:00:00 UTC.' => 2026-12-27 00:00 +08:00) in agent-guard-e2e.cjs (2/5) and agent-two-stage-e2e.cjs (3/5) => non-quota red = 0. pnpm typecheck RC=0; pnpm build RC=0; host MCP tools 27; no second MCP server. New assertions registered in docs/relay/c46-gate-baseline.md sections 7 and 8: taobao-package.selftest.mjs 47 -> 70 -> 86 (+23 Y2, +16 Y3), site-match.selftest.mjs 67 -> 67 (frozen), full L1 baseline unchanged 112/3514/SKIP 5 (new assertions live in product-side selftests, not in tools/suites). Chain-tail sampling: ports 8897/8898/9223/9231/9233/9238/9249 LISTEN all 0; electron 0; fixture node processes 0; own attempt a-20261220-092835-0c1cf44b closed as finished => SPAWN_INFLIGHT none stage=4; lock released => LOCK_FREE. Zero git write, zero file deletion, zero new dependencies, zero product code change in this ring (write set = docs/relay/stage-4-c59-inventory.md + this patch); docs/AGENT-RELAY.md / docs/RELAY-ADAPTATION.md / docs/relay/*.ps1 byte-unchanged. LAST STAGE (stage 4 == max_stages 4): no next prompt copy, no next link, next_session_id cleared, status=done. Open items handed to human: commit/push; rerun full L1 after the 2026-12-27 00:00 +08:00 quota reset to flip the literal 0 FAIL; move-archive the live ledger to free the chain slot; out-of-chain items (demo two-segment action ids and 1688/douyin tools form; localhost writer-demo shadowed by ecclaw-observer-demo at equal priority, semantics frozen and recorded only); real Electron navigation demo not run (pure node wiring/parse surface covered in ring 3). Deliverable: docs/relay/stage-4-c59-inventory.md.",
+      "status": "done"
+    }
+  ],
+  "notes": [
+    "C59 chain bootstrapped by start-relay.ps1 (exit 0, chain_id relay-chain-20261220-090948, chain_tag 1220-0909, max_stages 4). Activating session edits before ring 1: (1) prompt artifact names rewritten to docs/relay/stage-1-c59-inventory.md (2 occurrences) and docs/relay/stage-2-c59-inventory.md (1 occurrence); completion rule untouched. (2) launcher chain_session_id 1cfd5850-33e8-411f-91e3-6e6a5b039998 kept as ring 1 session id (prompt RELAY_SESSION_ID and ledger next_session_id). (3) ledger ledger_docs bootstrap field hand-edited to docs/relay/stage-1-c59-inventory.md before this patch. C58 terminal ledger was move-archived to docs/relay/ledger-moved-2026-12-19-phase199c58chain.json (status=done); HEAD == origin/main == 7bd0c0d; tracked tree clean. Model aligned: DeepSeek-Flash under provider MiniMax M-Plan (weekly quota, providerId dbe517a4-0796-471e-be83-d7c9e2805eba). Target: platform package system expansion (complete 1688/douyin/demo packages per new protocol + wire site matching into the real browser navigation event stream); verdict criteria Y1-Y4 in docs/plan-relay-c59.md. Candidate B3 and 4 rings auto-selected under standing delegation; user instruction: draft a new plan doc, then start the chain.",
+    "C59 stage 4 (relay-04of04, session 5e8dd4da-fa0a-4564-af14-f583ef40e74f) closed: Y4 established, chain closed as done. Full L1 one round = 112 suites / 3514 assertions / 3499 PASS / 10 FAIL / 5 SKIP, equal to C58 baseline (112/3514/SKIP 5); structural checks ZERO 0 / missing-segment 0 / exempt 0 / SKIP_HEAVY 0; 10 reds are 100% quota-type 429 (aliyun-maas/qwen3.8-max monthly quota; log raw text: status=429, 'Your token-plan 1-month quota has been exhausted. The quota will reset at 12-26 16:00:00 UTC.' => 2026-12-27 00:00 +08:00) in agent-guard-e2e.cjs (2/5) and agent-two-stage-e2e.cjs (3/5) => non-quota red = 0. Gate tables: guard 46/46, capture .cjs 237/0, capture .ps1 215/0 (run alone, not concurrent with L1), ps-decode 35/0, wiring WIRING_CHECK action=ok checks=12; fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. pnpm typecheck RC=0, pnpm build RC=0, host MCP tools 27, no second MCP server. New assertions registered in c46-gate-baseline.md sections 7 and 8: taobao-package.selftest.mjs 47->70 (+23, ring 2) ->86 (+16, ring 3); site-match 67 unchanged; full L1 baseline unchanged. Chain-tail: ports 8897/8898/9223/9231/9233/9238/9249 all 0, electron 0, fixture node processes 0, attempt a-20261220-092835-0c1cf44b finished => SPAWN_INFLIGHT none stage=4, lock released => LOCK_FREE. Zero git write, zero file deletion, zero new dependencies, zero product change in ring 4. LAST STAGE: no next link, next_session_id cleared, status=done. Open items for human: commit/push; rerun full L1 after 2026-12-27 00:00 +08:00 quota reset for literal 0 FAIL; move-archive live ledger to free chain slot; out-of-chain items (demo two-segment action ids / 1688-douyin tools form; localhost writer-demo shadowed at equal priority, semantics frozen); real Electron navigation demo not run. Deliverable: docs/relay/stage-4-c59-inventory.md."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c59-inventory.md",
+    "docs\\relay\\stage-2-c59-inventory.md",
+    "docs\\relay\\stage-3-c59-inventory.md",
+    "docs\\relay\\stage-4-c59-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-20T10:22:24.2966904+08:00"
+}

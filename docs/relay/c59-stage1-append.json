@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 scope inventory",
+    "deliverable": "docs/relay/stage-1-c59-inventory.md",
+    "acceptance": "Y1: first-hand inventory of five platform packages vs protocol/loader plus navigation event stream gap; per-package gap list and minimal design for Y2/Y3; zero product code change"
+  }
+}

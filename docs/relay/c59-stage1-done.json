@@ -1,0 +1,11 @@
+{
+  "stage_done": 1,
+  "bump_current_stage": true,
+  "next_session_id": "2ec6a50a-a986-4d5a-ba8b-cb8b098000f2",
+  "append_stage": {
+    "id": 2,
+    "title": "stage 2 platform packages per protocol",
+    "deliverable": "docs/relay/stage-2-c59-inventory.md",
+    "acceptance": "Y2: complete 1688/douyin/ecclaw-observer-demo/ecclaw-writer-demo declared docs fields and in-package site knowledge docs per protocol; loader ok=true, every declared docs path readable; taobao and existing match semantics unchanged; new assertions registered"
+  }
+}
