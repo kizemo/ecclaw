@@ -2,11 +2,14 @@
 // 期间渲染进程弹确认卡片 → 脚本点「允许」→ 页面真的被点。
 // 用法: node agent-guard-e2e.cjs
 const { spawn } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
+const SP = require('../lib/suite-paths.cjs')
+const { startStubLlm, writeStubConfig } = require('../lib/stub-llm.cjs')
 
 const CDP = 'http://127.0.0.1:' + (process.env.ECCLAW_CDP_PORT || '9223')
-const STATE = require('node:path').join(require('../lib/suite-paths.cjs').USERDATA, 'openclaw', '.openclaw')
-const ROOT = require('node:path').join(require('../lib/suite-paths.cjs').USERDATA, 'openclaw')
+const STATE = path.join(SP.USERDATA, 'openclaw', '.openclaw')
+const ROOT = path.join(SP.USERDATA, 'openclaw')
 const REPO = path.join(__dirname, '..', '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -82,6 +85,10 @@ async function main() {
   }
   const before = await (await fetch('http://127.0.0.1:8897/api/writer/stats')).json()
 
+  // 不再依赖外部 provider 额度（aliyun-maas 30 天 quota 429）：用本地桩模型驱动同一条链路。
+  const stub = await startStubLlm({ mode: 'guard' })
+  const stubCfg = writeStubConfig(fs, path, STATE, SP.TMP, stub.port)
+
   const child = spawn(
     process.execPath,
     [`${REPO}/node_modules/openclaw/openclaw.mjs`, 'agent', '--local', '--json', '--message', MESSAGE,
@@ -93,7 +100,7 @@ async function main() {
         HOME: ROOT,
         USERPROFILE: ROOT,
         OPENCLAW_STATE_DIR: STATE,
-        OPENCLAW_CONFIG_PATH: `${STATE}/openclaw.json`,
+        OPENCLAW_CONFIG_PATH: stubCfg.configPath,
         ECCLAW_DESKTOP: '1'
       }
     }
@@ -179,6 +186,8 @@ async function main() {
 
   // WebSocket 不关 + 成功路径不 exit → Node 事件循环不退出 → 套件永久挂死（实测卡了 15 分钟）
   try { ws.close() } catch { /* 已断开 */ }
+  try { stubCfg.cleanup() } catch { /* 已删 */ }
+  try { await stub.close() } catch { /* 已关闭 */ }
   process.exit(nFail ? 1 : 0)
 }
 
