@@ -113,3 +113,36 @@ C46 环 4（`relay-04of04`）在 `phase189` 登记进 `SELF` 后，对 §一 全
 - 本环实跑：`pnpm typecheck` RC=0 · `pnpm build` RC=0 · 宿主 MCP 工具数 **27**（`resources/mcp/host-server.mjs` tool 定义 27 条；本环未改工具注册面）· 未改 `electron/main/mcp-bridge.ts`。
 - 全量 L1 属环 4。
 
+## 九、C59 开放项 4 新增断言登记（2026-12-20，普通会话）
+
+> 写集：`resources/platform-packages/ecclaw-observer-demo/{manifest.json,runtime.cjs,docs/ecclaw/observer-demo/*.md}` · `resources/platform-packages/ecclaw-writer-demo/{manifest.json,runtime.cjs,docs/ecclaw/writer-demo/writer.md}` · `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件 · `handoff-ecclaw-relay-c59-openitem4-2026-12-20.md`。零 git 写 · 零产品 TS 改动 · 零新增依赖。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 86 / 0 | **98 / 0** | **+12** | C59 开放项 4：demo 两包能力 id 规范化 —— observer-demo `ecclaw-observer-demo.echo` → `ecclaw-observer-demo.observe.echo`（6 条：manifest actions 等值、三段正则、runtime 键与 manifest 一致、echo 动作可调用回显、loader ok 无 capability_id_invalid、挂载能力表含新 id 不含旧两段 id）；writer-demo 4 个动作 `ecclaw-writer-demo.{click,scroll,intercept,navigate}` → `ecclaw-writer-demo.write.{click,scroll,intercept,navigate}`（6 条：manifest actions 等值、三段正则、runtime 键与 manifest 一致、4 个处理器均为函数、loader ok、挂载能力表等值） |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 匹配语义冻结，未改该文件 |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **98/98 PASS**；`site-match.selftest.mjs` 实测 **67/67 PASS**。
+- 范围登记：1688 / douyin 为 `tools[]+execute` 形态（manifest 无 `pages[].actions` 声明面），**未动**；localhost 上 writer-demo 被同优先级 observer-demo 遮蔽的匹配语义**未动**。
+- 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（纯 JSON/CJS/MD/mjs 改动，不触发 L1 强制条件）。
+
+## 十、C59 开放项 2 提前消除（2026-12-20，普通会话）：额度型红改由本地桩 LLM 驱动
+
+> 写集：`tools/lib/stub-llm.cjs`（新增）· `tools/suites/agent-guard-e2e.cjs` · `tools/suites/agent-two-stage-e2e.cjs` · 本文件 · `handoff-ecclaw-relay-c59-quotafree-2026-12-20.md`。零 git 写 · 零新增依赖 · 零产品 TS 改动 · 宿主 MCP 工具数仍 27。
+
+- 背景：2026-12-27 00:00 +08:00 前的 10 条额度型红（`agent-guard-e2e.cjs` 7 条断言中 5 条、`agent-two-stage-e2e.cjs` 8 条断言中 5 条）源于 `aliyun-maas/qwen3.8-max` 月度额度 429；用户已要求不等额度恢复、立刻执行。
+- 改动：新增 `tools/lib/stub-llm.cjs`（仅监听 127.0.0.1 的 OpenAI chat-completions 兼容桩，按脚本发 `ecclaw_click` / `ecclaw_approval_status` 调用，支持 SSE 与 JSON）；`writeStubConfig` 生成临时 openclaw 配置，只写桩 provider（不复制真实 provider / apiKey），显式 `tools.toolSearch: false`（openclaw 2026.10.9 默认开启 Tool Search 会把 MCP 工具藏在 `tool_search` 目录后，桩看不到 `ecclaw_click`）；两个 e2e 套件改用临时配置启动 openclaw，结束清理。被验证链路不变（openclaw agent → MCP 桥 → 宿主审批卡片 / 两段式状态 → 真实点击）。
+- 断言数不变：`agent-guard-e2e.cjs` 7 · `agent-two-stage-e2e.cjs` 8，全量 L1 基线 112 套 / 3514 断言 / SKIP 5 不变。
+- 实测（run dir `C:\Temp\ecclaw-verify\runs\2026-12-20T09-28-29-090Z-555400`，全量 `node tools/run-gui-suites.cjs`，RC=0）：**112 套 / 3509 PASS / 0 FAIL / 5 SKIP**；`agent-guard-e2e.cjs` 7 PASS / 0 FAIL；`agent-two-stage-e2e.cjs` 8 PASS / 0 FAIL；`ZERO 0 / 缺段 0 / 豁免 0 / SKIP_HEAVY 0`。⇒ 原 10 条额度型红全部转 PASS，字面 0 FAIL 于 2026-12-20 提前达成，不再需要 2026-12-27 复跑。
+- 环境：跑前/跑后端口 8897/8898/9223/9238 LISTEN=0 · electron=0；临时桩配置由套件 `cleanup()` 清除（`C:\Temp\ecclaw-verify\openclaw-stub-config-468092.json` 为中途停任务残留，已清空为 `{}`，无密钥内容）。
+- 定时任务 `self-4b1d4be0b7d900ed52d08203a3c9a698` 已按用户指令删除；绑定会话 `mvs_a2984a3df9dd421d81d40efaa000384d`（`ecclaw C59C`）已归档。
+
+## 十一、旧契约 tools[]+execute 动作执行补齐（2026-12-20，普通会话）
+
+> 写集：`electron/main/platform-actions.ts`（runner 增加 `tools[]`/`execute` 回退）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件。零 git 写 · 零新增依赖 · 宿主 MCP 工具数仍 27 · 零新套件。
+
+- 背景：`1688` / `douyin` 走 ecclaw 旧契约 `{ manifest, tools[], execute() }`。能力目录探测（`platform-runtime.ts`）能把工具列出来（生成的技能文档也有「工具（ecclaw 契约 tools[]）」一节），但动作执行器 `platform-actions.ts` 的 runner 只查 `pages[].actions` / `automationActions`，导致经 `ecclaw_run_action` 调用这两个包声明的工具一律报「未找到动作」。
+- 改动：runner 在未找到页面动作处理器时，若 `pkg.tools` 声明了 `spec.target` 且 `pkg.execute` 是函数，则调用 `pkg.execute(target, payload)` 并返回其值；未声明的工具名仍报「未找到动作」。**不改** 1688/douyin 的工具名与 manifest（保持旧契约原样；开放项 3 的命名规范化仍待用户裁决）。
+- 断言：`taobao-package.selftest.mjs` 98/0 → **104/0**（+6）：1688 search 工具经 runner 返回结果；1688 detail 缺 offerId 错误透传；douyin list 工具默认 days=30；douyin stats 工具返回 videoId；1688 未声明工具名仍报未找到动作；taobao 未声明能力仍报未找到动作（pages 路径不退化）。
+- 实测：`node electron/main/platform-package/taobao-package.selftest.mjs` **104/104 PASS**；`site-match.selftest.mjs` **67/67 PASS**；本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（单文件 TS 回退 + 既有自测加断言，不触发 L1 强制条件）。
+

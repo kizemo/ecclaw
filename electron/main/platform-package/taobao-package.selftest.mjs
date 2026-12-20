@@ -260,6 +260,144 @@ check('C59环3：未申报站点 example.org ⇒ null（不误报）',
 check('C59环3：非 http(s)（about:blank）⇒ null（M1 fail-closed）',
   resolveMountForUrl('about:blank', roots) === null)
 
+/* ---------------- C59 开放项 4：demo 两包能力 id 规范化（点分三段 + manifest 声明） ---------------- */
+const OBS_DEMO = path.join(BUNDLED, 'ecclaw-observer-demo')
+const WRITER_DEMO = path.join(BUNDLED, 'ecclaw-writer-demo')
+const obsManifest = JSON.parse(fs.readFileSync(path.join(OBS_DEMO, 'manifest.json'), 'utf8'))
+const writerManifest = JSON.parse(fs.readFileSync(path.join(WRITER_DEMO, 'manifest.json'), 'utf8'))
+const obsRuntime = require(path.join(OBS_DEMO, 'runtime.cjs'))
+const writerRuntime = require(path.join(WRITER_DEMO, 'runtime.cjs'))
+const OBS_ACTIONS = ['ecclaw-observer-demo.observe.echo']
+const WRITER_ACTIONS = [
+  'ecclaw-writer-demo.write.click',
+  'ecclaw-writer-demo.write.scroll',
+  'ecclaw-writer-demo.write.intercept',
+  'ecclaw-writer-demo.write.navigate'
+]
+const obsPage = obsManifest.pages.find((p) => p.id === 'builtin:ecclaw-observer-demo')
+eq('C59开放4：observer-demo manifest demo 页 actions = [observe.echo]', obsPage?.actions, OBS_ACTIONS)
+check('C59开放4：observer-demo manifest 能力 id 三段合规', OBS_ACTIONS.every((id) => CAPABILITY_ID_RE.test(id)))
+eq('C59开放4：observer-demo runtime actions 键与 manifest 一致', Object.keys(obsRuntime.pages[0].actions), OBS_ACTIONS)
+const obsEcho = await obsRuntime.pages[0].actions['ecclaw-observer-demo.observe.echo']({
+  url: 'http://127.0.0.1:8897/demo',
+  title: 't',
+  tabId: 7,
+  pageIdentity: 'p'
+})
+eq('C59开放4：observer-demo echo 动作可调用并原样回显', obsEcho, {
+  url: 'http://127.0.0.1:8897/demo',
+  title: 't',
+  tabId: 7,
+  pageIdentity: 'p'
+})
+const obsPkgC59 = loadPackageDir(OBS_DEMO)
+check('C59开放4：observer-demo loader ok 且无 capability_id_invalid',
+  obsPkgC59?.ok === true && !(obsPkgC59?.issues ?? []).some((i) => i.code === 'capability_id_invalid'),
+  obsPkgC59 ? obsPkgC59.issues.map((i) => `${i.code}/${i.severity}`).join(',') || 'no-issues' : 'null')
+const obsMountC59 = resolveMountForUrl('http://127.0.0.1:8897/demo', roots)
+const obsCapsC59 = obsMountC59?.packages?.[0]?.capabilities ?? []
+check('C59开放4：observer-demo 挂载能力表含 observe.echo 且不含旧两段 id',
+  obsMountC59?.packageId === 'ecclaw-observer-demo' &&
+    obsCapsC59.includes('ecclaw-observer-demo.observe.echo') &&
+    !obsCapsC59.includes('ecclaw-observer-demo.echo'),
+  JSON.stringify(obsCapsC59))
+
+const writerPageC59 = writerManifest.pages.find((p) => p.id === 'builtin:ecclaw-writer-demo')
+eq('C59开放4：writer-demo manifest writer 页 actions = 四个 write 动作', writerPageC59?.actions, WRITER_ACTIONS)
+check('C59开放4：writer-demo manifest 能力 id 三段合规', WRITER_ACTIONS.every((id) => CAPABILITY_ID_RE.test(id)))
+eq('C59开放4：writer-demo runtime actions 键与 manifest 一致', Object.keys(writerRuntime.pages[0].actions), WRITER_ACTIONS)
+check('C59开放4：writer-demo 四个动作处理器均为函数',
+  WRITER_ACTIONS.every((id) => typeof writerRuntime.pages[0].actions[id] === 'function'))
+const writerPkgC59 = loadPackageDir(WRITER_DEMO)
+check('C59开放4：writer-demo loader ok 且无 capability_id_invalid',
+  writerPkgC59?.ok === true && !(writerPkgC59?.issues ?? []).some((i) => i.code === 'capability_id_invalid'),
+  writerPkgC59 ? writerPkgC59.issues.map((i) => `${i.code}/${i.severity}`).join(',') || 'no-issues' : 'null')
+const writerMountCapsC59 =
+  resolveMountForUrl('http://127.0.0.1:8897/writer', roots)?.packages.find((p) => p.packageId === 'ecclaw-writer-demo')
+    ?.capabilities ?? []
+check('C59开放4：writer-demo 挂载能力表 = 四个 write 动作（不含旧两段 id）',
+  JSON.stringify([...writerMountCapsC59].sort()) === JSON.stringify([...WRITER_ACTIONS].sort()),
+  JSON.stringify(writerMountCapsC59))
+
+/* ---------------- 旧契约 tools[]+execute 动作执行（1688 / douyin） ---------------- */
+const { runPageAction } = await import('../platform-actions.ts')
+const stubHost = {
+  info: () => ({ tabId: 1, url: '', title: '' }),
+  enableNetworkCapture: async () => {},
+  eval: async () => {
+    throw new Error('stub host 不支持 eval')
+  },
+  runOp: async () => {
+    throw new Error('stub host 不支持 op')
+  }
+}
+const r1688Search = await runPageAction(
+  path.join(BUNDLED, '1688', 'runtime.cjs'),
+  'alibaba_1688_search_products',
+  { keyword: '充电宝', page: 2 },
+  stubHost
+)
+check(
+  '旧契约执行：1688 search 工具经 runner 返回结果',
+  r1688Search.ok === true && JSON.stringify(r1688Search.value) === JSON.stringify({ keyword: '充电宝', page: 2 }),
+  `${r1688Search.ok}:${JSON.stringify(r1688Search.value)}`
+)
+const r1688Detail = await runPageAction(
+  path.join(BUNDLED, '1688', 'runtime.cjs'),
+  'alibaba_1688_get_supply_detail',
+  {},
+  stubHost
+)
+check(
+  '旧契约执行：1688 detail 缺 offerId 时错误透传',
+  r1688Detail.ok === false && String(r1688Detail.error).includes('offerId 不能为空'),
+  String(r1688Detail.error)
+)
+const rDouyinList = await runPageAction(
+  path.join(BUNDLED, 'douyin', 'runtime.cjs'),
+  'douyin_list_videos',
+  {},
+  stubHost
+)
+check(
+  '旧契约执行：douyin list 工具默认 days=30',
+  rDouyinList.ok === true && JSON.stringify(rDouyinList.value) === JSON.stringify({ days: 30 }),
+  `${rDouyinList.ok}:${JSON.stringify(rDouyinList.value)}`
+)
+const rDouyinStats = await runPageAction(
+  path.join(BUNDLED, 'douyin', 'runtime.cjs'),
+  'douyin_get_video_stats',
+  { videoId: 'v-001' },
+  stubHost
+)
+check(
+  '旧契约执行：douyin stats 工具返回 videoId',
+  rDouyinStats.ok === true && JSON.stringify(rDouyinStats.value) === JSON.stringify({ videoId: 'v-001' }),
+  `${rDouyinStats.ok}:${JSON.stringify(rDouyinStats.value)}`
+)
+const r1688Unknown = await runPageAction(
+  path.join(BUNDLED, '1688', 'runtime.cjs'),
+  'alibaba_1688_not_declared',
+  {},
+  stubHost
+)
+check(
+  '旧契约执行：1688 未声明工具名仍报未找到动作',
+  r1688Unknown.ok === false && String(r1688Unknown.error).includes('未找到动作：alibaba_1688_not_declared'),
+  String(r1688Unknown.error)
+)
+const rTaobaoUnknown = await runPageAction(
+  path.join(BUNDLED, 'taobao', 'runtime.cjs'),
+  'taobao.unknown.action',
+  {},
+  stubHost
+)
+check(
+  '旧契约执行：taobao 未声明能力仍报未找到动作（pages 路径不退化）',
+  rTaobaoUnknown.ok === false && String(rTaobaoUnknown.error).includes('未找到动作：taobao.unknown.action'),
+  String(rTaobaoUnknown.error)
+)
+
 const failed = results.filter((r) => !r.ok)
 console.log(`\n=== c55 taobao package selftest: ${results.length - failed.length}/${results.length} PASS, FAIL=${failed.length} ===`)
 process.exit(failed.length === 0 ? 0 : 1)
