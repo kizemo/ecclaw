@@ -5121,3 +5121,63 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - 环 3：门禁四表等值（46/46 · 237/0 · 35/0 · wiring ok 12）；**全量 L1 = 112 套 / 3512 断言 / SKIP 5 三项等值**；剩余 10 条 FAIL **全为 provider 月度额度型红 ⇒ 非额度型红 = 0**。
 - 环 4 在飞（session `703ad71d…`）：Y2/Y6/Y7 取样 + 台账写 status=done。
 - 人工项：git commit/push · 12-27 额度窗后复跑 L1 翻 Y5 字面判词 · 三件链前遗留 untracked 不提交不删。
+
+### 17:54 C53 链收官（终态 `done` · Y1–Y7 全成立 · 第一百九十五阶段）
+
+- **链**：`relay-chain-20261218-103845`（4 环 · 模型 `MiniMax-M3.1-Flash`）**四环全 done**；台账 `status=done` · `current_stage=5`/`max_stages=4` · notes 9 · sessions 4 · 终态 sha `3FEDC175…`；产物 `docs/relay/stage-{1,2,3,4}-c53-inventory.md`（链专属名，历史归档件未碰）。
+- **判据**：**Y1–Y7 全成立**（判据总表见 `docs/relay/stage-4-c53-inventory.md` §1）。要点：Y1 = 四环 prompt 标记恰好 1 次且**零手改**（**第一条「起链 prompt 零手改标记」的链** —— 启动器 `start-relay.ps1:874` 前导空格链外已修）+ 每环 wiring `action=ok checks=12`；Y2 = **15/15 断言脆弱**（产品缺陷 0 / 夹具缺陷 0 / 额度型红 0；C52 两个旧假设证伪）；Y3 = 三套件 **69/44/16 全 0 FAIL** + 全量 **112 套 / 3512 / SKIP 5** 三项等值（零增删断言）；Y4 = 门禁四表 **46/46 · 237/0 · 35/0 · checks=12**；Y5 = 剩余 **10 条 FAIL 全为 provider 月度额度型红 ⇒ 非额度型红 = 0**；Y6 = 零产品码改动 + 零 git 写 + 写集纪律；Y7 = 台账四笔 patch + 锁释放 + 四产物齐。
+- **两条机制（可复用）**：① 宿主 `scanDiskEvents()` **先扫全盘再按 `packageId` 过滤**（实测 **3116 ms** / 45 文件 / 13228 行 / 12751 事件 / 33 数据日）> 套件固定等待 ⇒ 修法是**轮询 DOM ≤30 s**，**不是**把 sleep 调大（汇总耗时随事件总量线性增长，加常数只是把同一个坑推后）；phase3m 按小时切换必须等 hint 含「按小时」防读旧 hint。② `ecclaw_event_replay(kinds=[page], limit=2000)` 被 3607 条 page 事件饱和且取 seq **最小**前 N ⇒ 尾部是旧事件 ⇒ 改用 B1 已有的 `events_since` **seq 增量**取最高 seq。
+- **收官侧实测（17:54 回卷后复采）**：四阶段 `inflight-check` 全 `SPAWN_INFLIGHT none` · 锁 `LOCK_FREE` · 8897/8898 无监听 · electron main = 0 · 独立复跑 `node tools/relay-wiring-check.cjs` = **`action=ok checks=12`**。
+- **未提交的 tracked 改动**（人工 commit 用）：`README.md`（含本次 §5.202 与 §8）+ `tools/suites/phase3{m,o,t}-e2e.cjs`（环 2 的修复 30/12 · 14/5 · 6/1）；链产物已在 `0c8c1a4` 提交但**未 push**（ahead 1）。
+- **交人工**：① 逐文件点名 `git add`（**禁** `-A` / `.`）+ `git commit`（**push 不在本轮授权内**）；② **2026-12-27 00:00 +08:00 后**复跑全量 L1 翻 Y5 字面「0 FAIL」判词；③ 终态台账 `docs/relay.json` **move** 归档腾起链位（**move 不是 copy**，否则下一链 `start-relay.ps1` exit 3）；④ 三件链前遗留 untracked（`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`）不提交不删；⑤ 链外开放项：夹具与宿主日归档同名副作用 · 跑批器 preflight 端口归属缺陷（`tools/run-gui-suites.cjs` 禁写 ⇒ 只报告不修）。
+
+## 第一百九十六阶段（2026-12-18 · 接力 C54 链起链）：C54 链外三缺陷治理链起链 ✅ 环 1 在飞（chain relay-chain-20261218-183916 · max_stages 5 · Y1–Y8 判据 · 计划文 docs/plan-relay-c54.md）
+
+## 第一百九十七阶段（2026-12-18 · C54 链收官）：三链外缺陷治本完成 ✅ Y1–Y8 全成立（chain relay-chain-20261218-183916 · 5 环全 done · status=done · 判词见 docs/relay/stage-5-c54-inventory.md）
+
+## 第一百九十八阶段（2026-12-18 22:52 · C54 链外人工项）：终态台账 move 归档腾位 ✅ 起链位已腾空
+
+- **台账归档（已完成）**：`docs/relay.json`（终态 `status=done` · `current_stage=6/5` · `blocked_on` 空）**move**（非 copy）到 `docs/relay/ledger-moved-2026-12-18-phase195c54chain.json`，sha256 **`F2B7AE005D4A6B8C15D72E67DA8A76E259E66E2639A9546D4DA7A26B29486CD3` 前后不变**（30 340 B）⇒ 活台账不存在 ⇒ 启动器命中 `OK ledger_absent … (will bootstrap)`（`start-relay.ps1:581-582`）⇒ **起链位已腾空**（否则下条链 `chain_exhausted` exit 3）。命名先例同款：C53 `ledger-moved-2026-12-18-phase195c53chain.json`。
+- **commit / push 已获用户在本会话明令后执行**：提交 **`b50abf6`**（28 文件 +1740/−233，逐文件点名 `git add`，**未含** `README.md` / `task.md` / 三份 plan-relay）⇒ 已 push（`1ff0e6f..b50abf6` → origin/main）。**未删任何文件**（仓内现存 untracked 一律保留，链前遗留三件仍不提交不删）。
+- **待提交清单已盘好（逐文件点名，禁 `git add -A` / `.`）**：
+  - 写集产品文件（**5**，非 4）：`electron/main/host-events.ts` · `tools/fixture-guard.cjs` · `tools/run-gui-suites.cjs` · `tools/lib/p3m-fixture.cjs` · `tools/fixtures/p3m-fixture-meta.json`
+  - C53 遗留套件（3）：`tools/suites/phase3m-e2e.cjs` · `tools/suites/phase3o-e2e.cjs` · `tools/suites/phase3t-e2e.cjs`
+  - 链产物（5）：`docs/relay/stage-{1..5}-c54-inventory.md`
+  - 台账 patch（13）：`docs/relay/c54-*.json`（bootstrap · next-session · stage1-append/done/session · stage2-a/b · stage3 · stage4-a · stage5-a/b/c/d）
+  - 台账归档件（本轮新增）：`docs/relay/ledger-moved-2026-12-18-phase195c54chain.json`（git 视角为 `docs/relay.json` 的 rename）
+  - **需裁决是否同批**：链外激活会话改的 `README.md`（+37/−1）· `task.md`（本阶段也追加）；三次计划文 `docs/plan-relay-c52.md` / `c53.md` / `c54.md` 至今**未进过任何提交**
+  - **不提交不删**（链前遗留三件 untracked）：`launch-ecclaw.vbs` · `resources/mcp/canvas-server.mjs` · `src/logo_ec.psd`
+- **侧进程项已自然消解 ⇒ 零杀进程**：环 3/环 4 残留的 sidecar 已自行退出；现存 4 个 `claude-sidecar-x86_64-pc-windows-msvc.exe` 全部挂在桌面应用 `Claude Code Haha.exe`（PPID 3600，08:37:42 启动）下 = **桌面会话进程**（其中 22:50 那个即本会话）⇒ 非链残留，不动。8897/8898 LISTEN = 0。
+- **仍待人工（不可自行做）**：① **2026-12-27 00:00 +08:00 后**复跑全量 L1 翻 Y6 字面「0 FAIL」（现存 10 红**全是** `aliyun-maas/qwen3.8-max` 月度额度 429）② commit / push（须明令）③ 2026-11-17 / 2026-11-18 宿主日归档残留（162 B，已被旧夹具覆写，**不可恢复**，删除=人工项）④ O(files) 指纹校验成本（4 倍文件数口径 7.01×，链外优化项）。
+
+## 第一百九十九阶段（2026-12-18 23:15 · C55 链起链）：达笔「平台技能包」同构最小体系 ✅ 环 1 在飞
+
+- **链**：`relay-chain-20261218-231230`（tag `1218-2312` · max_stages **4**），主题 = **达笔 platform-packages 同构最小体系**（协议 + 淘宝真包 + 站点匹配驱动挂载，**宿主 MCP 工具数恒 27**）。计划文 `docs/plan-relay-c55.md`（Y1–Y4 + 写集/红线 + B33）。
+- **起链实测**：启动器 **exit 0**（`chain_id`/`chain_tag` 见上 · 台账 bootstrap **3683 B**）⇒ 引导改写（产物名 `stage-1-c55` ×2 / `stage-2-c55` ×1，残留 0，marker `(the driver reads` ×1 未动；启动器自带 uuid 整体换成新 uuid `1cbcfef6…` ×2，旧 uuid 残留 0；台账 `ledger_docs` 手改为 `docs\relay\stage-1-c55-inventory.md`）⇒ 闸门提交 `LEDGER_CAS_OK` + `notes 0->1`（**必须带 `-ExpectSha256`**）⇒ wiring `action=ok checks=12` ⇒ **一次性计划任务**起环 1（`schtasks /create /sc once` → `/run` → 18 s 后 `/delete`）⇒ 锁 `LIVE holder=1cbcfef6… stage=1 ttl 5400`，attempt `a-20261218-231437-c682571d` state=starting（pid 772616 / driver 740968），台账 `status=running current_stage=1/4`。
+- **两个坑**：`docs/relay/host-project.txt` **不存在** ⇒ **不要**传 `-ExpectedHostProject`；台账里反斜杠是 **JSON 双反斜杠**，单反斜杠替换不上。
+- **用户裁决口径**：用户明令只有「开下一条接力链」一句；**候选 A 与 4 环是确认轮超时自动选中**（已如实记进计划文 §1 与台账 notes）。同轮已用非技术语言告知「逆向达笔整体约 **60%**」（看透 ≈85% / 能力搬进 ≈55%，剔除明确不做件 ≈70%）。
+- **交接**：`handoff-ecclaw-relay-c55-start-2026-12-18.md` + `prompt-ecclaw-relay-c55-next.md`。
+
+## 第二百阶段（2026-12-19 09:48 · C56 链起链）：C55 开放项治本 ✅ 环 1 在飞
+
+- **链**：`relay-chain-20261219-094739`（tag `1219-0947` · max_stages **4**），主题 = C55 开放项纯缺陷治本（B1）：① phase106 自带实例泄漏根因治本（残留 electron 占 9233）② 1688 包 docs 指针悬空治本（`docs/al/1688/{search-results,product-detail}.md` 缺失 ⇒ ok=false fail-closed 不挂载）③ 旧 `electron/main/platform-packages.ts` 的 `matchPackages()` 与新协议 `electron/main/platform-package/` 收敛为单一真源。计划文 `docs/plan-relay-c56.md`（Y1–Y4 + 写集/红线 + B33）。
+- **链前人工项已完成**：C55 改动逐文件点名提交 **`aa95251`**（38 文件，未夹带 `README.md` / `task.md` / `canvas-server.mjs` / `launch-ecclaw.vbs` / `src/logo_ec.psd`）并 **push**（HEAD == origin/main == `aa95251`）。
+- **起链实测**：启动器 **exit 0**（未传 `-ExpectedHostProject` · `-InitiatorSession 2009124c…`）⇒ 台账 bootstrap 3920 B · prompt 8536 B ⇒ 引导改写（`stage-1-c56-inventory.md` ×2 / `stage-2-c56-inventory.md` ×1，残 0，marker 未动；启动器 uuid `a5b7da4b-3e53-414a-9b43-ba66c6154f65` 直接沿用为环 1 会话 ID；台账 `ledger_docs` 手改为链专属名）⇒ 闸门 `LEDGER_CAS_OK`（`-ExpectSha256 1B6E8BDD…` → `09E027FF…`，notes 0→1）⇒ wiring `action=ok checks=12` ⇒ **一次性计划任务**起环 1 ⇒ 锁 `LIVE holder=a5b7da4b… stage=1 ttl 5400`，attempt `a-20261219-094830-d4dd1ede` state=starting（sidecar pid 137416 / driver pwsh 136072 均存活，heartbeat 持续更新）。
+- **用户裁决口径**：用户明令「请直接起链，不用再等其它指示」；候选 B1 与 4 环由激活会话按常驻授权代裁决（非逐字点名），已记进计划文 §1 与台账 notes。
+- **交接**：`handoff-ecclaw-relay-c56-start-2026-12-19.md` + `prompt-ecclaw-relay-c56-next.md`。
+
+## 第二百零一阶段（2026-12-19 17:24 · C57 链起链）：链外技术债治本 ✅ 环 1 在飞
+
+- **链**：`relay-chain-20261219-172350`（tag `1219-1723` · max_stages **4**），主题 = 链外技术债/观察项治理（候选 A）：① 跑批器 taskkill 噪音 ② `host-events.ts` 聚合索引 O(files) 指纹校验成本（C54 §7 开放项 5）③ 残留 `claude-sidecar` 取证与安全判定（C54 §7 开放项 6，只登记不杀进程）。计划文 `docs/plan-relay-c57.md`（Y1–Y4 + 写集/红线 + B33）。
+- **链前人工项已完成**：C56 改动逐文件点名提交 `6369b5e`（fix）+ `e52b30b`（docs）并 push；C56 终态台账 move 归档 `docs/relay/ledger-moved-2026-12-19-phase197c56chain.json`（sha `829fd0ec…68f4` 前后不变）。
+- **模型四处同步**：交互会话 = `DeepSeek-Flash`（provider `MiniMax`）⇒ `relay-runtime.json` spawn_command `-Model DeepSeek-Flash` + note `model_sync_2026_12_19_deepseek_flash`；起环命令/prompt/台账同值。
+- **起链实测**：启动器 exit 0（未传 `-ExpectedHostProject` · `-InitiatorSession ac7c60bb…`）⇒ 台账 bootstrap 4308 B · prompt 8724 B ⇒ 引导改写 `stage-{1,2}-c57-inventory.md`（残 0）· 台账 `ledger_docs` 手改 · 闸门 `LEDGER_CAS_OK`（`2E33ADE7…` → `D1B984F5…`，notes 0→1）⇒ wiring `action=ok checks=12` ⇒ 一次性计划任务 `ecclaw-relay-c57-spawn` 起环 1 ⇒ 锁 `LIVE holder=d272a9ff… stage=1`，attempt `a-20261219-172414-0e787ab1` state=starting（pid 117176 / driver 133792）。
+- **用户裁决口径**：用户明令「push」「启动下一条链」；候选 A 与 4 环为 B33 确认轮超时自动选中（非逐字点名），已记进计划文 §1 与台账 notes。
+- **交接**：`handoff-ecclaw-relay-c57-start-2026-12-19.md` + `prompt-ecclaw-relay-c57-next.md`。
+
+## 第二百零二阶段（2026-12-19 18:22 · C57 链收官）：链外技术债治本完成 ✅ Y1–Y4 全成立
+
+- **链**：`relay-chain-20261219-172350`（tag `1219-1723` · 4 环全 done），台账 `status=done` · `current_stage=5/4` · 终态 sha `BCE3E2F4…1A6AB6` · 锁 `LOCK_FREE` · inflight none。
+- **结果**：① taskkill 噪音治本（两处显式 stdio ignore，全量 L1 0 行噪音；selftest 173→183/0）；② host-events 指纹快路径（event-summary-e2e 22→24/0）；③ 残留 claude-sidecar 只取证登记不杀。全量 L1 112 套 / 3514 断言 / SKIP 5，非额度型红=0；门禁四表等值；typecheck/build RC=0；MCP 27。
+- **产出**：`docs/relay/stage-{1..4}-c57-inventory.md` · `docs/relay/c57-*.json` · `docs/plan-relay-c57.md` · `handoff-ecclaw-relay-c57-closeout-2026-12-19.md` · `prompt-ecclaw-relay-c57-next.md`。
+- **交人工**：① commit/push（逐文件点名）② 台账 move 归档 `ledger-moved-2026-12-19-phase198c57chain.json` 腾起链位 ③ 12-27 额度窗后复跑全量 L1 翻字面「0 FAIL」。
