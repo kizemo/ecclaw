@@ -1,0 +1,1 @@
+{"append_stage":{"id":1,"title":"Y1 evidence and design: sidebar table runtime wiring","deliverable":"docs/relay/stage-1-c61-inventory.md","acceptance":"Y1: verify three SDK stubs, runner RPC channel, document-preview XLSX parse reuse, library save semantics, Dabi signatures; narrowest wiring design + Y2/Y3 criteria; zero product code changes"}}

@@ -6790,6 +6790,107 @@ function parseXlsxSheet(
   return out
 }
 
+/** 首表矩阵上限（C61 · Y2）：数据行 / 列数 / 单格字符数，超限截断并置 truncated */
+const MAX_SHEET_ROWS = 5000
+const MAX_SHEET_COLS = 200
+const MAX_SHEET_CELL_CHARS = 16384
+
+/** 首表读取结果（C61 · 平台包 SDK readXlsxFirstSheet 契约） */
+export interface XlsxFirstSheet {
+  sheetName: string
+  columns: string[]
+  rows: string[][]
+  truncated: boolean
+}
+
+/**
+ * XLSX 工作表 XML → 首行作 columns、其余作 rows 的矩阵（C61 · Y2）。
+ * 只复用既有渲染函数出纯值：不带预览的 `[公式:…]` / `[颜色]` / `[批注]` 标记。
+ * 空行跳过；列数不足补 `''`；空表返回 `{columns:[], rows:[], truncated}`。
+ */
+export function parseXlsxSheetMatrix(
+  xml: string,
+  shared: string[],
+  styles: XlsxStyles,
+  date1904: boolean
+): { columns: string[]; rows: string[][]; truncated: boolean } {
+  let truncated = false
+  const fmtCache = new Map<number, string | null>()
+  const fmtOf = (styleIdx: number): string | null => {
+    if (!fmtCache.has(styleIdx)) fmtCache.set(styleIdx, resolveFormatCode(styles, styleIdx))
+    return fmtCache.get(styleIdx) ?? null
+  }
+  const rowList: Array<{ rowNo: number; cells: Map<number, string> }> = []
+  let autoRow = 0
+  let maxCol = -1
+  for (const rm of xml.matchAll(/<row(?:\s[^>]*)?\/>|<row(?:\s[^>]*)?>([\s\S]*?)<\/row>/g)) {
+    const tag = rm[0]
+    const explicitRow = Number(/\br="(\d+)"/.exec(tag)?.[1] ?? 0)
+    const rowNo = explicitRow > 0 ? explicitRow : autoRow + 1
+    autoRow = rowNo
+    const inner = rm[1] ?? ''
+    const cells = new Map<number, string>()
+    let autoCol = 0
+    for (const cm of inner.matchAll(/<c\s[^>]*\/>|<c\s[^>]*>([\s\S]*?)<\/c>/g)) {
+      const cellTag = cm[0]
+      const cellInner = cm[1] ?? ''
+      const ref = /\br="([A-Z]+\d+)"/.exec(cellTag)?.[1]
+      const type = /\bt="([^"]*)"/.exec(cellTag)?.[1] ?? 'n'
+      const styleIdx = Number(/\bs="(\d+)"/.exec(cellTag)?.[1] ?? '0')
+      const col = ref ? colFromRef(ref) : autoCol
+      autoCol = col + 1
+      if (col >= MAX_SHEET_COLS) {
+        truncated = true
+        continue
+      }
+      let value = ''
+      if (type === 's') {
+        value = shared[Number(cellRawValue(cellInner))] ?? ''
+      } else if (type === 'inlineStr') {
+        const is = /<is(?:\s[^>]*)?>([\s\S]*?)<\/is>/.exec(cellInner)?.[1] ?? ''
+        for (const t of is.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) value += decodeXmlEntities(t[1])
+      } else if (type === 'b') {
+        value = cellRawValue(cellInner) === '1' ? 'TRUE' : 'FALSE'
+      } else {
+        value = cellRawValue(cellInner)
+        if (type === 'n' && value.trim() !== '') {
+          const code = fmtOf(styleIdx)
+          if (code) value = renderNumericCell(value, code, date1904)
+        }
+      }
+      if (type === 's' || type === 'inlineStr' || type === 'str') {
+        const code = fmtOf(styleIdx)
+        if (code) value = renderTextCell(value, code)
+      }
+      if (value === '') continue
+      if (value.length > MAX_SHEET_CELL_CHARS) {
+        value = value.slice(0, MAX_SHEET_CELL_CHARS)
+        truncated = true
+      }
+      cells.set(col, value)
+      if (col > maxCol) maxCol = col
+    }
+    if (cells.size > 0) rowList.push({ rowNo, cells })
+  }
+  rowList.sort((a, b) => a.rowNo - b.rowNo)
+  if (rowList.length > MAX_SHEET_ROWS + 1) {
+    rowList.length = MAX_SHEET_ROWS + 1
+    truncated = true
+  }
+  if (rowList.length === 0) return { columns: [], rows: [], truncated }
+  const width = maxCol + 1
+  const pad = (cells: Map<number, string>): string[] => {
+    const arr: string[] = []
+    for (let c = 0; c < width; c++) arr.push(cells.get(c) ?? '')
+    return arr
+  }
+  return {
+    columns: pad(rowList[0].cells),
+    rows: rowList.slice(1).map((r) => pad(r.cells)),
+    truncated
+  }
+}
+
 /**
  * XLSX → 纯文本。
  * 工作表顺序按 `xl/workbook.xml` 的 `<sheets>`（表名在这里），工作表正文在 rels 指向的 worksheet 里。
@@ -7788,6 +7889,89 @@ export function extractXlsxText(filePath: string): string {
     .filter((s) => s !== '')
     .join('\n')
   return top ? `${top}\n${body}` : body
+}
+
+/** 文件库 files 目录绝对路径（C61 · readXlsxFirstSheet 的 fileName 形式解析用） */
+export function fileLibraryFilesDir(): string {
+  return libraryRoot()
+}
+
+function xlsxSheetError(message: string, code: string): Error {
+  return Object.assign(new Error(message), { code })
+}
+
+/** 首表读取只解这几个部件（zip 炸弹防护同 readZipEntries） */
+function isFirstSheetEntry(name: string): boolean {
+  return (
+    name === XLSX_WORKBOOK_ENTRY ||
+    name === XLSX_WORKBOOK_RELS ||
+    name === XLSX_SHARED_STRINGS_ENTRY ||
+    name === XLSX_STYLES_ENTRY ||
+    XLSX_SHEET_RE.test(name)
+  )
+}
+
+function firstSheetFromEntries(entries: Record<string, Uint8Array>): XlsxFirstSheet {
+  const workbook = decodeEntry(entries[XLSX_WORKBOOK_ENTRY])
+  if (!workbook) throw xlsxSheetError(`缺少 ${XLSX_WORKBOOK_ENTRY}，不是有效的 XLSX 文件`, 'XLSX_WORKBOOK_INVALID')
+  const shared = parseSharedStrings(decodeEntry(entries[XLSX_SHARED_STRINGS_ENTRY]))
+  const rels = parseRels(decodeEntry(entries[XLSX_WORKBOOK_RELS]))
+  const styles = parseXlsxStyles(decodeEntry(entries[XLSX_STYLES_ENTRY]))
+  const date1904 = /<workbookPr[^>]*\bdate1904="(?:1|true)"/i.test(workbook)
+  const sheets: Array<{ name: string; path: string }> = []
+  for (const m of workbook.matchAll(/<sheet\s[^>]*\/>/g)) {
+    const tag = m[0]
+    const name = /\bname="([^"]*)"/.exec(tag)?.[1] ?? ''
+    const rid = /\br:id="([^"]*)"/.exec(tag)?.[1]
+    const target = rid ? rels.get(rid) : undefined
+    if (!target) continue
+    const sheetPath = resolveRelTarget('xl', target)
+    if (!XLSX_SHEET_RE.test(sheetPath)) continue
+    sheets.push({ name: decodeXmlEntities(name), path: sheetPath })
+  }
+  if (sheets.length === 0) {
+    for (const name of Object.keys(entries).filter((n) => XLSX_SHEET_RE.test(n)).sort()) {
+      sheets.push({ name: name.replace(/^xl\/worksheets\//, '').replace(/\.xml$/, ''), path: name })
+    }
+  }
+  if (sheets.length === 0) throw xlsxSheetError('没有找到工作表（xl/worksheets/*.xml）', 'XLSX_SHEET_MISSING')
+  const first = sheets[0]
+  const sheetXml = decodeEntry(entries[first.path]) ?? ''
+  const matrix = parseXlsxSheetMatrix(sheetXml, shared, styles, date1904)
+  return { sheetName: first.name, columns: matrix.columns, rows: matrix.rows, truncated: matrix.truncated }
+}
+
+/** 从文件库内的 xlsx 文件读首表矩阵（只读；C61 · Y2） */
+export function extractXlsxFirstSheet(filePath: string): XlsxFirstSheet {
+  let size = 0
+  try {
+    size = fs.statSync(filePath).size
+  } catch {
+    throw xlsxSheetError(`文件不存在或不可读：${path.basename(filePath)}`, 'XLSX_OPEN_FAILED')
+  }
+  if (size > MAX_FILE_BYTES) throw xlsxSheetError('XLSX 文件过大', 'XLSX_FILE_TOO_LARGE')
+  let entries: Record<string, Uint8Array>
+  try {
+    entries = readZipEntries(filePath, isFirstSheetEntry)
+  } catch {
+    throw xlsxSheetError('不是有效的 XLSX 文件（zip 解析失败）', 'XLSX_OPEN_FAILED')
+  }
+  return firstSheetFromEntries(entries)
+}
+
+/** 从内存字节读首表矩阵（纯内存；C61 · Y2） */
+export function extractXlsxFirstSheetFromBytes(bytes: Uint8Array): XlsxFirstSheet {
+  if (!(bytes instanceof Uint8Array)) throw xlsxSheetError('XLSX 字节输入无效', 'XLSX_OPEN_FAILED')
+  if (bytes.byteLength > MAX_FILE_BYTES) throw xlsxSheetError('XLSX 文件过大', 'XLSX_FILE_TOO_LARGE')
+  let entries: Record<string, Uint8Array>
+  try {
+    entries = normalizeXlsxEntries(
+      unzipSync(bytes, { filter: (f) => isFirstSheetEntry(f.name) && f.originalSize <= MAX_ENTRY_BYTES })
+    )
+  } catch {
+    throw xlsxSheetError('不是有效的 XLSX 文件（zip 解析失败）', 'XLSX_OPEN_FAILED')
+  }
+  return firstSheetFromEntries(entries)
 }
 
 /* ------------------------------ 对外接口 ------------------------------ */

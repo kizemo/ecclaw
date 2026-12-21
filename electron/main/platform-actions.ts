@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import path from 'node:path'
+import { zipSync } from 'fflate'
 import type { BrowserHost } from './browser-host'
 import { contextBuilderSource } from './action-context'
 import type { WriteSource } from './write-guard'
@@ -101,6 +103,25 @@ const RUNNER_SCRIPT = [
   "    process.send({ type: 'op', id, op, params: params || {}, timeoutMs })",
   "  })",
   "}",
+  "function rpcLibrary(op, params, options) {",
+  "  return new Promise((resolve, reject) => {",
+  "    const id = ++seq",
+  "    pending.set(id, { resolve, reject })",
+  "    const timeoutMs = options && typeof options === 'object' ? options.timeoutMs : undefined",
+  "    process.send({ type: 'library', id, op, params: params || {}, timeoutMs })",
+  "  })",
+  "}",
+  "function normalizeXlsxInput(input) {",
+  "  const out = {}",
+  "  if (!input || typeof input !== 'object') return out",
+  "  if (typeof input.path === 'string') out.path = input.path",
+  "  if (typeof input.fileName === 'string') out.fileName = input.fileName",
+  "  if (typeof input.base64 === 'string') { out.base64 = input.base64; return out }",
+  "  if (input.bytes !== undefined && input.bytes !== null) {",
+  "    try { out.base64 = Buffer.from(input.bytes).toString('base64') } catch (e) {}",
+  "  }",
+  "  return out",
+  "}",
   "process.on('message', (msg) => {",
   "  if (msg && msg.type === 'observations-ack') {",
   "    const r = readyResolve",
@@ -120,7 +141,11 @@ const RUNNER_SCRIPT = [
   "  if (!p) return",
   "  pending.delete(msg.id)",
   "  if (msg.ok) p.resolve(msg.value)",
-  "  else p.reject(new Error(String(msg.error || '页面求值失败')))",
+  "  else {",
+  "    const err = new Error(String(msg.error || '页面求值失败'))",
+  "    if (msg.code) err.code = msg.code",
+  "    p.reject(err)",
+  "  }",
   "})",
   "const unsupported = (name) => async () => { throw new Error('ecclaw 宿主暂不支持 ' + name) }",
   "globalThis[Symbol.for('com.dabiai.plugins.sdk')] = {",
@@ -138,14 +163,14 @@ const RUNNER_SCRIPT = [
   "  matchURL: () => false,",
   "  requestAPI: unsupported('requestAPI'),",
   "  runAutomationScript: unsupported('runAutomationScript'),",
-  "  readXlsxFirstSheet: async () => null,",
+  "  readXlsxFirstSheet: (input, options) => rpcLibrary('read-xlsx-first-sheet', { input: normalizeXlsxInput(input) }, options),",
   "  resourceCache: { get: async () => null, run: async (fn) => (typeof fn === 'function' ? fn() : undefined) },",
-  "  saveCSV: async () => null,",
+  "  saveCSV: (input, options) => rpcLibrary('save-csv', { input: input || {} }, options),",
   "  saveImages: async () => null,",
   "  saveMarkdown: async () => null,",
   "  saveFiles: async () => null,",
   "  saveVideos: async () => null,",
-  "  saveXLSX: async () => null,",
+  "  saveXLSX: (input, options) => rpcLibrary('save-xlsx', { input: input || {} }, options),",
   "  saveText: async () => null",
   "}",
   "function loadPackage() {",
@@ -331,6 +356,15 @@ function runRunner(
           .catch((err: Error) => sendToChild({ id: msg.id, ok: false, error: err.message }))
         return
       }
+      if (msg.type === 'library' && typeof msg.id === 'number') {
+        // 平台包 SDK 的表格读写（C61）：主进程落盘/解析，经既有 RPC 回子进程
+        void handleLibraryRpc(String(msg.op ?? ''), msg.params ?? {})
+          .then((value) => sendToChild({ id: msg.id, ok: true, value }))
+          .catch((err: Error & { code?: string }) =>
+            sendToChild({ id: msg.id, ok: false, error: err.message, code: err.code })
+          )
+        return
+      }
       if (msg.type === 'op' && typeof msg.id === 'number') {
         // 写操作：包内 browser.click / scroll / interceptNext / waitForNavigation
         void host
@@ -382,6 +416,299 @@ function runRunner(
       finish(new Error(`包内命令异常退出（code=${code}）${detail ? '：' + detail : ''}`))
     })
   })
+}
+
+/* ---------------- 平台包 SDK 表格写（C61 · Y3：saveCSV / saveXLSX，零新增依赖） ---------------- */
+
+const MAX_GENERATED_FILE_BYTES = 16 * 1024 * 1024
+
+interface GeneratedColumn {
+  key: string
+  header: string
+}
+
+function normalizeGeneratedColumns(raw: unknown): GeneratedColumn[] {
+  if (!Array.isArray(raw)) return []
+  const out: GeneratedColumn[] = []
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      out.push({ key: item, header: item })
+      continue
+    }
+    if (!item || typeof item !== 'object') continue
+    const col = item as { key?: unknown; header?: unknown }
+    const key = typeof col.key === 'string' ? col.key : typeof col.header === 'string' ? col.header : ''
+    const header = typeof col.header === 'string' ? col.header : key
+    out.push({ key, header })
+  }
+  return out
+}
+
+function generatedCellText(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  return String(value)
+}
+
+function generatedRowCells(row: unknown, columns: GeneratedColumn[]): string[] {
+  if (Array.isArray(row)) return columns.map((_, i) => generatedCellText(row[i]))
+  if (row && typeof row === 'object') {
+    const obj = row as Record<string, unknown>
+    return columns.map((col) => generatedCellText(obj[col.key]))
+  }
+  return [generatedCellText(row)]
+}
+
+/** CSV 单格转义（对齐达笔 csvCell）：含 `,` / `"` / CR / LF 时双引号包裹并把 `"` 写成 `""` */
+export function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** 单表 → CSV 正文：UTF-8 BOM `\uFEFF` + CRLF 行分隔；任一头非空才输出表头行 */
+export function buildCsvContent(table: Record<string, unknown>): string {
+  const columns = normalizeGeneratedColumns(table.columns)
+  const rows = Array.isArray(table.rows) ? table.rows : []
+  const lines: string[] = []
+  if (columns.some((col) => col.header !== '')) {
+    lines.push(columns.map((col) => csvCell(col.header)).join(','))
+  }
+  for (const row of rows) {
+    lines.push(generatedRowCells(row, columns).map((v) => csvCell(v)).join(','))
+  }
+  return '\uFEFF' + lines.join('\r\n')
+}
+
+/** 生成文件名基名净化（对齐达笔 ensureCsvFileName / safeFileName2）：去非法字符、压空白、去扩展名 */
+function sanitizeGeneratedBase(value: unknown, fallback: string, extPattern: RegExp): string {
+  const base = (typeof value === 'string' ? value : '')
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(extPattern, '')
+    .trim()
+  return base || fallback
+}
+
+function xmlEscapeText(text: string): string {
+  return text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+function xlsxColLetters(index: number): string {
+  let col = index
+  let out = ''
+  do {
+    out = String.fromCharCode(65 + (col % 26)) + out
+    col = Math.floor(col / 26) - 1
+  } while (col >= 0)
+  return out
+}
+
+/** 工作表名净化（对齐达笔 safeSheetName）：去 `[\\/?*[\]:]`、去首尾 `'`、压空白、≤31 字符 */
+export function safeXlsxSheetName(raw: unknown, fallback: string): string {
+  const cleaned = (typeof raw === 'string' ? raw : '')
+    .replace(/[\\/?*[\]:]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^'+|'+$/g, '')
+    .trim()
+  const name = cleaned.slice(0, 31)
+  return name || fallback.slice(0, 31)
+}
+
+function uniqueXlsxSheetNames(sheets: unknown[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (let i = 0; i < sheets.length; i++) {
+    const sheet = sheets[i] && typeof sheets[i] === 'object' ? (sheets[i] as Record<string, unknown>) : {}
+    const base = safeXlsxSheetName(sheet.name, `Sheet${i + 1}`)
+    let candidate = base
+    let n = 2
+    while (seen.has(candidate.toLowerCase())) {
+      const suffix = ` (${n})`
+      candidate = `${base.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`
+      n++
+    }
+    seen.add(candidate.toLowerCase())
+    out.push(candidate)
+  }
+  return out
+}
+
+function xlsxSheetMatrix(sheet: Record<string, unknown>): string[][] {
+  const columns = normalizeGeneratedColumns(sheet.columns)
+  const rows = Array.isArray(sheet.rows) ? sheet.rows : []
+  const matrix: string[][] = []
+  if (columns.length > 0) {
+    if (columns.some((col) => col.header !== '')) matrix.push(columns.map((col) => col.header))
+    for (const row of rows) matrix.push(generatedRowCells(row, columns))
+  } else {
+    for (const row of rows) {
+      if (Array.isArray(row)) matrix.push(row.map(generatedCellText))
+      else if (row && typeof row === 'object') matrix.push(Object.values(row as Record<string, unknown>).map(generatedCellText))
+      else matrix.push([generatedCellText(row)])
+    }
+  }
+  return matrix
+}
+
+function buildWorksheetXml(matrix: string[][]): string {
+  const rowXml: string[] = []
+  for (let r = 0; r < matrix.length; r++) {
+    const cells: string[] = []
+    const row = matrix[r]
+    for (let c = 0; c < row.length; c++) {
+      const text = row[c] ?? ''
+      if (text === '') continue
+      cells.push(
+        `<c r="${xlsxColLetters(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEscapeText(text)}</t></is></c>`
+      )
+    }
+    rowXml.push(`<row r="${r + 1}">${cells.join('')}</row>`)
+  }
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    `<sheetData>${rowXml.join('')}</sheetData></worksheet>`
+  )
+}
+
+/** 最小 OOXML 工作簿（inlineStr 单元格；fflate 已是既有依赖）→ xlsx 字节 */
+export function buildXlsxBytes(workbook: Record<string, unknown>): Uint8Array {
+  const rawSheets = Array.isArray(workbook.sheets) ? workbook.sheets : []
+  const sheets = rawSheets.length > 0 ? rawSheets : [{}]
+  const names = uniqueXlsxSheetNames(sheets)
+  const enc = new TextEncoder()
+  const files: Record<string, Uint8Array> = {}
+  const overrides: string[] = []
+  const rels: string[] = []
+  for (let i = 0; i < sheets.length; i++) {
+    const sheet = sheets[i] && typeof sheets[i] === 'object' ? (sheets[i] as Record<string, unknown>) : {}
+    const part = `worksheets/sheet${i + 1}.xml`
+    files[`xl/${part}`] = enc.encode(buildWorksheetXml(xlsxSheetMatrix(sheet)))
+    overrides.push(
+      `<Override PartName="/xl/${part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    )
+    rels.push(
+      `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="${part}"/>`
+    )
+  }
+  const sheetTags = names
+    .map((name, i) => `<sheet name="${xmlEscapeText(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join('')
+  files['xl/workbook.xml'] = enc.encode(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      `<sheets>${sheetTags}</sheets></workbook>`
+  )
+  files['xl/_rels/workbook.xml.rels'] = enc.encode(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `${rels.join('')}</Relationships>`
+  )
+  files['_rels/.rels'] = enc.encode(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>'
+  )
+  files['[Content_Types].xml'] = enc.encode(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      `${overrides.join('')}</Types>`
+  )
+  return zipSync(files)
+}
+
+/**
+ * 平台包 SDK 的 library RPC（C61 · Y2 读 / Y3 写）：runner 子进程 `{type:'library'}` 到来时调用。
+ * 重模块（document-preview / library）在函数内动态 import —— 本文件被纯 Node 自测直接
+ * import，静态 import 会因 `electron` 链接失败。
+ */
+export async function handleLibraryRpc(
+  op: string,
+  params: Record<string, unknown>
+): Promise<unknown> {
+  const input =
+    params && typeof params.input === 'object' && params.input !== null
+      ? (params.input as Record<string, unknown>)
+      : {}
+  if (op === 'save-csv') {
+    const tables = Array.isArray(input.tables) ? input.tables : []
+    if (tables.length === 0) return { ok: false, saved: [], message: '没有要保存的 CSV 表格' }
+    const lib = await import('./library')
+    const dataDir = lib.libraryDir().filesDir
+    const saved: unknown[] = []
+    for (let i = 0; i < tables.length; i++) {
+      const table = tables[i] && typeof tables[i] === 'object' ? (tables[i] as Record<string, unknown>) : {}
+      const base = sanitizeGeneratedBase(table.fileName, `table-${i + 1}`, /\.(xlsx|csv)$/i)
+      const content = buildCsvContent(table)
+      if (Buffer.byteLength(content, 'utf8') > MAX_GENERATED_FILE_BYTES) {
+        return { ok: false, saved: [], message: 'CSV 内容过大' }
+      }
+      lib.assertSafeFileBase(base)
+      saved.push(lib.saveLibraryFile(base, 'csv', content))
+    }
+    return { ok: true, saved, dataDir }
+  }
+  if (op === 'save-xlsx') {
+    const workbooks = Array.isArray(input.workbooks) ? input.workbooks : []
+    if (workbooks.length === 0) return { ok: false, saved: [], message: '没有要保存的 Excel 工作簿' }
+    const lib = await import('./library')
+    const dataDir = lib.libraryDir().filesDir
+    const saved: unknown[] = []
+    for (let i = 0; i < workbooks.length; i++) {
+      const workbook = workbooks[i] && typeof workbooks[i] === 'object' ? (workbooks[i] as Record<string, unknown>) : {}
+      const base = sanitizeGeneratedBase(workbook.fileName, `workbook-${i + 1}`, /\.xlsx$/i)
+      lib.assertSafeFileBase(base)
+      let bytes: Uint8Array
+      try {
+        bytes = buildXlsxBytes(workbook)
+      } catch (err) {
+        return { ok: false, saved: [], message: 'Excel 生成失败：' + (err as Error).message }
+      }
+      if (bytes.byteLength > MAX_GENERATED_FILE_BYTES) {
+        return { ok: false, saved: [], message: 'Excel 文件过大' }
+      }
+      try {
+        saved.push(lib.saveLibraryFile(base, 'xlsx', Buffer.from(bytes)))
+      } catch (err) {
+        if ((err as { code?: string }).code === 'FILENAME_INVALID') throw err
+        return { ok: false, saved: [], message: 'Excel 生成失败：' + (err as Error).message }
+      }
+    }
+    return { ok: true, saved, dataDir }
+  }
+  if (op === 'read-xlsx-first-sheet') {
+    const dp = await import('./document-preview')
+    const base64 = typeof input.base64 === 'string' && input.base64.trim() !== '' ? input.base64.trim() : ''
+    if (base64) return dp.extractXlsxFirstSheetFromBytes(new Uint8Array(Buffer.from(base64, 'base64')))
+    const rawPath = typeof input.path === 'string' && input.path.trim() !== '' ? input.path.trim() : ''
+    const fileName = typeof input.fileName === 'string' && input.fileName.trim() !== '' ? input.fileName.trim() : ''
+    if (!rawPath && !fileName) {
+      throw Object.assign(new Error('缺少 xlsx 输入（path / fileName / base64 / bytes）'), {
+        code: 'XLSX_INPUT_MISSING'
+      })
+    }
+    const target = rawPath || path.join(dp.fileLibraryFilesDir(), fileName)
+    let resolved: string
+    try {
+      resolved = dp.resolveLibraryFile(target)
+    } catch (err) {
+      throw Object.assign(new Error((err as Error).message), { code: 'XLSX_PATH_REJECTED' })
+    }
+    return dp.extractXlsxFirstSheet(resolved)
+  }
+  throw Object.assign(new Error('未知的 library RPC：' + op), { code: 'LIBRARY_OP_UNKNOWN' })
 }
 
 export interface HostCommandResult {

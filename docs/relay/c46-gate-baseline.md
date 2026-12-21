@@ -146,3 +146,27 @@ C46 环 4（`relay-04of04`）在 `phase189` 登记进 `SELF` 后，对 §一 全
 - 断言：`taobao-package.selftest.mjs` 98/0 → **104/0**（+6）：1688 search 工具经 runner 返回结果；1688 detail 缺 offerId 错误透传；douyin list 工具默认 days=30；douyin stats 工具返回 videoId；1688 未声明工具名仍报未找到动作；taobao 未声明能力仍报未找到动作（pages 路径不退化）。
 - 实测：`node electron/main/platform-package/taobao-package.selftest.mjs` **104/104 PASS**；`site-match.selftest.mjs` **67/67 PASS**；本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（单文件 TS 回退 + 既有自测加断言，不触发 L1 强制条件）。
 
+## 十二、C61 环 2 新增断言登记（2026-12-21）
+
+> 写集：`electron/main/platform-actions.ts`（`type:'library'` RPC + `readXlsxFirstSheet` 接线 + `handleLibraryRpc`）· `electron/main/document-preview.ts`（`parseXlsxSheetMatrix` / `extractXlsxFirstSheet` / `extractXlsxFirstSheetFromBytes` / `fileLibraryFilesDir` / `XlsxFirstSheet`）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言 + electron 虚拟桩）· 本文件 · `docs/relay/stage-2-c61-inventory.md`。零 git 写 · 零新增依赖 · 宿主 MCP 工具数仍 27。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 104 / 0 | **118 / 0** | **+14** | C61 环 2 Y2：`readXlsxFirstSheet` 经 `{type:'library'}` RPC 复用 `document-preview.ts` XLSX 解析产出 `{sheetName, columns, rows, truncated}`。断言：`table.xlsx` base64 ⇒ `{columns:['款号','颜色','单价'], rows:[['A102','米白','58'],['合计','','58']]}`；读取只读不写盘（夹具字节不变 + 文件库目录未建）；`empty.xlsx` 空表 ⇒ `{columns:[],rows:[]}` 不抛错；`plain4l.xlsx` inlineStr+数值回读；单行表（仅表头）⇒ `rows:[]`；稀疏列落位+缺列补空；单格 >16384 字符截断 `truncated:true`；坏字节 ⇒ `XLSX_OPEN_FAILED`；缺输入 ⇒ `XLSX_INPUT_MISSING`；库外路径 ⇒ `XLSX_PATH_REJECTED`；`fileName` 穿越 ⇒ `XLSX_PATH_REJECTED`；库内不存在文件 ⇒ `XLSX_OPEN_FAILED`；源码级 runner 桩改接 `rpcLibrary('read-xlsx-first-sheet'…)`；源码级 `runRunner` `msg.type==='library'` 分发 + `handleLibraryRpc` 导出 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 匹配语义冻结，未改该文件 |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **118/118 PASS**；`pnpm typecheck` RC=0。
+- 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（全量 L1 与门禁四表属环 4）。
+
+## 十三、C61 环 3 新增断言登记（2026-12-21）
+
+> 写集：`electron/main/platform-actions.ts`（`saveCSV`/`saveXLSX` 桩改接 `rpcLibrary('save-csv'|'save-xlsx')` + `handleLibraryRpc` 两 op + `csvCell`/`buildCsvContent`/`buildXlsxBytes`/`safeXlsxSheetName` 等纯函数）· `electron/main/library.ts`（`assertSafeFileBase` + `saveLibraryFile`）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件 · `docs/relay/stage-3-c61-inventory.md`。零 git 写 · 零新增依赖（`fflate.zipSync` 为既有依赖）· 宿主 MCP 工具数仍 27 · 未改 `document-preview.ts`/`host-service.ts`/`types.ts`。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 118 / 0 | **134 / 0** | **+16** | C61 环 3 Y3：`saveCSV`/`saveXLSX` 经既有 `{type:'library'}` RPC 落盘 `<state>/file-library/files/`。断言：saveCSV 成功返回 `{ok:true, saved:[{name:'报价.csv',…}], dataDir}`；CSV 正文 = BOM `\uFEFF` + CRLF + `csvCell` 逗号/引号转义逐字等值；换行格加引号、null ⇒ 空串、缺省名 `table-1.csv`；文件名净化（去首尾空白/压空白/去 `.xlsx` 后缀 ⇒ `我的 报表.csv`）；同名递增 `报价-1.csv` 且原文件字节不变；路径穿越 `../evil` ⇒ `FILENAME_INVALID`；Windows 保留名 `CON` ⇒ `FILENAME_INVALID`；空 tables ⇒ `{ok:false, saved:[], message:'没有要保存的 CSV 表格'}`；saveXLSX 成功返回 `报表.xlsx`；最小 OOXML 写出经 `extractXlsxFirstSheet` 回读一致（含 `<&>` 转义字符）；同名递增 `报表-1.xlsx`；工作表名净化 `a/b:c ⇒ abc` 且重名去重 `abc (2)`（解 zip 核 workbook.xml）；空 workbooks ⇒ `{ok:false, saved:[], message:'没有要保存的 Excel 工作簿'}`；XLSX 路径穿越 ⇒ `FILENAME_INVALID`；`saveLibraryFile` 直接拒绝 6 种非法基名（`../evil`/`a/b`/`a\\b`/`CON`/`name.`/`.hidden`）全 `FILENAME_INVALID`；源码级 runner 桩 `saveCSV`/`saveXLSX` 已改接 `rpcLibrary('save-csv'/'save-xlsx'…)` 且不再 `async () => null` |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 匹配语义冻结，未改该文件 |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **134/134 PASS**；`pnpm typecheck` RC=0。
+- 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（全量 L1 与门禁四表属环 4）。
+

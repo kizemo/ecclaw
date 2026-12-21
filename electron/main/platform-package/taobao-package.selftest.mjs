@@ -13,6 +13,17 @@ import { fileURLToPath } from 'node:url'
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === 'electron') {
+      // C61 · Y2：纯 Node 下加载 document-preview.ts 需要 electron 虚拟桩（只读路径不碰盘）
+      return {
+        url:
+          'data:text/javascript,' +
+          encodeURIComponent(
+            "export const app = { getPath: () => 'C:/Temp/ecclaw-verify/selftest-user-data', getAppPath: () => process.cwd() }"
+          ),
+        shortCircuit: true
+      }
+    }
     if (specifier.startsWith('./') && !/\.[a-z]+$/i.test(specifier)) {
       try {
         return nextResolve(`${specifier}.ts`, context)
@@ -397,6 +408,289 @@ check(
   rTaobaoUnknown.ok === false && String(rTaobaoUnknown.error).includes('未找到动作：taobao.unknown.action'),
   String(rTaobaoUnknown.error)
 )
+
+/* ---------------- C61 环 2 · Y2：readXlsxFirstSheet 真实现（零新增依赖） ---------------- */
+const FIXTURES_DIR = path.join(ROOT, 'tools', 'fixtures')
+const { handleLibraryRpc } = await import('../platform-actions.ts')
+const dp = await import('../document-preview.ts')
+const PA_SRC = fs.readFileSync(path.join(MAIN_DIR, 'platform-actions.ts'), 'utf8')
+const fixtureB64 = (name) => fs.readFileSync(path.join(FIXTURES_DIR, name)).toString('base64')
+const codeOf = async (promise) => {
+  try {
+    await promise
+    return 'NO_ERROR'
+  } catch (err) {
+    return String(err && err.code ? err.code : err && err.message ? err.message : err)
+  }
+}
+
+const tableBefore = fs.readFileSync(path.join(FIXTURES_DIR, 'table.xlsx'))
+const rTable = await handleLibraryRpc('read-xlsx-first-sheet', { input: { base64: fixtureB64('table.xlsx') } })
+eq('C61-Y2：table.xlsx base64 ⇒ 首表 {sheetName, columns, rows}', rTable, {
+  sheetName: '报价',
+  columns: ['款号', '颜色', '单价'],
+  rows: [
+    ['A102', '米白', '58'],
+    ['合计', '', '58']
+  ],
+  truncated: false
+})
+check('C61-Y2：读取只读不写盘不改文件（夹具字节不变且文件库目录未被创建）',
+  fs.readFileSync(path.join(FIXTURES_DIR, 'table.xlsx')).equals(tableBefore) &&
+    !fs.existsSync('C:/Temp/ecclaw-verify/selftest-user-data'))
+
+const rEmpty = await handleLibraryRpc('read-xlsx-first-sheet', { input: { base64: fixtureB64('empty.xlsx') } })
+eq('C61-Y2：空表 ⇒ {columns:[], rows:[]} 且不抛错', rEmpty, {
+  sheetName: '报价',
+  columns: [],
+  rows: [],
+  truncated: false
+})
+
+const rPlain = await handleLibraryRpc('read-xlsx-first-sheet', { input: { base64: fixtureB64('plain4l.xlsx') } })
+eq('C61-Y2：inlineStr + 数值单元格回读（plain4l.xlsx）', rPlain, {
+  sheetName: '链接批注',
+  columns: ['季度', '10'],
+  rows: [['合计', '20']],
+  truncated: false
+})
+
+const emptyStyles = { numFmtCodes: new Map(), cellXfFmtIds: [] }
+const singleRow = dp.parseXlsxSheetMatrix(
+  '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>列1</t></is></c><c r="B1" t="inlineStr"><is><t>列2</t></is></c></row></sheetData>',
+  [],
+  emptyStyles,
+  false
+)
+eq('C61-Y2：单行表（仅表头）⇒ columns 为表头、rows=[]', singleRow, {
+  columns: ['列1', '列2'],
+  rows: [],
+  truncated: false
+})
+
+const padded = dp.parseXlsxSheetMatrix(
+  '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>h1</t></is></c><c r="B1" t="inlineStr"><is><t>h2</t></is></c><c r="C1" t="inlineStr"><is><t>h3</t></is></c></row>' +
+    '<row r="2"><c r="B2" t="inlineStr"><is><t>x</t></is></c></row></sheetData>',
+  [],
+  emptyStyles,
+  false
+)
+eq('C61-Y2：缺列补空串、稀疏列按列号落位', padded, {
+  columns: ['h1', 'h2', 'h3'],
+  rows: [['', 'x', '']],
+  truncated: false
+})
+
+const hugeText = 'a'.repeat(17000)
+const clipped = dp.parseXlsxSheetMatrix(
+  `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>${hugeText}</t></is></c></row></sheetData>`,
+  [],
+  emptyStyles,
+  false
+)
+check('C61-Y2：单格文本超 16384 字符截断并置 truncated=true',
+  clipped.truncated === true && clipped.rows[0][0].length === 16384)
+
+const badCode = await codeOf(
+  handleLibraryRpc('read-xlsx-first-sheet', { input: { base64: Buffer.from('not a zip').toString('base64') } })
+)
+check('C61-Y2：坏文件（非 xlsx 字节）⇒ XLSX_OPEN_FAILED', badCode === 'XLSX_OPEN_FAILED', badCode)
+
+const missingCode = await codeOf(handleLibraryRpc('read-xlsx-first-sheet', { input: {} }))
+check('C61-Y2：缺输入 ⇒ XLSX_INPUT_MISSING', missingCode === 'XLSX_INPUT_MISSING', missingCode)
+
+const outsideCode = await codeOf(
+  handleLibraryRpc('read-xlsx-first-sheet', { input: { path: path.join(ROOT, 'package.json') } })
+)
+check('C61-Y2：文件库外路径 ⇒ XLSX_PATH_REJECTED', outsideCode === 'XLSX_PATH_REJECTED', outsideCode)
+
+const traversalCode = await codeOf(
+  handleLibraryRpc('read-xlsx-first-sheet', { input: { fileName: '../../evil.xlsx' } })
+)
+check('C61-Y2：fileName 路径穿越 ⇒ XLSX_PATH_REJECTED', traversalCode === 'XLSX_PATH_REJECTED', traversalCode)
+
+const noFileCode = await codeOf(
+  handleLibraryRpc('read-xlsx-first-sheet', {
+    input: { path: path.join(dp.fileLibraryFilesDir(), 'no-such-file.xlsx') }
+  })
+)
+check('C61-Y2：不存在的文件 ⇒ XLSX_OPEN_FAILED', noFileCode === 'XLSX_OPEN_FAILED', noFileCode)
+
+check('C61-Y2：runner SDK 桩已改接 rpcLibrary（不再返回 null）',
+  PA_SRC.includes("readXlsxFirstSheet: (input, options) => rpcLibrary('read-xlsx-first-sheet'") &&
+    !PA_SRC.includes('readXlsxFirstSheet: async () => null'))
+check('C61-Y2：主进程 runRunner 处理 {type:library} 并经 handleLibraryRpc 回包',
+  PA_SRC.includes("msg.type === 'library'") && PA_SRC.includes('export async function handleLibraryRpc('))
+
+/* ---------------- C61 环 3 · Y3：saveCSV / saveXLSX 真实现（零新增依赖） ---------------- */
+const SELFTEST_USER_DATA = 'C:/Temp/ecclaw-verify/selftest-user-data'
+const FILES_DIR = path.join(SELFTEST_USER_DATA, 'openclaw', '.openclaw', 'file-library', 'files')
+const cleanupSelftestDir = () => {
+  try {
+    fs.rmSync(SELFTEST_USER_DATA, { recursive: true, force: true })
+  } catch {
+    /* ignore */
+  }
+}
+cleanupSelftestDir()
+
+const csvRes = await handleLibraryRpc('save-csv', {
+  input: {
+    tables: [
+      {
+        fileName: '报价',
+        columns: [
+          { key: 'name', header: '名称' },
+          { key: 'note', header: '备注' }
+        ],
+        rows: [
+          { name: 'A', note: '含,逗号' },
+          { name: 'B"', note: '引"号' }
+        ]
+      }
+    ]
+  }
+})
+check('C61-Y3：saveCSV 落盘成功并返回 saved/dataDir',
+  csvRes.ok === true && csvRes.saved.length === 1 && csvRes.saved[0].name === '报价.csv' &&
+    csvRes.dataDir === FILES_DIR && fs.existsSync(csvRes.saved[0].path), JSON.stringify(csvRes.saved))
+const csvPath = csvRes.saved[0].path
+const csvBefore = fs.readFileSync(csvPath)
+eq('C61-Y3：CSV 正文 = BOM + CRLF + 逗号/引号转义', fs.readFileSync(csvPath, 'utf8'),
+  '\uFEFF名称,备注\r\nA,"含,逗号"\r\n"B""","引""号"')
+
+const csvNewline = await handleLibraryRpc('save-csv', {
+  input: {
+    tables: [
+      {
+        columns: ['key', { key: 'v', header: '文本' }],
+        rows: [
+          { key: 'k1', v: '第一行\n第二行' },
+          { key: 'k2', v: null }
+        ]
+      }
+    ]
+  }
+})
+check('C61-Y3：CSV 换行格加引号、null ⇒ 空串、缺省文件名 table-1.csv',
+  csvNewline.ok === true && csvNewline.saved[0].name === 'table-1.csv' &&
+    fs.readFileSync(csvNewline.saved[0].path, 'utf8') ===
+      '\uFEFFkey,文本\r\nk1,"第一行\n第二行"\r\nk2,',
+  JSON.stringify(csvNewline.saved))
+
+const csvSanitized = await handleLibraryRpc('save-csv', {
+  input: { tables: [{ fileName: '  我的 报表.xlsx  ', columns: ['a'], rows: [{ a: '1' }] }] }
+})
+check('C61-Y3：CSV 文件名净化（去首尾空白/压空白/去 .xlsx 后缀）',
+  csvSanitized.ok === true && csvSanitized.saved[0].name === '我的 报表.csv', JSON.stringify(csvSanitized.saved))
+
+const csvAgain = await handleLibraryRpc('save-csv', {
+  input: { tables: [{ fileName: '报价', columns: [{ key: 'name', header: '名称' }], rows: [{ name: '其他' }] }] }
+})
+check('C61-Y3：CSV 同名再存递增不覆盖（报价-1.csv）且原文件字节不变',
+  csvAgain.ok === true && csvAgain.saved[0].name === '报价-1.csv' &&
+    fs.readFileSync(csvPath).equals(csvBefore), JSON.stringify(csvAgain.saved))
+
+const csvTraversal = await codeOf(
+  handleLibraryRpc('save-csv', { input: { tables: [{ fileName: '../evil', columns: ['a'], rows: [{ a: '1' }] }] } })
+)
+check('C61-Y3：CSV 文件名路径穿越（../evil）⇒ FILENAME_INVALID', csvTraversal === 'FILENAME_INVALID', csvTraversal)
+
+const csvReserved = await codeOf(
+  handleLibraryRpc('save-csv', { input: { tables: [{ fileName: 'CON', columns: ['a'], rows: [{ a: '1' }] }] } })
+)
+check('C61-Y3：CSV 文件名 Windows 保留名（CON）⇒ FILENAME_INVALID', csvReserved === 'FILENAME_INVALID', csvReserved)
+
+const csvEmpty = await handleLibraryRpc('save-csv', { input: { tables: [] } })
+check('C61-Y3：CSV 空 tables ⇒ {ok:false, saved:[], message}',
+  csvEmpty.ok === false && csvEmpty.saved.length === 0 && csvEmpty.message === '没有要保存的 CSV 表格',
+  JSON.stringify(csvEmpty))
+
+const xlsxRes = await handleLibraryRpc('save-xlsx', {
+  input: {
+    workbooks: [
+      {
+        fileName: '报表',
+        sheets: [
+          {
+            name: '数据',
+            columns: [
+              { key: 'k', header: '列1' },
+              { key: 'v', header: '列2' }
+            ],
+            rows: [
+              { k: '甲', v: '1' },
+              { k: '乙', v: '含<&>字符' }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+})
+check('C61-Y3：saveXLSX 落盘成功并返回 saved/dataDir',
+  xlsxRes.ok === true && xlsxRes.saved.length === 1 && xlsxRes.saved[0].name === '报表.xlsx' &&
+    xlsxRes.dataDir === FILES_DIR && fs.existsSync(xlsxRes.saved[0].path), JSON.stringify(xlsxRes.saved))
+const readBack = await handleLibraryRpc('read-xlsx-first-sheet', { input: { path: xlsxRes.saved[0].path } })
+eq('C61-Y3：saveXLSX 写出经 extractXlsxFirstSheet 回读一致（含 XML 转义字符）', readBack, {
+  sheetName: '数据',
+  columns: ['列1', '列2'],
+  rows: [
+    ['甲', '1'],
+    ['乙', '含<&>字符']
+  ],
+  truncated: false
+})
+
+const xlsxAgain = await handleLibraryRpc('save-xlsx', {
+  input: { workbooks: [{ fileName: '报表', sheets: [{ name: '数据', columns: ['a'], rows: [{ a: '1' }] }] }] }
+})
+check('C61-Y3：saveXLSX 同名再存递增不覆盖（报表-1.xlsx）',
+  xlsxAgain.ok === true && xlsxAgain.saved[0].name === '报表-1.xlsx', JSON.stringify(xlsxAgain.saved))
+
+const { unzipSync } = await import('fflate')
+const dupRes = await handleLibraryRpc('save-xlsx', {
+  input: {
+    workbooks: [
+      { fileName: '重名', sheets: [{ name: 'a/b:c', rows: [['x']] }, { name: 'a/b:c', rows: [['y']] }] }
+    ]
+  }
+})
+const dupEntries = unzipSync(new Uint8Array(fs.readFileSync(dupRes.saved[0].path)))
+const dupWorkbookXml = new TextDecoder().decode(dupEntries['xl/workbook.xml'])
+check('C61-Y3：工作表名净化（a/b:c ⇒ abc）且重名去重（abc (2)）',
+  dupWorkbookXml.includes('name="abc"') && dupWorkbookXml.includes('name="abc (2)"'), dupWorkbookXml)
+
+const xlsxEmpty = await handleLibraryRpc('save-xlsx', { input: { workbooks: [] } })
+check('C61-Y3：XLSX 空 workbooks ⇒ {ok:false, saved:[], message}',
+  xlsxEmpty.ok === false && xlsxEmpty.saved.length === 0 && xlsxEmpty.message === '没有要保存的 Excel 工作簿',
+  JSON.stringify(xlsxEmpty))
+
+const xlsxTraversal = await codeOf(
+  handleLibraryRpc('save-xlsx', { input: { workbooks: [{ fileName: '../evil', sheets: [{ rows: [['x']] }] }] } })
+)
+check('C61-Y3：XLSX 文件名路径穿越（../evil）⇒ FILENAME_INVALID', xlsxTraversal === 'FILENAME_INVALID', xlsxTraversal)
+
+const lib = await import('../library.ts')
+const badCodes = []
+for (const bad of ['../evil', 'a/b', 'a\\b', 'CON', 'name.', '.hidden']) {
+  try {
+    lib.saveLibraryFile(bad, 'csv', 'x')
+    badCodes.push('NO_ERROR')
+  } catch (err) {
+    badCodes.push(String(err && err.code ? err.code : err))
+  }
+}
+eq('C61-Y3：saveLibraryFile 拒绝穿越/非法字符/保留名/尾点/首点（FILENAME_INVALID）', badCodes,
+  ['FILENAME_INVALID', 'FILENAME_INVALID', 'FILENAME_INVALID', 'FILENAME_INVALID', 'FILENAME_INVALID', 'FILENAME_INVALID'])
+
+check('C61-Y3：runner SDK 桩 saveCSV/saveXLSX 已改接 rpcLibrary（不再返回 null）',
+  PA_SRC.includes("saveCSV: (input, options) => rpcLibrary('save-csv'") &&
+    PA_SRC.includes("saveXLSX: (input, options) => rpcLibrary('save-xlsx'") &&
+    !PA_SRC.includes('saveCSV: async () => null') &&
+    !PA_SRC.includes('saveXLSX: async () => null'))
+
+cleanupSelftestDir()
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n=== c55 taobao package selftest: ${results.length - failed.length}/${results.length} PASS, FAIL=${failed.length} ===`)

@@ -1,0 +1,106 @@
+{
+  "goal": "在 ecclaw 内完成侧栏表格运行时接线（零新增依赖，只做表格不做 OCR）：① 环 1 先一手取证据实三处 SDK 桩（electron/main/platform-actions.ts:141 readXlsxFirstSheet、:143 saveCSV、:148 saveXLSX）的调用契约、runner 子进程与主进程的 RPC 通道、document-preview.ts 既有 XLSX zip+XML 解析可复用面、library.ts 落盘语义与达笔侧对应签名语义，产出最窄接线设计与 Y2/Y3 判据；② 把 readXlsxFirstSheet 接到既有 XLSX 解析产出 {columns, rows}，把 saveCSV 与 saveXLSX 接到 library.ts 落盘（落 <state>/file-library/files/，同名递增不覆盖），不引 exceljs/xlsx/sheetjs 等任何新依赖，package.json 与 lockfile 字节未动；③ 暴露面走既有 platform-actions / MCP 能力面，宿主 MCP 工具数恒 27，不新增第二个 MCP server；④ 新增断言并入既有相关自测并逐条登记新基线与增量理由，门禁四表旧断言全 PASS，全量 L1 口径不退化（112 套 / 3514 断言 / 3509 PASS / 0 FAIL / 5 SKIP），typecheck/build RC=0，链内零 git 写、零文件删除、环内禁止提问与禁止改计划文。",
+  "plan_doc": "docs\\plan-relay-c61.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261221-081408",
+  "chain_tag": "1221-0814",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-21T08:14:09.2140378+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "在 ecclaw 内完成侧栏表格运行时接线（零新增依赖，只做表格不做 OCR）：① 环 1 先一手取证据实三处 SDK 桩（electron/main/platform-actions.ts:141 readXlsxFirstSheet、:143 saveCSV、:148 saveXLSX）的调用契约、runner 子进程与主进程的 RPC 通道、document-preview.ts 既有 XLSX zip+XML 解析可复用面、library.ts 落盘语义与达笔侧对应签名语义，产出最窄接线设计与 Y2/Y3 判据；② 把 readXlsxFirstSheet 接到既有 XLSX 解析产出 {columns, rows}，把 saveCSV 与 saveXLSX 接到 library.ts 落盘（落 <state>/file-library/files/，同名递增不覆盖），不引 exceljs/xlsx/sheetjs 等任何新依赖，package.json 与 lockfile 字节未动；③ 暴露面走既有 platform-actions / MCP 能力面，宿主 MCP 工具数恒 27，不新增第二个 MCP server；④ 新增断言并入既有相关自测并逐条登记新基线与增量理由，门禁四表旧断言全 PASS，全量 L1 口径不退化（112 套 / 3514 断言 / 3509 PASS / 0 FAIL / 5 SKIP），typecheck/build RC=0，链内零 git 写、零文件删除、环内禁止提问与禁止改计划文。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3.1-Flash",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "20b393ae-67c8-456c-a93d-c6b1e65f2003",
+    "6584bb2f-7de5-4494-829c-268086c39a4f",
+    "427b8e87-c44d-47a2-bb9e-190b0df122b8"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "Y1 evidence and design: sidebar table runtime wiring",
+      "deliverable": "docs/relay/stage-1-c61-inventory.md",
+      "acceptance": "Y1: verify three SDK stubs, runner RPC channel, document-preview XLSX parse reuse, library save semantics, Dabi signatures; narrowest wiring design + Y2/Y3 criteria; zero product code changes",
+      "session_id": "20b393ae-67c8-456c-a93d-c6b1e65f2003",
+      "status": "done",
+      "finished_at": "2026-12-21T08:25:05.6557397+08:00"
+    },
+    {
+      "id": 2,
+      "title": "Y2 read wiring: readXlsxFirstSheet real implementation",
+      "deliverable": "docs/relay/stage-2-c61-inventory.md",
+      "acceptance": "Y2: implement readXlsxFirstSheet via document-preview XLSX parsing returning {columns, rows}; wire through library RPC in platform-actions; zero new deps; add assertions to taobao-package.selftest and register baseline in c46-gate-baseline; typecheck RC=0",
+      "status": "done",
+      "finished_at": "2026-12-21T08:30:13.9955779+08:00"
+    },
+    {
+      "id": 3,
+      "title": "Y3 write wiring: saveCSV and saveXLSX real implementation",
+      "deliverable": "docs/relay/stage-3-c61-inventory.md",
+      "acceptance": "Y3: implement saveCSV and saveXLSX via existing RPC saving into library.ts file library dir with non-overwriting incremented names, CSV escaping and name safety, zero new dependencies; add assertions and register baseline; typecheck RC=0",
+      "status": "done",
+      "finished_at": "2026-12-21T08:34:12.9781348+08:00"
+    },
+    {
+      "id": 4,
+      "title": "Y4 verification and closeout: gate, full L1, build, sampling",
+      "deliverable": "docs/relay/stage-4-c61-inventory.md",
+      "acceptance": "Y4: gate four tables all PASS; full L1 baseline not regressed (112 suites / 3514 assertions / 3509 PASS / 0 FAIL / 5 SKIP); typecheck and build RC=0; host MCP tool count 27; package.json/pnpm-lock unchanged; chain-tail sampling; zero git writes and zero deletions; zero product code changes",
+      "model": "DeepSeek-Flash",
+      "finished_at": "2026-12-21T09:12:29+08:00",
+      "verdict": "Y4 established (all criteria met). Gate four tables + device family all green and equal to baseline: guard PASS 46/46, capture .cjs PASS 237/FAIL 0, capture .ps1 PASS 215/FAIL 0 (run alone, not concurrent with L1), ps-decode PASS 35/FAIL 0, wiring WIRING_CHECK action=ok checks=12, fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. Full L1 one round: L1_RC=0, ALL 3509 PASS / 0 FAIL / 5 SKIP (112 suites / 3514 assertions, 117 summary lines, 0 FAIL=[1-9] lines), structural ZERO 0 / missing-segment 0 / exempt 0 / SKIP_HEAVY 0; equal to baseline. taobao-package.selftest 134/134 PASS FAIL=0. pnpm typecheck RC=0; pnpm build RC=0; host MCP tools 27; no second MCP server; mcp-bridge.ts untouched. package.json and pnpm-lock.yaml diff vs HEAD 82464ed = 0 lines (zero new deps); AGENT-RELAY.md / RELAY-ADAPTATION.md / docs/relay/*.ps1 / mcp-bridge.ts diff = 0 lines. Chain-tail: ports 8897/8898/9223/9231/9233/9238/9247/9249 LISTEN 0, electron 0, fixture node 0, own attempt closed finished => SPAWN_INFLIGHT none stage=4, lock released => LOCK_FREE. Zero git write, zero file deletion, zero product code change in ring 4 (chain tracked changes: platform-actions.ts, document-preview.ts, library.ts, taobao-package.selftest.mjs, c46-gate-baseline.md). Deliverable docs/relay/stage-4-c61-inventory.md. LAST STAGE (stage 4 == max_stages 4): no prompt copy, no next link, next_session_id cleared, status=done. Human open items: commit/push (no git add -A); move-archive live ledger to free chain slot; optional real-Electron MCP run_action end-to-end demo; OCR tesseract stays out per plan.",
+      "status": "done"
+    }
+  ],
+  "notes": [
+    "C61 chain bootstrapped by start-relay.ps1 (exit 0, chain_id relay-chain-20261221-081408, chain_tag 1221-0814, max_stages 4). Activating session edits before ring 1: (1) prompt artifact names rewritten to docs/relay/stage-1-c61-inventory.md and docs/relay/stage-2-c61-inventory.md; STAGE PLAN filled with the four ring scopes from docs/plan-relay-c61.md Y1-Y4; completion rule untouched. (2) launcher chain_session_id da766615-0253-4f6f-8435-353b2a149694 kept as ring 1 session id (prompt RELAY_SESSION_ID and ledger next_session_id). (3) ledger ledger_docs bootstrap field hand-edited to docs/relay/stage-1-c61-inventory.md before this patch. C60 terminal ledger archived to docs/relay/ledger-moved-2026-12-20-phase201c60chain.json; HEAD 82464ed; tracked tree clean. Model aligned: DeepSeek-Flash. Target: sidebar table runtime wiring (readXlsxFirstSheet / saveCSV / saveXLSX) zero new dependencies; Y1-Y4 in docs/plan-relay-c61.md. User decision via ask_user: archive ledger and start the item-4 backfill chain; commit and push C60 artifacts.",
+    "C61 ring1 respawn 2026-12-21: first launch (session da766615-0253-4f6f-8435-353b2a149694) was killed by command timeout with runtime and driver pids gone; inflight attempt a-20261221-081530-723855e3 cleared and lock released; respawn attempt a-20261221-081929-3b2e7f85 failed with exit=1 'Session ID da766615-0253-4f6f-8435-353b2a149694 is already in use'; ring1 session id rotated to 20b393ae-67c8-456c-a93d-c6b1e65f2003 and prompt updated.",
+    "C61 ring1 done (Y1): docs/relay/stage-1-c61-inventory.md. Evidence: three SDK stubs at platform-actions.ts:141/143/148 are async () => null in RUNNER_SCRIPT SDK object; runner has eval/op RPC; design adds type:library RPC handled in runRunner via dynamic import; document-preview parseXlsxSheet returns display lines so new parseXlsxSheetMatrix/extractXlsxFirstSheet export needed; library.ts saveLibraryFile generic helper; Dabi semantics extracted read-only from C:/Temp/dabi-3028/app.asar (spreadsheet-runtime.js sha 8ECC3953..., main.js sha A0ED8930...); zero product code changes.",
+    "C61 ring2 done (Y2): docs/relay/stage-2-c61-inventory.md. readXlsxFirstSheet wired via new type:library RPC (rpcLibrary + normalizeXlsxInput in RUNNER_SCRIPT SDK; handleLibraryRpc in platform-actions with dynamic import of document-preview); document-preview.ts adds parseXlsxSheetMatrix + extractXlsxFirstSheet + extractXlsxFirstSheetFromBytes + fileLibraryFilesDir (XlsxFirstSheet {sheetName, columns, rows, truncated}); taobao-package.selftest 104/0 -> 118/0 (+14) with electron stub hook; typecheck RC=0; zero new deps; package.json/pnpm-lock untouched.",
+    "C61 ring3 done (Y3): docs/relay/stage-3-c61-inventory.md. saveCSV/saveXLSX stubs replaced with rpcLibrary('save-csv'/'save-xlsx'); handleLibraryRpc adds save-csv (BOM+CRLF+csvCell escaping, Dabi-style file name sanitize, FILENAME_INVALID on traversal/reserved names) and save-xlsx (fflate.zipSync minimal OOXML inlineStr, safe sheet names with dedupe); library.ts adds assertSafeFileBase + saveLibraryFile with non-overwriting increment names; taobao-package.selftest 118/0 -> 134/0 (+16); typecheck RC=0; zero new deps (fflate existing); document-preview/host-service/types untouched; MCP tool count still 27.",
+    "C61 stage 4 (relay-04of04, session 88e94846-16f1-4555-908e-4ea3497b16f5) closed: Y4 established, chain closed as done. Gate four tables: guard 46/46, capture .cjs 237/0, capture .ps1 215/0 (alone), ps-decode 35/0, wiring action=ok checks=12; fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. Full L1 one round L1_RC=0: 3509 PASS / 0 FAIL / 5 SKIP, 112 suites / 3514 assertions, structural 0/0/0/0, equal to baseline. taobao selftest 134/134. typecheck RC=0, build RC=0, host MCP tools 27. package.json/pnpm-lock.yaml diff vs HEAD 82464ed = 0 lines; protocol docs and docs/relay/*.ps1 untouched. Chain-tail: ports all 0, electron 0, fixture node 0, own attempt finished => SPAWN_INFLIGHT none stage=4, lock released LOCK_FREE. Zero git write, zero deletion, zero product change in ring 4, zero new deps. LAST STAGE: no prompt copy, no next link, next_session_id cleared, status=done. Human open items: commit/push; move-archive live ledger; optional real-Electron MCP run_action e2e demo; OCR not in scope per plan."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c61-inventory.md",
+    "docs\\relay\\stage-3-c61-inventory.md",
+    "docs\\relay\\stage-4-c61-inventory.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-21T09:12:49.6649856+08:00"
+}

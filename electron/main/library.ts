@@ -107,6 +107,52 @@ export function readFile(filePath: string): string | null {
   }
 }
 
+/** 文件名非法（C61 · Y3）：路径穿越/非法字符/Windows 保留名 */
+const INVALID_FILE_BASE_CHARS = /[\\/:*?"<>|\u0000-\u001f]/
+const WINDOWS_RESERVED_BASE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+
+function invalidFileName(message: string): Error {
+  return Object.assign(new Error(message), { code: 'FILENAME_INVALID' })
+}
+
+/** 校验并返回安全的文件基名（不含扩展名）；不合法抛 FILENAME_INVALID */
+export function assertSafeFileBase(base: string): string {
+  const name = typeof base === 'string' ? base.trim() : ''
+  if (!name) throw invalidFileName('文件名非法：不能为空')
+  if (INVALID_FILE_BASE_CHARS.test(name) || name.includes('..')) throw invalidFileName('文件名非法：含非法字符或路径穿越')
+  if (/[. ]$/.test(name) || name.startsWith('.')) throw invalidFileName('文件名非法：不能以点或空格开头/结尾')
+  if (WINDOWS_RESERVED_BASE.test(name)) throw invalidFileName('文件名非法：系统保留名')
+  return name
+}
+
+/**
+ * 通用文件库落盘（C61 · Y3）：`<state>/file-library/files/<base>.<ext>`，
+ * 同名递增 `base-1.ext`、`base-2.ext`（不覆盖、不删除已有文件，与 saveMarkdownFile 同口径）。
+ * 基名经 assertSafeFileBase 校验，非法抛 code `FILENAME_INVALID`。
+ */
+export function saveLibraryFile(base: string, ext: string, content: string | Buffer): FileEntry {
+  const safeBase = assertSafeFileBase(base)
+  const safeExt = (typeof ext === 'string' ? ext : '').replace(/^\.+/, '').trim()
+  if (!/^[a-z0-9]+$/i.test(safeExt)) throw invalidFileName('文件名非法：扩展名非法')
+  const dir = path.join(paths.fileLibraryDir(), 'files')
+  fs.mkdirSync(dir, { recursive: true })
+  let name = `${safeBase}.${safeExt}`
+  for (let i = 1; i < 1000; i++) {
+    if (!fs.existsSync(path.join(dir, name))) break
+    name = `${safeBase}-${i}.${safeExt}`
+  }
+  const target = path.join(dir, name)
+  if (typeof content === 'string') fs.writeFileSync(target, content, 'utf8')
+  else fs.writeFileSync(target, content)
+  const stat = fs.statSync(target)
+  return {
+    name,
+    path: target,
+    size: stat.size,
+    modifiedAt: stat.mtime.toISOString()
+  }
+}
+
 /**
  * 达笔式 saveMarkdown：把 Markdown 正文落进文件库（第九十八阶段）。
  *
