@@ -1,0 +1,107 @@
+{
+  "goal": "TARGET_C60=在 ecclaw 内完成达笔剩余能力取证普查，先取证后下结论、链内只出文档不改产品：① 承 C55 环 1 取证法，对七项能力逐一在本仓库与只读达笔安装态/宿主快照中找一手证据——automation-scripts 引擎、密码库、内核-外壳通信协议、侧栏 OCR+表格运行时、DuckDB+dbqs、邮件、迁移框架；② 每项结论只允许四档定性（已有 / 部分 / 缺位 / 未核实）并逐条附 file:line 或路径+字节数/sha 证据，判「缺位」必须记录反证搜索关键词与零命中范围，禁止凭旧口径「ecclaw 为零」或记忆断言；③ 每项缺位/部分缺口给出最小补位轮廓与建议优先级，环 4 交叉抽查每项至少 1 条一手证据后产出七项汇总能力矩阵 docs/relay/c60-capability-survey.md；④ 零产品代码改动、链内零 git 写、零文件删除、达笔安装态只读不写、门禁四表旧断言全 PASS、全量 L1 口径不退化（套件/断言/SKIP 不退化、0 FAIL）、typecheck/build RC=0、宿主 MCP 工具数恒 27。",
+  "plan_doc": "docs\\plan-relay-c60.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261220-210040",
+  "chain_tag": "1220-2100",
+  "initiator_session": "mvs_1d950e85c77b44c386d43bea79ceb0b3",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-20T21:00:41.0539885+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "TARGET_C60=在 ecclaw 内完成达笔剩余能力取证普查，先取证后下结论、链内只出文档不改产品：① 承 C55 环 1 取证法，对七项能力逐一在本仓库与只读达笔安装态/宿主快照中找一手证据——automation-scripts 引擎、密码库、内核-外壳通信协议、侧栏 OCR+表格运行时、DuckDB+dbqs、邮件、迁移框架；② 每项结论只允许四档定性（已有 / 部分 / 缺位 / 未核实）并逐条附 file:line 或路径+字节数/sha 证据，判「缺位」必须记录反证搜索关键词与零命中范围，禁止凭旧口径「ecclaw 为零」或记忆断言；③ 每项缺位/部分缺口给出最小补位轮廓与建议优先级，环 4 交叉抽查每项至少 1 条一手证据后产出七项汇总能力矩阵 docs/relay/c60-capability-survey.md；④ 零产品代码改动、链内零 git 写、零文件删除、达笔安装态只读不写、门禁四表旧断言全 PASS、全量 L1 口径不退化（套件/断言/SKIP 不退化、0 FAIL）、typecheck/build RC=0、宿主 MCP 工具数恒 27。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3.1-Flash",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "06c195df-2ceb-4627-8535-eb086dd47d3a",
+    "fe2670e2-531d-47cc-9d56-353feb6bba8e",
+    "ac37fc6d-8179-4822-8656-338de858fa59"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "evidence survey: automation-scripts engine, password vault, email",
+      "deliverable": "docs/relay/stage-1-c60-inventory.md",
+      "acceptance": "Y1: three capabilities (automation-scripts engine, password vault, email) each have first-hand evidence with path:line or bytes/sha, four-level verdict (existing/partial/absent/unverified), gap + minimal fill outline + priority; absence verdicts include reverse-search keywords and zero-hit scope; zero product code changes",
+      "session_id": "06c195df-2ceb-4627-8535-eb086dd47d3a",
+      "status": "done",
+      "finished_at": "2026-12-20T21:09:58.6436232+08:00"
+    },
+    {
+      "id": 2,
+      "title": "evidence survey: kernel-shell protocol, migration framework",
+      "deliverable": "docs/relay/stage-2-c60-inventory.md",
+      "acceptance": "Y2: kernel-shell communication protocol and migration framework each have first-hand evidence with path:line or bytes/sha, four-level verdict, gap + minimal fill outline + priority; absence verdicts include reverse-search keywords and zero-hit scope; zero product code changes",
+      "status": "done",
+      "finished_at": "2026-12-20T21:15:02.2857431+08:00"
+    },
+    {
+      "id": 3,
+      "title": "evidence survey: sidebar OCR+table runtime, DuckDB+dbqs",
+      "deliverable": "docs/relay/stage-3-c60-inventory.md",
+      "acceptance": "Y3: sidebar OCR+table runtime and DuckDB+dbqs each have first-hand evidence with path:line or bytes/sha, four-level verdict, gap + minimal fill outline + priority; absence verdicts include reverse-search keywords and zero-hit scope; zero product code changes",
+      "status": "done",
+      "finished_at": "2026-12-20T21:29:07.4609389+08:00"
+    },
+    {
+      "id": 4,
+      "title": "cross-check, consolidated capability matrix and closeout",
+      "deliverable": "docs/relay/stage-4-c60-inventory.md + docs/relay/c60-capability-survey.md",
+      "acceptance": "Y4: cross-check at least 1 first-hand evidence per each of the seven capabilities; produce docs/relay/stage-4-c60-inventory.md and docs/relay/c60-capability-survey.md; zero product code changes; gate four-table old assertions all PASS; full L1 suites/assertions/SKIP non-regression (112 suites / 3509 PASS / 0 FAIL / 5 SKIP); typecheck/build RC=0; host MCP tools=27",
+      "model": "DeepSeek-Flash",
+      "finished_at": "2026-12-20T22:15:00+08:00",
+      "verdict": "Y4 established (all criteria met). Cross-check: 7 capabilities each re-verified with >=1 first-hand evidence by ring 4 probe C:/Temp/ecclaw-verify/c60-s4-crosscheck.cjs (output c60-s4-crosscheck.out.txt): Dabi new-main.js 4,334,035 B sha256 a0ed8930... and app.asar 43,903,546 B sha c6cf3f0f... re-hashed equal; web-article.json sha 193e1922... equal; fresh extraction from current app.asar to C:/Temp/ecclaw-verify/c60-s4/asar/ reproduced ring 1-3 shas (passwords utility/process.js 157,070 B sha 73105ccb..., preload browser-passwords.js 152,601 B sha d1cfb17c..., browser-passwords.html 2,398 B sha a61166f1..., mail/worker.js 2,406,788 B sha 6f97a019...); ring 3 extracted sidepanel runtimes shas equal (spreadsheet 2d12391a..., exceljs a64cd55a..., tesseract d49ea668...); duckdb extension 22,675,990 B sha 0e51d0c5..., agentworkerd.exe 117,421,256 B sha 5cf3ede0..., dbqs gateway.cjs 262,422 B sha 3e960a9b... equal; Dabi line anchors all true; ecclaw anchors platform-actions.ts:140/141/143/148, host-clear-data.ts:18, shared/clear-data.ts:36, browser-host.ts:2054/2404, browser-markdown.ts:7/142, document-preview.ts:18/39/3279/6450, gateway.ts:97/158, host-bridge.ts:67/487, mcp-bridge.ts:20/59, index.ts:518/521, protocol.ts:99/208, write-guard.ts:547 all true; reverse greps: vault 0, email 0, duckdb/dbqs 0, migration 0 in electron/src/resources (only tools/lib/p3m-fixture.cjs comment), ocr/table only platform-actions stub, automation only platform-actions stub; package.json relevant deps none. Two char-offset and two line-offset minor corrections recorded (no verdict change). Deliverables docs/relay/c60-capability-survey.md + docs/relay/stage-4-c60-inventory.md written. Verdicts: automation-scripts engine=partial P2; password vault=absent P3; kernel-shell protocol=partial P2; sidebar OCR+table runtime=partial P2 table/P3 OCR; DuckDB+dbqs=absent P3; email=absent P3; migration framework=absent P3. Gate four tables + runner family all green and equal to baseline: guard 46/46, capture .cjs 237/0, capture .ps1 215/0 (not concurrent with L1), ps-decode 35/0, wiring action=ok checks=12, fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. Full L1 one round: L1_RC=0, ALL 3509 PASS / 0 FAIL / 5 SKIP (112 suites / 3514 assertions), structural ZERO 0 / missing-segment 0 / exempt 0 / SKIP_HEAVY 0, equal to baseline. pnpm typecheck RC=0; pnpm build RC=0; host MCP tools 27; no second MCP server. Chain-tail: ports 8897/8898/9223/9231/9233/9238/9247/9249 LISTEN 0, electron 0, fixture node 0, own attempt a-20261220-213012-0fef042f closed finished => SPAWN_INFLIGHT none stage=4, lock released => LOCK_FREE. Zero product code change, zero git write, zero file deletion, zero new dependency, Dabi install read-only. LAST STAGE (stage 4 == max_stages 4): no prompt copy, no next link, next_session_id cleared, status=done. Open items for human: commit/push; move-archive live ledger to free chain slot; backfill-chain projects and human rulings (tesseract ~20MB, DuckDB extension, imapflow/nodemailer dependency conflict, dbqs-mcp access form); Dabi line-level unverified details listed in survey section 1.2.",
+      "status": "done"
+    }
+  ],
+  "notes": [
+    "C60 chain bootstrapped by start-relay.ps1 (exit 0, chain_id relay-chain-20261220-210040, chain_tag 1220-2100, max_stages 4). Activating session edits before ring 1: (1) prompt artifact names rewritten to docs/relay/stage-1-c60-inventory.md and docs/relay/stage-2-c60-inventory.md; STAGE PLAN filled with the four ring scopes from docs/plan-relay-c60.md Y1-Y4; completion rule untouched. (2) launcher chain_session_id 06c195df-2ceb-4627-8535-eb086dd47d3a kept as ring 1 session id (prompt RELAY_SESSION_ID and ledger next_session_id). (3) ledger ledger_docs bootstrap field hand-edited to docs/relay/stage-1-c60-inventory.md before this patch. C59 terminal ledger archived to docs/relay/ledger-moved-2026-12-20-phase200c59chain.json; HEAD b3a202e; tracked tree clean. Model aligned: DeepSeek-Flash. Target: Dabi remaining capability evidence survey (automation-scripts engine / password vault / kernel-shell protocol / sidebar OCR+table runtime / DuckDB+dbqs / email / migration framework); Y1-Y4 in docs/plan-relay-c60.md. Candidate B2 and 4 rings auto-selected under standing delegation; user instruction: C60 plan doc and start chain.",
+    "C60 ring 1 done: docs/relay/stage-1-c60-inventory.md (Y1). Verdicts: automation-scripts engine=partial (browser primitives + saveMarkdown exist; engine/loader/DSL absent; SDK stub unsupported at electron/main/platform-actions.ts:140); password vault=absent (zero hits electron/src/resources; clear-data passwords field is contract placeholder only); email=absent (zero hits electron/src/resources/tools). Dabi evidence: new-main.js 4,334,035 B sha256 a0ed8930...; app.asar members; resources/automation-scripts/web-article.json 7,976 B sha256 193e1922.... Host MCP tools=27. Next session fe2670e2-531d-47cc-9d56-353feb6bba8e.",
+    "C60 ring 2 done: docs/relay/stage-2-c60-inventory.md (Y2). Verdicts: kernel-shell protocol=partial (ecclaw shell-side control plane exists: gateway.ts process mgmt + CLI --json envelope + loopback HTTP token host-bridge + stdio MCP ecclaw-host + 4 gateway IPC at index.ts:518-521; kernel-side endpoint/control protocol absent: no runtime.json endpoint handshake, no token control channel, no gateway:status-changed push, no versioned channel table). Migration framework=absent (zero hits migrat in electron/src/resources; only fail-closed schemaVersion check at electron/main/platform-package/protocol.ts:99-101 + write-guard legacyTrust format compat; dabi has 11 migration:* IPC + marker files + LegacySkillMigrator schemaVersion=2 + external_grant_migrations table). Host MCP tools=27. Next session ac37fc6d-8179-4822-8656-338de858fa59.",
+    "C60 ring 3 done: docs/relay/stage-3-c60-inventory.md (Y3). Verdicts: sidebar OCR+table runtime=partial (ecclaw table side existing: document-preview.ts XLSX zip+XML parse + browser-markdown.ts renderTable; missing: sidepanel platform runtime spreadsheet/exceljs/tesseract lazy runtimes, plugin SDK readXlsxFirstSheet/recognizeText/saveCSV are null stubs at platform-actions.ts:141-148, OCR engine+models absent; dabi: ocr-runtime dir 9 files incl. tesseract-worker-runtime.js 1,406,333 B + tessdata/eng.traineddata.gz 2,952,873 B; asar sidepanel-platform-runtime spreadsheet-runtime.js 2,803,183 B sha256 2d12391a...). DuckDB+dbqs=absent (zero hits duckdb|dbqs|parquet in electron/src/resources/tools; no deps; dabi: DuckDB embedded in dabiai-agentworkerd.exe 117,421,256 B sha256 5cf3ede0... + excel.duckdb_extension 22,675,990 B sha256 0e51d0c5...; dbqs-mcp gateway.cjs 262,422 B sha256 3e960a9b... is browser data-fetch MCP server dbqs-mcp@2.2.2 with 13 tools, no duckdb). Host MCP tools=27. Next session 8267b78d-5397-4155-928f-7c4c22580176.",
+    "C60 stage 4 (relay-04of04, session 8267b78d-5397-4155-928f-7c4c22580176) closed: Y4 established, chain closed as done. Cross-check 7 items x >=1 first-hand evidence each (probe C:/Temp/ecclaw-verify/c60-s4-crosscheck.cjs): all Dabi hashes/sizes and ring 1-3 asar member shas reproduced from current snapshot (fresh extract to c60-s4/asar); all Dabi new-main.js line anchors and ecclaw file:line anchors true; reverse greps confirmed (vault 0, email 0, duckdb/dbqs 0, migration 0 in electron/src/resources, ocr/table and automation only platform-actions stubs); deps none. Consolidated matrix docs/relay/c60-capability-survey.md: automation-scripts engine=partial P2, password vault=absent P3, kernel-shell protocol=partial P2, sidebar OCR+table runtime=partial P2/P3, DuckDB+dbqs=absent P3, email=absent P3, migration framework=absent P3. Gate tables: guard 46/46, capture .cjs 237/0, capture .ps1 215/0 (alone), ps-decode 35/0, wiring action=ok checks=12; fixture-guard 66/0, run-gui-suites-selftest 219/0, regress-diff 185/0. Full L1 one round L1_RC=0: 3509 PASS / 0 FAIL / 5 SKIP, equal to baseline 112 suites / 3514 assertions, structural 0/0/0/0. typecheck RC=0, build RC=0, host MCP tools 27. Chain-tail: ports all 0, electron 0, fixture node 0, attempt a-20261220-213012-0fef042f finished => SPAWN_INFLIGHT none stage=4, lock released LOCK_FREE. Zero git write, zero deletion, zero product change, zero new deps. LAST STAGE: no next link, next_session_id cleared, status=done. Human open items: commit/push; archive live ledger; rulings on tesseract/DuckDB/IMAP deps and dbqs access; unread Dabi details per survey 1.2."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c60-inventory.md",
+    "docs\\relay\\stage-2-c60-inventory.md",
+    "docs\\relay\\stage-3-c60-inventory.md",
+    "docs\\relay\\stage-4-c60-inventory.md",
+    "docs\\relay\\c60-capability-survey.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-20T22:10:01.3336675+08:00"
+}
