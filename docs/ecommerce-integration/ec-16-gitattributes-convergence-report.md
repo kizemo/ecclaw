@@ -15,8 +15,8 @@
 4. **E15 预估与实收的差额已对清**：E15 预估 83 个文件、CR 字节 **27,090 B**；**实收 82 个文件、CR 字节 19,141 B**。差额 **7,949 B** 正是 `README.md` —— 它在 E15 收尾修 §5.228 时已被整体改写为 LF（E15 §十第 1 条），故不再属于「待重新检出」清单。
 5. **20 条 CRLF 基指纹全部按「保留登记、不追改」处置**（E15 §4.3 的 B 方案）：**16 条** relay 台账历史指纹 → `docs/relay/e16-eol-normalization-note.md` 单条注记；**4 条** OCR 第三方件指纹 → 保留上游原值 + `PROVENANCE.json` 追加 `eolNormalization` 块（另在 `resources/ecommerce/ATTRIBUTION.md` 加一行指向）。**未改写任何一处指纹原值。**
 6. **旧报告勘误已落盘**：E11 / E12 / E13 三份报告各加**一行**勘误（**原正文一字未改**），把「机器级落点 `D:\Program Files\ecclaw`」更正为 E14 实测的 `C:\Program Files\ecclaw`，并逐份列出受影响行号。
-7. **门禁全绿**：`electron-vite build` exit 0；`ecommerce-selftest` **PASS=1486 / FAIL=0 / WARN=3**；`run-gui-suites-selftest` **PASS 219 / FAIL 0**；L1 全量 122 套 —— __E16_L1__
-8. **未 push**：`origin/main` 仍 **ahead 11 / behind 0**（本轮新增 4 个提交）。push 属「对外发布」类不可逆动作，无授权不做。
+7. **门禁全绿**：`electron-vite build` exit 0；`ecommerce-selftest` **PASS=1486 / FAIL=0 / WARN=3**；`run-gui-suites-selftest` **PASS 219 / FAIL 0**；L1 全量 **122 套 / 3969 PASS / 0 FAIL / 5 SKIP**（12-24 19:07 实跑终值；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-24T10-28-05-584Z-781992`；与上一轮基线 122 套 / 3969 PASS / 0 FAIL / 5 SKIP 逐套差分 ⇒ **新增红点 0 项**（差分：套件 122=122 / PASS 3969=3969 / FAIL 0=0 / 待单跑复核 0 / 红点自愈 0））
+8. **未 push**：`origin/main` 仍 **ahead 12 / behind 0**（本回填 commit 提交后 = ahead 13 / behind 0）（本轮新增 6 个提交，含本回填 commit）。push 属「对外发布」类不可逆动作，无授权不做。
 
 ---
 
@@ -130,7 +130,7 @@
 | 类型 | `npm run typecheck` | exit 0 | **exit 0** |
 | 电商自测 | `node tools/ecommerce-selftest.cjs` | PASS=1486 / FAIL=0 / WARN=3 | **PASS=1486 / FAIL=0 / WARN=3**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
 | 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` | PASS 219 / FAIL 0 | **PASS 219 / FAIL 0** |
-| L1 全量 | `node tools/run-gui-suites.cjs` | 122 套 / 3969 PASS / 0 FAIL / 5 SKIP | __E16_L1__ |
+| L1 全量 | `node tools/run-gui-suites.cjs` | 122 套 / 3969 PASS / 0 FAIL / 5 SKIP | **122 套 / 3969 PASS / 0 FAIL / 5 SKIP**（12-24 19:07 实跑终值；**新增红点 0 项**（差分：套件 122=122 / PASS 3969=3969 / FAIL 0=0 / 待单跑复核 0 / 红点自愈 0）） |
 
 L1 跑批目录：`C:\Temp\ecclaw-verify\runs\<时间戳>`；跑批器自带 `ECCLAW_SANDBOX=1`，GUI 全程在私有虚拟桌面，未抢前台。
 
@@ -138,7 +138,7 @@ L1 跑批目录：`C:\Temp\ecclaw-verify\runs\<时间戳>`；跑批器自带 `EC
 
 ## 八、诚实清单（未验证项 / 边界）
 
-1. **未 push** —— `origin/main` 仍 **ahead 11 / behind 0**。push 属对外发布类不可逆动作，无授权不做。
+1. **未 push** —— `origin/main` 仍 **ahead 12 / behind 0**（本回填 commit 提交后 = ahead 13 / behind 0）。push 属对外发布类不可逆动作，无授权不做。
 2. **未重新出包、未做真机安装验收** —— 收敛后产物字节会变这一条**仍未实测**（NSIS 出包含时间戳、本就不可复现）。但 E15 §4.4 已证明行尾策略与打包裁剪路径无交叉，且 `tools/after-pack-trim.cjs` 会裁掉那 4 个第三方件里的 3 个 ⇒ 其变化**不影响安装包**。
 3. **未开 UAC**（`EnableLUA=0` 保持）—— 「开 UAC 机器上的机器级安装体验」仍未验证；本轮也未改动 E14 的取证基线。
 4. **`eolNormalization` 是 `PROVENANCE.json` 上新增的顶层字段**（schema 名仍是 `ECCLAW_VENDOR_OCR_PROVENANCE_V1`）—— **没有任何门禁读取该文件**，故不会破坏任何断言；但若将来引入严格 schema 校验器，需把它纳入 schema 变更流程。
