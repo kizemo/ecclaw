@@ -2,6 +2,7 @@
 
 > 日期：2026-12-24 · 批次：E11（计划 `docs/plan-shaozhuangai-ecommerce-integration-2026-12-22.md` 阶段序列 E0–E8 之后的顺延批次） · 前序交接：`handoff-ecclaw-ecommerce-e8-2026-12-24.md`
 > 本报告数值**全部为盘上回读实测**，不以摘要抄录为准。
+> **〔E16 勘误 · 2026-12-24〕** 本报告把机器级安装落点记为 `D:\Program Files\ecclaw`（L66 / L72 / L158 / L166 / L181 / L197 共六处断言），**该落点记载不成立** —— 本机「程序文件」目录**未被重定向**，真实机器级落点是 `C:\Program Files\ecclaw`（E14 实测：`ProgramFiles` / `ProgramFilesDir` / `ProgramW6432` 全指向 `C:\Program Files`，且 `C:\Program Files` 与 `D:\Program Files` 均为真实目录、非 junction）。**原正文一字未改**（保留取证原文），L82 / L102 为原始日志摘录亦不改。依据：`docs/ecommerce-integration/ec-14-report.md` §五、`docs/ecommerce-integration/ec-16-gitattributes-convergence-report.md`。
 
 ---
 

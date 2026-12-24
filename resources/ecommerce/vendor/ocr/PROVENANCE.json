@@ -1,5 +1,15 @@
 {
-  "schema": "ECCLAW_VENDOR_OCR_PROVENANCE_V1",
+  "eolNormalization": {
+    "note": "E16（2026-12-24）起仓库 .gitattributes 收敛为 * text=auto eol=lf，本目录内文本型第三方件的仓内副本被行尾归一为 LF。files[] 保留的是上游原包字节（上游 wasm-feature-detect@1.2.11 本身就是 CRLF，已用 npm pack tarball 逐字节核验），不改写以存证「未篡改上游」；本块另登记仓内 LF 副本的字节数与 sha256。fileCount 与 totalBytes 仍为上游口径。",
+    "upstreamPackage": "wasm-feature-detect@1.2.11",
+    "upstreamVerifiedVia": "npm pack wasm-feature-detect@1.2.11 → package/{LICENSE,README.md,README.md.ejs,package.json}",
+    "files": [
+      { "path": "node/node_modules/wasm-feature-detect/LICENSE", "upstreamBytes": 11542, "upstreamSha256": "45286bffeeb04f5707bb3cd7e079bf7f0db91d17596fb7401736e03e516500cf", "repoBytes": 11341, "repoSha256": "bcf29b4fd3ec2cb5f9d40a0866da446f6da62170d2ccedf4aeca9cf9406dd20c", "deltaBytes": -201 },
+      { "path": "node/node_modules/wasm-feature-detect/README.md", "upstreamBytes": 4245, "upstreamSha256": "549168ed7c19706841bacc215d80274051713ae08a908073c6ad8b6c42de48ce", "repoBytes": 4158, "repoSha256": "31bc92185d8e1edc87f458c3317612d60ee3300d9cacc369e201109895b935d4", "deltaBytes": -87 },
+      { "path": "node/node_modules/wasm-feature-detect/README.md.ejs", "upstreamBytes": 2613, "upstreamSha256": "fd08489d45608bf4ba332a0bd3f642ff1166f6e9ae4afb4707dad9ba6deb70a6", "repoBytes": 2534, "repoSha256": "6936ba2e19f30a1e1a4bb373276cce069df602ab3e8f43a539ae2024747435ef", "deltaBytes": -79 },
+      { "path": "node/node_modules/wasm-feature-detect/package.json", "upstreamBytes": 1319, "upstreamSha256": "b7926d15c639d31d3dde48d7d68215a216c7ba4f94b7cb30f81d0d53ebf27792", "repoBytes": 1284, "repoSha256": "f23c28a9c042c9e387282bd9f9512eb345a4fd06f3544fabecd2b95bc9c605a6", "deltaBytes": -35 }
+    ]
+  },  "schema": "ECCLAW_VENDOR_OCR_PROVENANCE_V1",
   "copiedAt": "2026-12-22",
   "note": "上游正版固定版本，未从插件包抠文件；copied with developer permission? 第三方库按自身许可证随附（Apache-2.0）",
   "sources": {

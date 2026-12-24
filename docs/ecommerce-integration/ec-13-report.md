@@ -5,6 +5,7 @@
 > 红线：不接 shaozhuangai.com 任何接口 / 账号 / 计费、**零新增 npm 依赖**、宿主 MCP 工具数恒 **27**、零新增 MCP server、GUI 全程在**私有虚拟桌面**跑（铁律 15 不抢前台）、探针只写 `C:\Temp\ecclaw-verify\`、打包产物留项目内 `release\`、禁 `git add -A` / `git add .`、**本轮未 commit / 未 push**（未获逐文件点名授权）。
 > 本轮数值**全部盘上回读实测**（2026-12-24），不以摘要抄录为准。
 > 编制时间：2026-12-24。
+> **〔E16 勘误 · 2026-12-24〕** 本报告 L481 把「为所有用户安装」的预期落点写成 `D:\Program Files\ecclaw`，**该预期落点不成立** —— 真实机器级落点是 `C:\Program Files\ecclaw`（E14 实测，程序文件目录未被重定向）。L247 记「`D:\Program Files\ecclaw` 不存在」与本勘误**一致**，无需改动。**原正文一字未改**。依据：`docs/ecommerce-integration/ec-14-report.md` §五、`docs/ecommerce-integration/ec-16-gitattributes-convergence-report.md`。
 
 ---
 

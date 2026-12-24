@@ -148,6 +148,7 @@ E8 逐项核对「授权覆盖范围」在 E0–E10 十个阶段的实际落地�
 | 上游依赖（随 tesseract.js 带入） | bmp-js 0.1.0 / idb-keyval 6.2.0 / is-url 1.2.4 / regenerator-runtime 0.13.3 / wasm-feature-detect 1.2.11 / zlibjs 0.3.1 | 同上游 tarball | MIT / MIT / MIT / MIT / MIT / MIT（各随包 LICENSE 已在 `vendor/ocr/node/node_modules/**/LICENSE*`） | Node 侧离线识别运行时：既是 E5 自测夹具 `tools/fixtures/ecommerce/e5-ocr-e2e.mjs` 的离线引擎，也是**生产代码依赖**（主进程 `electron/main/ecommerce/creative-panel.ts` 以 `createRequire` 直接加载它做参考图 OCR）；不写入 `package.json` / `pnpm-lock.yaml` |
 
 - `resources/ecommerce/vendor/ocr/` 实测：**207 文件 / 46,380,504 B**（E5 记录的 206 文件 / 46,341,166 B 未含 `PROVENANCE.json` 39,338 B，差额即该文件）；逐文件 sha256 见 `vendor/ocr/PROVENANCE.json`。
+> **〔E16 行尾归一注记 · 2026-12-24〕** 本目录内的文本型第三方件在仓内副本已被 `.gitattributes`（`* text=auto eol=lf`）归一为 LF；`vendor/ocr/PROVENANCE.json` 的 `files[]` 仍记录**上游原包字节**（上游 `wasm-feature-detect@1.2.11` 本身就是 CRLF，已用 `npm pack` tarball 逐字节核验），仓内 LF 副本的字节数与 sha256 见该文件的 `eolNormalization` 块。详见 `docs/ecommerce-integration/ec-16-gitattributes-convergence-report.md`。
 - 落盘口径核验：**取上游正版固定版本，不从插件包抠**；`package.json` / `pnpm-lock.yaml` 字节冻结，零新增 npm 依赖。
 
 ### 4.2 已批准引入 → **本批未落盘**：`@ffmpeg/core` 0.12.10（GPL-2.0-or-later）
