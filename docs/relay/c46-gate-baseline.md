@@ -1489,3 +1489,7 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 ### 待入库面（E14 · 2026-12-24）
 
 **5 个文件 / 5 条精确路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`），逐行指纹见 `docs/ecommerce-integration/ec-14-commit-manifest.md`。执行口径：按清单**精确路径**逐个 `git add -- <路径…>`，**禁** `git add -A` / `git add .` / 目录级点名；**commit 须用户逐文件点名，push 需另行授权**。`origin/main` 仍 **ahead 5 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1` · E13 `a4c938e` · E13 回执 `57c49e5`）⇒ **未 push**。
+
+### 入库回执（E14 · 2026-12-24）
+
+**已入库（`b7ad43f`）/ 未 push**：用户点名「**5 个文件入库，暂不推送**」后已提交 commit **`b7ad43f`**（`b7ad43fc2fa539098076277cda26a437b629b23a`），message `feat(ecommerce): E14 机器级安装分支闭合（NSIS 向导「为所有用户安装」真点击取证）`，**5 files changed, 505 insertions(+), 1 deletion(-)**（新增 2 文件：`docs/ecommerce-integration/ec-14-report.md` · `docs/ecommerce-integration/ec-14-commit-manifest.md`）；入库用 `git add -- <5 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 5 个文件全 **i/lf**；**`origin/main` ahead 6 / behind 0 ⇒ 未 push**（用户点名「暂不推送」）。⇒ 上文「待入库面」为**入库前**状态，以本回执为准；`ec-14-commit-manifest.md` 的字节 / sha 指纹对应**工作区盘上文件**（`README.md` 工作区 CRLF、入库后索引内 LF ⇒ blob 字节与清单不同，核对以 `git show --stat` 为准）。 **（本回执 commit 提交后 `origin/main` = ahead 7 / behind 0，仍未 push。）**
