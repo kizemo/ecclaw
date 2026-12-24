@@ -23,7 +23,11 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runPrePackageCheck } = require('./pre-package-check.cjs');
-const { runOutConsistencyCheck, runResourceConsistencyCheck } = require('./out-consistency-check.cjs');
+const {
+  runOutConsistencyCheck,
+  runResourceConsistencyCheck,
+  runPackConsistencyCheck,
+} = require('./out-consistency-check.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
 const packRoot = process.env.ECCLAW_PACK_ROOT || path.join(repoRoot, 'release');
@@ -184,8 +188,21 @@ if (localElectron) {
 }
 run(`pnpm dlx electron-builder@${builderVersion}`, builderArgs, staging);
 
-// 6) 验收清单
+// 5.5) E22：安装包 ↔ 清单 —— 刚产出的 win-unpacked/resources/app 里的 out/ 与 resources/
+//      必须逐文件就是构建时刻登记的那份（E11 排除的三类瘦身资源按口径不计入期望、出现即违规）。
+//      出包后核对：拦下时安装包已生成但流程以 exit 1 失败，不许把漂移的包当成功产物（fail-closed）。
 const appDir = path.join(outDir, 'win-unpacked', 'resources', 'app');
+const packCheck = runPackConsistencyCheck({ root: repoRoot, appDir });
+if (!packCheck.ok) {
+  console.error(
+    `\n出包后安装包一致性检查未通过：发现 ${packCheck.problems.length} 项问题，出包失败。\n` +
+      packCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
+      '\n处理办法：删除 win-unpacked 重跑出包；若清单本身陈旧，先重新构建（pnpm build）刷新清单再出包。'
+  );
+  process.exit(1);
+}
+
+// 6) 验收清单
 const mustHave = [
   ['out/main/index.js', path.join(appDir, 'out', 'main', 'index.js')],
   ['out/renderer/cert-warning.html', path.join(appDir, 'out', 'renderer', 'cert-warning.html')],

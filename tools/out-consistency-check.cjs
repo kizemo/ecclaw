@@ -73,6 +73,95 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'release', 'out', MAN
 // 只排除版本库元数据目录，其余一律纳入清单。
 const RESOURCE_SKIP_DIRS = new Set(['.git']);
 
+// E22：安装包 ↔ 清单 —— 出包完成后核对 win-unpacked/resources/app 里的 out/ 与 resources/
+// 是否逐文件就是构建时刻登记的那份（清单 = .ecclaw-fingerprint/{main,preload,renderer,resources}.json）。
+// E11 瘦身口径：以下资源按 electron-builder.yml 末尾三条 `!` 排除**不进安装包**（仓库内仍保留），
+// 所以「期望进包集合」= 资源清单文件 − 本排除表；进包目录里若出现它们（或任何清单外文件）即违规。
+// 口径必须与 electron-builder.yml 的 `!` 排除一一对应（电商族门禁 e22.excludes_match_builder_yml 看守）。
+const PACK_EXCLUDED_RESOURCE_PREFIXES = ['resources/ecommerce/vendor/ocr/core/'];
+const PACK_EXCLUDED_RESOURCE_FILES = [
+  'resources/ecommerce/vendor/ocr/tesseract.min.js',
+  'resources/ecommerce/vendor/ocr/worker.min.js',
+];
+
+function isPackExcludedResource(relPath) {
+  if (PACK_EXCLUDED_RESOURCE_FILES.includes(relPath)) return true;
+  return PACK_EXCLUDED_RESOURCE_PREFIXES.some((prefix) => relPath.startsWith(prefix));
+}
+
+// E22：electron-builder@26.18.0 打包时对 node_modules 的**确定性裁剪**（真实出包实测坐实：
+// resources/ 下 vendored node_modules 有 9 个文件被裁掉、6 个 package.json 被重写）。
+// 源码出处：app-builder-lib/out/fileMatcher.js（excludedNames / excludedExts）·
+// util/NodeModuleCopyHelper.js（excludedFiles · excludedExts 用 name.endsWith 匹配）·
+// out/fileTransformer.js（cleanupPackageJson：删 `_` 开头 / 元数据键 / keywords / bugs / babel）。
+// 只建模「出包实测观察到」的规则；若 electron-builder 升版改了规则，比对会报漂移并点名文件，
+// 届时按新实况更新本表（fail-closed，不得默默放过）。
+const EB_NODE_MODULE_EXCLUDED_NAMES = new Set([
+  '.git', '.hg', '.svn', 'CVS', 'RCS', 'SCCS', '__pycache__', '.DS_Store', 'thumbs.db',
+  '.gitignore', '.gitkeep', '.gitattributes', '.npmignore', '.idea', '.vs', '.flowconfig',
+  '.jshintrc', '.eslintrc', '.circleci', '.yarn-integrity', '.yarn-metadata.json',
+  'yarn-error.log', 'yarn.lock', 'package-lock.json', 'npm-debug.log', 'pnpm-lock.yaml',
+  'bun.lock', 'bun.lockb', 'appveyor.yml', '.travis.yml', 'circle.yml', '.nyc_output',
+  '.husky', '.github', 'electron-builder.env',
+  // NodeModuleCopyHelper.excludedFiles 追加项
+  'CHANGELOG.md', 'ChangeLog', 'changelog.md', 'Changelog.md', 'Changelog', 'binding.gyp', 'node_gyp_bins',
+]);
+const EB_NODE_MODULE_EXCLUDED_NAME_SUFFIXES = [
+  'iml', 'hprof', 'orig', 'pyc', 'pyo', 'rbc', 'swp', 'csproj', 'sln', 'suo', 'xproj', 'cc',
+  'd.ts', 'mk', 'a', 'o', 'obj', 'forge-meta',
+];
+const EB_NODE_MODULE_IGNORED_PKG_KEYS = new Set([
+  'dist', 'gitHead', 'build', 'jspm', 'ava', 'xo', 'nyc', 'eslintConfig', 'contributors',
+  'bundleDependencies', 'tags',
+]);
+
+function isNodeModulePath(relPath) {
+  return relPath.includes('/node_modules/');
+}
+
+function isExcludedByElectronBuilderNodeModule(relPath) {
+  if (!isNodeModulePath(relPath)) return false;
+  const name = relPath.slice(relPath.lastIndexOf('/') + 1);
+  if (name.startsWith('._')) return true;
+  if (EB_NODE_MODULE_EXCLUDED_NAMES.has(name)) return true;
+  return EB_NODE_MODULE_EXCLUDED_NAME_SUFFIXES.some((ext) => name.endsWith(ext));
+}
+
+// 复现 electron-builder cleanupPackageJson（非主 package.json / removePackageScripts:false / removePackageKeywords 默认 true）。
+// 返回「裁剪后序列化文本」；未发生删除时返回 null（electron-builder 保持原文件字节不变）。
+function transformNodeModulePackageJson(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const deps = data.dependencies;
+  const isRemoveBabel =
+    deps != null && typeof deps === 'object' && !Object.keys(deps).some((k) => k.startsWith('babel'));
+  let changed = false;
+  for (const prop of Object.keys(data)) {
+    if (
+      prop[0] === '_' ||
+      EB_NODE_MODULE_IGNORED_PKG_KEYS.has(prop) ||
+      prop === 'keywords' ||
+      prop === 'bugs' ||
+      (isRemoveBabel && prop === 'babel')
+    ) {
+      delete data[prop];
+      changed = true;
+    }
+  }
+  return changed ? JSON.stringify(data, null, 2) : null;
+}
+
+function fingerprintOfFiles(files) {
+  return crypto
+    .createHash('sha256')
+    .update(files.map((f) => `${f.path}\0${f.bytes}\0${f.sha256}`).join('\n'))
+    .digest('hex');
+}
+
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
@@ -344,6 +433,142 @@ function runResourceConsistencyCheck({ root = repoRoot, quiet = false } = {}) {
   };
 }
 
+// ---------------- E22：安装包 ↔ 清单 ----------------
+
+// 出包后一致性主入口：核对 appDir（win-unpacked/resources/app）里的 out/ 与 resources/
+// 与构建指纹清单逐文件一致；返回 { ok, problems, details }，不退出进程。
+function runPackConsistencyCheck({ root = repoRoot, appDir, quiet = false } = {}) {
+  const problems = [];
+  const details = { appDir: appDir || null, out: null, resources: null };
+  const pushProblem = (kind, target, message, diff) => {
+    problems.push({
+      kind,
+      target,
+      message,
+      changed: (diff && diff.changed) || [],
+      added: (diff && diff.added) || [],
+      removed: (diff && diff.removed) || [],
+    });
+  };
+
+  if (!appDir || !fs.existsSync(appDir)) {
+    pushProblem(
+      'pack-app-dir-missing',
+      'pack',
+      `安装包 app 目录不存在（${appDir || '未指定'}）—— 出包未产出 win-unpacked/resources/app`
+    );
+    if (!quiet) {
+      console.log(`=== 安装包 ↔ 清单一致性检查 · appDir=${appDir} ===`);
+      console.log(formatProblems(problems));
+    }
+    return { ok: false, problems, details };
+  }
+
+  // 1) out/：期望 = main/preload/renderer 三份清单的 artifact 文件集
+  const outManifests = TARGETS.map((t) => ({ target: t.name, manifest: readManifest(root, t.name) }));
+  const missingOut = outManifests.filter((m) => !m.manifest);
+  for (const m of missingOut) {
+    pushProblem(
+      'pack-manifest-missing',
+      m.target,
+      `缺少构建指纹清单（${MANIFEST_DIR}/${m.target}.json）—— 无法核对安装包里的 ${m.target} 产物`
+    );
+  }
+  if (!missingOut.length) {
+    const expectedFiles = outManifests.flatMap((m) => m.manifest.artifact.files);
+    const actualTree = computeTreeFingerprint(appDir, ['out'], new Set());
+    const expectedFp = fingerprintOfFiles(expectedFiles);
+    const diff = diffFileLists(expectedFiles, actualTree.files);
+    const outOk = expectedFp === actualTree.fingerprint;
+    if (!outOk) {
+      pushProblem(
+        'pack-out-drift',
+        'out',
+        `安装包里的 out/ 与构建指纹清单不符（清单=${expectedFp.slice(0, 16)}… 包内=${actualTree.fingerprint.slice(0, 16)}…）`,
+        diff
+      );
+    }
+    details.out = { ok: outOk, expected: expectedFiles.length, actual: actualTree.files.length };
+  }
+
+  // 2) resources/：期望 = 资源清单文件集 − E11 瘦身排除表
+  const resManifest = readResourcesManifest(root);
+  if (!resManifest) {
+    pushProblem(
+      'pack-manifest-missing',
+      'resources',
+      `缺少资源一致性清单（${MANIFEST_DIR}/${RESOURCE_MANIFEST_NAME}.json）—— 无法核对安装包里的 resources/`
+    );
+  } else {
+    const expectedFiles = [];
+    const repoMismatch = [];
+    for (const f of resManifest.resources.files) {
+      if (isPackExcludedResource(f.path)) continue;
+      if (isExcludedByElectronBuilderNodeModule(f.path)) continue;
+      if (isNodeModulePath(f.path) && f.path.endsWith('/package.json')) {
+        const repoAbs = path.join(root, ...f.path.split('/'));
+        let text = null;
+        try {
+          text = fs.readFileSync(repoAbs, 'utf8');
+        } catch {
+          text = null;
+        }
+        if (text == null || sha256File(repoAbs) !== f.sha256) {
+          repoMismatch.push(f.path);
+          continue;
+        }
+        const transformed = transformNodeModulePackageJson(text) ?? text;
+        const buf = Buffer.from(transformed, 'utf8');
+        expectedFiles.push({
+          path: f.path,
+          bytes: buf.length,
+          sha256: crypto.createHash('sha256').update(buf).digest('hex'),
+        });
+      } else {
+        expectedFiles.push(f);
+      }
+    }
+    expectedFiles.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    if (repoMismatch.length) {
+      pushProblem(
+        'pack-repo-drift',
+        'resources',
+        `仓库文件与资源清单不符，无法推算安装包期望（${repoMismatch.length} 个文件）`,
+        { changed: repoMismatch }
+      );
+    } else {
+      const actualTree = computeTreeFingerprint(appDir, ['resources'], RESOURCE_SKIP_DIRS);
+      const expectedFp = fingerprintOfFiles(expectedFiles);
+      const diff = diffFileLists(expectedFiles, actualTree.files);
+      const resOk = expectedFp === actualTree.fingerprint;
+      if (!resOk) {
+        pushProblem(
+          'pack-resources-drift',
+          'resources',
+          `安装包里的 resources/ 与资源清单不符（清单扣 E11/electron-builder 裁剪后=${expectedFp.slice(0, 16)}… 包内=${actualTree.fingerprint.slice(0, 16)}…）`,
+          diff
+        );
+      }
+      details.resources = { ok: resOk, expected: expectedFiles.length, actual: actualTree.files.length };
+    }
+  }
+
+  const ok = problems.length === 0;
+  if (!quiet) {
+    console.log(`=== 安装包 ↔ 清单一致性检查 · appDir=${appDir} ===`);
+    if (details.out) {
+      console.log(`  out: ${details.out.ok ? '一致' : '不一致'}（清单 ${details.out.expected} 个文件 / 包内 ${details.out.actual} 个文件）`);
+    }
+    if (details.resources) {
+      console.log(
+        `  resources: ${details.resources.ok ? '一致' : '不一致'}（清单扣排除后 ${details.resources.expected} 个文件 / 包内 ${details.resources.actual} 个文件）`
+      );
+    }
+    console.log(formatProblems(problems));
+  }
+  return { ok, problems, details };
+}
+
 // ---------------- CLI 模式 ----------------
 
 function runCli(argv) {
@@ -352,6 +577,21 @@ function runCli(argv) {
   if (!fs.existsSync(root)) {
     console.error(`检查目录不存在：${root}`);
     process.exit(2);
+  }
+
+  const packArg = argv.find((a) => a.startsWith('--pack-app='));
+  if (packArg) {
+    const appDir = path.resolve(packArg.slice('--pack-app='.length));
+    const packResult = runPackConsistencyCheck({ root, appDir });
+    if (!packResult.ok) {
+      console.error(
+        `\n安装包与构建指纹清单不一致：发现 ${packResult.problems.length} 项问题。\n${formatProblems(packResult.problems)}\n` +
+          '处理办法：重新构建（pnpm build）并重新出包；安装包被手改过则删除产物重打。'
+      );
+      process.exit(1);
+    }
+    console.log('\nOK：安装包 app 目录与构建指纹清单逐文件一致（out/ + resources/）。');
+    process.exit(0);
   }
 
   if (argv.includes('--write')) {
@@ -655,6 +895,193 @@ function selftest() {
     const rCliDirty = spawnSync(process.execPath, [scriptPath, '--root=' + resRoot], { encoding: 'utf8' });
     ok(rCliDirty.status === 1, 'resources.cli_drift_exit_1', 'status=' + rCliDirty.status);
     ok(/resources-drift/.test(String(rCliDirty.stderr || '')), 'resources.cli_drift_named', String(rCliDirty.stderr || '').slice(0, 200));
+
+    // 16) E22：安装包 ↔ 清单（win-unpacked/resources/app）
+    const PACK_NM_PKG_REL = 'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json';
+    const PACK_NM_PKG_RAW =
+      '{\n  "name": "tesseract.js",\n  "version": "1.0.0",\n  "keywords": [\n    "ocr"\n  ],\n  "bugs": {\n    "url": "https://example.invalid"\n  },\n  "contributors": [\n    "a"\n  ]\n}\n';
+    const PACK_NM_PKG_TRANSFORMED = '{\n  "name": "tesseract.js",\n  "version": "1.0.0"\n}';
+    const PACK_FIXTURE_FILES = Object.assign({}, FIXTURE_FILES, {
+      'resources/ecommerce/vendor/ocr/core/tesseract-core-lstm.wasm.js': 'WASM-CORE\n',
+      'resources/ecommerce/vendor/ocr/tesseract.min.js': 'TESS\n',
+      'resources/ecommerce/vendor/ocr/worker.min.js': 'WORKER\n',
+      [PACK_NM_PKG_REL]: PACK_NM_PKG_RAW,
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/.npmignore': 'x\n',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/src/index.d.ts': 'export {};\n',
+      'resources/ecommerce/vendor/ocr/node/node_modules/bmp-js/bmp-js.iml': 'iml\n',
+    });
+    const packRepo = makeTree('pack-repo', PACK_FIXTURE_FILES);
+    for (const t of TARGETS) writeManifest(packRepo, t.name);
+    writeResourcesManifest(packRepo);
+    const packResManifest = readResourcesManifest(packRepo);
+    ok(
+      !!packResManifest && packResManifest.resources.files.length === 9,
+      'pack.fixture_resources_with_excluded',
+      packResManifest ? String(packResManifest.resources.files.length) : ''
+    );
+    const packAppDir = path.join(base, 'pack-app');
+    fs.mkdirSync(packAppDir, { recursive: true });
+    for (const [rel, content] of Object.entries(PACK_FIXTURE_FILES)) {
+      if (!rel.startsWith('out/') && !rel.startsWith('resources/')) continue;
+      if (isPackExcludedResource(rel)) continue;
+      if (rel.includes('/node_modules/')) {
+        const nmName = rel.slice(rel.lastIndexOf('/') + 1);
+        if (nmName === '.npmignore' || nmName.endsWith('.d.ts') || nmName.endsWith('.iml')) continue;
+      }
+      const abs = path.join(packAppDir, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, rel === PACK_NM_PKG_REL ? PACK_NM_PKG_TRANSFORMED : content, 'utf8');
+    }
+
+    const pclean = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    ok(pclean.ok && pclean.problems.length === 0, 'pack.clean_ok', JSON.stringify(pclean.problems.map((p) => p.kind)));
+    ok(
+      !!pclean.details.out && pclean.details.out.ok && pclean.details.out.expected === 3,
+      'pack.out_details',
+      JSON.stringify(pclean.details.out)
+    );
+    ok(
+      !!pclean.details.resources && pclean.details.resources.ok && pclean.details.resources.expected === 3,
+      'pack.resources_excluded_expected',
+      JSON.stringify(pclean.details.resources)
+    );
+
+    // electron-builder 裁剪规则建模：未裁剪的原始 package.json 出现在包里 ⇒ 漂移
+    const packNmPkgAbs = path.join(packAppDir, ...PACK_NM_PKG_REL.split('/'));
+    fs.writeFileSync(packNmPkgAbs, PACK_NM_PKG_RAW, 'utf8');
+    const punkg = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const punkgP = punkg.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !punkg.ok && !!punkgP && punkgP.changed.includes(PACK_NM_PKG_REL),
+      'pack.nodemodule_pkg_json_unpruned_detected',
+      punkgP ? JSON.stringify(punkgP.changed) : JSON.stringify(punkg.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(packNmPkgAbs, PACK_NM_PKG_TRANSFORMED, 'utf8');
+
+    // electron-builder 会裁掉的 .d.ts 若出现在包里 ⇒ 违规（视为清单外新增文件）
+    const packDtsRel = 'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/src/index.d.ts';
+    const packDtsAbs = path.join(packAppDir, ...packDtsRel.split('/'));
+    fs.mkdirSync(path.dirname(packDtsAbs), { recursive: true });
+    fs.writeFileSync(packDtsAbs, 'export {};\n', 'utf8');
+    const pdts = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const pdtsP = pdts.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !pdts.ok && !!pdtsP && pdtsP.added.includes(packDtsRel),
+      'pack.nodemodule_excluded_leak_detected',
+      pdtsP ? JSON.stringify(pdtsP.added) : JSON.stringify(pdts.problems.map((p) => p.kind))
+    );
+    fs.rmSync(packDtsAbs, { force: true });
+
+    // 仓库文件与清单不符 ⇒ 无法推算包内期望 ⇒ 明确报 pack-repo-drift（不静默）
+    const packRepoNmAbs = path.join(packRepo, ...PACK_NM_PKG_REL.split('/'));
+    fs.writeFileSync(packRepoNmAbs, PACK_NM_PKG_RAW + ' ', 'utf8');
+    const prepo = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    ok(
+      !prepo.ok && !!prepo.problems.find((p) => p.kind === 'pack-repo-drift'),
+      'pack.repo_manifest_mismatch_kind',
+      JSON.stringify(prepo.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(packRepoNmAbs, PACK_NM_PKG_RAW, 'utf8');
+
+    const packOutAbs = path.join(packAppDir, 'out', 'main', 'index.js');
+    fs.writeFileSync(packOutAbs, 'console.log("evil");\n', 'utf8');
+    const pout = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const poutP = pout.problems.find((p) => p.kind === 'pack-out-drift');
+    ok(
+      !pout.ok && !!poutP && poutP.changed.includes('out/main/index.js'),
+      'pack.out_tamper_detected',
+      poutP ? JSON.stringify(poutP.changed) : JSON.stringify(pout.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(packOutAbs, PACK_FIXTURE_FILES['out/main/index.js'], 'utf8');
+
+    const packResAbs = path.join(packAppDir, 'resources', 'mcp', 'host-server.mjs');
+    fs.writeFileSync(packResAbs, 'export const host = 99;\n', 'utf8');
+    const pres = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const presP = pres.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !pres.ok && !!presP && presP.changed.includes('resources/mcp/host-server.mjs'),
+      'pack.resources_tamper_detected',
+      presP ? JSON.stringify(presP.changed) : JSON.stringify(pres.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(packResAbs, PACK_FIXTURE_FILES['resources/mcp/host-server.mjs'], 'utf8');
+
+    fs.writeFileSync(path.join(packAppDir, 'resources', 'extra-probe.txt'), 'probe\n', 'utf8');
+    const padded = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const paddedP = padded.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !!paddedP && paddedP.added.includes('resources/extra-probe.txt'),
+      'pack.extra_file_detected',
+      paddedP ? JSON.stringify(paddedP.added) : JSON.stringify(padded.problems.map((p) => p.kind))
+    );
+    fs.rmSync(path.join(packAppDir, 'resources', 'extra-probe.txt'), { force: true });
+
+    const packLeakRel = 'resources/ecommerce/vendor/ocr/tesseract.min.js';
+    const packLeakAbs = path.join(packAppDir, ...packLeakRel.split('/'));
+    fs.mkdirSync(path.dirname(packLeakAbs), { recursive: true });
+    fs.writeFileSync(packLeakAbs, PACK_FIXTURE_FILES[packLeakRel], 'utf8');
+    const pleak = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const pleakP = pleak.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !pleak.ok && !!pleakP && pleakP.added.includes(packLeakRel),
+      'pack.e11_excluded_leak_detected',
+      pleakP ? JSON.stringify(pleakP.added) : JSON.stringify(pleak.problems.map((p) => p.kind))
+    );
+    fs.rmSync(packLeakAbs, { force: true });
+
+    const packIconAbs = path.join(packAppDir, 'resources', 'icon.ico');
+    fs.rmSync(packIconAbs, { force: true });
+    const premoved = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const premovedP = premoved.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !premoved.ok && !!premovedP && premovedP.removed.includes('resources/icon.ico'),
+      'pack.missing_resource_detected',
+      premovedP ? JSON.stringify(premovedP.removed) : JSON.stringify(premoved.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(packIconAbs, PACK_FIXTURE_FILES['resources/icon.ico'], 'utf8');
+
+    fs.rmSync(manifestPath(packRepo, 'resources'), { force: true });
+    const presMissing = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    ok(
+      !presMissing.ok &&
+        !!presMissing.problems.find((p) => p.kind === 'pack-manifest-missing' && p.target === 'resources'),
+      'pack.resources_manifest_missing_kind',
+      JSON.stringify(presMissing.problems.map((p) => p.kind))
+    );
+    writeResourcesManifest(packRepo);
+
+    fs.rmSync(manifestPath(packRepo, 'main'), { force: true });
+    const poutMissing = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    ok(
+      !poutMissing.ok && !!poutMissing.problems.find((p) => p.kind === 'pack-manifest-missing' && p.target === 'main'),
+      'pack.out_manifest_missing_kind',
+      JSON.stringify(poutMissing.problems.map((p) => p.kind))
+    );
+    writeManifest(packRepo, 'main');
+
+    const pnoapp = runPackConsistencyCheck({ root: packRepo, appDir: path.join(base, 'no-such-app'), quiet: true });
+    ok(
+      !pnoapp.ok && !!pnoapp.problems.find((p) => p.kind === 'pack-app-dir-missing'),
+      'pack.app_dir_missing_kind',
+      JSON.stringify(pnoapp.problems.map((p) => p.kind))
+    );
+
+    const packCliClean = spawnSync(process.execPath, [scriptPath, '--root=' + packRepo, '--pack-app=' + packAppDir], {
+      encoding: 'utf8',
+    });
+    ok(
+      packCliClean.status === 0 && /OK/.test(String(packCliClean.stdout || '')),
+      'pack.cli_clean_exit_0',
+      'status=' + packCliClean.status + ' stderr=' + String(packCliClean.stderr || '').slice(0, 200)
+    );
+    fs.writeFileSync(packOutAbs, 'tampered\n', 'utf8');
+    const packCliDirty = spawnSync(process.execPath, [scriptPath, '--root=' + packRepo, '--pack-app=' + packAppDir], {
+      encoding: 'utf8',
+    });
+    ok(
+      packCliDirty.status === 1 && /pack-out-drift/.test(String(packCliDirty.stderr || '')),
+      'pack.cli_dirty_exit_1',
+      'status=' + packCliDirty.status + ' stderr=' + String(packCliDirty.stderr || '').slice(0, 200)
+    );
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
@@ -671,6 +1098,11 @@ module.exports = {
   MANIFEST_DIR,
   RESOURCE_INPUTS,
   RESOURCE_MANIFEST_NAME,
+  PACK_EXCLUDED_RESOURCE_PREFIXES,
+  PACK_EXCLUDED_RESOURCE_FILES,
+  isPackExcludedResource,
+  isExcludedByElectronBuilderNodeModule,
+  transformNodeModulePackageJson,
   computeTreeFingerprint,
   writeManifest,
   readManifest,
@@ -680,6 +1112,7 @@ module.exports = {
   diffFileLists,
   runOutConsistencyCheck,
   runResourceConsistencyCheck,
+  runPackConsistencyCheck,
   formatProblems,
 };
 

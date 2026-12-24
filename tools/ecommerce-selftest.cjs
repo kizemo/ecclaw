@@ -1598,6 +1598,89 @@ for (const [dst, srcRel] of Object.entries({
     }
   };
 
+  const runE22 = () => {
+    const e22Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    let e22Mod = null;
+    try {
+      e22Mod = require(e22Script);
+    } catch (e) {
+      e22Mod = null;
+    }
+    ok(
+      !!e22Mod && typeof e22Mod.runPackConsistencyCheck === 'function',
+      'e22.pack_api',
+      '缺少安装包 ↔ 清单 API（runPackConsistencyCheck）'
+    );
+    const e22ExcludesOk =
+      !!e22Mod &&
+      Array.isArray(e22Mod.PACK_EXCLUDED_RESOURCE_PREFIXES) &&
+      e22Mod.PACK_EXCLUDED_RESOURCE_PREFIXES.includes('resources/ecommerce/vendor/ocr/core/') &&
+      Array.isArray(e22Mod.PACK_EXCLUDED_RESOURCE_FILES) &&
+      e22Mod.PACK_EXCLUDED_RESOURCE_FILES.includes('resources/ecommerce/vendor/ocr/tesseract.min.js') &&
+      e22Mod.PACK_EXCLUDED_RESOURCE_FILES.includes('resources/ecommerce/vendor/ocr/worker.min.js');
+    ok(
+      e22ExcludesOk,
+      'e22.pack_excludes_defined',
+      JSON.stringify(e22Mod ? [e22Mod.PACK_EXCLUDED_RESOURCE_PREFIXES, e22Mod.PACK_EXCLUDED_RESOURCE_FILES] : null)
+    );
+    ok(
+      !!e22Mod &&
+        typeof e22Mod.isExcludedByElectronBuilderNodeModule === 'function' &&
+        typeof e22Mod.transformNodeModulePackageJson === 'function',
+      'e22.eb_rules_modeled',
+      '缺少 electron-builder node_modules 裁剪规则建模（isExcludedByElectronBuilderNodeModule / transformNodeModulePackageJson）'
+    );
+    const e22Yml = path.join(ROOT, 'electron-builder.yml');
+    if (ok(fs.existsSync(e22Yml), 'e22.builder_yml_exists', e22Yml)) {
+      const y = fs.readFileSync(e22Yml, 'utf8');
+      ok(/!resources\/ecommerce\/vendor\/ocr\/core\/\*\*/.test(y), 'e22.ylm_excludes_core', 'electron-builder.yml 未排除 ocr/core/**');
+      ok(
+        /!resources\/ecommerce\/vendor\/ocr\/tesseract\.min\.js/.test(y),
+        'e22.ylm_excludes_tesseract',
+        'electron-builder.yml 未排除 tesseract.min.js'
+      );
+      ok(/!resources\/ecommerce\/vendor\/ocr\/worker\.min\.js/.test(y), 'e22.ylm_excludes_worker', 'electron-builder.yml 未排除 worker.min.js');
+    }
+    const e22Src = fs.readFileSync(e22Script, 'utf8');
+    ok(/--pack-app=/.test(e22Src), 'e22.cli_flag_present', '缺少 --pack-app=<dir> 手工核对入口');
+    const e22Self = spawnSync(process.execPath, [e22Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(e22Self.status === 0, 'e22.selftest.exit_0', 'status=' + e22Self.status + ' stderr=' + String(e22Self.stderr || '').slice(0, 300));
+    const e22Out = String(e22Self.stdout || '');
+    const e22M = e22Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e22M, 'e22.selftest.summary', e22Out.slice(-200));
+    if (e22M) {
+      ok(Number(e22M[2]) === 0, 'e22.selftest.failed_0', 'FAIL=' + e22M[2]);
+      ok(Number(e22M[1]) >= 72, 'e22.selftest.checks', 'PASS=' + e22M[1]);
+    }
+    const e22Pack = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e22Pack), 'e22.pack_script.exists', e22Pack)) {
+      const e22PackSrc = fs.readFileSync(e22Pack, 'utf8');
+      ok(
+        /runPackConsistencyCheck\(\{ root: repoRoot, appDir \}\)/.test(e22PackSrc),
+        'e22.pack_uses_pack_check',
+        '出包脚本未调用 runPackConsistencyCheck'
+      );
+      ok(
+        /if \(!packCheck\.ok\)[\s\S]{0,500}?process\.exit\(1\)/.test(e22PackSrc),
+        'e22.pack_check_fail_closed',
+        '出包脚本未见安装包一致性 fail-closed 拦截'
+      );
+      const e22IdxBuilder = e22PackSrc.indexOf('pnpm dlx electron-builder');
+      const e22IdxCheck = e22PackSrc.indexOf('runPackConsistencyCheck(');
+      ok(
+        e22IdxBuilder > 0 && e22IdxCheck > e22IdxBuilder,
+        'e22.pack_check_after_builder',
+        'builder@' + e22IdxBuilder + ' check@' + e22IdxCheck
+      );
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1606,7 +1689,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });
