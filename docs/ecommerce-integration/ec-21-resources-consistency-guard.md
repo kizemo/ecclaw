@@ -152,7 +152,7 @@ OK：out/ 与当前工作树一致（构建指纹逐文件核对通过；resourc
 
 交接 `handoff-ecclaw-ecommerce-e21-2026-12-24.md`（仓库根，gitignored **不入库**）；接力 prompt 会话内直出，**不落盘**。
 
-**入库回执**：本轮 3 个 commit（hash 由回执 commit 回填）—— ① 闸门与报告入库 · ② 台账（README + task.md）· ③ 回执 hash 回填；`origin/main` **ahead 29 / behind 0，仍未 push**。
+**入库回执**：本轮 3 个 commit —— `34f18ed` 闸门与报告入库（6 文件）· `f100719` 台账（README + task.md，2 文件）· 本回执 hash 回填（3 文件）；`origin/main` **ahead 29 / behind 0，仍未 push**。
 
 ---
 
