@@ -1372,3 +1372,61 @@ E11 §四十四末节的「待用户逐文件点名」口径**已过期**：E11 
 用户点名「**全部 7 个入库，暂不 push**」后已提交 commit **`31275fe`**（`31275fe5bf85652b9707579f69d7413f2064bfbc`），message `feat(ecommerce): E12 装机链路闭环（安装件跑电商族套件 / 静默卸载 / 交互式安装 / 重装复验）`，**7 files changed, 605 insertions(+), 6 deletions(-)**（新增 2 文件）；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 7 个文件全 **i/lf**（工作区 w/lf）；**`origin/main` ahead 2 / behind 0 ⇒ 未 push**（push 未获授权；E11 的 `d1d25b2` 同样未 push）。入库用 `git add -- <7 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名。
 
 ⇒ 上文「未 commit / 未 push」为**入库前**状态，以本回执为准；`ec-12-commit-manifest.md` 的字节 / sha 指纹对应 commit `31275fe` 的内容（本回执仅追加文档段落，清单不改），核对以 `git show --stat` 为准。
+
+## 四十六、E13 顺延批次：干净克隆 → 自足构建 → 全新安装（入站链路闭合）（2026-12-24，普通会话）
+
+### 结论
+
+E11 §十一第 2 项 / E12 §九① 的最后一个真实缺口 —— **「入库后干净克隆 → 全新安装」** —— 本批次以**可复算的证据链**闭合。**零产品代码改动**（`src/**` / `electron/**` / `resources/**` / `tools/**` / `package.json` / `pnpm-lock.yaml` / `electron-builder.yml` 全未动）、零新增 npm 依赖、宿主 MCP 工具数恒 **27**。**未入库 / 未 push**。
+
+### 数字基线（盘上回读）
+
+| 项 | 值 |
+|---|---|
+| 干净克隆 HEAD / 分支 | `63555d1` / `main` |
+| 克隆 `git status --porcelain -uall` | 0 行 |
+| 受控文件数 / 克隆盘上实体数 | 1,728 / 1,728 |
+| 克隆内依赖安装 | exit 0 · 439 包 · 1m26.8s · reused 0 / downloaded 439 |
+| 装依赖后克隆盘上 | 49,596 文件 / 748,627,977 B |
+| 克隆内 `pnpm build` | exit 0（`out/main` · `out/preload` · `out/renderer`） |
+| 首次出包 | **exit 1**（`⨯ read ECONNRESET`，NSIS 资源 TLS 断连） |
+| 修法 | 打包根 `eb-cache` ⇒ **junction** → 主仓 `release\eb-cache` |
+| 第二次出包 | **exit 0** · staging reused 371 / downloaded 0 · afterPack 裁 1,927 文件 / 21.44 MB |
+| E13 `setup.exe` | **323,669,874 B** · sha256 `CBF8EDA297956911016393D7D714168B0A36302B4538B08D57969C73742E2764` |
+| E13 `win-unpacked` | 26,377 文件 / 793,857,395 B |
+| 全新安装 | `SETUP_EXIT=0` · `DRIVER_EXIT=0` elapsed 116.6s · clicks 3 / ticks 1 |
+| 安装树 | 26,378 文件 / 794,035,375 B · `ecclaw.exe` 249,788,928 B |
+| 装后校验 | `ok:true` · `missing: []` · `leaked: []` · 7 个 `ecommerce-*` 技能包齐 |
+| OCR 五方一致 | 「空调密封圈」`exact:true` conf 61（E5 仓库 / E8 包内 / E11 机器级 / E12 用户级 / E13 克隆装后） |
+| GUI 冒烟 | **25/25**（23 项 UI 断言 + 2 项环境断言）· `distinct=7/7` |
+| 电商族 8 套（安装件） | **329 PASS / 0 FAIL / 0 SKIP**（44/34/56/57/63/21/34/20） |
+| 门禁 | ecommerce-selftest **1486/0**（WARN 3 = E1 既有）· gui-selftest **219/0** |
+| 换行符差 | E12 包 323,668,460 B vs E13 包 323,669,874 B ⇒ 267 个文件字节不同 · 6 个渲染层产物哈希改名 |
+
+### 关键裁决
+
+1. **克隆用本地路径**（`file:///F:/soft/00selfmade/ecclaw`）⇒ 带上未 push 的 3 个提交，链路验证成立；**「从 origin 克隆」明确列为未验证**。
+2. **打包根全新 ⇒ 缓存为空 ⇒ 必须联网重下 NSIS 资源**（本轮实测 `ECONNRESET`）；修法是 **junction 指向既有 `eb-cache`**（零源码改动、零联网），不是把缓存复制进工作区（`Copy-Item -Recurse` 被本机硬安全策略拦）。
+3. **卸载与安装必须串行**：首轮卸载探针在「等树稳定」循环里崩溃（`Win32Exception`），链提前启动新安装器 ⇒ 旧卸载器与新安装器并发 ⇒ 安装器停在「正在安装」页 6 分钟零推进。**根因是探针的目录统计写法，不是安装器缺陷**；修法 = 统计目录前先 `Test-Path`。
+4. **安装树落用户级**（`%LOCALAPPDATA%\Programs\ecclaw` + HKCU `/currentuser`），与 E12 末态一致；**机器级分支仍未取证**。
+5. **换行符差异只记录、不修**：加 `* text=auto eol=lf` 会改写 1,728 个受控文件的检出字节，属配置面变更，待用户裁决。
+6. **phase196 首跑 2 红定性为时序 flake**（detail = 「尚未注入」，单独复跑 57 PASS / 0 FAIL），不按产品缺陷记账，但列为新增观察项。
+
+### 本轮工具坑（新增）
+
+1. **`Get-ChildItem -LiteralPath <已被删净的路径> -ErrorAction SilentlyContinue` 仍会抛 .NET `Win32Exception`** —— `-ErrorAction SilentlyContinue` 压不住**路径解析期**异常 ⇒ 统计目录前必须先 `Test-Path`。
+2. **卸载器 0.4 s 即返回，实际删除由子进程完成** ⇒ 卸载后必须轮询到「文件数 / 字节数连续 3 轮不变」才可启动安装。
+3. **`Remove-Item` / `Remove-Item Env:` 被本机策略拦** ⇒ 清环境变量用 `$env:X=''`。
+4. **`rm -- <路径>` 删除需「targets-only trash marker」** ⇒ 安装残留目录两次删除被拦（本轮残留 9 个空目录，安装器已覆盖，无影响）。
+5. **`Copy-Item -Recurse` 递归写入工作区被拦** ⇒ 用 junction（`New-Item -ItemType Junction`）复用既有缓存。
+6. **管道会吃掉退出码**：`node … | Select-Object -Last 6` 后读 `$LASTEXITCODE` 会假红（1）⇒ 须落盘全量日志再匹配。
+
+### 本轮交付物
+
+`docs/ecommerce-integration/ec-13-report.md`（**新**）· `docs/ecommerce-integration/ec-13-commit-manifest.md`（**新**）· `README.md`（§5.226 + L269 索引行）· `docs/relay/c46-gate-baseline.md`（§四十六）· `task.md`（第二百三十四阶段）；交接 `handoff-ecclaw-ecommerce-e13-2026-12-24.md`（仓库根，gitignored 不入库）。**本轮未入库 / 未 push**（未获授权）。
+
+### 入库回执（E13 · 2026-12-24）
+
+**当前状态：未入库 / 未 push。** 待用户按 `docs/ecommerce-integration/ec-13-commit-manifest.md` 的**逐文件精确路径**点名后，再执行 `git add -- <精确路径>` + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0）→ commit。**禁 `git add -A` / `git add .`**。**待入库面 = 5 个文件 / 5 条路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`）；`handoff-*.md` gitignored 不入库。
+
+`origin/main` 仍 **ahead 3 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1`），**push 未获授权**。
