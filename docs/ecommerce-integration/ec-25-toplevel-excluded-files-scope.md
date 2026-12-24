@@ -110,7 +110,7 @@
 
 交接 `handoff-ecclaw-ecommerce-e25-2026-12-25.md`（仓库根，gitignored **不入库**）；接力 prompt 会话内直出，**不落盘**。
 
-**入库回执**：见后续回填。
+**入库回执**：本轮 3 个 commit —— `d5cbc6f` 报告与工具入库（5 文件）· `29ded63` 台账（2 文件）· 本回执（hash 回填，3 文件）；`origin/main` **ahead 41 / behind 0，仍未 push**。
 
 ---
 
