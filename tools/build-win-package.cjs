@@ -27,6 +27,7 @@ const {
   runOutConsistencyCheck,
   runResourceConsistencyCheck,
   runPackConsistencyCheck,
+  runInstallerPayloadCheck,
 } = require('./out-consistency-check.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -198,6 +199,24 @@ if (!packCheck.ok) {
     `\n出包后安装包一致性检查未通过：发现 ${packCheck.problems.length} 项问题，出包失败。\n` +
       packCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
       '\n处理办法：删除 win-unpacked 重跑出包；若清单本身陈旧，先重新构建（pnpm build）刷新清单再出包。'
+  );
+  process.exit(1);
+}
+
+// 5.6) E23：安装包内部载荷 ↔ 清单 —— 刚产出的 NSIS setup.exe 里的 $PLUGINSDIR\app-64.zip
+//      解包后同样逐文件核对 out/ 与 resources/（与 5.5 同一套清单口径）；不一致即 fail-closed。
+const setupExeForCheck = fs
+  .readdirSync(outDir)
+  .filter((f) => f.endsWith('.exe'))
+  .sort()
+  .map((f) => path.join(outDir, f))
+  .pop();
+const payloadCheck = runInstallerPayloadCheck({ root: repoRoot, setupExe: setupExeForCheck });
+if (!payloadCheck.ok) {
+  console.error(
+    `\n出包后安装包内部载荷一致性检查未通过：发现 ${payloadCheck.problems.length} 项问题，出包失败。\n` +
+      payloadCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
+      '\n处理办法：删除 dist 重跑出包；检查本机 7-Zip（可用 ECCLAW_7Z_EXE 指定）；若清单陈旧先重新构建刷新清单。'
   );
   process.exit(1);
 }

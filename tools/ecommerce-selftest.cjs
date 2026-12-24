@@ -1681,6 +1681,69 @@ for (const [dst, srcRel] of Object.entries({
     }
   };
 
+  const runE23 = () => {
+    const e23Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    let e23Mod = null;
+    try {
+      e23Mod = require(e23Script);
+    } catch (e) {
+      e23Mod = null;
+    }
+    ok(
+      !!e23Mod && typeof e23Mod.runInstallerPayloadCheck === 'function' && typeof e23Mod.resolveSevenZip === 'function',
+      'e23.installer_api',
+      '缺少安装包内部载荷核对 API（runInstallerPayloadCheck / resolveSevenZip）'
+    );
+    ok(
+      !!e23Mod &&
+        e23Mod.SETUP_PAYLOAD_ENTRY === '$PLUGINSDIR\\app-64.zip' &&
+        Array.isArray(e23Mod.SETUP_PAYLOAD_SUBSET) &&
+        e23Mod.SETUP_PAYLOAD_SUBSET.includes('resources/app/out/*') &&
+        e23Mod.SETUP_PAYLOAD_SUBSET.includes('resources/app/resources/*'),
+      'e23.constants_defined',
+      JSON.stringify(e23Mod ? [e23Mod.SETUP_PAYLOAD_ENTRY, e23Mod.SETUP_PAYLOAD_SUBSET] : null)
+    );
+    const e23Src = fs.readFileSync(e23Script, 'utf8');
+    ok(/--setup-exe=/.test(e23Src), 'e23.cli_flag_present', '缺少 --setup-exe=<exe> 手工核对入口');
+    const e23Self = spawnSync(process.execPath, [e23Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(e23Self.status === 0, 'e23.selftest.exit_0', 'status=' + e23Self.status + ' stderr=' + String(e23Self.stderr || '').slice(0, 300));
+    const e23Out = String(e23Self.stdout || '');
+    const e23M = e23Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e23M, 'e23.selftest.summary', e23Out.slice(-200));
+    if (e23M) {
+      ok(Number(e23M[2]) === 0, 'e23.selftest.failed_0', 'FAIL=' + e23M[2]);
+      ok(Number(e23M[1]) >= 84, 'e23.selftest.checks', 'PASS=' + e23M[1]);
+    }
+    const e23Pack = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e23Pack), 'e23.pack_script.exists', e23Pack)) {
+      const e23PackSrc = fs.readFileSync(e23Pack, 'utf8');
+      ok(/runInstallerPayloadCheck,/.test(e23PackSrc), 'e23.pack_imports_installer', '出包脚本未 require runInstallerPayloadCheck');
+      ok(
+        /runInstallerPayloadCheck\(\{ root: repoRoot, setupExe: setupExeForCheck \}\)/.test(e23PackSrc),
+        'e23.pack_uses_installer_check',
+        '出包脚本未调用 runInstallerPayloadCheck'
+      );
+      ok(
+        /if \(!payloadCheck\.ok\)[\s\S]{0,500}?process\.exit\(1\)/.test(e23PackSrc),
+        'e23.pack_check_fail_closed',
+        '出包脚本未见安装包内部载荷一致性 fail-closed 拦截'
+      );
+      const e23IdxPack = e23PackSrc.indexOf('runPackConsistencyCheck(');
+      const e23IdxInst = e23PackSrc.indexOf('runInstallerPayloadCheck(');
+      ok(
+        e23IdxPack > 0 && e23IdxInst > e23IdxPack,
+        'e23.pack_installer_after_pack_check',
+        'pack@' + e23IdxPack + ' installer@' + e23IdxInst
+      );
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1689,7 +1752,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(runE23).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });

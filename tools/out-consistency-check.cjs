@@ -34,6 +34,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 
 const repoRoot = path.resolve(__dirname, '..');
 
@@ -569,6 +570,137 @@ function runPackConsistencyCheck({ root = repoRoot, appDir, quiet = false } = {}
   return { ok, problems, details };
 }
 
+// ---------------- E23：安装包（setup.exe）内部载荷 ↔ 清单 ----------------
+
+// E22 核对的是 win-unpacked/resources/app（NSIS 载荷的源目录）；E23 把 NSIS setup.exe
+// 里真正的载荷再解出来核对一次：`useZip: true` ⇒ 载荷是 `$PLUGINSDIR\app-64.zip`
+// （zip 根 = win-unpacked 内容），只解核对所需的 `resources/app/{out,resources}` 子集。
+const SETUP_PAYLOAD_ENTRY = '$PLUGINSDIR\\app-64.zip';
+const SETUP_PAYLOAD_SUBSET = ['resources/app/out/*', 'resources/app/resources/*'];
+
+function resolveSevenZip(explicitCandidates) {
+  const cands = [];
+  if (process.env.ECCLAW_7Z_EXE) cands.push(process.env.ECCLAW_7Z_EXE);
+  if (Array.isArray(explicitCandidates)) cands.push(...explicitCandidates);
+  if (process.platform === 'win32') {
+    if (process.env.ProgramFiles) cands.push(path.join(process.env.ProgramFiles, '7-Zip', '7z.exe'));
+    if (process.env['ProgramFiles(x86)']) cands.push(path.join(process.env['ProgramFiles(x86)'], '7-Zip', '7z.exe'));
+    if (process.env.ProgramData) cands.push(path.join(process.env.ProgramData, 'chocolatey', 'bin', '7z.exe'));
+  }
+  for (const c of cands) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  const where = spawnSync(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? '7z.exe' : '7z'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  if (where.status === 0) {
+    const first = String(where.stdout || '')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .find(Boolean);
+    if (first && fs.existsSync(first)) return first;
+  }
+  return null;
+}
+
+// 解包 setup.exe 内部载荷并逐文件核对（与 E22 同一套清单口径：out 14 + resources 329）。
+// 返回 { ok, problems, details }，不退出进程。问题类型：
+//   setup-missing / sevenzip-missing / setup-extract-failed / payload-extract-failed
+//   + 内层 runPackConsistencyCheck 的问题（pack-app-dir-missing / pack-manifest-missing /
+//     pack-out-drift / pack-resources-drift / pack-repo-drift）。
+// 可选参数 zipPath：直接给已取出的 app-64.zip（自测夹具复用，跳过外层 setup 解包）。
+function runInstallerPayloadCheck({
+  root = repoRoot,
+  setupExe,
+  zipPath,
+  workDir,
+  sevenZip,
+  quiet = false,
+  keepTemp = false,
+} = {}) {
+  const problems = [];
+  const details = { setupExe: setupExe || null, payloadZip: null, workDir: null, payloadDir: null, appDir: null, pack: null };
+  const push = (kind, target, message) =>
+    problems.push({ kind, target, message, changed: [], added: [], removed: [] });
+  const emit = () => {
+    const ok = problems.length === 0;
+    if (!quiet) {
+      console.log(`=== 安装包内部载荷 ↔ 清单一致性检查 · setupExe=${setupExe || '（直接给 zipPath）'} ===`);
+      if (details.pack) {
+        if (details.pack.out) {
+          console.log(
+            `  out: ${details.pack.out.ok ? '一致' : '不一致'}（清单 ${details.pack.out.expected} 个文件 / 载荷内 ${details.pack.out.actual} 个文件）`
+          );
+        }
+        if (details.pack.resources) {
+          console.log(
+            `  resources: ${details.pack.resources.ok ? '一致' : '不一致'}（清单扣排除后 ${details.pack.resources.expected} 个文件 / 载荷内 ${details.pack.resources.actual} 个文件）`
+          );
+        }
+      }
+      console.log(formatProblems(problems));
+    }
+    return { ok, problems, details };
+  };
+
+  let zip = zipPath || null;
+  if (!zip && (!setupExe || !fs.existsSync(setupExe))) {
+    push('setup-missing', 'setup', `安装包不存在（${setupExe || '未指定'}）`);
+    return emit();
+  }
+  const exe7z = sevenZip === undefined ? resolveSevenZip() : sevenZip;
+  if (!exe7z || !fs.existsSync(exe7z)) {
+    push('sevenzip-missing', '7z', `未找到 7-Zip（7z.exe）—— 无法解包安装包内部载荷；可用 ECCLAW_7Z_EXE 指定 7z 路径`);
+    return emit();
+  }
+
+  const verifyRoot = process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify';
+  const scratch = workDir || fs.mkdtempSync(path.join(verifyRoot, 'setup-payload-check-'));
+  details.workDir = scratch;
+  fs.mkdirSync(scratch, { recursive: true });
+  const sevenZipOpts = { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
+  try {
+    if (!zip) {
+      const outer = spawnSync(exe7z, ['x', setupExe, '-o' + scratch, SETUP_PAYLOAD_ENTRY, '-y'], sevenZipOpts);
+      zip = path.join(scratch, ...SETUP_PAYLOAD_ENTRY.split('\\'));
+      if (outer.status !== 0 || !fs.existsSync(zip)) {
+        push(
+          'setup-extract-failed',
+          'setup',
+          `7z 无法从安装包取出 NSIS 载荷 ${SETUP_PAYLOAD_ENTRY}（status=${outer.status}）${outer.stderr ? '：' + String(outer.stderr).trim().slice(0, 200) : ''}`
+        );
+        return emit();
+      }
+    }
+    details.payloadZip = zip;
+    const payloadDir = path.join(scratch, 'payload');
+    fs.mkdirSync(payloadDir, { recursive: true });
+    const inner = spawnSync(
+      exe7z,
+      ['x', zip, '-o' + payloadDir, ...SETUP_PAYLOAD_SUBSET.map((s) => '-i!' + s), '-y'],
+      sevenZipOpts
+    );
+    const appDir = path.join(payloadDir, 'resources', 'app');
+    if (inner.status !== 0 || !fs.existsSync(appDir)) {
+      push(
+        'payload-extract-failed',
+        'payload',
+        `7z 无法从载荷 zip 取出 resources/app/{out,resources} 子集（status=${inner.status}）${inner.stderr ? '：' + String(inner.stderr).trim().slice(0, 200) : ''}`
+      );
+      return emit();
+    }
+    details.payloadDir = payloadDir;
+    details.appDir = appDir;
+    const packResult = runPackConsistencyCheck({ root, appDir, quiet: true });
+    details.pack = packResult.details;
+    for (const p of packResult.problems) problems.push(p);
+    return emit();
+  } finally {
+    if (!keepTemp) fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 // ---------------- CLI 模式 ----------------
 
 function runCli(argv) {
@@ -591,6 +723,21 @@ function runCli(argv) {
       process.exit(1);
     }
     console.log('\nOK：安装包 app 目录与构建指纹清单逐文件一致（out/ + resources/）。');
+    process.exit(0);
+  }
+
+  const setupArg = argv.find((a) => a.startsWith('--setup-exe='));
+  if (setupArg) {
+    const setupExe = path.resolve(setupArg.slice('--setup-exe='.length));
+    const setupResult = runInstallerPayloadCheck({ root, setupExe });
+    if (!setupResult.ok) {
+      console.error(
+        `\n安装包内部载荷与构建指纹清单不一致：发现 ${setupResult.problems.length} 项问题。\n${formatProblems(setupResult.problems)}\n` +
+          '处理办法：重新构建（pnpm build）并重新出包；安装包被改过则删除产物重打；检查本机 7-Zip（可用 ECCLAW_7Z_EXE 指定）。'
+      );
+      process.exit(1);
+    }
+    console.log('\nOK：安装包（setup.exe）内部载荷与构建指纹清单逐文件一致（out/ + resources/）。');
     process.exit(0);
   }
 
@@ -1082,6 +1229,105 @@ function selftest() {
       'pack.cli_dirty_exit_1',
       'status=' + packCliDirty.status + ' stderr=' + String(packCliDirty.stderr || '').slice(0, 200)
     );
+
+    // ---------------- E23：安装包（setup.exe）内部载荷 ↔ 清单 ----------------
+    fs.writeFileSync(packOutAbs, PACK_FIXTURE_FILES['out/main/index.js'], 'utf8');
+    ok(
+      typeof runInstallerPayloadCheck === 'function' && typeof resolveSevenZip === 'function',
+      'installer.api',
+      '缺少 runInstallerPayloadCheck / resolveSevenZip'
+    );
+    ok(
+      SETUP_PAYLOAD_ENTRY === '$PLUGINSDIR\\app-64.zip' &&
+        Array.isArray(SETUP_PAYLOAD_SUBSET) &&
+        SETUP_PAYLOAD_SUBSET.includes('resources/app/out/*') &&
+        SETUP_PAYLOAD_SUBSET.includes('resources/app/resources/*'),
+      'installer.constants',
+      JSON.stringify([SETUP_PAYLOAD_ENTRY, SETUP_PAYLOAD_SUBSET])
+    );
+    const isetupMissing = runInstallerPayloadCheck({
+      root: packRepo,
+      setupExe: path.join(base, 'no-such-setup.exe'),
+      quiet: true,
+    });
+    ok(
+      !isetupMissing.ok && !!isetupMissing.problems.find((p) => p.kind === 'setup-missing'),
+      'installer.setup_missing_kind',
+      JSON.stringify(isetupMissing.problems.map((p) => p.kind))
+    );
+    const dummySetup = path.join(base, 'dummy-setup.exe');
+    fs.writeFileSync(dummySetup, 'MZ-dummy', 'utf8');
+    const i7zMissing = runInstallerPayloadCheck({
+      root: packRepo,
+      setupExe: dummySetup,
+      sevenZip: path.join(base, 'no-such-7z.exe'),
+      quiet: true,
+    });
+    ok(
+      !i7zMissing.ok && !!i7zMissing.problems.find((p) => p.kind === 'sevenzip-missing'),
+      'installer.sevenzip_missing_kind',
+      JSON.stringify(i7zMissing.problems.map((p) => p.kind))
+    );
+
+    const sevenZipExe = resolveSevenZip();
+    if (ok(!!sevenZipExe && fs.existsSync(sevenZipExe), 'installer.sevenzip_found', String(sevenZipExe))) {
+      const payloadSrc = path.join(base, 'payload-src');
+      fs.mkdirSync(path.join(payloadSrc, 'resources'), { recursive: true });
+      fs.cpSync(packAppDir, path.join(payloadSrc, 'resources', 'app'), { recursive: true });
+      const zipClean = path.join(base, 'app-64-fixture.zip');
+      const zclean = spawnSync(sevenZipExe, ['a', '-tzip', zipClean, 'resources'], { cwd: payloadSrc, encoding: 'utf8' });
+      ok(zclean.status === 0 && fs.existsSync(zipClean), 'installer.fixture_zip_built', 'status=' + zclean.status);
+      const iclean = runInstallerPayloadCheck({ root: packRepo, zipPath: zipClean, quiet: true });
+      ok(
+        iclean.ok && iclean.problems.length === 0,
+        'installer.payload_clean_ok',
+        JSON.stringify(iclean.problems.map((p) => p.kind))
+      );
+      ok(
+        !!iclean.details.pack && iclean.details.pack.out && iclean.details.pack.out.ok && iclean.details.pack.out.expected === 3,
+        'installer.payload_out_details',
+        JSON.stringify(iclean.details.pack)
+      );
+      ok(
+        !!iclean.details.workDir && !fs.existsSync(iclean.details.workDir),
+        'installer.scratch_cleaned',
+        String(iclean.details.workDir)
+      );
+
+      const badSrc = path.join(base, 'payload-src-bad');
+      fs.cpSync(payloadSrc, badSrc, { recursive: true });
+      fs.writeFileSync(path.join(badSrc, 'resources', 'app', 'out', 'main', 'index.js'), 'console.log("evil");\n', 'utf8');
+      const zipBad = path.join(base, 'app-64-fixture-bad.zip');
+      spawnSync(sevenZipExe, ['a', '-tzip', zipBad, 'resources'], { cwd: badSrc, encoding: 'utf8' });
+      const ibad = runInstallerPayloadCheck({ root: packRepo, zipPath: zipBad, quiet: true });
+      const ibadP = ibad.problems.find((p) => p.kind === 'pack-out-drift');
+      ok(
+        !ibad.ok && !!ibadP && ibadP.changed.includes('out/main/index.js'),
+        'installer.payload_tamper_detected',
+        ibadP ? JSON.stringify(ibadP.changed) : JSON.stringify(ibad.problems.map((p) => p.kind))
+      );
+
+      fs.writeFileSync(path.join(base, 'dummy.txt'), 'x\n', 'utf8');
+      const zipEmpty = path.join(base, 'empty-fixture.zip');
+      spawnSync(sevenZipExe, ['a', '-tzip', zipEmpty, 'dummy.txt'], { cwd: base, encoding: 'utf8' });
+      const iempty = runInstallerPayloadCheck({ root: packRepo, zipPath: zipEmpty, quiet: true });
+      ok(
+        !iempty.ok && !!iempty.problems.find((p) => p.kind === 'payload-extract-failed'),
+        'installer.payload_missing_kind',
+        JSON.stringify(iempty.problems.map((p) => p.kind))
+      );
+
+      const icli = spawnSync(
+        process.execPath,
+        [scriptPath, '--root=' + packRepo, '--setup-exe=' + path.join(base, 'no-such-setup.exe')],
+        { encoding: 'utf8' }
+      );
+      ok(
+        icli.status === 1 && /setup-missing/.test(String(icli.stderr || '')),
+        'installer.cli_missing_exit_1',
+        'status=' + icli.status + ' stderr=' + String(icli.stderr || '').slice(0, 200)
+      );
+    }
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
@@ -1113,6 +1359,10 @@ module.exports = {
   runOutConsistencyCheck,
   runResourceConsistencyCheck,
   runPackConsistencyCheck,
+  SETUP_PAYLOAD_ENTRY,
+  SETUP_PAYLOAD_SUBSET,
+  resolveSevenZip,
+  runInstallerPayloadCheck,
   formatProblems,
 };
 
