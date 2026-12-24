@@ -191,6 +191,156 @@ function transformNodeModulePackageJson(text) {
   return changed ? JSON.stringify(data, null, 2) : null;
 }
 
+// E26：resources/ 来源钉死 —— electron-builder.yml 的 files 列表对 resources/ 不再用顶层通配
+// （旧写法 resources/**/* 会把 resources/ 根下任何新增条目静默打进包），改为逐项列出已核对顶层条目。
+// 规则（由 evaluateResourcesSourcePinning / checkResourcesSourcePinning 判定）：
+//   1) 正包含模式里 resources/ 后第一段必须是字面量（禁 * ? [ { 与整棵 resources 写法）；
+//   2) 整棵排除 resources 或顶层通配排除同样违规（会把运行期必需图标一起排掉）；
+//   3) 仓库 resources/ 下每个真实顶层条目必须被「正包含」或「顶层整条排除（!resources/<条目>/**）」裁决，
+//      未被裁决即违规（防新目录/新文件既不进包也不报错）；
+//   4) 运行期必需项（窗口图标 icon.ico / icon.png，electron/main/index.ts createWindow 读取）
+//      必须以正包含出现。
+const EB_RESOURCE_REQUIRED_INCLUDES = ['resources/icon.ico', 'resources/icon.png'];
+
+// 只解析 electron-builder.yml 的顶层 `files:` 列表块（每项一行 `- <pattern>`，到下一个顶层键为止）。
+function parseElectronBuilderFilesBlock(ymlText) {
+  const lines = String(ymlText || '').split(/\r?\n/);
+  const patterns = [];
+  let inFiles = false;
+  for (const line of lines) {
+    if (!inFiles) {
+      if (/^files:\s*$/.test(line)) inFiles = true;
+      continue;
+    }
+    if (/^\s*$/.test(line) || /^\s*#/.test(line)) continue;
+    const m = line.match(/^\s*-\s+(.*)$/);
+    if (!m) break;
+    let item = m[1].trim();
+    if (item.startsWith("'")) {
+      const end = item.indexOf("'", 1);
+      item = end > 0 ? item.slice(1, end) : item.slice(1);
+    } else if (item.startsWith('"')) {
+      const end = item.indexOf('"', 1);
+      item = end > 0 ? item.slice(1, end) : item.slice(1);
+    } else {
+      item = item.replace(/\s+#.*$/, '').trim();
+    }
+    if (item) patterns.push(item);
+  }
+  return patterns;
+}
+
+function evaluateResourcesSourcePinning({ filesPatterns = [], topLevelEntries = [] } = {}) {
+  const problems = [];
+  const positives = [];
+  const excludedWholeTop = new Set();
+  for (const raw of filesPatterns) {
+    if (typeof raw !== 'string') continue;
+    const negative = raw.startsWith('!');
+    const body = negative ? raw.slice(1) : raw;
+    if (body !== 'resources' && !body.startsWith('resources/')) continue;
+    const rest = body === 'resources' ? '' : body.slice('resources/'.length);
+    const segs = rest === '' ? [] : rest.split('/');
+    const first = segs[0] || '';
+    if (first === '' || /[*?[{]/.test(first)) {
+      problems.push({
+        kind: negative ? 'resources-broad-exclude' : 'resources-broad-include',
+        target: 'resources',
+        pattern: raw,
+        message: negative
+          ? `files 中出现整棵/顶层通配排除 resources：${raw}`
+          : `resources/ 来源未钉死：files 中出现整棵/顶层通配 ${raw}（应逐项列已核对顶层条目）`,
+      });
+      continue;
+    }
+    if (negative) {
+      if (segs.length === 1 || (segs.length === 2 && segs[1] === '**')) excludedWholeTop.add(first);
+      continue;
+    }
+    positives.push({ raw, top: first, segs });
+  }
+
+  for (const req of EB_RESOURCE_REQUIRED_INCLUDES) {
+    if (!positives.some((p) => p.raw === req)) {
+      problems.push({
+        kind: 'resources-required-include-missing',
+        target: 'resources',
+        pattern: req,
+        message: `运行期必需资源未被正包含：${req}`,
+      });
+    }
+  }
+
+  const normalizedEntries = topLevelEntries
+    .map((e) => (typeof e === 'string' ? { name: e, isDir: true } : { name: e && e.name, isDir: !!(e && e.isDir) }))
+    .filter((e) => e.name && e.name !== '.git');
+  for (const entry of normalizedEntries) {
+    if (excludedWholeTop.has(entry.name)) continue;
+    const covered = positives.some((p) => {
+      if (p.top !== entry.name) return false;
+      if (entry.isDir) return p.segs.length >= 2;
+      return p.segs.length === 1 && p.raw === `resources/${entry.name}`;
+    });
+    if (!covered) {
+      problems.push({
+        kind: 'resources-top-level-uncovered',
+        target: 'resources',
+        pattern: `resources/${entry.name}`,
+        message: entry.isDir
+          ? `resources/${entry.name}/ 未被 electron-builder files 正包含，也未显式整条排除 —— 请登记到 electron-builder.yml，或写成 !resources/${entry.name}/** 明确不进包`
+          : `resources/${entry.name} 未被 electron-builder files 正包含，也未显式排除 —— 请登记或排除`,
+      });
+    }
+  }
+
+  return {
+    ok: problems.length === 0,
+    problems,
+    includePatterns: positives.map((p) => p.raw),
+    excludedWholeTop: Array.from(excludedWholeTop),
+    topLevelEntries: normalizedEntries,
+  };
+}
+
+function checkResourcesSourcePinning({ root = repoRoot, quiet = true } = {}) {
+  const ymlPath = path.join(root, 'electron-builder.yml');
+  if (!fs.existsSync(ymlPath)) {
+    const problems = [
+      { kind: 'builder-yml-missing', target: 'resources', message: `缺少 electron-builder 配置：${ymlPath}` },
+    ];
+    if (!quiet) console.error(formatProblems(problems));
+    return { ok: false, problems, includePatterns: [], excludedWholeTop: [], topLevelEntries: [] };
+  }
+  const filesPatterns = parseElectronBuilderFilesBlock(fs.readFileSync(ymlPath, 'utf8'));
+  const resDir = path.join(root, 'resources');
+  let topLevelEntries = [];
+  let dirMissing = false;
+  if (fs.existsSync(resDir)) {
+    topLevelEntries = fs
+      .readdirSync(resDir, { withFileTypes: true })
+      .filter((d) => d.name !== '.git')
+      .map((d) => ({ name: d.name, isDir: d.isDirectory() }));
+  } else {
+    dirMissing = true;
+  }
+  const result = evaluateResourcesSourcePinning({ filesPatterns, topLevelEntries });
+  if (dirMissing) {
+    result.problems.push({ kind: 'resources-dir-missing', target: 'resources', message: `缺少 resources 目录：${resDir}` });
+    result.ok = false;
+  }
+  if (!quiet) {
+    console.log(`=== resources/ 来源钉死检查 · root=${root} ===`);
+    if (result.ok) {
+      console.log(
+        `OK：resources/ 顶层 ${topLevelEntries.length} 个条目全部被 electron-builder files 显式裁决（${result.includePatterns.length} 条资源正包含模式）。`
+      );
+    } else {
+      console.error(formatProblems(result.problems));
+    }
+  }
+  return result;
+}
+
 function fingerprintOfFiles(files) {
   return crypto
     .createHash('sha256')
@@ -1431,6 +1581,103 @@ function selftest() {
       eb25DriftP ? JSON.stringify(eb25DriftP.removed) : JSON.stringify(eb25Drift.problems.map((p) => p.kind))
     );
     if (eb25ReadmeBackup) fs.writeFileSync(eb25ReadmeAbs, eb25ReadmeBackup);
+
+    // 18) E26：resources/ 来源钉死（files 禁顶层通配 + 顶层条目逐个裁决 + 图标必须正包含）
+    const eb26Yml = [
+      'files:',
+      '  - out/**/*',
+      '  # 注释行应被跳过',
+      "  - 'resources/**/*'",
+      '  - package.json',
+      'afterPack: ./tools/after-pack-trim.cjs',
+    ].join('\n');
+    const eb26Parsed = parseElectronBuilderFilesBlock(eb26Yml);
+    ok(
+      typeof parseElectronBuilderFilesBlock === 'function' &&
+        typeof evaluateResourcesSourcePinning === 'function' &&
+        typeof checkResourcesSourcePinning === 'function' &&
+        Array.isArray(EB_RESOURCE_REQUIRED_INCLUDES) &&
+        EB_RESOURCE_REQUIRED_INCLUDES.includes('resources/icon.ico') &&
+        EB_RESOURCE_REQUIRED_INCLUDES.includes('resources/icon.png'),
+      'eb26.api',
+      '缺少 E26 来源钉死 API 或必需图标常量'
+    );
+    ok(
+      eb26Parsed.length === 3 &&
+        eb26Parsed[0] === 'out/**/*' &&
+        eb26Parsed[1] === 'resources/**/*' &&
+        eb26Parsed[2] === 'package.json' &&
+        !eb26Parsed.some((p) => p.startsWith('afterPack')),
+      'eb26.parse_files_block',
+      JSON.stringify(eb26Parsed)
+    );
+    const eb26Entries = [
+      { name: 'ecommerce', isDir: true },
+      { name: 'icon.ico', isDir: false },
+      { name: 'icon.png', isDir: false },
+    ];
+    const eb26Broad = evaluateResourcesSourcePinning({ filesPatterns: eb26Parsed, topLevelEntries: eb26Entries });
+    ok(
+      !eb26Broad.ok && eb26Broad.problems.some((p) => p.kind === 'resources-broad-include' && p.pattern === 'resources/**/*'),
+      'eb26.broad_include_detected',
+      JSON.stringify(eb26Broad.problems.map((p) => [p.kind, p.pattern]))
+    );
+    const eb26WildTop = evaluateResourcesSourcePinning({
+      filesPatterns: ['out/**/*', 'resources/*', 'resources/icon.ico', 'resources/icon.png'],
+      topLevelEntries: eb26Entries,
+    });
+    ok(
+      !eb26WildTop.ok && eb26WildTop.problems.some((p) => p.kind === 'resources-broad-include' && p.pattern === 'resources/*'),
+      'eb26.wildcard_top_detected',
+      JSON.stringify(eb26WildTop.problems.map((p) => [p.kind, p.pattern]))
+    );
+    const eb26Pinned = ['resources/ecommerce/**/*', 'resources/icon.ico', 'resources/icon.png'];
+    const eb26Ok = evaluateResourcesSourcePinning({ filesPatterns: ['out/**/*', ...eb26Pinned], topLevelEntries: eb26Entries });
+    ok(
+      eb26Ok.ok && eb26Ok.includePatterns.length === 3,
+      'eb26.pinned_ok',
+      JSON.stringify(eb26Ok.problems)
+    );
+    const eb26Uncovered = evaluateResourcesSourcePinning({
+      filesPatterns: ['out/**/*', ...eb26Pinned],
+      topLevelEntries: [...eb26Entries, { name: '__e26_newdir', isDir: true }, { name: '__e26_probe.txt', isDir: false }],
+    });
+    ok(
+      !eb26Uncovered.ok &&
+        eb26Uncovered.problems.filter((p) => p.kind === 'resources-top-level-uncovered').length === 2 &&
+        eb26Uncovered.problems.some((p) => p.pattern === '__e26_newdir' || p.pattern === 'resources/__e26_newdir') &&
+        eb26Uncovered.problems.some((p) => p.pattern === 'resources/__e26_probe.txt'),
+      'eb26.uncovered_top_detected',
+      JSON.stringify(eb26Uncovered.problems.map((p) => [p.kind, p.pattern]))
+    );
+    const eb26Excluded = evaluateResourcesSourcePinning({
+      filesPatterns: ['out/**/*', ...eb26Pinned, '!resources/ocr-core/**'],
+      topLevelEntries: [...eb26Entries, { name: 'ocr-core', isDir: true }],
+    });
+    ok(
+      eb26Excluded.ok && eb26Excluded.excludedWholeTop.includes('ocr-core'),
+      'eb26.excluded_whole_top_allowed',
+      JSON.stringify(eb26Excluded.problems)
+    );
+    const eb26NoIcon = evaluateResourcesSourcePinning({
+      filesPatterns: ['out/**/*', 'resources/ecommerce/**/*', 'resources/icon.ico'],
+      topLevelEntries: eb26Entries,
+    });
+    ok(
+      !eb26NoIcon.ok &&
+        eb26NoIcon.problems.some((p) => p.kind === 'resources-required-include-missing' && p.pattern === 'resources/icon.png'),
+      'eb26.required_icon_missing_detected',
+      JSON.stringify(eb26NoIcon.problems.map((p) => [p.kind, p.pattern]))
+    );
+    const eb26ExcludedWhole = evaluateResourcesSourcePinning({
+      filesPatterns: ['out/**/*', ...eb26Pinned, '!resources/**'],
+      topLevelEntries: eb26Entries,
+    });
+    ok(
+      !eb26ExcludedWhole.ok && eb26ExcludedWhole.problems.some((p) => p.kind === 'resources-broad-exclude'),
+      'eb26.broad_exclude_detected',
+      JSON.stringify(eb26ExcludedWhole.problems.map((p) => [p.kind, p.pattern]))
+    );
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
@@ -1454,6 +1701,10 @@ module.exports = {
   isExcludedByElectronBuilderNodeModuleTopLevel,
   EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES,
   EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES,
+  EB_RESOURCE_REQUIRED_INCLUDES,
+  parseElectronBuilderFilesBlock,
+  evaluateResourcesSourcePinning,
+  checkResourcesSourcePinning,
   transformNodeModulePackageJson,
   computeTreeFingerprint,
   writeManifest,

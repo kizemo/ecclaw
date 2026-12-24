@@ -1835,6 +1835,169 @@ for (const [dst, srcRel] of Object.entries({
     );
   };
 
+  const runE26 = () => {
+    // ---------- E26：resources/ 来源钉死 ----------
+    // 背景：electron-builder.yml 的 files 原先用 resources/**/* 整棵放行 —— resources/ 根下
+    // 任何新增条目都会被静默打进安装包。E26 改为逐项列已核对顶层条目（6 目录 + 2 运行期图标），
+    // 并由 checkResourcesSourcePinning 对「仓库 resources/ 真实顶层条目 ↔ files 模式」做裁决：
+    // 顶层通配 / 整棵排除 / 未裁决条目 / 运行期图标漏包含 一律违规（出包第 0.7 步 fail-closed）。
+    const e26Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    let e26Mod = null;
+    try {
+      e26Mod = require(e26Script);
+    } catch (e) {
+      e26Mod = null;
+    }
+    ok(
+      !!e26Mod &&
+        typeof e26Mod.parseElectronBuilderFilesBlock === 'function' &&
+        typeof e26Mod.evaluateResourcesSourcePinning === 'function' &&
+        typeof e26Mod.checkResourcesSourcePinning === 'function' &&
+        Array.isArray(e26Mod.EB_RESOURCE_REQUIRED_INCLUDES) &&
+        e26Mod.EB_RESOURCE_REQUIRED_INCLUDES.includes('resources/icon.ico') &&
+        e26Mod.EB_RESOURCE_REQUIRED_INCLUDES.includes('resources/icon.png'),
+      'e26.api',
+      '缺少 E26 来源钉死 API 或必需图标常量'
+    );
+    const e26YmlPath = path.join(ROOT, 'electron-builder.yml');
+    let e26Patterns = [];
+    if (ok(fs.existsSync(e26YmlPath), 'e26.yml_exists', e26YmlPath)) {
+      const e26YmlText = fs.readFileSync(e26YmlPath, 'utf8');
+      e26Patterns = e26Mod ? e26Mod.parseElectronBuilderFilesBlock(e26YmlText) : [];
+      const e26Broad = e26Patterns.filter((p) => {
+        const body = p.startsWith('!') ? p.slice(1) : p;
+        if (body === 'resources' || body === 'resources/**' || body === 'resources/*') return true;
+        const rest = body.startsWith('resources/') ? body.slice('resources/'.length) : '';
+        return rest !== '' && /[*?[{]/.test(rest.split('/')[0]);
+      });
+      ok(
+        e26Patterns.length > 0 && e26Broad.length === 0 && !/^\s*-\s+['"]?resources\/\*\*/m.test(e26YmlText),
+        'e26.yml_no_broad_resources',
+        'files 仍有顶层通配：' + JSON.stringify(e26Broad)
+      );
+      const e26Expected = [
+        'resources/automation-scripts/**/*',
+        'resources/canvas/**/*',
+        'resources/ecommerce/**/*',
+        'resources/mcp/**/*',
+        'resources/platform-packages/**/*',
+        'resources/skills/**/*',
+        'resources/icon.ico',
+        'resources/icon.png',
+      ];
+      const e26Missing = e26Expected.filter((p) => !e26Patterns.includes(p));
+      ok(e26Missing.length === 0, 'e26.yml_pinned_entries', '缺少显式条目：' + JSON.stringify(e26Missing));
+    }
+    const e26Pin = e26Mod ? e26Mod.checkResourcesSourcePinning({ root: ROOT, quiet: true }) : { ok: false, problems: [] };
+    ok(
+      !!e26Pin && e26Pin.ok === true && Array.isArray(e26Pin.includePatterns) && e26Pin.includePatterns.length >= 8,
+      'e26.repo_pinning_ok',
+      JSON.stringify(e26Pin && e26Pin.problems ? e26Pin.problems.map((p) => [p.kind, p.pattern || p.message]) : null)
+    );
+    const e26ResDir = path.join(ROOT, 'resources');
+    const e26ActualTop = fs
+      .readdirSync(e26ResDir, { withFileTypes: true })
+      .filter((d) => d.name !== '.git')
+      .map((d) => d.name)
+      .sort();
+    const e26ExpectedTop = [
+      'automation-scripts',
+      'canvas',
+      'ecommerce',
+      'icon.ico',
+      'icon.png',
+      'mcp',
+      'platform-packages',
+      'skills',
+    ].sort();
+    ok(
+      JSON.stringify(e26ActualTop) === JSON.stringify(e26ExpectedTop),
+      'e26.repo_top_level_expected',
+      '实际顶层=' + JSON.stringify(e26ActualTop)
+    );
+    const e26MainSrc = fs.readFileSync(path.join(ROOT, 'electron', 'main', 'index.ts'), 'utf8');
+    ok(
+      e26MainSrc.includes("'../../resources'") && e26MainSrc.includes("'icon.ico'") && e26MainSrc.includes("'icon.png'"),
+      'e26.runtime_icon_required',
+      '主进程窗口图标未再按 ../../resources 读 icon.ico / icon.png —— 若口径已变请同步 EB_RESOURCE_REQUIRED_INCLUDES'
+    );
+    const e26Entries = e26ActualTop.map((name) => {
+      const st = fs.lstatSync(path.join(e26ResDir, name));
+      return { name, isDir: st.isDirectory() };
+    });
+    const e26BroadSim = e26Mod
+      ? e26Mod.evaluateResourcesSourcePinning({
+          filesPatterns: ['out/**/*', 'resources/**/*', 'package.json'],
+          topLevelEntries: e26Entries,
+        })
+      : { ok: true, problems: [] };
+    ok(
+      !e26BroadSim.ok && e26BroadSim.problems.some((p) => p.kind === 'resources-broad-include'),
+      'e26.broad_simulated_detected',
+      '模拟 resources/**/* 未被判违规'
+    );
+    const e26UncovSim = e26Mod
+      ? e26Mod.evaluateResourcesSourcePinning({
+          filesPatterns: e26Patterns,
+          topLevelEntries: [...e26Entries, { name: '__e26_newdir', isDir: true }],
+        })
+      : { ok: true, problems: [] };
+    const e26UncovProblems = e26UncovSim.problems.filter((p) => p.kind === 'resources-top-level-uncovered');
+    ok(
+      !e26UncovSim.ok &&
+        e26UncovProblems.length === 1 &&
+        e26UncovProblems[0].pattern === 'resources/__e26_newdir',
+      'e26.uncovered_simulated_detected',
+      JSON.stringify(e26UncovProblems.map((p) => p.pattern))
+    );
+    const e26ExclSim = e26Mod
+      ? e26Mod.evaluateResourcesSourcePinning({
+          filesPatterns: [...e26Patterns, '!resources/__e26_tmp/**'],
+          topLevelEntries: [...e26Entries, { name: '__e26_tmp', isDir: true }],
+        })
+      : { ok: false, problems: [], excludedWholeTop: [] };
+    ok(
+      e26ExclSim.ok && Array.isArray(e26ExclSim.excludedWholeTop) && e26ExclSim.excludedWholeTop.includes('__e26_tmp'),
+      'e26.excluded_whole_allowed',
+      JSON.stringify(e26ExclSim.problems || [])
+    );
+    const e26Self = spawnSync(process.execPath, [e26Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(
+      e26Self.status === 0,
+      'e26.selftest.exit_0',
+      'status=' + e26Self.status + ' stderr=' + String(e26Self.stderr || '').slice(0, 300)
+    );
+    const e26Out = String(e26Self.stdout || '');
+    const e26M = e26Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e26M && Number(e26M[2]) === 0, 'e26.selftest.failed_0', e26M ? 'FAIL=' + e26M[2] : e26Out.slice(-200));
+    ok(!!e26M && Number(e26M[1]) >= 99, 'e26.selftest.checks', e26M ? 'PASS=' + e26M[1] : e26Out.slice(-200));
+    const e26PackPath = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e26PackPath), 'e26.pack_script.exists', e26PackPath)) {
+      const e26PackSrc = fs.readFileSync(e26PackPath, 'utf8');
+      ok(
+        /checkResourcesSourcePinning,/.test(e26PackSrc) &&
+          /checkResourcesSourcePinning\(\{ root: repoRoot \}\)/.test(e26PackSrc) &&
+          /if \(!srcPinCheck\.ok\)[\s\S]{0,600}?process\.exit\(1\)/.test(e26PackSrc),
+        'e26.pack_wired',
+        '出包脚本未接线 checkResourcesSourcePinning 或未见 fail-closed'
+      );
+      const e26IdxRes = e26PackSrc.indexOf('runResourceConsistencyCheck({ root: repoRoot })');
+      const e26IdxPin = e26PackSrc.indexOf('checkResourcesSourcePinning({ root: repoRoot })');
+      const e26IdxStaging = e26PackSrc.indexOf('fs.rmSync(staging');
+      ok(
+        e26IdxRes > 0 && e26IdxPin > e26IdxRes && e26IdxStaging > e26IdxPin,
+        'e26.pack_order',
+        'res@' + e26IdxRes + ' pin@' + e26IdxPin + ' staging@' + e26IdxStaging
+      );
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1843,7 +2006,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(runE23).then(runE25).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(runE23).then(runE25).then(runE26).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });

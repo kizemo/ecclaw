@@ -26,6 +26,7 @@ const { runPrePackageCheck } = require('./pre-package-check.cjs');
 const {
   runOutConsistencyCheck,
   runResourceConsistencyCheck,
+  checkResourcesSourcePinning,
   runPackConsistencyCheck,
   runInstallerPayloadCheck,
 } = require('./out-consistency-check.cjs');
@@ -125,6 +126,19 @@ if (!resCheck.ok) {
     `\n出包前资源一致性检查未通过：发现 ${resCheck.problems.length} 项问题，已中止打包。\n` +
       resCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
       '\n处理办法：重新构建（pnpm build）刷新资源清单后再打包；资源被手改过则先还原，或确认改动后重建。'
+  );
+  process.exit(1);
+}
+// 0.7) E26：resources/ 来源钉死 —— electron-builder.yml 的 files 对 resources/ 只允许逐项列出已核对
+//      顶层条目（禁 resources/**/* 这类顶层通配）；仓库 resources/ 每个真实顶层条目必须被正包含或
+//      顶层整条排除（!resources/<条目>/**）裁决，运行期必需图标必须正包含。未登记的新目录/新文件
+//      在这里拦下（拦在 staging 重建之前，零副作用），不许静默不进包也不许被整棵放行漏检。
+const srcPinCheck = checkResourcesSourcePinning({ root: repoRoot });
+if (!srcPinCheck.ok) {
+  console.error(
+    `\n出包前 resources 来源钉死检查未通过：发现 ${srcPinCheck.problems.length} 项问题，已中止打包。\n` +
+      srcPinCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
+      '\n处理办法：把 resources/ 新增顶层条目登记进 electron-builder.yml files（逐项列已核对目录/文件），或写成 !resources/<条目>/** 明确不进包。'
   );
   process.exit(1);
 }

@@ -22,7 +22,19 @@ directories:
   buildResources: resources
 files:
   - out/**/*
-  - resources/**/*
+  # E26：resources/ 来源钉死 —— 不再用 resources/**/* 整棵放行，改为逐项列出已核对的顶层条目：
+  # 6 个目录 + 2 个运行期图标（electron/main/index.ts createWindow 的窗口图标按 out/main →
+  # ../../resources 读 icon.ico / icon.png，必须随包）。resources/ 下新增顶层条目不会再被
+  # 静默打进包；必须先在这里登记，并通过 tools/ecommerce-selftest.cjs 的 e26 门禁与
+  # tools/build-win-package.cjs 第 0.7 步（checkResourcesSourcePinning）。
+  - 'resources/automation-scripts/**/*'
+  - 'resources/canvas/**/*'
+  - 'resources/ecommerce/**/*'
+  - 'resources/mcp/**/*'
+  - 'resources/platform-packages/**/*'
+  - 'resources/skills/**/*'
+  - 'resources/icon.ico'
+  - 'resources/icon.png'
   - package.json
   - node_modules/**/*
   # C73 安装提速：注入 node_modules 里运行期从不加载的文件（仅类型声明 / source map）。
