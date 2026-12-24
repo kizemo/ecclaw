@@ -1,18 +1,24 @@
-# ecclaw repo-level line-ending policy (added by C21, relay chain 1203-1625).
-# Scope: *.ps1 only. Every other file type keeps its current (unconstrained) behaviour
-# on purpose, to keep the blast radius of this change minimal.
+# ecclaw repo-level line-ending policy.
 #
-# Why *.ps1 must be LF-only:
+# Tier 1 (repo-wide, new in E16): every text file is checked out with LF endings and
+#   committed with LF endings, so LF is the single canonical form inside the repository.
+#   Why: core.autocrlf=true comes from the SYSTEM level on Git for Windows (local/global
+#   are empty), so it is not per-repo and does not travel with the repository; a
+#   .gitattributes rule has the highest priority and works on every machine.
+#   Consequence: a fresh checkout is byte-identical to the committed blob, so
+#   "clone bytes == worktree bytes" holds (the E13 finding) and a diff stays readable.
+#
+# Tier 2 (explicit): *.ps1 must be LF-only.
 #   PS5.1 reads a UTF-8 .ps1 WITHOUT BOM as GBK, which shifts bytes and can swallow the
 #   LF, causing port drift / multi-instance false reds (the phase92 root cause).
 #   CRLF must never be reintroduced into a .ps1 working copy.
 #
-# Why this file and not core.autocrlf:
-#   core.autocrlf=true comes from the SYSTEM level on Git for Windows (local/global are
-#   empty), so it is not per-repo and does not travel with the repository.
-#   A .gitattributes rule has the highest priority and works on every machine.
-#
-# `text` also normalizes future commits: a .ps1 committed with CRLF is stored as LF.
+# `text` also normalizes future commits: a file committed with CRLF is stored as LF.
 # The UTF-8 BOM is NOT touched by the text attribute (git never strips a BOM).
+#
+# Order matters: for a given attribute the LAST matching pattern wins, so the specific
+# *.ps1 rule is kept last. `text=auto` still auto-detects binary files, so images,
+# wasm/tessdata blobs and .bmp fixtures stay untouched.
 
+* text=auto eol=lf
 *.ps1 text eol=lf
