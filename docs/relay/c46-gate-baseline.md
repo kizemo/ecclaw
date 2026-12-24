@@ -1582,3 +1582,23 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 实弹证据：① 真实包 `release\dist\ecclaw-0.2.0-setup.exe`（E22 最终包，323,666,758 B / `79BBAD41…`）`--setup-exe` ⇒ **exit 0**（out 14/14 · resources 329/329；`e23-real-setup.out`）；② `--setup-exe=<不存在>` ⇒ **exit 1** `[setup-missing]`（`e23-real-setup-missing.out`）；③ 解包口径实测（7-Zip 26.02）：外层取 `$PLUGINSDIR\app-64.zip`（323,275,451 B）→ zip 28,569 条 → 子集 `-i!resources/app/out/*` `-i!resources/app/resources/*` 2 秒解出 343 文件；④ 载荷篡改/缺 app 的负例由自测夹具 zip 覆盖（§四）；⑤ 出包链端到端 `pnpm dist` 实测值见 `docs/ecommerce-integration/ec-23-setup-payload-manifest-check.md` §五.4。
 - 口径备注：`SETUP_PAYLOAD_ENTRY = '$PLUGINSDIR\app-64.zip'`（`useZip: true` 实测建模；改 `useZip` 或条目改名 ⇒ `setup-extract-failed` fail-closed）；只取 `resources/app/{out,resources}` 子集再走 E22 `runPackConsistencyCheck` 同一套口径（E11 排除表 + electron-builder 裁剪建模不变）；7z 经 `resolveSevenZip()` 解析（`ECCLAW_7Z_EXE` → 系统安装路径 → PATH），缺失 `sevenzip-missing` fail-closed；临时目录默认 `C:/Temp/ecclaw-verify/setup-payload-check-*`（铁律 5），`finally` 删除。
 
+
+
+## 五十三、E25 electron-builder topLevelExcludedFiles 作用域实锤 + 建模（2026-12-25，普通会话）
+
+> 写集：`tools/out-consistency-check.cjs`（`isExcludedByElectronBuilderNodeModuleTopLevel` + `EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES` 16 / `EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES` 3 + `isExcludedByElectronBuilderNodeModule` 首行接入 + PACK 夹具 README 保留 + 自测 **84 → 90**）· `tools/ecommerce-selftest.cjs`（E25 断言块 10 条 + 收尾链 `.then(runE25)`，**1548 → 1558**）· `docs/ecommerce-integration/ec-25-toplevel-excluded-files-scope.md`（**新增**）· `docs/ecommerce-integration/ec-22-pack-manifest-check.md`（E25 订正注记）· 本文件（§五十三）· `README.md`（§5.238 + L269 索引行）· `task.md`（第二百四十六阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**。
+
+| 自测 / 门禁 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `node tools/ecommerce-selftest.cjs` | 1548 / 0（WARN 3） | **1558 / 0**（WARN 3） | **+10** | E25 断言块 10 条：API · 常量 16/3 含 README.md/test/examples/karma.conf.js · topLevel 正例（`node_modules/tesseract.js/README.md` 等 4 条）· 非顶层反例（`lib/README.md` / `package.json` / `resources/.../README.md`）· resources 作用域 5 条反例对合并函数 false · 嵌套模块顶层 `node_modules/a/node_modules/b/README.md` · 自测 exit 0 · 自测 FAIL=0 · 自测 PASS ≥ 90 · 源码含 E25 PACK 夹具断言 |
+| `node tools/out-consistency-check.cjs --selftest`（E20 工具，E21/E22/E23/E25 扩展） | 84 / 0 | **90 / 0** | **+6** | E25 建模 6 条：`eb25.api_constants`（两 Set 大小 16/3）· `eb25.top_level_hits`（16 名字在普通/scoped 模块顶层 + libui-node docs + 嵌套模块顶层）· `eb25.non_top_level_miss`（非顶层/package.json/root 全 false）· `eb25.resources_scope_false`（5 条 resources 反例对 topLevel 与合并函数均 false）· `eb25.pack_readme_kept`（PACK 夹具 10 文件、expected 4）· `eb25.pack_readme_missing_detected`（删包内 README ⇒ `pack-resources-drift` removed 点名） |
+| `node tools/run-gui-suites-selftest.cjs` | 219 / 0 | **219 / 0** | 0 | 本环未改跑批器与任何 GUI 套件 |
+| 宿主 MCP 工具数 | 27 | **27** | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| C46 §一 全表其余项 | 见 §一 | 恒等 | 0 | 本环未触及这些文件与端口 |
+
+- 新增断言计数来源：`node tools/out-consistency-check.cjs --selftest` 实测 **90 / 0**；`node tools/ecommerce-selftest.cjs` 实测 **1558 / 0**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）。
+- 改动前基线复跑与 E24 终值恒等：84/0 · 219/0 · 1548/0/3（`e25-base-out.out` / `e25-base-gui.out` / `e25-base-ecom.out`）。
+- 本环**未新增 GUI 套件** ⇒ L1 套件数基线不变；**未跑全量 L1**（未改任何 GUI 套件，未改共享契约 ⇒ 未达 L1 触发条件）。
+- **刻意不做「实仓一致性」断言**：干净克隆里没有 `release/dist` / `out/` / `.ecclaw-fingerprint/` ⇒ 由「工具自测 90 条 + 真实包三处实弹 + 电商族门禁 1558 条」覆盖，不写进电商族门禁。
+- 实弹证据：① `release/dist/win-unpacked/resources/app` ⇒ **exit 0**（out 14/14 · resources 329/329；`e25-pack-win-unpacked.out`）；② 安装目录 `C:\Users\Duanyi\AppData\Local\Programs\ecclaw\resources\app` ⇒ **exit 0**（同上；`e25-pack-installed.out`）；③ `release/dist/ecclaw-0.2.0-setup.exe` ⇒ **exit 0**（载荷内 out 14/14 · resources 329/329；`e25-setup.out`）；④ 实包 8 模块保留 12 个顶层条目（`bmp-js`/`idb-keyval`/`is-url`/`regenerator-runtime`/`tesseract.js`/`tesseract.js-core`/`wasm-feature-detect`/`zlibjs`；`e25-toplevel-entries.out`）。
+- 口径备注：`topLevelExcludedFiles` 按 electron-builder 26.18.0 `NodeModuleCopyHelper.js` 源码建模，仅当 `relPath.startsWith('node_modules/')`（app 顶层 `node_modules`）生效；`resources/**` 下嵌套 vendored `node_modules` 一律 false（实包保留 README/test/examples/karma.conf.js 等即证据）。E22 报告「未触发/未建模」已就地加 E25 订正注记。

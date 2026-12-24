@@ -34,6 +34,7 @@ E20 立了 `out/` 构建指纹清单（`.ecclaw-fingerprint/{main,preload,render
    - 源码出处（`app-builder-lib@26.18.0`）：`out/fileMatcher.js`（`excludedNames` / `excludedExts`）· `util/NodeModuleCopyHelper.js`（`excludedFiles`；后缀用 `name.endsWith(ext)` 匹配）· `out/fileTransformer.js`（`cleanupPackageJson`：删 `_` 开头键、元数据键 `dist/gitHead/build/jspm/ava/xo/nyc/eslintConfig/contributors/bundleDependencies/tags`、`keywords`、`bugs`、无 babel 依赖时的 `babel`；本项目配置 `removePackageScripts:false` ⇒ `scripts` 保留；改动后 `JSON.stringify(data, null, 2)` 序列化，未改动则保持原字节）。
    - 工具内常量 `EB_NODE_MODULE_EXCLUDED_NAMES` / `EB_NODE_MODULE_EXCLUDED_NAME_SUFFIXES` / `EB_NODE_MODULE_IGNORED_PKG_KEYS` + `isExcludedByElectronBuilderNodeModule()` + `transformNodeModulePackageJson()` 逐字节复现：对 6 个 `package.json` 实测 `sha256(transform(repo文本)) === sha256(包内文件)` **全部一致**（见 §五.2）。
    - **只建模实测观察到的规则**：electron-builder 升版若改变裁剪行为，比对会报漂移并点名文件（fail-closed），届时按新实况更新本表。
+   - **E25 订正**：同包 `topLevelExcludedFiles`（`README.md` / `test` 等）并非「未触发」，而是**作用域只在 app 顶层 `node_modules/`**（`NodeModuleCopyHelper.collectNodeModules`，`isTopLevel = dirPath === depPath`），对 `resources/**` 下的嵌套 vendored `node_modules` 不适用 —— 实包保留 8 个模块的 12 个顶层条目即证据。E25 已建模 `isExcludedByElectronBuilderNodeModuleTopLevel` 并限定作用域，详见 `ec-25-toplevel-excluded-files-scope.md`。
 4. **接线位置**：`tools/build-win-package.cjs` 在 electron-builder 执行之后、第 6 步验收清单之前新增「5.5) E22」：`const appDir = ...; const packCheck = runPackConsistencyCheck({ root: repoRoot, appDir }); if (!packCheck.ok) { ... process.exit(1); }`。拦下时安装包已生成但流程 **exit 1 失败**（fail-closed，不把漂移的包当成功产物）。
 5. **CLI 手工入口**：`node tools/out-consistency-check.cjs --pack-app=<appDir>`（干净 exit 0 / 不一致 exit 1 并点名，stderr 带问题清单与处理办法）。
 6. **不改产品代码**：`src/**` / `electron/**` / `resources/**` 一字未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 **27** · `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 零改动。
@@ -152,7 +153,7 @@ E20 立了 `out/` 构建指纹清单（`.ecclaw-fingerprint/{main,preload,render
 2. **真实出包的副作用（已在盘上核实）**：`pnpm dist` 重建了 `release/staging`（`fs.rmSync` 后重新 `pnpm install --prod`）并把 `release/dist` 里 E12 期历史包覆盖为本轮新包（最终 `ecclaw-0.2.0-setup.exe` 323,666,758 B / sha256 `79BBAD41…` 等）；两目录均在 `.gitignore`，不入库。
 3. **闸门核对的是 `win-unpacked/resources/app`**（NSIS 安装包载荷的直接源目录）；**未解包 `setup.exe` 内部再对一遍**——`nsis.useZip` 直接把 win-unpacked 打入 zip 载荷，本轮未对 exe 内载荷做二次解包取证。
 4. **未做装机验收**（未在本机静默装包 / 未跑装后 OCR / 未做 CDP 冒烟）——沿用 E17 / E21 的诚实口径。
-5. **electron-builder 裁剪规则是「按 26.18.0 实测建模」**：`topLevelExcludedFiles`（`README.md` / `test` 等模块顶层目录/文件）未在本轮实包中触发，因此未建模；若将来 vendored 模块升级带上这些路径，比对会报漂移并点名，需按新实况更新常量表（fail-closed）。
+5. **electron-builder 裁剪规则是「按 26.18.0 实测建模」**：`topLevelExcludedFiles`（`README.md` / `test` 等模块顶层目录/文件）未在本轮实包中触发，因此未建模；若将来 vendored 模块升级带上这些路径，比对会报漂移并点名，需按新实况更新常量表（fail-closed）。**〔E25 订正〕「未触发」说法不准确**：该表作用域只在 app 顶层 `node_modules/`，对 `resources/**` 嵌套 vendored `node_modules` 根本不适用，实包本就保留 12 个顶层条目；E25 已限定作用域建模，详见 `ec-25-toplevel-excluded-files-scope.md`。
 6. **`--pack-app` 手工入口要求仓库 `.ecclaw-fingerprint/` 与对应包同属一次构建**；若先改代码再检查，会因 `pack-repo-drift` 或清单指纹方式报不一致（属预期）。
 7. **未跑真站套件**，未触碰 `F:\soft` 下真实 Office/PDF 档。
 8. **未跑 L1 全量回归**（未达触发条件）。
@@ -163,7 +164,7 @@ E20 立了 `out/` 构建指纹清单（`.ecclaw-fingerprint/{main,preload,render
 ## §九 下一棒建议
 
 1. **安装包（exe）内部载荷 ↔ 清单的二次解包核对**：本轮核对了 `win-unpacked/resources/app`（NSIS 载荷源），未解包 `setup.exe` 里的 zip 载荷逐文件比对；可在 NSIS 出包后用 7z/NSIS 解包到临时目录再跑 `runPackConsistencyCheck`（或复用 CLI `--pack-app`）。
-2. **`electron-builder` 裁剪规则的 `topLevelExcludedFiles` 建模**（`README.md` / `test` 等）与显式登记来源 —— 本轮实测未触发，属可选加固。
+2. **`electron-builder` 裁剪规则的 `topLevelExcludedFiles` 建模**（`README.md` / `test` 等）与显式登记来源 —— 本轮实测未触发，属可选加固。**（E25 已完成：作用域实锤为 app 顶层 `node_modules/` 专用，已限定作用域建模，详见 `ec-25-toplevel-excluded-files-scope.md`。）**
 3. **装机验收**（装 `ecclaw-0.2.0-setup.exe` 后跑 OCR / CDP 冒烟）——若用户要求真机证据，按铁律 15 / 18 走沙箱与安装流程。
 4. **E19 / E20 / E21 余项**：`electron-builder.yml` 的 `resources/` 来源是否进一步钉死为「已核对目录」（E21 建议第 3 条）。
 5. **L1 全量回归**：直到有改动落进 GUI 套件或共享契约时再触发（当前未达条件）。

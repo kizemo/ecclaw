@@ -1744,6 +1744,97 @@ for (const [dst, srcRel] of Object.entries({
     }
   };
 
+  const runE25 = () => {
+    const e25Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    let e25Mod = null;
+    try {
+      e25Mod = require(e25Script);
+    } catch (e) {
+      e25Mod = null;
+    }
+    ok(
+      !!e25Mod &&
+        typeof e25Mod.isExcludedByElectronBuilderNodeModuleTopLevel === 'function' &&
+        e25Mod.EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES instanceof Set &&
+        e25Mod.EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES instanceof Set,
+      'e25.api',
+      '缺少 topLevelExcludedFiles 建模 API'
+    );
+    const e25Top = e25Mod && e25Mod.EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES;
+    const e25Libui = e25Mod && e25Mod.EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES;
+    ok(
+      !!e25Top &&
+        !!e25Libui &&
+        e25Top.size === 16 &&
+        e25Libui.size === 3 &&
+        ['README.md', 'test', 'examples', 'karma.conf.js'].every((n) => e25Top.has(n)),
+      'e25.constants',
+      JSON.stringify([e25Top ? e25Top.size : null, e25Libui ? e25Libui.size : null])
+    );
+    const e25Fn = e25Mod ? e25Mod.isExcludedByElectronBuilderNodeModuleTopLevel : () => undefined;
+    const e25Combined = e25Mod ? e25Mod.isExcludedByElectronBuilderNodeModule : () => undefined;
+    const e25TopTrue = [
+      'node_modules/tesseract.js/README.md',
+      'node_modules/tesseract.js/test',
+      'node_modules/@scope/pkg/examples',
+      'node_modules/libui-node/docs',
+    ];
+    ok(
+      e25TopTrue.every((p) => e25Fn(p) === true),
+      'e25.top_level_true',
+      '未命中：' + e25TopTrue.filter((p) => e25Fn(p) !== true).join(',')
+    );
+    const e25NestedFalse = [
+      'node_modules/tesseract.js/lib/README.md',
+      'node_modules/tesseract.js/package.json',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/README.md',
+    ];
+    ok(
+      e25NestedFalse.every((p) => e25Fn(p) === false),
+      'e25.nested_false',
+      '误判：' + e25NestedFalse.filter((p) => e25Fn(p) !== false).join(',')
+    );
+    const e25ScopeGuard = [
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/README.md',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/test',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/examples',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/karma.conf.js',
+      'resources/ecommerce/vendor/ocr/node/node_modules/is-url/Readme.md',
+    ];
+    ok(
+      e25ScopeGuard.every((p) => e25Combined(p) === false),
+      'e25.resources_scope_guard',
+      '误判：' + e25ScopeGuard.filter((p) => e25Combined(p) !== false).join(',')
+    );
+    ok(
+      e25Fn('node_modules/a/node_modules/b/README.md') === true,
+      'e25.nested_module_top_level_true',
+      '嵌套模块顶层未命中'
+    );
+    const e25Self = spawnSync(process.execPath, [e25Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(
+      e25Self.status === 0,
+      'e25.selftest.exit_0',
+      'status=' + e25Self.status + ' stderr=' + String(e25Self.stderr || '').slice(0, 300)
+    );
+    const e25Out = String(e25Self.stdout || '');
+    const e25M = e25Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e25M && Number(e25M[2]) === 0, 'e25.selftest.failed_0', e25M ? 'FAIL=' + e25M[2] : e25Out.slice(-200));
+    ok(!!e25M && Number(e25M[1]) >= 90, 'e25.selftest.checks', e25M ? 'PASS=' + e25M[1] : e25Out.slice(-200));
+    const e25Src = fs.readFileSync(e25Script, 'utf8');
+    ok(
+      /eb25\.pack_readme_kept/.test(e25Src) && /eb25\.pack_readme_missing_detected/.test(e25Src),
+      'e25.pack_fixture_asserts_present',
+      '源码缺少 E25 PACK 夹具断言'
+    );
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1752,7 +1843,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(runE23).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(runE22).then(runE23).then(runE25).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });

@@ -97,6 +97,9 @@ function isPackExcludedResource(relPath) {
 // out/fileTransformer.js（cleanupPackageJson：删 `_` 开头 / 元数据键 / keywords / bugs / babel）。
 // 只建模「出包实测观察到」的规则；若 electron-builder 升版改了规则，比对会报漂移并点名文件，
 // 届时按新实况更新本表（fail-closed，不得默默放过）。
+// E25 补充：同包的 topLevelExcludedFiles（见下方 EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES）只作用于
+// app 顶层 node_modules（NodeModuleCopyHelper.collectNodeModules），**不作用于** resources/** 下的
+// 嵌套 vendored node_modules —— 实包保留那些顶层条目，故本作用域的排除表不在 resources 路径生效。
 const EB_NODE_MODULE_EXCLUDED_NAMES = new Set([
   '.git', '.hg', '.svn', 'CVS', 'RCS', 'SCCS', '__pycache__', '.DS_Store', 'thumbs.db',
   '.gitignore', '.gitkeep', '.gitattributes', '.npmignore', '.idea', '.vs', '.flowconfig',
@@ -120,7 +123,39 @@ function isNodeModulePath(relPath) {
   return relPath.includes('/node_modules/');
 }
 
+// E25：electron-builder@26.18.0 `app-builder-lib/out/util/NodeModuleCopyHelper.js` 的
+// topLevelExcludedFiles —— 只在 collectNodeModules 拷贝 **app 顶层 node_modules** 的生产依赖时，
+// 对每个依赖模块目录的顶层条目（isTopLevel = dirPath === depPath）生效。
+// 实测边界（E25）：ecclaw 的嵌套 vendored node_modules（resources/…/node/node_modules/**）走的是
+// fileMatcher 普通文件复制路径，只吃 excludedNames / excludedExts，**不吃** 本表 ⇒ 实包里
+// 8 个模块的 12 个顶层条目（README.md / test / examples / karma.conf.js 等）确实保留。
+// ⇒ 本表只在 `<app 根>/node_modules/…` 路径上生效；`resources/**` 下一律返回 false。
+const EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES = new Set([
+  'karma.conf.js', '.coveralls.yml', 'README.md', 'readme.markdown', 'README', 'readme.md',
+  'Readme.md', 'Readme', 'readme', 'test', 'tests', '__tests__', 'powered-test', 'example',
+  'examples', '.bin',
+]);
+// 同函数里的特例：moduleName === 'libui-node' 时追加 build / docs / src
+const EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES = new Set(['build', 'docs', 'src']);
+
+function isExcludedByElectronBuilderNodeModuleTopLevel(relPath) {
+  if (!relPath.startsWith('node_modules/')) return false;
+  const segs = relPath.split('/');
+  let nmIdx = -1;
+  for (let i = 0; i < segs.length; i++) if (segs[i] === 'node_modules') nmIdx = i;
+  if (nmIdx < 0) return false;
+  let modIdx = nmIdx + 1;
+  if (segs[modIdx] && segs[modIdx].startsWith('@')) modIdx += 1;
+  const nameIdx = modIdx + 1;
+  if (segs.length <= nameIdx) return false;
+  const moduleName = segs[modIdx];
+  const name = segs[nameIdx];
+  if (EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES.has(name)) return true;
+  return moduleName === 'libui-node' && EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES.has(name);
+}
+
 function isExcludedByElectronBuilderNodeModule(relPath) {
+  if (isExcludedByElectronBuilderNodeModuleTopLevel(relPath)) return true;
   if (!isNodeModulePath(relPath)) return false;
   const name = relPath.slice(relPath.lastIndexOf('/') + 1);
   if (name.startsWith('._')) return true;
@@ -1056,13 +1091,15 @@ function selftest() {
       'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/.npmignore': 'x\n',
       'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/src/index.d.ts': 'export {};\n',
       'resources/ecommerce/vendor/ocr/node/node_modules/bmp-js/bmp-js.iml': 'iml\n',
+      // E25：实包保留的嵌套 vendored 顶层条目（topLevelExcludedFiles 不作用于 resources/**）
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/README.md': '# tesseract.js\n',
     });
     const packRepo = makeTree('pack-repo', PACK_FIXTURE_FILES);
     for (const t of TARGETS) writeManifest(packRepo, t.name);
     writeResourcesManifest(packRepo);
     const packResManifest = readResourcesManifest(packRepo);
     ok(
-      !!packResManifest && packResManifest.resources.files.length === 9,
+      !!packResManifest && packResManifest.resources.files.length === 10,
       'pack.fixture_resources_with_excluded',
       packResManifest ? String(packResManifest.resources.files.length) : ''
     );
@@ -1088,7 +1125,7 @@ function selftest() {
       JSON.stringify(pclean.details.out)
     );
     ok(
-      !!pclean.details.resources && pclean.details.resources.ok && pclean.details.resources.expected === 3,
+      !!pclean.details.resources && pclean.details.resources.ok && pclean.details.resources.expected === 4,
       'pack.resources_excluded_expected',
       JSON.stringify(pclean.details.resources)
     );
@@ -1328,6 +1365,72 @@ function selftest() {
         'status=' + icli.status + ' stderr=' + String(icli.stderr || '').slice(0, 200)
       );
     }
+
+    // 17) E25：electron-builder topLevelExcludedFiles 作用域实锤 + 建模
+    const eb25Names = [
+      'karma.conf.js', '.coveralls.yml', 'README.md', 'readme.markdown', 'README', 'readme.md',
+      'Readme.md', 'Readme', 'readme', 'test', 'tests', '__tests__', 'powered-test', 'example',
+      'examples', '.bin',
+    ];
+    ok(
+      typeof isExcludedByElectronBuilderNodeModuleTopLevel === 'function' &&
+        EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES instanceof Set &&
+        EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES instanceof Set &&
+        EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES.size === 16 &&
+        EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES.size === 3,
+      'eb25.api_constants',
+      'top=' + EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES.size + ' libui=' + EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES.size
+    );
+    ok(
+      eb25Names.every((n) => isExcludedByElectronBuilderNodeModuleTopLevel('node_modules/tesseract.js/' + n)) &&
+        eb25Names.every((n) => isExcludedByElectronBuilderNodeModuleTopLevel('node_modules/@scope/pkg/' + n)) &&
+        isExcludedByElectronBuilderNodeModuleTopLevel('node_modules/libui-node/docs/readme.txt') &&
+        isExcludedByElectronBuilderNodeModuleTopLevel('node_modules/a/node_modules/b/README.md'),
+      'eb25.top_level_hits',
+      '16 名字 / scoped / libui 特例 / 嵌套模块顶层应命中'
+    );
+    const eb25Miss = [
+      'node_modules/tesseract.js/lib/README.md',
+      'node_modules/tesseract.js/package.json',
+      'node_modules/libui-node/other.md',
+      'package.json',
+    ];
+    ok(
+      eb25Miss.every((p) => !isExcludedByElectronBuilderNodeModuleTopLevel(p)),
+      'eb25.non_top_level_miss',
+      eb25Miss.filter((p) => isExcludedByElectronBuilderNodeModuleTopLevel(p)).join(',')
+    );
+    const eb25ResPaths = [
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/README.md',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/test',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/examples',
+      'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/karma.conf.js',
+      'resources/ecommerce/vendor/ocr/node/node_modules/is-url/Readme.md',
+    ];
+    ok(
+      eb25ResPaths.every(
+        (p) => !isExcludedByElectronBuilderNodeModuleTopLevel(p) && !isExcludedByElectronBuilderNodeModule(p)
+      ),
+      'eb25.resources_scope_false',
+      eb25ResPaths.filter((p) => isExcludedByElectronBuilderNodeModule(p)).join(',')
+    );
+    ok(
+      !!pclean.details.resources && pclean.details.resources.ok && pclean.details.resources.expected === 4,
+      'eb25.pack_readme_kept',
+      JSON.stringify(pclean.details.resources)
+    );
+    const eb25PackReadmeRel = 'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/README.md';
+    const eb25ReadmeAbs = path.join(packAppDir, ...eb25PackReadmeRel.split('/'));
+    const eb25ReadmeBackup = fs.existsSync(eb25ReadmeAbs) ? fs.readFileSync(eb25ReadmeAbs) : null;
+    fs.rmSync(eb25ReadmeAbs, { force: true });
+    const eb25Drift = runPackConsistencyCheck({ root: packRepo, appDir: packAppDir, quiet: true });
+    const eb25DriftP = eb25Drift.problems.find((p) => p.kind === 'pack-resources-drift');
+    ok(
+      !eb25Drift.ok && !!eb25DriftP && eb25DriftP.removed.includes(eb25PackReadmeRel),
+      'eb25.pack_readme_missing_detected',
+      eb25DriftP ? JSON.stringify(eb25DriftP.removed) : JSON.stringify(eb25Drift.problems.map((p) => p.kind))
+    );
+    if (eb25ReadmeBackup) fs.writeFileSync(eb25ReadmeAbs, eb25ReadmeBackup);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
@@ -1348,6 +1451,9 @@ module.exports = {
   PACK_EXCLUDED_RESOURCE_FILES,
   isPackExcludedResource,
   isExcludedByElectronBuilderNodeModule,
+  isExcludedByElectronBuilderNodeModuleTopLevel,
+  EB_NODE_MODULE_TOP_LEVEL_EXCLUDED_NAMES,
+  EB_NODE_MODULE_LIBUI_TOP_LEVEL_EXCLUDED_NAMES,
   transformNodeModulePackageJson,
   computeTreeFingerprint,
   writeManifest,
