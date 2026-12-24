@@ -1,0 +1,15 @@
+【商品承接编排】
+主体任务=
+String(payload.subjectTaskId||"")
+；SKU=
+String(payload.skuId||"未填写（可选）")
+；主体绑定=
+String(payload.subjectBindingId||"")
+。SKU仅用于货号追踪与知识匹配，不得覆盖主体图片和用户确认事实。
+生产可用商品事实（来源=
+factsSource
+）=
+JSON.stringify(facts||{})
+。链接清单自动提取只允许使用其中明确出现的产品名称、品类和硬属性；AI 未经确认的识别建议不得混入。与主体图片冲突时必须停止臆造，不能用文字重设计商品。
+visual?"用户批准视觉档案="+JSON.stringify({style:visual.style||"",layout:visual.layout||"",lighting:visual.lighting||"",copyMode:visual.copyMode||""})+"。它只控制风格、布局、光影和文案层级，不提供商品身份。":"未提供用户批准的视觉档案，不得从市场图或竞品图复制版式。"
+payload.subjectOverride?"本批为用户明确覆盖主体，提示词与记录必须保留 override 标记；不得把该选择解释为完全匹配。":""

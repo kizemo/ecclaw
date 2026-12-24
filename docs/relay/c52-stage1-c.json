@@ -1,0 +1,6 @@
+{
+  "stage_done": 1,
+  "bump_current_stage": true,
+  "next_session_id": "62702c27-074f-4600-891b-a183a2dffc9f",
+  "notes_append": "C52 stage1 done. X1 ok: probe attempt a-20261217-230528-9cee1357 (session 7a6cc984, stage2, pid 39376) was alive from 23:05:28 and the first-link claim of stage 1 still landed as a-20261217-230801-30d3d31c (pid 246952 / driver_pid 249028) with no refusal record. X2 ok: inflight-check -Stage 2 returned SPAWN_REFUSED reason=stage_already_spawned with exit 5. X3a ok: the B2 self-close sentence (inflight-record -SessionId ... -State finished, then inflight-check -Stage ...) is verbatim in next-relay-prompt.txt. X4 ok: probe attempt closed, stage 2 = none, probe pid 39376 stopped. OPEN-1 (chain-external, not fixed here): wiring check is red with render_mismatch - commit 0f315e1 removed the space before the driver parenthetical in start-relay.ps1:874 while relay-wiring-check.cjs:51 PROMPT_MARKER_END expects one; every CLI chain started after that commit renders the same broken prompt line."
+}

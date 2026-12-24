@@ -1227,6 +1227,862 @@ export interface BrowserPanelSnapshot {
   tabGroupOf?: Record<number, string>
 }
 
+/* ---------------- C64：自动化脚本（界面侧契约） ---------------- */
+
+/** 脚本里的一个变量声明（界面据此渲染输入框） */
+export interface AutomationVariableInfo {
+  key: string
+  label: string
+  type: string
+  required: boolean
+  placeholder?: string
+  /** 脚本里写的默认值（界面用它预填） */
+  defaultValue?: string
+}
+
+/** 脚本里的一个步骤摘要 */
+export interface AutomationStepInfo {
+  action: string
+  description: string
+}
+
+/** 一条可用脚本 */
+export interface AutomationScriptInfo {
+  id: string
+  name: string
+  description: string
+  platform: string
+  startUrl?: string
+  variables: AutomationVariableInfo[]
+  /** 步骤总数 */
+  steps: number
+  /** 步骤摘要（动作 + 描述） */
+  stepList: AutomationStepInfo[]
+  /** 脚本文件绝对路径 */
+  source: string
+  /** 来源：local = 用户本地目录；bundled = 内置随包目录 */
+  origin: 'local' | 'bundled'
+}
+
+/** 脚本清单 + 问题列表 + 两个搜索目录 */
+export interface AutomationScriptList {
+  scripts: AutomationScriptInfo[]
+  /** 校验不过 / 读不了的脚本（不影响其它脚本照常跑） */
+  issues: Array<{ file: string; error: string }>
+  /** 用户可写目录（往里放 .json 即新增脚本） */
+  localDir: string
+  /** 内置只读目录（随包发布） */
+  bundledDir: string
+}
+
+/** 一步的执行结果 */
+export interface AutomationStepResultInfo {
+  index: number
+  action: string
+  description?: string
+  durationMs: number
+  value?: unknown
+}
+
+/** 一次脚本运行的完整结果 */
+export interface AutomationRunResultInfo {
+  scriptId: string
+  name: string
+  startedAt: string
+  durationMs: number
+  steps: AutomationStepResultInfo[]
+  /** 产物（如 saveMarkdown 存下的文件） */
+  outputs: Record<string, unknown>
+  contextKeys: string[]
+}
+
+/** 界面侧看到的运行结果（失败时只有 ok=false + error） */
+export interface AutomationRunOutcome {
+  ok: boolean
+  error?: string
+  durationMs: number
+  result?: AutomationRunResultInfo
+}
+
+/** C65：脚本草稿校验结果（界面保存前用；错误文案面向普通用户） */
+export interface AutomationDraftCheck {
+  ok: boolean
+  errors: string[]
+  warnings: string[]
+}
+
+/** C65：脚本原文（编辑器回填用） */
+export interface AutomationScriptDraft {
+  id: string
+  /** 来源：local = 用户本地目录；bundled = 内置随包目录（内置只读，保存会落到本地目录） */
+  origin: 'local' | 'bundled'
+  /** 脚本文件绝对路径 */
+  file: string
+  /** 脚本 JSON 原文（对象形态） */
+  script: Record<string, unknown>
+}
+
+/** C65：保存结果（ok=false 时 errors 里有原因） */
+export interface AutomationSaveOutcome {
+  ok: boolean
+  id?: string
+  file?: string
+  errors: string[]
+}
+
+/** C67：删除本地脚本结果（ok=false 时 errors 里有原因） */
+export interface AutomationDeleteOutcome {
+  ok: boolean
+  /** 被删掉的文件绝对路径 */
+  file?: string
+  errors: string[]
+}
+
+/** C68：删除运行历史结果（ok=false 时 errors 里有原因） */
+export interface AutomationRunDeleteOutcome {
+  ok: boolean
+  /** 删掉的条数（清空时 = 清空前的条数） */
+  removed?: number
+  /** 删除后剩余条数（清空恒为 0） */
+  remaining?: number
+  errors: string[]
+}
+
+/** C66：一次脚本运行的历史条目（落用户数据目录；长文本已截断） */
+export interface AutomationRunHistoryEntry {
+  id: string
+  scriptId: string
+  name: string
+  ok: boolean
+  error?: string
+  /** 本地时间戳 */
+  startedAt: string
+  /** ISO 时刻（记录落盘时间） */
+  finishedAt: string
+  durationMs: number
+  /** 触发来源：ui = 界面里点运行；agent = agent 经宿主触发 */
+  source: string
+  variables: Record<string, string>
+  steps: AutomationStepResultInfo[]
+  outputs: Record<string, unknown>
+}
+
+/* ------------------------------ E6a：电商工具箱 · 数据采集面板 ------------------------------ */
+
+/** 采集类型（与 core collector 的 columnsFor / CAPABILITIES 口径一致） */
+export type EcommerceCollectKind = 'sycm-keywords' | 'sycm-market-rank' | 'sales-top'
+
+/** 数据来源：页面表格 / 接口 JSON / 自动 */
+export type EcommerceCollectSource = 'auto' | 'network' | 'table'
+
+export interface EcommerceCollectorKindInfo {
+  kind: EcommerceCollectKind
+  label: string
+  capability: string
+  columns: string[]
+}
+
+export interface EcommerceCollectDateInfo {
+  label: string
+  type: string
+}
+
+export interface EcommerceCollectorMeta {
+  ok: boolean
+  kinds: EcommerceCollectorKindInfo[]
+  sources: Array<{ value: string; label: string }>
+  dateTypes: EcommerceCollectDateInfo[]
+  dateUnchanged: string
+  defaultDateType: string
+  defaults: {
+    source: string
+    minIntervalMs: number
+    maxIntervalMs: number
+    maxPages: number
+    stopOnLoginOrVerify: boolean
+    keepCollectedOnStop: boolean
+  }
+  derivedMaxPagesPerWord: number
+  complianceNotice: string
+}
+
+export interface EcommerceCollectDateRange {
+  type: string | null
+  unchanged: boolean
+  label: string
+  start: string | null
+  end: string | null
+}
+
+export interface EcommerceCollectOptions {
+  source: string
+  minIntervalMs: number
+  maxIntervalMs: number
+  maxPages: number
+}
+
+export interface EcommerceCollectDiagnostic {
+  code: string
+  message: string
+  reason?: string
+  suggestions?: string[]
+  page?: number
+  evidence?: string[]
+  word?: string
+}
+
+export interface EcommerceCollectDerivedEntry {
+  word: string
+  custom: boolean
+  maxPages: number
+  pagesDone: number
+  rowCount: number
+  status: string
+  stopReason: string | null
+}
+
+export interface EcommerceCollectDerivedState {
+  maxPagesPerWord: number
+  entries: EcommerceCollectDerivedEntry[]
+}
+
+export interface EcommerceCollectLastResult {
+  ok: boolean
+  code: string
+  count: number
+  filteredOut: number
+  matchedBy?: string
+  source?: string
+  pageState?: string
+  at?: string
+}
+
+export interface EcommerceCollectJob {
+  id: string
+  mode: 'single' | 'derived'
+  kind: EcommerceCollectKind
+  kindLabel: string
+  capability: string
+  date: EcommerceCollectDateRange
+  options: EcommerceCollectOptions
+  columns: string[]
+  rows: Array<Record<string, unknown>>
+  status: 'running' | 'stopped'
+  stopReason: string | null
+  page: number
+  pagesDone: number
+  maxPages: number
+  nextDelayMs: number | null
+  totalFilteredOut: number
+  diagnostics: EcommerceCollectDiagnostic[]
+  derived: EcommerceCollectDerivedState | null
+  lastResult: EcommerceCollectLastResult | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EcommerceCollectJobList {
+  ok: boolean
+  jobs: EcommerceCollectJob[]
+  jobsDir: string
+}
+
+export interface EcommerceCollectJobOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  errors?: string[]
+  job?: EcommerceCollectJob
+}
+
+export interface EcommerceCollectPageParsed {
+  count: number
+  filteredOut: number
+  matchedBy?: string
+  source?: string
+  pageState?: string
+}
+
+export interface EcommerceCollectPageOutcome extends EcommerceCollectJobOutcome {
+  parsed?: EcommerceCollectPageParsed
+}
+
+export interface EcommerceCollectPlanOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  action?: 'continue' | 'stop'
+  nextPage?: number | null
+  delayMs?: number | null
+  reason?: string | null
+  job?: EcommerceCollectJob
+}
+
+export interface EcommerceCollectDiagnoseOutcome {
+  ok: boolean
+  code: string
+  message: string
+  suggestions: string[]
+  jobStatus?: string
+  stopReason?: string | null
+}
+
+export interface EcommerceCollectExportOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  format?: string
+  fileName?: string
+  filePath?: string
+  bytes?: number
+}
+
+export interface EcommerceCollectCreateInput {
+  kind: EcommerceCollectKind
+  source?: EcommerceCollectSource
+  dateType?: string
+  dateStart?: string
+  dateEnd?: string
+  unchanged?: boolean
+  minIntervalMs?: number
+  maxIntervalMs?: number
+  maxPages?: number
+}
+
+export interface EcommerceCollectDerivedPlanInput {
+  words?: string
+  customWords?: string
+  maxPagesPerWord?: number
+}
+
+export interface EcommerceCollectDerivedPlanEntry {
+  word: string
+  custom: boolean
+  maxPages: number
+}
+
+export interface EcommerceCollectDerivedPlanOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  errors?: string[]
+  maxPagesPerWord?: number
+  entries?: EcommerceCollectDerivedPlanEntry[]
+  totalPagesUpperBound?: number
+}
+
+export interface EcommerceCollectDerivedCreateInput extends EcommerceCollectCreateInput {
+  words?: string
+  customWords?: string
+  maxPagesPerWord?: number
+}
+
+export interface EcommerceCollectPageInput {
+  payload?: string
+  html?: string
+  url?: string
+  title?: string
+  text?: string
+  page?: number
+  word?: string
+}
+
+/* ----- E6b：电商工具箱 · 词根/链接企划面板 ----- */
+export interface EcommerceLinkPlanTableInput {
+  name?: string
+  columns: string[]
+  rows: unknown[][]
+}
+export interface EcommerceLinkPlanCreateInput {
+  jobId?: string
+  category: string
+  keywordsTable?: EcommerceLinkPlanTableInput
+  marketTable?: EcommerceLinkPlanTableInput
+  sources?: { pageCategory?: string; hotWordCategory?: string; userCategory?: string }
+  options?: Record<string, unknown>
+}
+export interface EcommerceLinkPlanJobOutcome {
+  ok: boolean
+  job?: Record<string, any>
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanListOutcome {
+  ok: boolean
+  jobsDir: string
+  jobs: Array<{ jobId: string; status: string; category: string; updatedAt: string }>
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanReadOutcome extends EcommerceLinkPlanJobOutcome {
+  jobsDir?: string
+}
+export interface EcommerceLinkPlanTableOutcome {
+  ok: boolean
+  sheetName?: string
+  columns?: string[]
+  rows?: string[][]
+  rowCount?: number
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanPreviewOutcome {
+  ok: boolean
+  preview?: Record<string, any>
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanCategoryOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  error?: string
+  job?: Record<string, any>
+  from?: string
+  to?: string
+  rowsChanged?: number
+  slotCount?: number
+}
+export interface EcommerceLinkPlanPageOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  error?: string
+  job?: Record<string, any>
+}
+export interface EcommerceLinkPlanConfirmKeepOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  error?: string
+  rowCount?: number
+  job?: Record<string, any>
+}
+export interface EcommerceLinkPlanExportOutcome {
+  ok: boolean
+  format?: string
+  fileName?: string
+  filePath?: string
+  bytes?: number
+  files?: Array<{ fileName: string; filePath: string; bytes: number }>
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanRunOutcome {
+  ok: boolean
+  outcome?: string
+  job?: Record<string, any>
+  code?: string
+  message?: string
+}
+export interface EcommerceLinkPlanMeta {
+  columns: string[]
+  demandTypes: string[]
+  limits: Record<string, number>
+  statuses: string[]
+  prompts: string[]
+  fixture: boolean
+  jobsDir: string
+}
+/** E6c：图像/详情工作台（主进程 creative-runner + creative-panel） */
+export interface EcommerceCreativeOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  job?: Record<string, any>
+  plan?: Record<string, any>
+  ticket?: Record<string, any>
+  record?: Record<string, any>
+  result?: Record<string, any>
+  quality?: Record<string, any>
+  preview?: Record<string, any>
+  ocr?: Record<string, any>
+  jobs?: Record<string, any>
+  events?: Array<Record<string, any>>
+  archives?: Array<Record<string, any>>
+  modelCalls?: number
+  jobsDir?: string
+  archivesDir?: string
+  fixture?: boolean
+}
+export interface EcommerceCreativeMeta {
+  prompts: string[]
+  fixture: boolean
+  jobsDir: string
+  archivesDir: string
+  limits: { shortPlans: number; detailMinScreens: number; detailMaxScreens: number }
+}
+
+/** E6d：视频工坊 + 知识库（主进程 video-knowledge-panel） */
+export interface EcommerceVideoKbOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  meta?: EcommerceVideoKbMeta
+  result?: unknown
+  task?: Record<string, any>
+  tasks?: Record<string, any>[]
+  draft?: Record<string, any>
+  kb?: Record<string, any>
+  assets?: Record<string, any>[]
+  archives?: Record<string, any>[]
+  validation?: Record<string, any>
+  violations?: { code: string; detail: string }[]
+  hits?: { code: string; label: string }[]
+  imported?: { file: string; format: string; scope?: string; text: string }[]
+  errors?: { file: string; code: string; message: string }[]
+  injection?: Record<string, any>
+  provider?: Record<string, any>
+  obsidian?: { enabled: boolean; url: string }
+  valid?: boolean
+}
+export interface EcommerceVideoKbMeta {
+  fixture: boolean
+  modes: {
+    id: string
+    label: string
+    imageMin: number
+    imageMax: number
+    videoMin: number
+    videoMax: number
+    audioMax: number
+    referenceFrameMin?: number
+    referenceFrameMax?: number
+    requiresAnalysis: boolean
+    requiresConfirmation: boolean
+  }[]
+  audioModes: { id: string; label: string }[]
+  assetRoles: string[]
+  creativeRoutes: { id: string; label: string; description: string; supportedModes: string[] }[]
+  styleProfiles: { id: string; label: string; description: string }[]
+  resolutions: string[]
+  ratios: string[]
+  models: { key: string; providerModel: string }[]
+  taskStates: string[]
+  terminalStates: string[]
+  transitions: Record<string, string[]>
+  banned: { code: string; label: string }[]
+  kbFields: { key: string; label: string }[]
+  kbScopes: { id: string; label: string }[]
+  kbScopeFields: Record<string, string[]>
+  kbLimits: { maxSourceFiles: number; maxSourceChars: number }
+  obsidianUrl: string
+  sourceNotice: string
+  dirs: { jobsDir: string; knowledgeDir: string; assetsDir: string; archivesDir: string }
+}
+
+/** E6e：搜推发布/清理面板 + 支持诊断（主进程 searchpush-panel；离线面板，不触达真站） */
+export interface EcommerceSearchPushOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  meta?: EcommerceSearchPushMeta
+  state?: EcommerceSearchPushState
+  batch?: EcommerceSearchPushBatch
+  plan?: { batchId: string; lines: string[] }
+  prune?: EcommerceSearchPushPrune
+  readback?: { state: 'still-present' | 'gone'; action: 'retain' | 'removed'; note: string }
+  brief?: Record<string, any>
+  text?: string
+  file?: string
+  count?: number
+  /** E7：签发成功的写操作票据（单次使用） */
+  ticket?: { id: string; op: string; shop: string; issuedAt: number; expiresAt: number }
+}
+
+/** E9：电商经营报告工作台（纯本地计算；不联网、不调模型、不触达真站） */
+export interface EcommerceReportsType {
+  id: string
+  label: string
+  description: string
+  roles: string[]
+}
+export interface EcommerceReportsRole {
+  id: string
+  label: string
+}
+export interface EcommerceReportsField {
+  key: string
+  label: string
+  aliases: string[]
+}
+export interface EcommerceReportsDirs {
+  reportsDir: string
+  exportsDir: string
+}
+export interface EcommerceReportsMeta {
+  schema: string
+  types: EcommerceReportsType[]
+  roles: EcommerceReportsRole[]
+  fields: EcommerceReportsField[]
+  insufficientText: string
+  notice: string
+  dirs: EcommerceReportsDirs
+}
+export interface EcommerceReportsTable {
+  fileName: string
+  filePath: string
+  columns: string[]
+  rows: string[][]
+  rowCount: number
+  sha256: string
+  sheetName?: string
+  truncated?: boolean
+}
+export interface EcommerceReportsChanged {
+  role: string
+  name: string
+  path: string
+  reason: 'missing' | 'changed'
+  expected?: string
+  actual?: string
+}
+export interface EcommerceReportDatasetMetric {
+  name: string
+  label: string
+  value: number | null
+  display: string
+  unit: string
+  formula: string
+  sourceRows: number[]
+  missing: boolean
+  insufficient: string[]
+}
+export interface EcommerceReportMetric extends EcommerceReportDatasetMetric {
+  key: string
+  role: string
+  roleLabel: string
+  datasetId: string
+}
+export interface EcommerceReportDiagnosis {
+  code: string
+  level: 'high' | 'warn' | 'info'
+  levelLabel: string
+  title: string
+  detail: string
+  action: string
+  metric: string | null
+  sourceRows: number[]
+}
+export interface EcommerceReportAction {
+  code: string
+  priority: string
+  title: string
+  text: string
+  basedOn: string[]
+  sourceRows: number[]
+}
+export interface EcommerceReportTrendPoint {
+  date: string
+  role: string
+  roleLabel: string
+  uv?: number | null
+  gmv?: number | null
+  orders?: number | null
+}
+export interface EcommerceReportDataset {
+  id: string
+  role: string
+  roleLabel: string
+  name: string
+  columns: string[]
+  rowCount: number
+  mapping: Record<string, string | null>
+  unmapped: string[]
+  missingFields: string[]
+  metrics: EcommerceReportDatasetMetric[]
+  sha256: string
+}
+export interface EcommerceReport {
+  schema: string
+  reportId: string
+  type: string
+  typeLabel: string
+  typeDescription: string
+  title: string
+  notes: string
+  createdAt: string
+  updatedAt: string
+  period: { start: string; end: string } | null
+  datasets: EcommerceReportDataset[]
+  metrics: EcommerceReportMetric[]
+  trend: EcommerceReportTrendPoint[]
+  diagnoses: EcommerceReportDiagnosis[]
+  actions: EcommerceReportAction[]
+  quality: {
+    insufficientCount: number
+    insufficientFields: string[]
+    datasetMissingFields: { role: string; roleLabel: string; name: string; missingFields: string[] }[]
+    rowTraceable: boolean
+    notice: string
+  }
+  fingerprint: string
+}
+export interface EcommerceReportSummary {
+  reportId: string
+  type: string
+  typeLabel: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  period: { start: string; end: string } | null
+  datasetCount: number
+  metricCount: number
+  insufficientCount: number
+  stale: boolean
+  changed: EcommerceReportsChanged[]
+}
+export interface EcommerceReportsExport {
+  format: string
+  fileName: string
+  filePath: string
+  bytes: number
+}
+export interface EcommerceReportsOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  meta?: EcommerceReportsMeta
+  reports?: EcommerceReportSummary[]
+  report?: EcommerceReport
+  stale?: boolean
+  changed?: EcommerceReportsChanged[]
+  reportId?: string
+  fingerprint?: string
+  table?: EcommerceReportsTable
+  mapping?: Record<string, string | null>
+  unmapped?: string[]
+  matchedCount?: number
+  missingFields?: string[]
+  exported?: EcommerceReportsExport
+  reportsDir?: string
+  exportsDir?: string
+}
+export interface EcommerceWorkflowMeta {
+  stages: Array<{ id: string; label: string }>
+  statuses: Array<{ id: string; label: string }>
+  gates: Array<{ id: string; label: string }>
+  workflowsDir: string
+}
+export interface EcommerceWorkflowSummary {
+  id: string
+  name: string
+  status: string
+  statusLabel: string
+  currentStage: string
+  currentStageLabel: string
+  collectJobId: string
+  category: string
+  keywordsCount: number
+  planJobId: string
+  planStatus: string
+  queueBatchId: string
+  queueShop: string
+  createdAt: number
+  updatedAt: number
+  eventCount: number
+}
+export interface EcommerceWorkflowOutcome {
+  ok: boolean
+  code?: string
+  message?: string
+  meta?: EcommerceWorkflowMeta
+  workflows?: EcommerceWorkflowSummary[]
+  workflowsDir?: string
+  workflow?: Record<string, any>
+  events?: Array<Record<string, any>>
+  allowed?: string[]
+  pendingGate?: Record<string, any> | null
+  verify?: Record<string, any>
+  stopped?: string
+}
+export interface EcommerceSearchPushState {
+  shop: string
+  shops: string[]
+  batches: EcommerceSearchPushBatch[]
+  reviews: EcommerceSearchPushReview[]
+  oldGroups: EcommerceSearchPushOldGroup[]
+  prune: EcommerceSearchPushPrune
+  logs: { ts: number; action: string; code: string; brief: string }[]
+  logCount: number
+}
+export interface EcommerceSearchPushBatch {
+  id: string
+  mode: 'all' | 'specified'
+  ids: string[]
+  images: number
+  maxPerItem: number
+  maxPosts: number | null
+  budget: number | null
+  status: 'running' | 'paused' | 'archived'
+  progress: { done: number; total: number }
+  createdAt: number
+  updatedAt: number
+}
+export interface EcommerceSearchPushReview {
+  id: string
+  item: string | null
+  kinds: string[]
+  source: string
+  reason: string
+  detail: Record<string, any> | null
+  addedAt: number
+  status: 'open' | 'confirmed'
+  readback: any
+  confirmedAt: number | null
+  disposition: 'retrying' | 'abandoned' | null
+}
+export interface EcommerceSearchPushOldGroup {
+  id: string
+  item: string
+  label: string
+  status: 'pending' | 'parked' | 'kept'
+}
+export interface EcommerceSearchPushPrune {
+  status: 'idle' | 'scanned' | 'await_verify' | 'confirmed' | 'await_readback' | 'cleared'
+  scan: null | {
+    scanId: string
+    status: 'scanned' | 'confirmed' | 'await_verify'
+    ageDays: number
+    at: number
+    expiresAt: number
+    total: number
+    unread: number
+    list: { item: string; cid: string; title: string; label: string; support: string; ageDays: number; reason: string }[]
+    counts: { featured: number; nonFeatured: number; unsure: number; aged: number; toDelete: number }
+    verifyBlocked: boolean
+  }
+  pending: null | { pendingId: string; scanId: string; item: string; cid: string; title: string; at: number; status: 'await_readback' }
+  history: { pendingId: string; cid: string; item: string; stillThere: boolean; state: 'still-present' | 'gone'; at: number }[]
+}
+export interface EcommerceSearchPushMeta {
+  version: string
+  offline: boolean
+  banner: string
+  batchModes: { id: 'all' | 'specified'; label: string }[]
+  limits: {
+    imagesMin: number
+    imagesMax: number
+    maxPerItemMax: number
+    maxPostsMax: number
+    budgetMax: number
+    ageMinDays: number
+    ageMaxDays: number
+    logDays: number
+    logMax: number
+    previewTtlMs: number
+    folderListMax: number
+  }
+  batchStatuses: string[]
+  pruneStatuses: string[]
+  reviewModes: { id: 'original' | 'giveUp'; label: string }[]
+  oldGroupActions: { id: 'park' | 'keep'; label: string }[]
+  browsers: string[]
+  screenshotNote: string
+  sourceNotice: string
+  dirs: { stateFile: string; exportDir: string }
+}
+
 export interface EcclawApi {
   gateway: {
     status(): Promise<GatewayStatus>
@@ -1286,6 +2142,153 @@ export interface EcclawApi {
     runExtract(packageId: string, pageId?: string, url?: string): Promise<HostCommandResult>
     /** 跑一次包内页面观察（observations → 宿主捕获网络事件 → page.observe(context)） */
     runObserve(packageId: string, pageId?: string, url?: string): Promise<HostCommandResult>
+  }
+  /** 自动化脚本（C62 引擎 · C64 界面） */
+  automation: {
+    /** 列出可用脚本（含问题列表与两个搜索目录） */
+    list(): Promise<AutomationScriptList>
+    /** 跑一条脚本（变量由界面填好） */
+    run(scriptId: string, variables: Record<string, string>): Promise<AutomationRunOutcome>
+    /** 在系统文件管理器里打开本地脚本目录（用户往里放脚本） */
+    revealLocalDir(): Promise<boolean>
+    /** C65：校验脚本草稿（只读；不落盘） */
+    validate(draft: unknown): Promise<AutomationDraftCheck>
+    /** C65：读脚本原文（编辑器回填；内置脚本 origin='bundled'） */
+    read(scriptId: string): Promise<AutomationScriptDraft>
+    /** C65：把草稿保存到本地脚本目录（targetFile = 编辑时写回原文件） */
+    save(draft: unknown, targetFile?: string): Promise<AutomationSaveOutcome>
+    /** C66：读最近的运行历史（最新在前；传 scriptId 只看该脚本） */
+    runs(scriptId?: string): Promise<AutomationRunHistoryEntry[]>
+    /** C68：删除运行历史里的一条记录（只动本机运行记录，不动脚本与产物文件） */
+    deleteRun(id: string): Promise<AutomationRunDeleteOutcome>
+    /** C68：清空全部运行历史（所有脚本的本机运行记录） */
+    clearRuns(): Promise<AutomationRunDeleteOutcome>
+    /** C67：删除本地脚本目录里的脚本文件（只认本地 .json；内置脚本拒绝） */
+    delete(file: string): Promise<AutomationDeleteOutcome>
+  }
+  /** E6a：电商工具箱采集（主进程 runner；任务持久化在 ecommerce/collect-jobs） */
+  ecommerce: {
+    collectorMeta(): Promise<EcommerceCollectorMeta>
+    collectorList(): Promise<EcommerceCollectJobList>
+    collectorRead(jobId: string): Promise<EcommerceCollectJobOutcome>
+    collectorCreate(input: EcommerceCollectCreateInput): Promise<EcommerceCollectJobOutcome>
+    collectorSubmitPage(jobId: string, input: EcommerceCollectPageInput): Promise<EcommerceCollectPageOutcome>
+    collectorPlanNext(jobId: string): Promise<EcommerceCollectPlanOutcome>
+    collectorRun(jobId: string, url?: string, word?: string): Promise<EcommerceCollectPageOutcome>
+    collectorStop(jobId: string, reason?: string): Promise<EcommerceCollectJobOutcome>
+    collectorClear(jobId: string): Promise<EcommerceCollectJobOutcome>
+    collectorDiagnose(jobId: string): Promise<EcommerceCollectDiagnoseOutcome>
+    collectorExport(jobId: string, format?: string): Promise<EcommerceCollectExportOutcome>
+    collectorDerivedPlan(input: EcommerceCollectDerivedPlanInput): Promise<EcommerceCollectDerivedPlanOutcome>
+    collectorDerivedCreate(input: EcommerceCollectDerivedCreateInput): Promise<EcommerceCollectJobOutcome>
+    /** E6b：词根/链接企划面板（主进程 link-plan-runner；任务持久化在 ecommerce/jobs） */
+    linkPlanMeta(): Promise<EcommerceLinkPlanMeta>
+    linkPlanList(): Promise<EcommerceLinkPlanListOutcome>
+    linkPlanRead(jobId: string): Promise<EcommerceLinkPlanReadOutcome>
+    linkPlanReadTable(input: { path?: string }): Promise<EcommerceLinkPlanTableOutcome>
+    linkPlanCreate(input: EcommerceLinkPlanCreateInput): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanEstimate(jobId: string): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanConfirm(jobId: string, confirmation: Record<string, unknown>): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanStart(jobId: string): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanRun(jobId: string): Promise<EcommerceLinkPlanRunOutcome>
+    linkPlanPause(jobId: string): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanResume(jobId: string): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanTerminate(jobId: string, reason?: string): Promise<EcommerceLinkPlanJobOutcome>
+    linkPlanPreview(jobId: string, page?: number): Promise<EcommerceLinkPlanPreviewOutcome>
+    linkPlanCorrectCategory(jobId: string, category: string): Promise<EcommerceLinkPlanCategoryOutcome>
+    linkPlanPageAction(jobId: string, action: string, pageId: string): Promise<EcommerceLinkPlanPageOutcome>
+    linkPlanConfirmKeep(jobId: string): Promise<EcommerceLinkPlanConfirmKeepOutcome>
+    linkPlanExport(jobId: string, format?: string): Promise<EcommerceLinkPlanExportOutcome>
+    /** E6c：图像/详情工作台（主进程 creative-panel；任务持久化在 ecommerce/jobs） */
+    creativeMeta(): Promise<EcommerceCreativeMeta>
+    creativeListJobs(): Promise<EcommerceCreativeOutcome>
+    creativeCreateVisual(input: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeShortlist(jobId: string): Promise<EcommerceCreativeOutcome>
+    creativeSelectPlan(jobId: string, planId: string): Promise<EcommerceCreativeOutcome>
+    creativePlanShots(jobId: string, count: number): Promise<EcommerceCreativeOutcome>
+    creativeRunVisual(jobId: string): Promise<EcommerceCreativeOutcome>
+    creativePauseVisual(jobId: string): Promise<EcommerceCreativeOutcome>
+    creativeResumeVisual(jobId: string): Promise<EcommerceCreativeOutcome>
+    creativeCreateDetail(input: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeEditDetail(planId: string, action: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeRunDetail(planId: string): Promise<EcommerceCreativeOutcome>
+    creativePauseDetail(planId: string): Promise<EcommerceCreativeOutcome>
+    creativeResumeDetail(planId: string): Promise<EcommerceCreativeOutcome>
+    creativeLongPreview(planId: string): Promise<EcommerceCreativeOutcome>
+    creativeFactDraft(input: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeFactIdentify(draftId: string, input?: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeFactRequestApproval(draftId: string): Promise<EcommerceCreativeOutcome>
+    creativeFactApprove(draftId: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeFactReject(draftId: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome>
+    creativeFactReplay(): Promise<EcommerceCreativeOutcome>
+    creativeQualityCheck(text: string): Promise<EcommerceCreativeOutcome>
+    creativeListArchives(): Promise<EcommerceCreativeOutcome>
+    creativeOcrReference(input: { path?: string }): Promise<EcommerceCreativeOutcome>
+    /** E6d：视频工坊 + 知识库（主进程 video-knowledge-panel；视频任务与知识库持久化在 ecommerce/{jobs,knowledge}） */
+    videokbMeta(): Promise<EcommerceVideoKbOutcome>
+    videokbValidateParams(params: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbCreateTask(input: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbListTasks(): Promise<EcommerceVideoKbOutcome>
+    videokbReadTask(taskId: string): Promise<EcommerceVideoKbOutcome>
+    videokbTransitionTask(taskId: string, to: string): Promise<EcommerceVideoKbOutcome>
+    videokbGenerateStoryboard(taskId: string): Promise<EcommerceVideoKbOutcome>
+    videokbValidateStoryboard(taskId: string, storyboard: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbSaveStoryboard(taskId: string, storyboard: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbScanCompliance(text: string): Promise<EcommerceVideoKbOutcome>
+    videokbListAssets(): Promise<EcommerceVideoKbOutcome>
+    videokbAddAsset(input: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbRemoveAsset(assetId: string): Promise<EcommerceVideoKbOutcome>
+    videokbProviderStatus(): Promise<EcommerceVideoKbOutcome>
+    videokbKbDraft(answers: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbKbValidate(kb: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbKbImportSources(input: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbKbLoad(): Promise<EcommerceVideoKbOutcome>
+    videokbKbSave(kb: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbKbInject(input: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbKbSetScopes(input: Record<string, any>): Promise<EcommerceVideoKbOutcome>
+    videokbObsidianCheck(url?: string): Promise<EcommerceVideoKbOutcome>
+    videokbListArchives(): Promise<EcommerceVideoKbOutcome>
+    /** E6e：搜推发布/清理面板 + 支持诊断（离线面板，只登记本地状态与日志） */
+    searchpushMeta(): Promise<EcommerceSearchPushOutcome>
+    searchpushLoad(): Promise<EcommerceSearchPushOutcome>
+    searchpushSwitchShop(shopRef: string): Promise<EcommerceSearchPushOutcome>
+    searchpushSaveBatch(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushBatchPlan(batchId: string): Promise<EcommerceSearchPushOutcome>
+    searchpushBatchControl(batchId: string, action: string): Promise<EcommerceSearchPushOutcome>
+    searchpushRemoveBatch(batchId: string): Promise<EcommerceSearchPushOutcome>
+    searchpushResolveReview(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushOldGroupAction(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushPruneScan(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushPruneConfirm(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushPruneDelete(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushPruneReadback(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushDiagnose(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    searchpushExportLogs(): Promise<EcommerceSearchPushOutcome>
+    searchpushClearHistory(): Promise<EcommerceSearchPushOutcome>
+    /** E7：签发一张搜推写操作票据（本地、单次使用） */
+    searchpushIssueTicket(input: Record<string, any>): Promise<EcommerceSearchPushOutcome>
+    /** E9：经营报告工作台（纯本地计算，读用户本机导出文件；不联网、不调模型） */
+    reportsMeta(): Promise<EcommerceReportsOutcome>
+    reportsList(): Promise<EcommerceReportsOutcome>
+    reportsRead(reportId: string): Promise<EcommerceReportsOutcome>
+    reportsReadTable(input: Record<string, any>): Promise<EcommerceReportsOutcome>
+    reportsPreviewMapping(input: Record<string, any>): Promise<EcommerceReportsOutcome>
+    reportsGenerate(input: Record<string, any>): Promise<EcommerceReportsOutcome>
+    reportsRemap(reportId: string, input: Record<string, any>): Promise<EcommerceReportsOutcome>
+    reportsCheck(reportId: string): Promise<EcommerceReportsOutcome>
+    reportsExport(reportId: string, format?: string): Promise<EcommerceReportsOutcome>
+    /* ----- E10：电商联动工作流（采集 → 链接企划 → 发布队列，三道人工确认门） ----- */
+    workflowMeta(): Promise<EcommerceWorkflowOutcome>
+    workflowList(): Promise<EcommerceWorkflowOutcome>
+    workflowRead(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowReplay(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowCreate(input: Record<string, any>): Promise<EcommerceWorkflowOutcome>
+    workflowRun(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowAdvance(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowPause(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowResume(id: string): Promise<EcommerceWorkflowOutcome>
+    workflowTerminate(id: string, reason?: string): Promise<EcommerceWorkflowOutcome>
+    workflowConfirm(id: string, kind: string, confirmation: Record<string, any>): Promise<EcommerceWorkflowOutcome>
   }
   /** 内嵌浏览器宿主 */
   host: {

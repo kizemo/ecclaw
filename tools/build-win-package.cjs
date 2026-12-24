@@ -97,6 +97,14 @@ fs.mkdirSync(staging, { recursive: true });
 fs.cpSync(path.join(repoRoot, 'out'), path.join(staging, 'out'), { recursive: true });
 fs.cpSync(path.join(repoRoot, 'resources'), path.join(staging, 'resources'), { recursive: true });
 fs.cpSync(path.join(repoRoot, 'electron-builder.yml'), path.join(staging, 'electron-builder.yml'));
+// C74：afterPack 钩子（electron-builder.yml 里 afterPack 路径相对 staging 解析）
+fs.mkdirSync(path.join(staging, 'tools'), { recursive: true });
+fs.cpSync(path.join(repoRoot, 'tools', 'after-pack-trim.cjs'), path.join(staging, 'tools', 'after-pack-trim.cjs'));
+// C75：nsis.include 自定义 installer nsh（electron-builder.yml 里路径相对 staging 解析）
+fs.cpSync(
+  path.join(repoRoot, 'tools', 'nsis-custom-check-app-running.nsh'),
+  path.join(staging, 'tools', 'nsis-custom-check-app-running.nsh')
+);
 if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml'))) {
   fs.cpSync(path.join(repoRoot, 'pnpm-lock.yaml'), path.join(staging, 'pnpm-lock.yaml'));
 }
@@ -145,8 +153,44 @@ const mustHave = [
   ['resources/mcp/host-server.mjs', path.join(appDir, 'resources', 'mcp', 'host-server.mjs')],
   ['resources/canvas/canvas-tool.mjs', path.join(appDir, 'resources', 'canvas', 'canvas-tool.mjs')],
   ['resources/platform-packages/taobao/runtime.cjs', path.join(appDir, 'resources', 'platform-packages', 'taobao', 'runtime.cjs')],
+  // E8：参考图 OCR 的生产运行时。必须随包发布（creative-panel.ts 直接 require 它），
+  // 但 electron-builder 会对嵌套 node_modules 自动插入 '!**/node_modules/**' 把它整棵挡掉
+  // （见 electron-builder.yml files 段注释）。这两条是回归护栏：运行时再被排除，打包必须失败。
+  [
+    'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json',
+    path.join(appDir, 'resources', 'ecommerce', 'vendor', 'ocr', 'node', 'node_modules', 'tesseract.js', 'package.json'),
+  ],
+  [
+    'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
+    path.join(
+      appDir,
+      'resources',
+      'ecommerce',
+      'vendor',
+      'ocr',
+      'node',
+      'node_modules',
+      'tesseract.js-core',
+      'tesseract-core-lstm.wasm.js'
+    ),
+  ],
 ];
 const missing = mustHave.filter(([, p]) => !fs.existsSync(p)).map(([label]) => label);
+
+// E11（瘦身护栏）：渲染层 OCR 资产**不得**进安装包。
+// 仓库内保留（E5 门禁校验 sha256），但产品 OCR 走主进程 Node 运行时
+// （creative-panel.ts → node/anchor.cjs → node_modules/tesseract.js-core 自带 wasm），
+// 浏览器端那套（core/*.wasm.js + tesseract.min.js + worker.min.js ≈ 7.71 MiB）无任何引用。
+// 若将来真要做渲染层 OCR，必须先改 E11 口径 + E5 门禁，再删掉这里的负向断言。
+const mustNotHave = [
+  ['resources/ecommerce/vendor/ocr/core/tesseract-core-lstm.wasm.js'],
+  ['resources/ecommerce/vendor/ocr/core/tesseract-core-simd-lstm.wasm.js'],
+  ['resources/ecommerce/vendor/ocr/tesseract.min.js'],
+  ['resources/ecommerce/vendor/ocr/worker.min.js'],
+];
+const leaked = mustNotHave
+  .filter(([label]) => fs.existsSync(path.join(appDir, ...label.split('/'))))
+  .map(([label]) => label);
 const setup = fs
   .readdirSync(outDir)
   .filter((f) => f.endsWith('.exe'))
@@ -156,10 +200,22 @@ console.log('\n=== 验收清单 ===');
 for (const [label, p] of mustHave) {
   console.log(`${fs.existsSync(p) ? 'OK  ' : 'MISS'} ${label}`);
 }
+console.log('\n=== 瘦身负向清单（E11：渲染层 OCR 资产不得进包）===');
+for (const [label] of mustNotHave) {
+  const present = fs.existsSync(path.join(appDir, ...label.split('/')));
+  console.log(`${present ? 'LEAK' : 'OK  '} ${label}`);
+}
 console.log('\n=== 产物 ===');
 for (const p of setup) console.log(p);
 if (missing.length) {
   console.error(`\n缺少 ${missing.length} 项：${missing.join(', ')}`);
+  process.exit(1);
+}
+if (leaked.length) {
+  console.error(
+    `\n瘦身口径被破坏：${leaked.length} 项渲染层 OCR 资产仍在包内：${leaked.join(', ')}\n` +
+      '若确需渲染层 OCR，先改 E11 口径与 E5 门禁，再删掉本断言。'
+  );
   process.exit(1);
 }
 console.log('\n打包完成。');

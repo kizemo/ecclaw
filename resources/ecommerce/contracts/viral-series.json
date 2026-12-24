@@ -1,0 +1,135 @@
+{
+  "contract": "VIRAL_SERIES_V3",
+  "version": "VIRAL_SERIES_V3",
+  "data": {
+    "version": "VIRAL_SERIES_V3",
+    "config": {
+      "version": "VIRAL_SERIES_V3",
+      "defaultVariantCount": 5,
+      "minVariantCount": 1,
+      "maxVariantCount": 20,
+      "visualSimilarityTarget": 30,
+      "redesignTarget": 70,
+      "productConsistencyMode": "strict_same_sku"
+    },
+    "differentiationAxes": [
+      "构图布局",
+      "镜头角度与裁切",
+      "使用场景",
+      "人物互动",
+      "道具组合",
+      "文案钩子",
+      "视觉焦点层级"
+    ],
+    "variantTemplates": [
+      {
+        "name": "沉浸使用场景",
+        "axis": "场景 + 广角构图 + 情绪氛围",
+        "brief": "把{{product}}置于可信的真实使用场景，以环境纵深和自然接触关系增强代入感，主体完整清晰。"
+      },
+      {
+        "name": "核心卖点聚焦",
+        "axis": "中心构图 + 卖点钩子 + 焦点层级",
+        "brief": "采用强中心主视觉和克制留白，让{{product}}成为唯一视觉焦点，用一个核心利益点形成高转化记忆。"
+      },
+      {
+        "name": "人物自然互动",
+        "axis": "人物互动 + 中近景镜头 + 动作关系",
+        "brief": "使用全新模特或局部肢体与{{product}}自然互动，清楚展示使用动作、尺度和情绪，但不遮挡或改写产品。"
+      },
+      {
+        "name": "细节质感特写",
+        "axis": "微距裁切 + 材质细节 + 光影重点",
+        "brief": "用宏观与微距层次强调{{product}}的真实材质、纹理、工艺和可见细节，同时保留足够整体轮廓供款式识别。"
+      },
+      {
+        "name": "痛点解决演示",
+        "axis": "前后关系 + 功能演示 + 对比叙事",
+        "brief": "以生活痛点切入并让{{product}}承担解决方案，用动作或场景证据表达，不使用贬损竞品或虚假功效。"
+      },
+      {
+        "name": "极简陈列展示",
+        "axis": "极简布局 + 棚拍镜头 + 道具组合",
+        "brief": "采用高端棚拍式极简陈列，以少量材质道具、精准阴影和高级留白突出{{product}}的外观价值。"
+      },
+      {
+        "name": "结构角度展示",
+        "axis": "角度变化 + 结构信息 + 版式节奏",
+        "brief": "切换到最能说明结构的视角，通过{{product}}同一SKU的多角度证据呈现产品，不制造不存在的部件或变体。"
+      },
+      {
+        "name": "氛围价值收口",
+        "axis": "情绪场景 + 文案节奏 + 空间层次",
+        "brief": "以品牌中性的高质感氛围和简短价值文案收口，强化拥有感与审美价值，{{product}}仍是图2同一SKU。"
+      },
+      {
+        "name": "尺寸尺度证明",
+        "axis": "尺度参照 + 信息标注 + 正视构图",
+        "brief": "用可信的生活尺度参照与克制标注呈现{{product}}的真实大小关系，只表达可由图2确认的信息。"
+      },
+      {
+        "name": "使用步骤演示",
+        "axis": "步骤动作 + 连贯镜头 + 操作焦点",
+        "brief": "选择一个关键使用步骤，以单屏内清晰的动作关系展示{{product}}如何被使用，不拆改产品或虚构功能。"
+      },
+      {
+        "name": "多场景适配",
+        "axis": "场景切换 + 环境构图 + 人群线索",
+        "brief": "把{{product}}放入与前序图片不同但合理的使用环境，通过空间与人群线索证明场景适配，商品外观保持完全一致。"
+      },
+      {
+        "name": "动态瞬间捕捉",
+        "axis": "动作瞬间 + 斜向构图 + 运动层次",
+        "brief": "用自然动作瞬间和轻微动态层次增强{{product}}的使用代入感，产品主体仍清晰、完整且不变形。"
+      },
+      {
+        "name": "开箱陈列体验",
+        "axis": "开箱视角 + 包装关系 + 桌面场景",
+        "brief": "在图2确有包装证据时展示{{product}}的开箱或取用体验；没有包装证据时改为高端桌面陈列，禁止虚构包装。"
+      },
+      {
+        "name": "工艺结构证明",
+        "axis": "剖面感构图 + 工艺焦点 + 证据文案",
+        "brief": "通过真实可见的结构连接、边缘与做工细节证明{{product}}的工艺品质，不生成图2中不存在的内部结构。"
+      },
+      {
+        "name": "信任细节佐证",
+        "axis": "证据特写 + 使用痕迹 + 克制说明",
+        "brief": "选取{{product}}一个可从图2确认的可信细节，以真实光影和简短说明建立购买信任，不添加认证或夸大承诺。"
+      },
+      {
+        "name": "空间关系展示",
+        "axis": "空间比例 + 环境纵深 + 侧向镜头",
+        "brief": "用不同于前序画面的空间纵深和侧向镜头展示{{product}}在真实环境中的占位与使用关系。"
+      },
+      {
+        "name": "季节情绪场景",
+        "axis": "季节氛围 + 色温变化 + 情绪钩子",
+        "brief": "在共享系列色彩体系内加入合理的季节情绪，让{{product}}承接新的生活氛围，同时保持款式和材质准确。"
+      },
+      {
+        "name": "俯拍平铺图鉴",
+        "axis": "俯拍镜头 + 平铺秩序 + 信息留白",
+        "brief": "采用高端杂志式俯拍平铺构图呈现{{product}}及少量中性道具，主体数量、部件和包装严格以图2为准。"
+      },
+      {
+        "name": "编辑感视觉海报",
+        "axis": "海报构图 + 大留白 + 标题节奏",
+        "brief": "以高级编辑设计语言为{{product}}建立强记忆海报，延续全组字体与色彩，但使用全新的构图比例和视觉重心。"
+      },
+      {
+        "name": "核心价值终章",
+        "axis": "英雄视角 + 价值总结 + 光影收束",
+        "brief": "用与首图不同的英雄视角总结{{product}}最可信的核心价值，以统一光影和简短文案完成系列收束。"
+      }
+    ]
+  },
+  "source": {
+    "project": "shaozhuang-ai v2.3.14",
+    "file": "labs/image-prompt-lab/viral-series-contract.js",
+    "sha256": "114c8adef9d6dc986a4bdf1fc2fcd9627caf319fc8854a24c949a6557178d1e1",
+    "extraction": "require() then read global `SZ_VIRAL_SERIES_CONTRACT` (file exposes contract via root global, not module.exports)",
+    "dataKeyCount": 4,
+    "note": "copied with developer permission (user-confirmed 2026-12-22)"
+  }
+}

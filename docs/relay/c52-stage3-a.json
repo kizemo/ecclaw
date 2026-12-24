@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "C52 stage 3: gate four tables + L1 baseline (guard 46/46, capture 237/0, ps-decode 35/0, wiring + full L1 three-item equivalence)",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-3-c52-inventory.md",
+    "acceptance": "X5 gate four tables green: guard 46/46, capture 237/0, ps-decode 35/0, wiring action=ok checks=12; X6 full L1 matches the chain-start snapshot on three items (112 suites / 3512 assertions / 5 SKIP) and every FAIL is attributable to the provider monthly quota (429, reset 2026-12-27 00:00 +08:00); zero tracked product code changes and chain-internal zero git writes"
+  }
+}

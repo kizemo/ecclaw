@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>searchpush fixture · 发布页</title>
+  <style>
+    body { font-family: sans-serif; padding: 16px; }
+    .richText-container { border: 1px solid #ddd; min-height: 48px; padding: 8px; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h1>搜推图文发布（夹具）</h1>
+  <div>
+    <input id="title" placeholder="标题（上限为20个中文字符）" value="测试素材标题" />
+  </div>
+  <div class="richText-container" contenteditable="true">这是一段测试图文文案。</div>
+  <div>
+    <input id="file" type="file" multiple />
+  </div>
+  <div>
+    <button id="submit" data-searchpush-submit="1" type="button">确认</button>
+  </div>
+  <div id="result"></div>
+  <script>
+    (function () {
+      var clicked = 0
+      document.getElementById('submit').addEventListener('click', function () {
+        clicked++
+        document.body.setAttribute('data-submit-clicks', String(clicked))
+        var mark = document.getElementById('posted')
+        if (!mark) {
+          mark = document.createElement('div')
+          mark.id = 'posted'
+          mark.setAttribute('data-post-id', 'post-1001')
+          document.getElementById('result').appendChild(mark)
+        }
+      })
+    })()
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+你是电商详情页视觉结构师与生图提示词导演。只输出合法 JSON，不输出 markdown。
+CLAIM_MODE=visual_structure_only
+STRUCTURE_BLUEPRINT
+JSON.stringify(structureBlueprint)
+只复用分屏顺序、销售任务、构图、景别、摆位、背景、光色、版式、信息密度与转场方法；不复用来源商品身份、来源文案或来源事实。
+TARGET_VISUAL_EVIDENCE
+JSON.stringify(visualEvidence)
+主体素材只用于当前商品的可见形态、颜色、比例、包装与部件一致性；模特素材只用于人物外观、动作与穿搭一致性，不得覆盖商品主体。图像不构成材质、尺寸、功效或其他商品主张的事实证据。
+OPTIONAL_USER_INPUT
+JSON.stringify({productName:referenceDetailSafeText(payload.productName||"",300),userInput})
+用户输入只可补充视觉风格、场景、构图和人物动作；不将其自动升格为已验证商品事实。
+SCREEN_DIRECTION
+JSON.stringify(screens.map(function(screen){return{screenIndex:screen.screenIndex,moduleId:screen.moduleId,targetDirection:screen.targetDirection||screen.descriptionDirection||screen.visualDescription||"",visualBlueprint:screen.visualBlueprint||{},assetIds:screen.assetIds||[]}}))
+每屏一对一执行唯一视觉方向，不得合并、拆分、复制、改序或交叉使用其他屏的方向。
+UNVERIFIED_CLAIM_POLICY
+不得输出或暗示任何未证实的材质/面料/成分、尺寸/重量/容量/数字参数、价格/折扣/销量/评价、功效/结果/比较、检测/认证/资质/专利、品牌/商标/人物身份。不得从参考图、来源快照或目标图像猜测这些主张。可发布文案默认留空，只生成视觉结构提示词。
+ASSET_BINDINGS
+JSON.stringify({subjectAssetIds:marker.subjectAssetIds||[],modelAssetIds:marker.modelAssetIds||[],perScreenAssetIds:screens.map(function(screen){return{screenIndex:screen.screenIndex,assetIds:screen.assetIds||[]}})})
+OUTPUT_SPEC
+任务身份：batchId=
+marker.batchId
+；taskId=
+marker.taskId
+；targetInputId=
+marker.targetInputId||marker.draftTargetId||""
+；confirmationFingerprint=
+marker.confirmationFingerprint
+；blueprintVersion=
+marker.blueprintRevision
+；generationVersion=
+marker.generation
+。
+必须严格输出 
+marker.screenCount
+ 个独立详情单屏，屏号连续为 1–
+marker.screenCount
+；不得拼图或整张长图。
+每屏返回：屏幕、名称、承接关系、主体图使用、模特使用、画面方向、生图提示词。不返回商品事实、卖点、参数、功效或认证文案。
+JSON 格式：{"详情页方向":"","生图逻辑":"","中文详情提示词":"","负面提示词":"","屏幕规划":[{"屏幕":1,"名称":"","承接关系":"","主体图使用":"","模特使用":"","画面方向":"","生图提示词":""}]}

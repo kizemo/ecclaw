@@ -1,0 +1,49 @@
+{
+  "id": "ecommerce-searchpush-publish-graphic",
+  "platform": "taobao",
+  "name": "千牛搜推图文发布前检查",
+  "description": "薄编排（只读）：在千牛搜推图文发布页等待渲染、拦截登录/安全验证态，只读检查表单就绪状态（标题框 / 富文本 / 文件输入 / 提交按钮）并生成状态快照。本脚本不包含任何点击或提交；真正的发布提交必须走带票据的平台包能力 searchpush.publish.submit（经写护栏门审批）。",
+  "startUrl": "{{url}}",
+  "variables": [
+    { "key": "url", "label": "搜推发布页地址", "type": "url", "required": true, "placeholder": "https://myseller.taobao.com/..." },
+    { "key": "exportDir", "label": "导出目录提示", "type": "text", "required": false, "placeholder": "ecommerce-searchpush" }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "description": "等待发布表单渲染",
+      "duration": [800, 1600]
+    },
+    {
+      "action": "assertPageState",
+      "description": "遇到登录或安全验证立即停止",
+      "timeout": 3000,
+      "params": {
+        "failWhen": [
+          { "type": "text", "value": "请登录" },
+          { "type": "text", "value": "安全验证" },
+          { "type": "text", "value": "验证码" }
+        ],
+        "errorMessage": "页面要求登录或安全验证，发布前检查已停止（请手动处理后重试；不绕过风控）"
+      }
+    },
+    {
+      "action": "execute",
+      "description": "只读检查发布表单（不点击、不提交）",
+      "params": {
+        "saveAs": "publishFormSnapshot",
+        "fn": "(ctx) => {\n  const page = (ctx && ctx.page) || {};\n  const clean = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  const titleEl = document.querySelector('input[placeholder*=\"上限为20\"], input[placeholder*=\"中文字符\"]');\n  const richEl = document.querySelector('[class*=\"richText-container\"]');\n  const fileInputs = document.querySelectorAll('input[type=\"file\"]').length;\n  const btns = Array.from(document.querySelectorAll('button, [role=\"button\"], a'));\n  const hasSubmit = btns.some((b) => /^(确认|发布|确认发布)$/.test(clean(b.textContent)));\n  const row = (k, v) => '- ' + k + '：' + v;\n  const contentText = ['# 搜推图文发布前检查', row('标题框就绪', titleEl ? '是' : '否'), row('富文本容器就绪', richEl ? '是' : '否'), row('文件输入个数', fileInputs), row('提交按钮就绪', hasSubmit ? '是' : '否')].join('\\n');\n  return { title: clean(page.title) || '千牛搜推发布前检查', url: String(page.url || ''), contentText, hasTitle: !!titleEl, hasRichText: !!richEl, fileInputs, hasSubmit };\n}"
+      }
+    },
+    {
+      "action": "saveMarkdown",
+      "description": "把发布前检查快照写入文件库",
+      "params": {
+        "inputFrom": "publishFormSnapshot",
+        "destDir": "{{exportDir}}",
+        "defaultDir": "ecommerce-searchpush",
+        "saveAs": "savedMarkdown"
+      }
+    }
+  ]
+}

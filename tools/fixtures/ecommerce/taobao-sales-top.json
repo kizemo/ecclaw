@@ -1,0 +1,74 @@
+{
+  "data": {
+    "rows": [
+      {
+        "rank": 1,
+        "itemId": "7201001",
+        "title": "316L保温杯 500ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201001",
+        "itemPic": "https://img.alicdn.com/t1.jpg",
+        "shopName": "示范旗舰店",
+        "buyers": "2.3万+",
+        "entryPrice": "¥49.9",
+        "sellingPoint": "长效保温"
+      },
+      {
+        "rank": 2,
+        "itemId": "7201002",
+        "title": "真空焖烧杯 750ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201002",
+        "itemPic": "https://img.alicdn.com/t2.jpg",
+        "shopName": "暖冬专营店",
+        "buyers": "1.1万",
+        "entryPrice": "¥78",
+        "sellingPoint": "文火焖烧"
+      },
+      {
+        "rank": 3,
+        "itemId": "7201009",
+        "title": "推广位保温杯",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201009",
+        "itemPic": "https://img.alicdn.com/t9.jpg",
+        "shopName": "推广店铺",
+        "buyers": "9999",
+        "entryPrice": "¥99",
+        "sellingPoint": "推广展示",
+        "p4p": true
+      },
+      {
+        "rank": 4,
+        "itemId": "7201003",
+        "title": "便携咖啡保温杯 350ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201003",
+        "itemPic": "https://img.alicdn.com/t3.jpg",
+        "shopName": "示范旗舰店",
+        "buyers": "8600",
+        "entryPrice": "¥42",
+        "sellingPoint": "轻量便携"
+      },
+      {
+        "rank": 5,
+        "itemId": "7201010",
+        "title": "推广位玻璃杯",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201010",
+        "itemPic": "https://img.alicdn.com/t10.jpg",
+        "shopName": "推广店铺",
+        "buyers": "7000",
+        "entryPrice": "¥66",
+        "sellingPoint": "直通车推广",
+        "卖点": "直通车推广"
+      },
+      {
+        "rank": 6,
+        "itemId": "7201004",
+        "title": "大容量运动水壶 1L",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7201004",
+        "itemPic": "https://img.alicdn.com/t4.jpg",
+        "shopName": "暖冬专营店",
+        "buyers": "6400",
+        "entryPrice": "¥36",
+        "sellingPoint": "便携提手"
+      }
+    ]
+  }
+}

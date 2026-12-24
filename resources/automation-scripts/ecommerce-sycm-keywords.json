@@ -1,0 +1,50 @@
+{
+  "id": "ecommerce-sycm-keywords",
+  "platform": "taobao",
+  "name": "生意参谋关键词采集",
+  "description": "在生意参谋页面等待渲染、拦截登录/安全验证态，并把当前页表格整理为 Markdown 存入 ecclaw 文件库。分页状态机、随机间隔与导出由平台包动作 taobao.sycm.collectKeywords 承担，本脚本只做薄编排。",
+  "startUrl": "{{url}}",
+  "variables": [
+    { "key": "url", "label": "生意参谋页面地址", "type": "url", "required": true, "placeholder": "https://sycm.taobao.com/..." },
+    { "key": "keyword", "label": "搜索关键词", "type": "text", "required": false, "placeholder": "保温杯" },
+    { "key": "exportDir", "label": "导出目录提示", "type": "text", "required": false, "placeholder": "ecommerce-sycm" }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "description": "等待数据表格渲染",
+      "duration": [800, 1600]
+    },
+    {
+      "action": "assertPageState",
+      "description": "遇到登录或安全验证立即停止",
+      "timeout": 3000,
+      "params": {
+        "failWhen": [
+          { "type": "text", "value": "请登录" },
+          { "type": "text", "value": "安全验证" },
+          { "type": "text", "value": "验证码" }
+        ],
+        "errorMessage": "页面要求登录或安全验证，采集已停止（请手动处理后重试；已采数据保留）"
+      }
+    },
+    {
+      "action": "execute",
+      "description": "读取当前页表格快照",
+      "params": {
+        "saveAs": "keywordSnapshot",
+        "fn": "(ctx) => {\n  const vars = (ctx && ctx.variables) || {};\n  const page = (ctx && ctx.page) || {};\n  const clean = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  const tables = Array.from(document.querySelectorAll('table')).map((table) => {\n    const headers = Array.from(table.querySelectorAll('thead th, tr:first-child th')).map((th) => clean(th.textContent));\n    const bodyTrs = Array.from(table.querySelectorAll('tbody tr'));\n    const trs = bodyTrs.length ? bodyTrs : Array.from(table.querySelectorAll('tr')).slice(1);\n    const rows = trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => clean(td.textContent)));\n    return { headers, rows };\n  });\n  const lines = [];\n  for (const t of tables) {\n    if (t.headers.length) lines.push(t.headers.join(' | '));\n    for (const r of t.rows) if (r.some((c) => c)) lines.push(r.join(' | '));\n  }\n  const contentText = lines.join('\\n') || '（当前页未找到表格；请确认数据已加载）';\n  return { title: clean(page.title) || '生意参谋关键词采集', url: String(page.url || ''), keyword: clean(vars.keyword), rowCount: tables.reduce((n, t) => n + t.rows.length, 0), contentText, pageReady: tables.length > 0 };\n}"
+      }
+    },
+    {
+      "action": "saveMarkdown",
+      "description": "把表格快照写入文件库",
+      "params": {
+        "inputFrom": "keywordSnapshot",
+        "destDir": "{{exportDir}}",
+        "defaultDir": "ecommerce-sycm",
+        "saveAs": "savedMarkdown"
+      }
+    }
+  ]
+}

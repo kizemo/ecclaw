@@ -83,7 +83,10 @@ const REAL_STATE = path.join(
 const SELF = [
   'phase98', 'phase99', 'phase100', 'phase102', 'phase103', 'phase105', 'phase106',
   'phase127', 'phase128', 'phase130', 'phase132', 'phase133', 'phase135', 'phase189',
-  'phase190'
+  'phase190', 'phase191-automation-ui', 'phase192-automation-editor', 'phase193-ecommerce-collect-ui',
+    'phase194-ecommerce-linkplan-ui', 'phase195-ecommerce-creative-ui', 'phase196-ecommerce-videokb-ui',
+    'phase197-ecommerce-searchpush-ui', 'phase198-ecommerce-searchpush-automation',
+    'phase199-ecommerce-reports-ui', 'phase200-ecommerce-workflow-ui'
 ]
 
 /** 隔离 profile 共享实例族（自己造夹具；跑批器起一个隔离实例给全族连） */

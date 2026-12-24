@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AutomationDeleteOutcome,
+  AutomationDraftCheck,
+  AutomationRunDeleteOutcome,
+  AutomationRunHistoryEntry,
+  AutomationRunOutcome,
+  AutomationSaveOutcome,
+  AutomationScriptDraft,
+  AutomationScriptList,
   BrowserPanelGroupInfo,
   BrowserPanelSnapshot,
   CanvasCrop,
@@ -18,6 +26,36 @@ import type {
   CanvasSnapshot,
   ChatMessage,
   DomSnapshot,
+  EcommerceCollectCreateInput,
+  EcommerceCollectDerivedCreateInput,
+  EcommerceCollectDerivedPlanInput,
+  EcommerceCollectDerivedPlanOutcome,
+  EcommerceCollectDiagnoseOutcome,
+  EcommerceCollectExportOutcome,
+  EcommerceCollectJobList,
+  EcommerceCollectJobOutcome,
+  EcommerceCollectPageInput,
+  EcommerceCollectPageOutcome,
+  EcommerceCollectPlanOutcome,
+  EcommerceCollectorMeta,
+  EcommerceCreativeMeta,
+  EcommerceCreativeOutcome,
+  EcommerceVideoKbOutcome,
+  EcommerceSearchPushOutcome,
+  EcommerceReportsOutcome,
+  EcommerceWorkflowOutcome,
+  EcommerceLinkPlanCategoryOutcome,
+  EcommerceLinkPlanConfirmKeepOutcome,
+  EcommerceLinkPlanCreateInput,
+  EcommerceLinkPlanExportOutcome,
+  EcommerceLinkPlanJobOutcome,
+  EcommerceLinkPlanListOutcome,
+  EcommerceLinkPlanMeta,
+  EcommerceLinkPlanPageOutcome,
+  EcommerceLinkPlanPreviewOutcome,
+  EcommerceLinkPlanReadOutcome,
+  EcommerceLinkPlanRunOutcome,
+  EcommerceLinkPlanTableOutcome,
   EcclawApi,
   FileEntry,
   LibraryDirInfo,
@@ -145,6 +183,249 @@ const api: EcclawApi & {
       ipcRenderer.invoke('packages:run-extract', packageId, pageId, url),
     runObserve: (packageId: string, pageId?: string, url?: string): Promise<HostCommandResult> =>
       ipcRenderer.invoke('packages:run-observe', packageId, pageId, url)
+  },
+  /* ----- C64：自动化脚本（浏览 + 填变量 + 运行；内部 IPC，不进 MCP 工具面） ----- */
+  automation: {
+    list: (): Promise<AutomationScriptList> => ipcRenderer.invoke('automation:list'),
+    run: (scriptId: string, variables: Record<string, string>): Promise<AutomationRunOutcome> =>
+      ipcRenderer.invoke('automation:run', scriptId, variables),
+    revealLocalDir: (): Promise<boolean> => ipcRenderer.invoke('automation:reveal-local-dir'),
+    /* ----- C65：界面里新建 / 编辑脚本（校验 + 落盘本地目录；不进 MCP 工具面） ----- */
+    validate: (draft: unknown): Promise<AutomationDraftCheck> =>
+      ipcRenderer.invoke('automation:validate', draft),
+    read: (scriptId: string): Promise<AutomationScriptDraft> =>
+      ipcRenderer.invoke('automation:read', scriptId),
+    save: (draft: unknown, targetFile?: string): Promise<AutomationSaveOutcome> =>
+      ipcRenderer.invoke('automation:save', draft, targetFile),
+    runs: (scriptId?: string): Promise<AutomationRunHistoryEntry[]> =>
+      ipcRenderer.invoke('automation:runs', scriptId),
+    // C68：运行历史删除 / 清空（只动本机 automation-runs.json；不进 MCP 工具面）
+    deleteRun: (id: string): Promise<AutomationRunDeleteOutcome> =>
+      ipcRenderer.invoke('automation:runs-delete', id),
+    clearRuns: (): Promise<AutomationRunDeleteOutcome> =>
+      ipcRenderer.invoke('automation:runs-clear'),
+    delete: (file: string): Promise<AutomationDeleteOutcome> =>
+      ipcRenderer.invoke('automation:delete', file)
+  },
+  ecommerce: {
+    collectorMeta: (): Promise<EcommerceCollectorMeta> =>
+      ipcRenderer.invoke('ecommerce:collector-meta'),
+    collectorList: (): Promise<EcommerceCollectJobList> =>
+      ipcRenderer.invoke('ecommerce:collector-list'),
+    collectorRead: (jobId: string): Promise<EcommerceCollectJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-read', jobId),
+    collectorCreate: (input: EcommerceCollectCreateInput): Promise<EcommerceCollectJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-create', input),
+    collectorSubmitPage: (jobId: string, input: EcommerceCollectPageInput): Promise<EcommerceCollectPageOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-submit-page', jobId, input),
+    collectorPlanNext: (jobId: string): Promise<EcommerceCollectPlanOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-plan-next', jobId),
+    collectorRun: (jobId: string, url?: string, word?: string): Promise<EcommerceCollectPageOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-run', jobId, url, word),
+    collectorStop: (jobId: string, reason?: string): Promise<EcommerceCollectJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-stop', jobId, reason),
+    collectorClear: (jobId: string): Promise<EcommerceCollectJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-clear', jobId),
+    collectorDiagnose: (jobId: string): Promise<EcommerceCollectDiagnoseOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-diagnose', jobId),
+    collectorExport: (jobId: string, format?: string): Promise<EcommerceCollectExportOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-export', jobId, format),
+    collectorDerivedPlan: (input: EcommerceCollectDerivedPlanInput): Promise<EcommerceCollectDerivedPlanOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-derived-plan', input),
+    collectorDerivedCreate: (input: EcommerceCollectDerivedCreateInput): Promise<EcommerceCollectJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:collector-derived-create', input),
+    /* ----- E6b：词根/链接企划面板 ----- */
+    linkPlanMeta: (): Promise<EcommerceLinkPlanMeta> => ipcRenderer.invoke('ecommerce:linkplan-meta'),
+    linkPlanList: (): Promise<EcommerceLinkPlanListOutcome> => ipcRenderer.invoke('ecommerce:linkplan-list'),
+    linkPlanRead: (jobId: string): Promise<EcommerceLinkPlanReadOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-read', jobId),
+    linkPlanReadTable: (input: { path?: string }): Promise<EcommerceLinkPlanTableOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-read-table', input),
+    linkPlanCreate: (input: EcommerceLinkPlanCreateInput): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-create', input),
+    linkPlanEstimate: (jobId: string): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-estimate', jobId),
+    linkPlanConfirm: (jobId: string, confirmation: Record<string, unknown>): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-confirm', jobId, confirmation),
+    linkPlanStart: (jobId: string): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-start', jobId),
+    linkPlanRun: (jobId: string): Promise<EcommerceLinkPlanRunOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-run', jobId),
+    linkPlanPause: (jobId: string): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-pause', jobId),
+    linkPlanResume: (jobId: string): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-resume', jobId),
+    linkPlanTerminate: (jobId: string, reason?: string): Promise<EcommerceLinkPlanJobOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-terminate', jobId, reason),
+    linkPlanPreview: (jobId: string, page?: number): Promise<EcommerceLinkPlanPreviewOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-preview', jobId, page),
+    linkPlanCorrectCategory: (jobId: string, category: string): Promise<EcommerceLinkPlanCategoryOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-correct-category', jobId, category),
+    linkPlanPageAction: (jobId: string, action: string, pageId: string): Promise<EcommerceLinkPlanPageOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-page-action', jobId, action, pageId),
+    linkPlanConfirmKeep: (jobId: string): Promise<EcommerceLinkPlanConfirmKeepOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-confirm-keep', jobId),
+    linkPlanExport: (jobId: string, format?: string): Promise<EcommerceLinkPlanExportOutcome> =>
+      ipcRenderer.invoke('ecommerce:linkplan-export', jobId, format),
+    /* ----- E6c：图像/详情工作台（内部 IPC，不进 MCP 工具面） ----- */
+    creativeMeta: (): Promise<EcommerceCreativeMeta> => ipcRenderer.invoke('ecommerce:creative-meta'),
+    creativeListJobs: (): Promise<EcommerceCreativeOutcome> => ipcRenderer.invoke('ecommerce:creative-list-jobs'),
+    creativeCreateVisual: (input: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-create-visual', input),
+    creativeShortlist: (jobId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-shortlist', jobId),
+    creativeSelectPlan: (jobId: string, planId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-select-plan', jobId, planId),
+    creativePlanShots: (jobId: string, count: number): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-plan-shots', jobId, count),
+    creativeRunVisual: (jobId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-run-visual', jobId),
+    creativePauseVisual: (jobId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-pause-visual', jobId),
+    creativeResumeVisual: (jobId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-resume-visual', jobId),
+    creativeCreateDetail: (input: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-create-detail', input),
+    creativeEditDetail: (planId: string, action: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-edit-detail', planId, action, payload),
+    creativeRunDetail: (planId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-run-detail', planId),
+    creativePauseDetail: (planId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-pause-detail', planId),
+    creativeResumeDetail: (planId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-resume-detail', planId),
+    creativeLongPreview: (planId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-long-preview', planId),
+    creativeFactDraft: (input: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-fact-draft', input),
+    creativeFactIdentify: (draftId: string, input?: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-fact-identify', draftId, input),
+    creativeFactRequestApproval: (draftId: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-fact-request-approval', draftId),
+    creativeFactApprove: (draftId: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-fact-approve', draftId, payload),
+    creativeFactReject: (draftId: string, payload: Record<string, any>): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-fact-reject', draftId, payload),
+    creativeFactReplay: (): Promise<EcommerceCreativeOutcome> => ipcRenderer.invoke('ecommerce:creative-fact-replay'),
+    creativeQualityCheck: (text: string): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-quality-check', text),
+    creativeListArchives: (): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-list-archives'),
+    creativeOcrReference: (input: { path?: string }): Promise<EcommerceCreativeOutcome> =>
+      ipcRenderer.invoke('ecommerce:creative-ocr-reference', input),
+    /* ----- E6d：视频工坊 + 知识库（内部 IPC，不进 MCP 工具面） ----- */
+    videokbMeta: (): Promise<EcommerceVideoKbOutcome> => ipcRenderer.invoke('ecommerce:videokb-meta'),
+    videokbValidateParams: (params: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-validate-params', params),
+    videokbCreateTask: (input: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-create-task', input),
+    videokbListTasks: (): Promise<EcommerceVideoKbOutcome> => ipcRenderer.invoke('ecommerce:videokb-list-tasks'),
+    videokbReadTask: (taskId: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-read-task', taskId),
+    videokbTransitionTask: (taskId: string, to: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-transition-task', taskId, to),
+    videokbGenerateStoryboard: (taskId: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-generate-storyboard', taskId),
+    videokbValidateStoryboard: (taskId: string, storyboard: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-validate-storyboard', taskId, storyboard),
+    videokbSaveStoryboard: (taskId: string, storyboard: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-save-storyboard', taskId, storyboard),
+    videokbScanCompliance: (text: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-scan-compliance', text),
+    videokbListAssets: (): Promise<EcommerceVideoKbOutcome> => ipcRenderer.invoke('ecommerce:videokb-list-assets'),
+    videokbAddAsset: (input: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-add-asset', input),
+    videokbRemoveAsset: (assetId: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-remove-asset', assetId),
+    videokbProviderStatus: (): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-provider-status'),
+    videokbKbDraft: (answers: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-draft', answers),
+    videokbKbValidate: (kb: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-validate', kb),
+    videokbKbImportSources: (input: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-import-sources', input),
+    videokbKbLoad: (): Promise<EcommerceVideoKbOutcome> => ipcRenderer.invoke('ecommerce:videokb-kb-load'),
+    videokbKbSave: (kb: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-save', kb),
+    videokbKbInject: (input: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-inject', input),
+    videokbKbSetScopes: (input: Record<string, any>): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-kb-set-scopes', input),
+    videokbObsidianCheck: (url?: string): Promise<EcommerceVideoKbOutcome> =>
+      ipcRenderer.invoke('ecommerce:videokb-obsidian-check', url),
+    videokbListArchives: (): Promise<EcommerceVideoKbOutcome> => ipcRenderer.invoke('ecommerce:videokb-list-archives'),
+    /* ----- E6e：搜推发布/清理面板 + 支持诊断（内部 IPC，不进 MCP 工具面） ----- */
+    searchpushMeta: (): Promise<EcommerceSearchPushOutcome> => ipcRenderer.invoke('ecommerce:searchpush-meta'),
+    searchpushLoad: (): Promise<EcommerceSearchPushOutcome> => ipcRenderer.invoke('ecommerce:searchpush-load'),
+    searchpushSwitchShop: (shopRef: string): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-switch-shop', shopRef),
+    searchpushSaveBatch: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-save-batch', input),
+    searchpushBatchPlan: (batchId: string): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-batch-plan', batchId),
+    searchpushBatchControl: (batchId: string, action: string): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-batch-control', batchId, action),
+    searchpushRemoveBatch: (batchId: string): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-remove-batch', batchId),
+    searchpushResolveReview: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-resolve-review', input),
+    searchpushOldGroupAction: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-oldgroup-action', input),
+    searchpushPruneScan: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-prune-scan', input),
+    searchpushPruneConfirm: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-prune-confirm', input),
+    searchpushPruneDelete: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-prune-delete', input),
+    searchpushPruneReadback: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-prune-readback', input),
+    searchpushDiagnose: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-diagnose', input),
+    searchpushExportLogs: (): Promise<EcommerceSearchPushOutcome> => ipcRenderer.invoke('ecommerce:searchpush-export-logs'),
+    searchpushClearHistory: (): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-clear-history'),
+    /* ----- E7：搜推写操作票据（本地签发，单次使用；真实写入仍须走平台包 + 写护栏门） ----- */
+    searchpushIssueTicket: (input: Record<string, any>): Promise<EcommerceSearchPushOutcome> =>
+      ipcRenderer.invoke('ecommerce:searchpush-issue-ticket', input),
+    /* ----- E9：经营报告工作台（纯本地计算；不联网、不调模型） ----- */
+    reportsMeta: (): Promise<EcommerceReportsOutcome> => ipcRenderer.invoke('ecommerce:reports-meta'),
+    reportsList: (): Promise<EcommerceReportsOutcome> => ipcRenderer.invoke('ecommerce:reports-list'),
+    reportsRead: (reportId: string): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-read', reportId),
+    reportsReadTable: (input: Record<string, any>): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-read-table', input),
+    reportsPreviewMapping: (input: Record<string, any>): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-preview-mapping', input),
+    reportsGenerate: (input: Record<string, any>): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-generate', input),
+    reportsRemap: (reportId: string, input: Record<string, any>): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-remap', reportId, input),
+    reportsCheck: (reportId: string): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-check', reportId),
+    reportsExport: (reportId: string, format?: string): Promise<EcommerceReportsOutcome> =>
+      ipcRenderer.invoke('ecommerce:reports-export', reportId, format),
+    /* ----- E10：电商联动工作流（采集 → 链接企划 → 发布队列，三道人工确认门） ----- */
+    workflowMeta: (): Promise<EcommerceWorkflowOutcome> => ipcRenderer.invoke('ecommerce:workflow-meta'),
+    workflowList: (): Promise<EcommerceWorkflowOutcome> => ipcRenderer.invoke('ecommerce:workflow-list'),
+    workflowRead: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-read', id),
+    workflowReplay: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-replay', id),
+    workflowCreate: (input: Record<string, any>): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-create', input),
+    workflowRun: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-run', id),
+    workflowAdvance: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-advance', id),
+    workflowPause: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-pause', id),
+    workflowResume: (id: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-resume', id),
+    workflowTerminate: (id: string, reason?: string): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-terminate', id, reason),
+    workflowConfirm: (id: string, kind: string, confirmation: Record<string, any>): Promise<EcommerceWorkflowOutcome> =>
+      ipcRenderer.invoke('ecommerce:workflow-confirm', id, kind, confirmation)
   },
   host: {
     open: (url: string): Promise<HostPageInfo> => ipcRenderer.invoke('host:open', url),

@@ -163,6 +163,17 @@ export function IconPackages(props: IconProps): JSX.Element {
   )
 }
 
+/** 自动化脚本（C64 · 终端里跑脚本） */
+export function IconAutomation(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 10l2.5 2L7 14" />
+      <path d="M12.5 15h4" />
+    </svg>
+  )
+}
+
 /** 文件库 */
 export function IconFiles(props: IconProps): JSX.Element {
   return (
@@ -218,6 +229,16 @@ export function IconRefresh(props: IconProps): JSX.Element {
     <svg {...base({ strokeWidth: 1.7, ...props })}>
       <path d="M20 11a8 8 0 1 0-2.3 6.3" />
       <path d="M20 5v6h-6" />
+    </svg>
+  )
+}
+
+/** 活动栏：电商工具箱（E6a 数据采集面板入口） */
+export function IconEcommerce(props: IconProps): JSX.Element {
+  return (
+    <svg {...base(props)}>
+      <path d="M4.5 8h15l-1.3 10.1a1.6 1.6 0 0 1-1.6 1.4H7.4a1.6 1.6 0 0 1-1.6-1.4L4.5 8z" />
+      <path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" />
     </svg>
   )
 }

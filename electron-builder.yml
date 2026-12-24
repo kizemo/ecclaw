@@ -25,6 +25,41 @@ files:
   - resources/**/*
   - package.json
   - node_modules/**/*
+  # C73 安装提速：注入 node_modules 里运行期从不加载的文件（仅类型声明 / source map）。
+  # 实测（C72）：新包干净安装 91s，其中 74s 是逐个写 3.6 万个小文件（约 500 文件/秒）；
+  # node_modules 的 .map 7,043 个 + .d.ts/.d.mts/.d.cts 1,666 个占 24% 文件数，删掉可线性缩短写盘阶段。
+  # 不删 .md / .ts（openclaw 的 SKILL.md / HOOK.md 运行期要读，SDK 的 .ts 参与 source 条件导出）。
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.d.ts'
+  - '!node_modules/**/*.d.mts'
+  - '!node_modules/**/*.d.cts'
+  # C74 安装提速：文档 / 样式源码不在 files 里排除（! 排除无法「排除全部 md 但保留 openclaw 的
+  # SKILL.md / HOOK.md」），改由 afterPack 钩子精确裁剪（见 tools/after-pack-trim.cjs）：
+  #   node_modules/openclaw/docs/（1,299 个，运行期只 existsSync docs.json）、
+  #   非 openclaw 的 *.md/*.mdx/*.txt（370 个）、非 openclaw 的 *.scss/*.less/*.sass/*.styl（258 个）。
+  #
+  # E8：参考图 OCR 的生产运行时（electron/main/ecommerce/creative-panel.ts 用
+  # createRequire(resources/ecommerce/vendor/ocr/node/anchor.cjs) 直接 require）必须随包发布，
+  # 但它住在 node_modules/ 目录名下，会被 electron-builder 的自动排除挡掉 ——
+  # app-builder-lib/out/fileMatcher.js getMainFileMatchers：只要 files 里存在含 "node_modules/" 的
+  # include 模式（本文件第 27 行 node_modules/**/* 即是），就会自动插入 '!**/node_modules/**'，
+  # 该排除是「后匹配者胜」语义里的最后一道，连 resources/**/* 一起被反超 ⇒ 整棵嵌套 node_modules 不进包。
+  # 规则：凡要保留的嵌套 node_modules，必须在本列表末尾显式 include 一条（靠后 = 胜出）。
+  - 'resources/ecommerce/vendor/ocr/node/node_modules/**/*'
+  # E11（安装包瘦身）：渲染层 OCR 资产 —— vendor/ocr/core/**（2 个 wasm.js，7,908,750 B）
+  # + vendor/ocr/tesseract.min.js（62,961 B）+ vendor/ocr/worker.min.js（111,162 B）
+  # = 8,082,873 B ≈ 7.71 MiB。全仓无任何产品代码引用，实测证据：
+  #   ① 产品代码只有 electron/main/ecommerce/creative-panel.ts 引用 vendor/ocr，且走
+  #      createRequire(resources/ecommerce/vendor/ocr/node/anchor.cjs) → node_modules/tesseract.js-core
+  #      自带的 tesseract-core-lstm.wasm.js（与 core/ 下同名同尺寸 3,954,181 B）；
+  #   ② 构建产物 out/renderer 对 vendor/ocr / tesseract.min / worker.min 零命中；
+  #   ③ 仓库内**保留**这些文件（E5 门禁校验其 sha256，将来要做渲染层 OCR 可直接复用）。
+  # ⇒ 只从**安装包**排除，不动仓库内容。位置规则同 E8：排除必须排在 resources/**/* 之后
+  # （electron-builder 的 files 语义是「后匹配者胜」）。
+  - '!resources/ecommerce/vendor/ocr/core/**'
+  - '!resources/ecommerce/vendor/ocr/tesseract.min.js'
+  - '!resources/ecommerce/vendor/ocr/worker.min.js'
+afterPack: ./tools/after-pack-trim.cjs
 win:
   icon: resources/icon.ico
   target:
@@ -32,6 +67,9 @@ win:
       arch:
         - x64
   legalTrademarks: ecclaw
+# C71 安装提速：产品未使用 electron-updater ⇒ 关差分包，改用 zip 载荷。
+# 原因：electron-builder 26 的 7z 分支先解压到 %TEMP%\7z-out 再 CopyFiles 整份复制到安装目录
+#（854MB / 3.6 万文件写两遍 + 建两遍文件），且 LZMA 单线程解码慢；zip 分支由 nsisunz 直接解到安装目录（单趟）。
 nsis:
   oneClick: false
   perMachine: false
@@ -41,3 +79,12 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: ecclaw
   artifactName: ecclaw-${version}-setup.${ext}
+  differentialPackage: false
+  useZip: true
+  # C75 安装提速：覆盖模板的 CHECK_APP_RUNNING 前置探测（默认 spawn 3 次 powershell ≈ 12 s），
+  # 改用 nsProcess 插件进程内判断（见 tools/nsis-custom-check-app-running.nsh；路径相对 staging 解析）。
+  include: tools/nsis-custom-check-app-running.nsh
+# 只保留中英文 Chromium 语言包（原 55 个 locale 共 48.8MB ⇒ 2 个约 1.8MB）
+electronLanguages:
+  - zh-CN
+  - en-US

@@ -4,6 +4,26 @@ import { zipSync } from 'fflate'
 import type { BrowserHost } from './browser-host'
 import { contextBuilderSource } from './action-context'
 import type { WriteSource } from './write-guard'
+import { isSearchpushWriteCapability } from './ecommerce/searchpush-ticket'
+
+/**
+ * E7：搜推写能力护栏门。
+ * 写能力（searchpush.publish.submit/retry、searchpush.material.remove）必须走这道门；
+ * 门未安装 ⇒ fail-closed（绝不允许写能力直通）。
+ */
+export interface SearchpushWriteGateInput {
+  capability: string
+  payload: unknown
+  source: WriteSource
+  runtimePath: string
+  url: string
+  run: () => Promise<RunnerResult>
+}
+export type SearchpushWriteGate = (input: SearchpushWriteGateInput) => Promise<RunnerResult>
+let searchpushWriteGate: SearchpushWriteGate | null = null
+export function setSearchpushWriteGate(gate: SearchpushWriteGate | null): void {
+  searchpushWriteGate = gate
+}
 
 /**
  * 平台包动作 / 数据查询执行器（ecclaw 最小宿主原型 · 第二块）。
@@ -111,6 +131,14 @@ const RUNNER_SCRIPT = [
   "    process.send({ type: 'library', id, op, params: params || {}, timeoutMs })",
   "  })",
   "}",
+  "function rpcAutomation(scriptId, variables, options) {",
+  "  return new Promise((resolve, reject) => {",
+  "    const id = ++seq",
+  "    pending.set(id, { resolve, reject })",
+  "    const timeoutMs = options && typeof options === 'object' ? options.timeoutMs : undefined",
+  "    process.send({ type: 'automation', id, scriptId: String(scriptId || ''), variables: variables && typeof variables === 'object' ? variables : {}, timeoutMs })",
+  "  })",
+  "}",
   "function normalizeXlsxInput(input) {",
   "  const out = {}",
   "  if (!input || typeof input !== 'object') return out",
@@ -162,7 +190,7 @@ const RUNNER_SCRIPT = [
   "  evalPage: (source, options) => rpcEval(source, options),",
   "  matchURL: () => false,",
   "  requestAPI: unsupported('requestAPI'),",
-  "  runAutomationScript: unsupported('runAutomationScript'),",
+  "  runAutomationScript: (scriptId, variables, options) => rpcAutomation(scriptId, variables, options),",
   "  readXlsxFirstSheet: (input, options) => rpcLibrary('read-xlsx-first-sheet', { input: normalizeXlsxInput(input) }, options),",
   "  resourceCache: { get: async () => null, run: async (fn) => (typeof fn === 'function' ? fn() : undefined) },",
   "  saveCSV: (input, options) => rpcLibrary('save-csv', { input: input || {} }, options),",
@@ -347,7 +375,7 @@ function runRunner(
       else resolve(value as RunnerResult)
     }
 
-    child.on('message', (msg: { type?: string; id?: number; source?: string; op?: string; params?: Record<string, unknown>; timeoutMs?: number; ok?: boolean; value?: unknown; error?: string; payload?: RunnerResult; list?: ObservationSpec[]; observationId?: string }) => {
+    child.on('message', (msg: { type?: string; id?: number; source?: string; op?: string; params?: Record<string, unknown>; scriptId?: string; variables?: Record<string, unknown>; timeoutMs?: number; ok?: boolean; value?: unknown; error?: string; payload?: RunnerResult; list?: ObservationSpec[]; observationId?: string }) => {
       if (!msg || typeof msg !== 'object') return
       if (msg.type === 'eval' && typeof msg.id === 'number') {
         void host
@@ -359,6 +387,20 @@ function runRunner(
       if (msg.type === 'library' && typeof msg.id === 'number') {
         // 平台包 SDK 的表格读写（C61）：主进程落盘/解析，经既有 RPC 回子进程
         void handleLibraryRpc(String(msg.op ?? ''), msg.params ?? {})
+          .then((value) => sendToChild({ id: msg.id, ok: true, value }))
+          .catch((err: Error & { code?: string }) =>
+            sendToChild({ id: msg.id, ok: false, error: err.message, code: err.code })
+          )
+        return
+      }
+      if (msg.type === 'automation' && typeof msg.id === 'number') {
+        void (async () => {
+          const pathsMod = await import('./paths')
+          const auto = await import('./automation-scripts')
+          const dirs = [pathsMod.paths.localAutomationScriptsDir(), pathsMod.paths.bundledAutomationScriptsDir()]
+          const loaded = auto.findAutomationScript(dirs, String(msg.scriptId ?? ''))
+          return auto.executeAutomationScript(loaded, msg.variables ?? {}, host, { source })
+        })()
           .then((value) => sendToChild({ id: msg.id, ok: true, value }))
           .catch((err: Error & { code?: string }) =>
             sendToChild({ id: msg.id, ok: false, error: err.message, code: err.code })
@@ -764,8 +806,46 @@ export async function runPageAction(
       payload,
       context: { tabId: info.tabId, url: info.url, title: info.title }
     }
-    const out = await runRunner(runtimePath, spec, host, 60000, undefined, source)
+    const run = () => runRunner(runtimePath, spec, host, 60000, undefined, source)
+    if (isSearchpushWriteCapability(capability)) {
+      if (!searchpushWriteGate) {
+        throw new Error('SP_TICKET_REQUIRED: 未安装搜推写护栏门，拒绝执行写能力')
+      }
+      const gated = await searchpushWriteGate({
+        capability,
+        payload,
+        source,
+        runtimePath,
+        url: info.url,
+        run
+      })
+      return { ok: true, value: gated.value, durationMs: Date.now() - started }
+    }
+    const out = await run()
     return { ok: true, value: out.value, durationMs: Date.now() - started }
+  } catch (err) {
+    return { ok: false, error: (err as Error).message, durationMs: Date.now() - started }
+  }
+}
+
+/**
+ * C62：按 id 执行一条自动化脚本（脚本目录 + 步骤 DSL）。
+ * 平台包 SDK 的 runAutomationScript 与宿主 MCP 入口都走这里。
+ */
+export async function runAutomationScriptById(
+  scriptId: string,
+  variables: Record<string, unknown>,
+  host: BrowserHost,
+  dirs: string[],
+  source: WriteSource = 'ui',
+  initialUrl?: string
+): Promise<HostCommandResult> {
+  const started = Date.now()
+  try {
+    const auto = await import('./automation-scripts')
+    const loaded = auto.findAutomationScript(dirs, scriptId)
+    const value = await auto.executeAutomationScript(loaded, variables, host, { source, initialUrl })
+    return { ok: true, value, durationMs: Date.now() - started }
   } catch (err) {
     return { ok: false, error: (err as Error).message, durationMs: Date.now() - started }
   }

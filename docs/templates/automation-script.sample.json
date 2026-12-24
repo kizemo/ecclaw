@@ -1,0 +1,16 @@
+{
+  "id": "local-page-snapshot",
+  "name": "本地样例：抓取页面并存为 Markdown",
+  "description": "打开一个网址，等页面就绪，确认没有错误页，然后抓取标题与正文并存进 ecclaw 文件库。",
+  "platform": "local",
+  "startUrl": "{{url}}",
+  "variables": [
+    { "key": "url", "label": "网址", "type": "string", "required": true, "placeholder": "https://example.com/article" }
+  ],
+  "steps": [
+    { "action": "wait", "description": "等页面渲染", "duration": [800, 1600] },
+    { "action": "assertPageState", "description": "确认不是错误页", "params": { "failWhen": [ { "type": "text", "value": "404" }, { "type": "text", "value": "页面不存在" } ], "errorMessage": "目标页面不可访问", "timeoutMs": 3000 } },
+    { "action": "execute", "description": "抓标题与正文", "params": { "saveAs": "article", "fn": "(ctx) => { const t = (document.querySelector('h1')?.innerText || document.title || '').trim(); const body = (document.querySelector('article')?.innerText || document.body?.innerText || '').trim(); return { title: t, url: ctx.page.url, contentText: body.slice(0, 8000) }; }" } },
+    { "action": "saveMarkdown", "description": "存进文件库", "params": { "inputFrom": "article", "defaultDir": "snapshots", "saveAs": "savedMarkdown" } }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "id": "web-article",
+  "platform": "web",
+  "name": "网页文章保存为 Markdown",
+  "description": "打开指定文章页，等待渲染、检查是否出现验证拦截，提取标题/作者/发布时间/正文/图片，落盘到 ecclaw 文件库（.md）。",
+  "startUrl": "{{url}}",
+  "variables": [
+    {
+      "key": "url",
+      "label": "文章链接",
+      "type": "text",
+      "required": true,
+      "placeholder": "https://example.com/article"
+    },
+    {
+      "key": "exportDir",
+      "label": "保存目录提示",
+      "type": "text",
+      "required": false,
+      "placeholder": "openclaw-articles"
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "duration": [800, 1600],
+      "description": "等待页面渲染（含懒加载正文）"
+    },
+    {
+      "action": "assertPageState",
+      "timeout": 3000,
+      "description": "检查是否出现验证拦截页（出现则等待其消失，超时报错）",
+      "params": {
+        "failWhen": [
+          {
+            "type": "text",
+            "value": "完成验证后即可继续访问"
+          }
+        ],
+        "errorMessage": "页面出现验证拦截，无法继续保存文章"
+      }
+    },
+    {
+      "action": "execute",
+      "description": "在页面上下文提取文章信息",
+      "postWait": 0,
+      "params": {
+        "saveAs": "article",
+        "fn": "async function(__ctx) {\n  const meta = (names) => {\n    for (const name of names) {\n      const el = document.querySelector('meta[property=\"' + name + '\"], meta[name=\"' + name + '\"]');\n      if (el && el.content) return String(el.content).trim();\n    }\n    return '';\n  };\n  const root = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role=\"main\"]') || document.body;\n  const h1 = document.querySelector('h1');\n  const title = ((h1 && h1.textContent) || '').trim() || document.title || meta(['og:title', 'twitter:title']);\n  const author = meta(['author', 'article:author', 'og:article:author']);\n  const timeEl = document.querySelector('time');\n  const publishTime = meta(['article:published_time', 'publishdate', 'pubdate', 'date']) || (timeEl ? String(timeEl.getAttribute('datetime') || timeEl.textContent || '').trim() : '');\n  const contentText = ((root && (root.innerText || root.textContent)) || '').trim();\n  const contentHtml = root ? String(root.innerHTML || '').trim() : '';\n  const imageUrls = Array.from(document.querySelectorAll('img[src]')).map((img) => img.src).filter(Boolean).slice(0, 50);\n  return { title, author, publishTime, errorHint: contentText ? '' : '未提取到正文', contentText, contentHtml, imageUrls, url: location.href };\n}"
+      }
+    },
+    {
+      "action": "saveMarkdown",
+      "description": "把提取到的文章存成 Markdown 落文件库",
+      "postWait": 0,
+      "params": {
+        "inputFrom": "article",
+        "destDir": "{{exportDir}}",
+        "defaultDir": "openclaw-articles",
+        "saveAs": "exportResult"
+      }
+    }
+  ]
+}

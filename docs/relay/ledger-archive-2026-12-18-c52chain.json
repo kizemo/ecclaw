@@ -1,0 +1,114 @@
+{
+  "goal": "在「上一链仍有活 attempt 在飞」的装置态下实证跨链 claim：新链首环 claim stage 1 exit 0（字样 SPAWN_INFLIGHT_CLAIMED，无 stage_already_spawned），同时同 stage 的活 attempt 必被拒（exit 5 stage_already_spawned）以互证闸门为 stage 作用域；本链各环 attempt 记双 pid 且在自己 link 存活时即已释放 stage（B2 端到端，含新增 B2 句逐字入 prompt）；环 1 收尾前探针清零；门禁四表（guard 46/46 · capture 237/0 · ps-decode 35/0 · wiring checks=12）与 L1 三项等值（112 套 / 断言总数 3512 / SKIP 5）不退化，FAIL 只允许是 provider 月度额度型红；本链零产品码改动、零 git 写、探针零残留。",
+  "plan_doc": "docs\\plan-relay-c52.md",
+  "stage_titles": null,
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project": "F:\\soft\\00selfmade\\ecclaw",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "host_project_field": "workspace_dir",
+  "host_project_mode": "exact",
+  "chain_id": "relay-chain-20261217-230548",
+  "chain_tag": "1217-2305",
+  "initiator_session": "unknown",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-12-17T23:05:49.0377149+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "在「上一链仍有活 attempt 在飞」的装置态下实证跨链 claim：新链首环 claim stage 1 exit 0（字样 SPAWN_INFLIGHT_CLAIMED，无 stage_already_spawned），同时同 stage 的活 attempt 必被拒（exit 5 stage_already_spawned）以互证闸门为 stage 作用域；本链各环 attempt 记双 pid 且在自己 link 存活时即已释放 stage（B2 端到端，含新增 B2 句逐字入 prompt）；环 1 收尾前探针清零；门禁四表（guard 46/46 · capture 237/0 · ps-decode 35/0 · wiring checks=12）与 L1 三项等值（112 套 / 断言总数 3512 / SKIP 5）不退化，FAIL 只允许是 provider 月度额度型红；本链零产品码改动、零 git 写、探针零残留。",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "C52 stage 1: cross-chain inflight claim evidence (X1/X2) + B2 prompt sentence (X3a) + probe cleanup (X4)",
+      "deliverable": "docs/relay/stage-1-c52-inventory.md",
+      "acceptance": "X1 first-link claim of stage 1 succeeded (no stage_already_spawned / SPAWN_REFUSED); X2 inflight-check -Stage 2 returns exit 5 stage_already_spawned; X3a B2 self-close sentence present verbatim in next-relay-prompt.txt; X4 probe attempt closed and stage 2 = none before this link hands over",
+      "session_id": "0362e049-90a5-4306-81f7-916cb6ed2fae",
+      "status": "done",
+      "finished_at": "2026-12-17T23:17:29.6493629+08:00"
+    },
+    {
+      "id": 2,
+      "title": "C52 stage 2: B2 end-to-end (dual pid + release-before-exit timing table + ring 1 lead-time recheck)",
+      "deliverable": "docs/relay/stage-2-c52-inventory.md",
+      "acceptance": "X3b: this link's attempt a-20261217-231955-6607507e records dual pid (runtime pid 401296 > 0 and driver_pid 383532 > 0, both alive) and stage 2 is released while this link is still alive; ring 1 lead time re-verified with live processes (ring 1 driver 249028 and sidecar 246952 still running after its attempt closed at 23:19:44); ring 1 wiring render_mismatch sampled once and attributed to chain-external commit 0f315e1",
+      "session_id": "62702c27-074f-4600-891b-a183a2dffc9f",
+      "status": "done",
+      "finished_at": "2026-12-17T23:22:20.8724981+08:00"
+    },
+    {
+      "id": 3,
+      "title": "C52 stage 3: gate four tables + L1 baseline (guard 46/46, capture 237/0, ps-decode 35/0, wiring + full L1 three-item equivalence)",
+      "deliverable": "docs/relay/stage-3-c52-inventory.md",
+      "acceptance": "X5 gate four tables green: guard 46/46, capture 237/0, ps-decode 35/0, wiring action=ok checks=12; X6 full L1 matches the chain-start snapshot on three items (112 suites / 3512 assertions / 5 SKIP) and every FAIL is attributable to the provider monthly quota (429, reset 2026-12-27 00:00 +08:00); zero tracked product code changes and chain-internal zero git writes",
+      "session_id": "53b06793-14e7-4070-b972-fdc58c00ec99",
+      "status": "done",
+      "finished_at": "2026-12-18T09:50:28.7000839+08:00"
+    },
+    {
+      "id": 4,
+      "title": "C52 stage 4: verdict table (X1-X7) + ledger closeout (three patches) + open-item registration + handoff",
+      "deliverable": "docs/relay/stage-4-c52-inventory.md",
+      "acceptance": "Verdict table for X1-X7 written without claiming green beyond what was sampled; ledger closeout through the gate as three patches (append_stage -> stage_session_id -> stage_done); the three open items registered as blocked_on with status=blocked and an empty next_session_id; handoff written; zero product code change, zero git write, zero deletion.",
+      "session_id": "15842f1a-70c1-4092-b20d-39b5f5552762",
+      "status": "done",
+      "finished_at": "2026-12-18T09:56:06.2032448+08:00"
+    }
+  ],
+  "sessions": [
+    "0362e049-90a5-4306-81f7-916cb6ed2fae",
+    "62702c27-074f-4600-891b-a183a2dffc9f",
+    "0ee29610-ebee-42f9-b6c5-79f783ddcea4",
+    "1e4f3b41-a7d2-4916-bfe9-8bd53dfd6bd7",
+    "53b06793-14e7-4070-b972-fdc58c00ec99",
+    "15842f1a-70c1-4092-b20d-39b5f5552762"
+  ],
+  "notes": [
+    "C52 stage1 done. X1 ok: probe attempt a-20261217-230528-9cee1357 (session 7a6cc984, stage2, pid 39376) was alive from 23:05:28 and the first-link claim of stage 1 still landed as a-20261217-230801-30d3d31c (pid 246952 / driver_pid 249028) with no refusal record. X2 ok: inflight-check -Stage 2 returned SPAWN_REFUSED reason=stage_already_spawned with exit 5. X3a ok: the B2 self-close sentence (inflight-record -SessionId ... -State finished, then inflight-check -Stage ...) is verbatim in next-relay-prompt.txt. X4 ok: probe attempt closed, stage 2 = none, probe pid 39376 stopped. OPEN-1 (chain-external, not fixed here): wiring check is red with render_mismatch - commit 0f315e1 removed the space before the driver parenthetical in start-relay.ps1:874 while relay-wiring-check.cjs:51 PROMPT_MARKER_END expects one; every CLI chain started after that commit renders the same broken prompt line.",
+    "C52 stage2 done. X3b ok: this link's attempt a-20261217-231955-6607507e (stage 2, session 62702c27) recorded dual pid (runtime 401296 claude-sidecar + driver 383532 relay-spawn.ps1, both alive) and inflight-check -Stage 2 refused with SPAWN_REFUSED reason=stage_already_spawned (exit 5) while the link was alive. Lead time re-verified for ring 1: its attempt closed at 23:19:44 (ended_by=0362e049, self-close) while ring 1 driver 249028 and sidecar 246952 were still running (checked live at 23:2x) - nested chain releases the stage before the link exits; ring 2 claimed stage 2 at 23:19:55, 11s after ring 1 released stage 1. Ring 1 wiring render_mismatch sampled again: still red, chain-external (0f315e1 dropped the space before ' (the driver reads' in start-relay.ps1:874 while relay-wiring-check.cjs:51 expects one); git status shows zero tracked modifications so the chain did not introduce it. Ring 2 closed its own attempt before hand-over; ring 3 must re-check inflight-check -Stage 2 = none plus pid 401296/383532 still alive.",
+    "C52 stage3 ring-1 (session 0ee29610-ebee-42f9-b6c5-79f783ddcea4) was killed by an external provider 429 (Token Plan quota exhausted; transcript tail 'API Error: 429 yi da dao Token Plan yong liang shang xian', attempt a-20261217-232413-a395872c closed state=failed, driver SPAWN_EXIT code=-1 ended_at 2026-12-18T00:06:16). That ring produced NO stage-3 deliverable (docs/relay/stage-3-c52-inventory.md was never written); its only committed ledger intents were append_stage(id=3) and stage_session_id=0ee29610. Stage-2 session 62702c27-074f-4600-891b-a183a2dffc9f then ran the documented 429-recovery recipe: rebound stage 3 and next_session_id to a fresh uuid 1e4f3b41-a7d2-4916-bfe9-8bd53dfd6bd7 through the ledger gate (patch docs/relay/c52-stage3-recover.json, committed 2026-12-18T00:07:20), rewrote the prompt header to that uuid (docs/relay/next-relay-prompt.txt, 00:07:02), reacquired the chain lock (holder 1e4f3b41, stage 3, acquired 00:07:59) and respawned stage 3 (new attempt a-20261218-000805-98d5b20f, sidecar pid 283700, dual-pid record, state=starting). The 429 is an external provider-quota event, not a product regression and not a chain-introduced defect. Zero product-code change, zero git write, zero deletion in the recovery.",
+    "C52 stage2 artifact correction (registered by session 62702c27 after its own attempt was closed; the artifact file may no longer be edited per AGENT-RELAY 15.1): stage-2-c52-inventory.md section 3 contains a forward-looking clause claiming ring 1's link stayed alive until chain unwind, therefore lead time was 'much more than 11 minutes'. That clause is FALSIFIED. Ring 1 sidecar 246952 and driver 249028 were already dead by about 00:06 on 2026-12-18, so the proven lower bound of the release-before-exit lead time is minutes (release at 23:19:44, link observed still running at 23:2x), not the whole chain duration. The judgement itself (B2 releases the stage while the link is still alive) stands and is unaffected. Stage 4 (and the final verdict table) must use the minutes-scale lead time and must not repeat the unwind-scale claim. Chain state at this note: status=running current_stage=3 max_stages=4 stages 1 done / 2 done / 3 pending, notes 3->4, blocked_on empty, ledger sha256 03E2EE0BBB045071A49B9D172C185D1A35F02C51A86543D7E930289F92AA2594.",
+    "C52 stage3 ring-2 (session 1e4f3b41, attempt a-20261218-000805-98d5b20f) died at ~00:43 on 2026-12-18 with NO SPAWN_EXIT marker in its driver output: the whole tree (driver pwsh 212696 + sidecar 283700 + L1 GUI runner 372804) was killed from the top, because the chain had been launched as a background task of the cc-haha desktop session and that session/app went away (the machine later rebooted at 2026-12-18 08:15:53). Root cause of the failure is the launch topology, not the chain logic and not a provider quota: the chain tree must not be a child of the desktop session. That ring produced no stage-3 deliverable. Recovery: the attempt is provably dead (inflight-check reason=runtime_and_driver_processes_gone), the chain lock was released, stage 3 was rebound to a fresh uuid 53b06793-14e7-4070-b972-fdc58c00ec99 (this patch), the prompt header was rewritten to that uuid, the lock was reacquired (holder 53b06793, stage 3) and stage 3 was respawned DETACHED through a one-shot Windows scheduled task so the chain tree survives the exit of the desktop session and of the desktop app. Side observation for stage 3: the wiring check is currently GREEN (action=ok checks=12), so OPEN-1 (the 0f315e1 render_mismatch) does not reproduce anymore.",
+    "C52 stage3 done (attempt a-20261218-084201-8400bcf8, session 53b06793; dual pid 134328 sidecar + 134140 driver, both alive). X5 gate four tables GREEN: guard PASS 46/46, capture PASS 237/0, ps-decode PASS 35/0, wiring WIRING_CHECK action=ok checks=12. X6 PARTIAL: three-item equivalence HOLDS exactly (112 suites / assertion total 3512 / 5 SKIP = chain-start snapshot), but the second clause (every FAIL attributable to provider monthly quota) does NOT hold: 26 FAILs across 6 suites = 10 quota-type with 429 hard evidence (agent-guard-e2e 5 + agent-two-stage-e2e 5; aliyun-maas/qwen3.8-max token-plan quota exhausted, reset 12-26 16:00:00 UTC = 2026-12-27 00:00 +08:00), 1 suspected-quota but NOT proven (phase97-e2e: bot=\"\" empty reply, no 429 text in its log), and 15 non-quota FAILs in 3 NEW red suites (phase3m-e2e 6 + phase3o-e2e 8 + phase3t-e2e 1). Those 3 suites were green in the last pre-chain full run and this chain changed zero product code, so they are chain-external (hypothesis only: fixture self-seeding dates + UI trend relative-time window; NOT proven) and are registered as chain-external open items; ring 4 must NOT declare X6 green and should append blocked_on + set_status=blocked unless a human rules otherwise. Ring-2 cross-check: inflight-check -Stage 2 = none (exit 0) but pids 401296/383532 died in the 2026-12-18 08:15:53 reboot, so that live-process form cannot be re-taken here (ring 2's own artifact holds the original proof). Chain-external open item still open: start-relay.ps1:874 lacks the leading space before '(the driver reads' => the next CLI chain started by the launcher renders a broken prompt and its wiring will be red; the green here only proves prompt file == relay-runtime.json. Zero product code change, zero git writes, zero deletions.",
+    "C52 stage4 done (session 15842f1a, attempt a-20261218-095103-102c2b2b, stage 4, dual pid 516696 sidecar + 501192 driver). Verdict table: X1 ok (probe attempt a-20261217-230528-9cee1357 on stage 2 alive while first-link claim of stage 1 landed as a-20261217-230801-30d3d31c, no refusal record); X2 ok (inflight-check -Stage 2 => SPAWN_REFUSED reason=stage_already_spawned exit 5); X3a ok (B2 self-close sentence verbatim in next-relay-prompt.txt, re-verified 1 hit); X3b ok (all four rings recorded pid>0 and driver_pid>0; ring 3 released stage 3 at 09:50:50 while its driver 134140 and sidecar 134328 were still alive at 09:53; lead time is minutes-scale only, the unwind-scale claim stays falsified); X4 ok for probe cleanup and in-flight zero (stage 1/2/3 = none, stage 4 released after this ring closed its own attempt); the 'chain related processes = 0' sub-item can only be sampled after the whole chain unwinds, which happens after this link exits, so it is honestly left unsampled; X5 ok (guard 46/46, capture 237/0, ps-decode 35/0, wiring action=ok checks=12); X6 PARTIAL (three-item equivalence holds exactly: 112 suites / 3512 assertions / 5 SKIP, but 15 of 26 FAILs are not provider-quota reds - phase3m-e2e 6, phase3o-e2e 8, phase3t-e2e 1 - three newly red suites, mechanism unproven, chain-external write set); X7 ok (zero tracked modifications, zero git writes inside the chain, the only two commits after the chain window are chain-external 0f315e1 and 01b521d both at 2026-12-17 22:30). Terminal state is blocked, not done: X6 second clause is not met, so no green is claimed; three open items are registered as blocked_on (three newly red non-quota suites; start-relay.ps1:874 missing the leading space so the next CLI chain wiring will be red; phase97-e2e 1 unevidenced suspected quota red to be rechecked after the 2026-12-27 00:00 +08:00 quota reset). This is the last stage, so no next link is started, next_session_id is cleared and the lock is released. Zero product code change, zero git write, zero deletion."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-c52-inventory.md",
+    "docs\\relay\\stage-4-c52-inventory.md"
+  ],
+  "blocked_on": [
+    "X6 second clause not met: 15 non-quota FAILs in 3 newly red suites (phase3m-e2e 6, phase3o-e2e 8, phase3t-e2e 1); mechanism unproven (hypothesis: fixture self-seeding dates + UI trend relative-time window); fix needs test/fixture or host window changes => chain-external write set; human ruling required (C50 precedent would allow closing it as chain-external pre-existing reds if the human records the ruling source and time in the ledger notes)",
+    "start-relay.ps1:874 lost the leading space before the driver parenthetical => every CLI chain started by the launcher renders a broken prompt line and its wiring check will be red; docs/relay/*.ps1 is on the protected list so the chain may not fix it; needs a human write-set waiver (or change tools/relay-wiring-check.cjs:51 PROMPT_MARKER_END)",
+    "phase97-e2e.cjs has 1 FAIL that looks quota-shaped but is NOT evidenced (no 429 text in its log); aliyun-maas/qwen3.8-max monthly quota resets 2026-12-27 00:00 +08:00 => rerun the full L1 after that window to convert X6 into a literal verdict and to see whether the three newly red suites heal on their own"
+  ],
+  "status": "blocked",
+  "current_stage": 5,
+  "next_session_id": "",
+  "updated_at": "2026-12-18T09:56:06.3652835+08:00"
+}

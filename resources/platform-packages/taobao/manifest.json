@@ -4,7 +4,7 @@
   "displayName": "淘宝/天猫",
   "version": "0.1.0",
   "platform": "taobao-family",
-  "description": "淘宝/天猫店铺后台操作技能包（ecclaw 示例实现，协议对齐 dabi platform-packages）",
+  "description": "淘宝/天猫店铺后台操作技能包（ecclaw 示例实现，协议对齐 dabi platform-packages；E3 增补数据采集能力）",
   "sites": ["taobao", "tmall"],
   "match": ["taobao.com", "*.taobao.com", "tmall.com", "*.tmall.com"],
   "matchPriority": 10,
@@ -16,7 +16,7 @@
       "path": "detail",
       "type": "product",
       "docs": "docs/tx/taobao/product-detail.md",
-      "actions": ["taobao.product.exportSkuList", "taobao.product.prepareExport"],
+      "actions": ["taobao.product.exportSkuList", "taobao.product.prepareExport", "taobao.product.collectSku"],
       "automationActions": ["taobao.product.prepareExport"]
     },
     {
@@ -24,7 +24,7 @@
       "path": "search",
       "type": "search",
       "docs": "docs/tx/taobao/search-results.md",
-      "actions": ["taobao.search.collectItems", "taobao.search.prepareCollection"],
+      "actions": ["taobao.search.collectItems", "taobao.search.prepareCollection", "taobao.search.collectSalesTop"],
       "automationActions": ["taobao.search.prepareCollection"]
     },
     {
@@ -34,6 +34,22 @@
       "docs": "docs/tx/taobao/shop.md",
       "actions": ["taobao.shop.listProducts", "taobao.shop.prepareListing"],
       "automationActions": ["taobao.shop.prepareListing"]
+    },
+    {
+      "id": "builtin:taobao-sycm",
+      "path": "sycm",
+      "type": "sycm",
+      "docs": "docs/tx/taobao/sycm.md",
+      "actions": ["taobao.sycm.collectKeywords", "taobao.sycm.collectMarketRank", "taobao.sycm.prepareCollect"],
+      "automationActions": ["taobao.sycm.prepareCollect"]
+    },
+    {
+      "id": "builtin:taobao-reference-detail",
+      "path": "reference-detail",
+      "type": "reference",
+      "docs": "docs/tx/taobao/reference-detail.md",
+      "actions": ["taobao.referenceDetail.capture", "taobao.referenceDetail.prepare"],
+      "automationActions": ["taobao.referenceDetail.prepare"]
     }
   ]
 }

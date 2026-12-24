@@ -1,0 +1,1 @@
+Input image 1 is the current PRODUCT_IMAGE. Input image 2 is the temporary provider canvas carrying the IMMUTABLE_SKU_TEMPLATE inside providerCanvas.viewport.

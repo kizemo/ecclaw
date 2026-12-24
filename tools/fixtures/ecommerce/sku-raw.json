@@ -1,0 +1,34 @@
+{
+  "item": {
+    "itemId": "7001",
+    "title": "示范保温杯 316L",
+    "url": "https://item.taobao.com/item.htm?id=7001"
+  },
+  "itemId": "7001",
+  "title": "示范保温杯 316L",
+  "url": "https://item.taobao.com/item.htm?id=7001",
+  "axes": [
+    {
+      "axisId": "pid_color",
+      "name": "颜色",
+      "values": [
+        { "valueId": "c1", "name": "雪山白", "image": "https://img.alicdn.com/c1.jpg" },
+        { "valueId": "c2", "name": "曜石黑" }
+      ]
+    },
+    {
+      "axisId": "pid_size",
+      "name": "容量",
+      "values": [
+        { "valueId": "s1", "name": "500ml" },
+        { "valueId": "s2", "name": "750ml" }
+      ]
+    }
+  ],
+  "variants": [
+    { "sourceSkuId": "501", "axisValues": { "pid_color": "c1", "pid_size": "s1" }, "price": "59.9", "stock": 120, "image": "https://img.alicdn.com/s1.jpg" },
+    { "sourceSkuId": "502", "axisValues": { "pid_color": "c1", "pid_size": "s2" }, "price": "69.9", "stock": 80, "image": "https://img.alicdn.com/s2.jpg" },
+    { "sourceSkuId": "503", "axisValues": { "pid_color": "c2", "pid_size": "s1" }, "price": "59.9", "stock": 60, "image": "https://img.alicdn.com/s3.jpg" },
+    { "sourceSkuId": "504", "axisValues": { "pid_color": "c2", "pid_size": "s2" }, "price": "69.9", "stock": 40, "image": "https://img.alicdn.com/s4.jpg" }
+  ]
+}

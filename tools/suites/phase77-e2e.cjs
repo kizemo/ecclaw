@@ -163,8 +163,11 @@ async function main() {
     };
   })()`)
   check('常规页有「默认工作区」真控件', general.hasCtl)
-  check('默认工作区是 8 个业务视图（不含设置）',
-    general.options.length === 8 && !general.options.includes('settings'),
+  // C64（自动化脚本界面）：业务视图多了 'automation' ⇒ 8 → 9。
+  // E6a（电商工具箱）：业务视图多了 'ecommerce' ⇒ 9 → 10。
+  // 沿用第一百四十一阶段先例：项数随产品增长而变 ⇒ **只改断言，不回退产品**。
+  check('默认工作区是 10 个业务视图（不含设置）',
+    general.options.length === 10 && !general.options.includes('settings') && general.options.includes('ecommerce'),
     general.options.join(','))
 
 

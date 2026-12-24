@@ -1,0 +1,63 @@
+{
+  "contract": "CREATIVE_TOOLS_V1",
+  "version": "CREATIVE_TOOLS_V1",
+  "data": {
+    "version": "CREATIVE_TOOLS_V1",
+    "route": "creative-tools",
+    "ratios": [
+      "1:1",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "9:16",
+      "16:9",
+      "21:9",
+      "4:1",
+      "1:4",
+      "8:1",
+      "1:8"
+    ],
+    "languages": [
+      "无文字纯视觉",
+      "中文简体",
+      "中文繁体",
+      "英语",
+      "日语",
+      "韩语",
+      "德语",
+      "荷兰语",
+      "法语",
+      "意大利语",
+      "阿拉伯语",
+      "俄语",
+      "泰语",
+      "印尼语",
+      "越南语",
+      "马来语",
+      "西班牙语",
+      "墨西哥西班牙语",
+      "葡萄牙语",
+      "巴西葡萄牙语",
+      "罗马尼亚语"
+    ],
+    "toolLabels": {
+      "clothing": "服装",
+      "buyer": "买家秀",
+      "refinement": "产品精修",
+      "model": "模特素材",
+      "scene": "场景素材"
+    },
+    "negative": "换款、混入其他SKU、改色号、改变商品部件数量、虚构不可见结构、虚构性能或认证、无依据的价格和促销、参考模特服装替换商品、场景图商品替换商品原图、拼图、新增水印"
+  },
+  "source": {
+    "project": "shaozhuang-ai v2.3.14",
+    "file": "labs/image-prompt-lab/creative-tools-contract.js",
+    "sha256": "1767e42315b149b76f43f63fc088804dd0342dd8df7986bb8e83717f03086640",
+    "extraction": "require() of UMD module (data-only export surface) + AST literal extraction of internal `NEGATIVE` string",
+    "dataKeyCount": 6,
+    "note": "copied with developer permission (user-confirmed 2026-12-22)"
+  }
+}

@@ -42,6 +42,21 @@ docs/relay/.spawn-inflight.json
 # tsc side-emit 产物落在源码目录（真源是同名 .ts，不入库）
 electron/shared/*.js
 
+# 证据目录（E8 硬要求：证据产物一律不入库；仓库根 reports/ 实测 252 文件 / 397MB）
+# 必须锚定到仓库根写成 /reports/：裸 reports/ 会匹配任意层级的同名目录，
+# 实测会把 electron/main/ecommerce/reports/（E9 报告工作台主进程）
+# 与 resources/ecommerce/reports/（E9 报告核心）两个生产代码目录一起挡掉，
+# 导致它们从 git status 消失、逐文件提交时被静默跳过。E8 自查发现并已修正。
+/reports/
+
+# 电商 OCR 生产运行时反向忽略
+# resources/ecommerce/vendor/ocr/node/node_modules/ 是 E5 交付的上游正版 tesseract.js
+# 离线引擎（主进程 electron/main/ecommerce/creative-panel.ts 直接 require 它），
+# 通用 node_modules/ 规则会把它连同依赖树一起排除；来源与 sha256 登记在
+# resources/ecommerce/vendor/ocr/PROVENANCE.json，故显式反忽略，保证可入库。
+!resources/ecommerce/vendor/ocr/node/node_modules/
+!resources/ecommerce/vendor/ocr/node/node_modules/**
+
 # 编辑器 / 系统
 .vscode/
 .idea/

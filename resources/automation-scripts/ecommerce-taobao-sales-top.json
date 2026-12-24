@@ -1,0 +1,49 @@
+{
+  "id": "ecommerce-taobao-sales-top",
+  "platform": "taobao",
+  "name": "淘宝销量Top 采集",
+  "description": "在淘宝搜索页等待渲染、拦截登录/安全验证态，并把当前页商品行整理为 Markdown 存入 ecclaw 文件库。销量Top 上限 300 与广告过滤由平台包动作 taobao.search.collectSalesTop 承担，本脚本只做薄编排。",
+  "startUrl": "{{url}}",
+  "variables": [
+    { "key": "url", "label": "淘宝搜索页地址", "type": "url", "required": true, "placeholder": "https://s.taobao.com/search?q=..." },
+    { "key": "exportDir", "label": "导出目录提示", "type": "text", "required": false, "placeholder": "ecommerce-sales-top" }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "description": "等待商品列表渲染",
+      "duration": [800, 1600]
+    },
+    {
+      "action": "assertPageState",
+      "description": "遇到登录或安全验证立即停止",
+      "timeout": 3000,
+      "params": {
+        "failWhen": [
+          { "type": "text", "value": "请登录" },
+          { "type": "text", "value": "安全验证" },
+          { "type": "text", "value": "验证码" }
+        ],
+        "errorMessage": "页面要求登录或安全验证，采集已停止（请手动处理后重试；已采数据保留）"
+      }
+    },
+    {
+      "action": "execute",
+      "description": "读取当前页商品行快照",
+      "params": {
+        "saveAs": "salesTopSnapshot",
+        "fn": "(ctx) => {\n  const page = (ctx && ctx.page) || {};\n  const clean = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  const tableRows = Array.from(document.querySelectorAll('table tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => clean(td.textContent)));\n  const cards = Array.from(document.querySelectorAll('[class*=Item], [class*=item], [class*=Card], [class*=card], [data-item-id]'));\n  const seen = {};\n  const rows = [];\n  for (const el of cards) {\n    const text = clean(el.textContent);\n    if (!text || text.length > 400 || seen[text]) continue;\n    seen[text] = true;\n    const priceEl = el.querySelector('[class*=price], [class*=Price]');\n    const salesEl = el.querySelector('[class*=sale], [class*=Sale], [class*=trade], [class*=Trade]');\n    rows.push([String(rows.length + 1), text.slice(0, 160), clean(priceEl ? priceEl.textContent : ''), clean(salesEl ? salesEl.textContent : '')]);\n    if (rows.length >= 60) break;\n  }\n  const lines = [];\n  if (tableRows.length) {\n    for (const r of tableRows) if (r.some((c) => c)) lines.push(r.join(' | '));\n  } else {\n    lines.push(['排名', '商品名称', '价格', '销量'].join(' | '));\n    for (const r of rows) lines.push(r.join(' | '));\n  }\n  const contentText = lines.join('\\n') || '（当前页未找到商品行；请确认搜索结果已加载）';\n  return { title: clean(page.title) || '淘宝销量Top 采集', url: String(page.url || ''), rowCount: tableRows.length || rows.length, contentText, pageReady: tableRows.length > 0 || rows.length > 0 };\n}"
+      }
+    },
+    {
+      "action": "saveMarkdown",
+      "description": "把商品行快照写入文件库",
+      "params": {
+        "inputFrom": "salesTopSnapshot",
+        "destDir": "{{exportDir}}",
+        "defaultDir": "ecommerce-sales-top",
+        "saveAs": "savedMarkdown"
+      }
+    }
+  ]
+}

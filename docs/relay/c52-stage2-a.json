@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "C52 stage 2: B2 end-to-end (dual pid + release-before-exit timing table + ring 1 lead-time recheck)",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-2-c52-inventory.md",
+    "acceptance": "X3b: this link's attempt a-20261217-231955-6607507e records dual pid (runtime pid 401296 > 0 and driver_pid 383532 > 0, both alive) and stage 2 is released while this link is still alive; ring 1 lead time re-verified with live processes (ring 1 driver 249028 and sidecar 246952 still running after its attempt closed at 23:19:44); ring 1 wiring render_mismatch sampled once and attributed to chain-external commit 0f315e1"
+  }
+}

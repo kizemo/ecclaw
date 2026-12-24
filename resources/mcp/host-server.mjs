@@ -246,8 +246,9 @@ const TOOLS = [
   {
     name: 'ecclaw_list_capabilities',
     description:
-      '列出 ecclaw 已安装平台包及其能力目录（包 id、页面 id、动作能力 id、数据查询 id、观察器 id）。' +
-      '调用任何执行类工具前先查这里确认包 id 与能力 id。',
+      '列出 ecclaw 已安装平台包及其能力目录（包 id、页面 id、动作能力 id、数据查询 id、观察器 id），' +
+      '同时返回可用自动化脚本 automationScripts（脚本 id、变量、步骤数）。' +
+      '调用任何执行类工具前先查这里确认包 id、能力 id 或脚本 id。',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
@@ -273,17 +274,20 @@ const TOOLS = [
   {
     name: 'ecclaw_run_action',
     description:
-      '执行平台包的页面动作能力（capability id）。可先调 ecclaw_list_capabilities 拿到动作 id。' +
-      'payload 为动作参数对象（JSON）。',
+      '执行平台包的页面动作能力（capability id）——需传 packageId 与 capability；' +
+      '或执行一条自动化脚本——只传 scriptId（配 variables），无须 packageId/capability。' +
+      '可先调 ecclaw_list_capabilities 拿到动作 id 或脚本 id。payload / variables 均为 JSON 对象。',
     inputSchema: {
       type: 'object',
       properties: {
-        packageId: { type: 'string', description: '平台包 id' },
-        capability: { type: 'string', description: '动作能力 id' },
+        packageId: { type: 'string', description: '平台包 id（动作模式必填）' },
+        capability: { type: 'string', description: '动作能力 id（动作模式必填）' },
         payload: { type: 'object', description: '动作参数（JSON 对象，可空）' },
-        url: { type: 'string', description: '可选：执行前先打开的 URL' }
+        scriptId: { type: 'string', description: '自动化脚本 id（脚本模式必填；传了它就不需要 packageId/capability）' },
+        variables: { type: 'object', description: '自动化脚本变量（JSON 对象，可空）' },
+        url: { type: 'string', description: '可选：执行前先打开的 URL（动作模式）或作脚本 url 变量兜底' }
       },
-      required: ['packageId', 'capability'],
+      required: [],
       additionalProperties: false
     }
   },
@@ -724,13 +728,23 @@ async function runTool(name, args) {
       return callBridge('open', { url: String(pick(a, 'url') ?? '') })
     case 'ecclaw_read_dom':
       return callBridge('read-dom', { url: String(pick(a, 'url') ?? '') })
-    case 'ecclaw_run_action':
+    case 'ecclaw_run_action': {
+      const scriptId = pick(a, 'scriptId')
+      if (typeof scriptId === 'string' && scriptId.trim()) {
+        const vars = pick(a, 'variables')
+        return callBridge('automation-run', {
+          scriptId: scriptId.trim(),
+          variables: vars && typeof vars === 'object' && !Array.isArray(vars) ? vars : {},
+          url: pick(a, 'url')
+        })
+      }
       return callBridge('action', {
         packageId: String(pick(a, 'packageId') ?? ''),
         capability: String(pick(a, 'capability') ?? ''),
         payload: pick(a, 'payload') ?? {},
         url: pick(a, 'url')
       })
+    }
     case 'ecclaw_run_data_query':
       return callBridge('data-query', {
         packageId: String(pick(a, 'packageId') ?? ''),

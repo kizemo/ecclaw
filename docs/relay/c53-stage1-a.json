@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C53 stage 1: per-red attribution for phase3m-e2e / phase3o-e2e / phase3t-e2e (15 reds) + Y1 launcher-render proof, zero product change",
+    "status": "pending",
+    "session_id": "61ecb8a2-43c6-452e-9d6b-813db5e7c748",
+    "deliverable": "docs/relay/stage-1-c53-inventory.md",
+    "write_set": [
+      "docs/relay/stage-1-c53-inventory.md",
+      "docs/relay/c53-stage1-a.json",
+      "docs/relay/c53-stage1-b.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y2 per-red attribution table for all 15 reds of the three suites (phase3m-e2e 6, phase3o-e2e 8, phase3t-e2e 1), each row carrying the assertion text, the observed FAIL detail, the attribution class and the evidence path; every red classified as assertion fragility, product defect, fixture defect or quota-type red; two C52 hypotheses explicitly refuted with evidence (fixture date bomb: self-seeding fixture anchor = today minus 30 days, MCP side day buckets / peak / +66.7 percent assertions all PASS, host-events dir probe shows __p3m_trend__ packages split per day and non-interfering; UI relative time window: no such filter exists in code, scanDiskEvents filters only by sinceSeq/untilSeq/sinceAt/untilAt/packageId/pageId/kind, summarizeHostEvents adds no window, IPC at electron/main/index.ts:702 only forwards the filter, renderer HostEvents.tsx:442 doSummary passes packageId plus bucket); mechanism nailed at code level with a measured number (host-events dir probe: 45 files, 43 gz, 13228 lines, 12751 events, 33 data days 2026-11-02..2026-12-18, full disk scan 3116 ms, kinds observe 5723 approval 3421 page 3607) against the fixed wait windows (phase3m sleep 1800 ms at tools/suites/phase3m-e2e.cjs lines ~439-466 and ~469-484, phase3o setTimeout 2200 ms at tools/suites/phase3o-e2e.cjs lines ~331-353) so both windows are shorter than the scan; decisive counter-evidence recorded (phase3m red 6 detail already shows the correct final render: daily, 3 points, peak 2026-11-20 08:00:00 (5), last bucket +66.7 percent, while the MCP side of the same summary passes with a 90 s budget); phase3t B2 nailed as truncated sampling (replayHostEvents keeps the seq-smallest first N, page events total 3607 > limit 2000, so after[after.length-1] is an old event, evidenced by FAIL detail url http://127.0.0.1:8897/sess while the suite opened http://127.0.0.1:8898/demo, and by the fact that the same file already fixed B1 at lines 201-204 with the ecclaw_events_since seq delta); Y1 proven (node tools/relay-wiring-check.cjs returns WIRING_CHECK action=ok checks=12, the prompt carries the (the driver reads marker exactly once with the leading space rendered by the fixed launcher at docs/relay/start-relay.ps1:874, and prompt lines 1-4 and 6-7 and 29 hold RELAY_STAGE=1, RELAY_LINK=relay-01of04, RELAY_ARTIFACT=docs/relay/stage-1-c53-inventory.md, RELAY_SESSION_ID=61ecb8a2-43c6-452e-9d6b-813db5e7c748, link relay-01of04, You are relay stage 1 of an unattended relay chain, this link is relay-01of04 and the next one is relay-02of04-<short stage name> [1218-1038]); fix direction handed to stage 2 must widen the wait or change the sampling only, with zero assertion added or removed so the assertion total stays 3512; zero product code change, zero git write, zero file deletion, chain specific artifact name only."
+  }
+}

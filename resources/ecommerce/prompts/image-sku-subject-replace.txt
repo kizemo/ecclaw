@@ -1,0 +1,6 @@
+STRICT SKU SUBJECT REPLACEMENT CONTRACT:
+Input image 1 is the immutable SKU base. Input image 2 is the replacement product subject.
+Replace only the original product subject in input image 1 with input image 2, matching the original subject footprint, position, scale, angle, perspective, crop boundary, occlusion, contact shadow, reflections, and integration.
+Input image 2 supplies product identity only. Never copy any background, external measurement lines, external dimension numbers, explanatory copy, or watermarks that sit outside its product subject. Authentic logos, labels, or structural nameplates physically printed on the product are part of product identity and must remain faithful.
+Preserve every other base-image detail unchanged: canvas, crop, layout, background, text, typography, numbers, logos, badges, decorations, props, lighting, colors, textures, and all non-subject pixels/semantics.
+Do not add, remove, rewrite, translate, restyle, or regenerate any visible copy. Never generate an SKU number, SKU badge, attribute badge, title panel, or new prop.

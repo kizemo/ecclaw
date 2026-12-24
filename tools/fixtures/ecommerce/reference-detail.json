@@ -1,0 +1,25 @@
+{
+  "item": {
+    "itemId": "7001",
+    "title": "示范保温杯 316L",
+    "price": "59.9",
+    "shopName": "示范旗舰店"
+  },
+  "blocks": [
+    { "type": "text", "role": "hero", "text": "24 小时长效保温" },
+    { "type": "image", "role": "hero", "url": "https://img.alicdn.com/hero.jpg" },
+    { "type": "text", "role": "benefit", "text": "316L 不锈钢内胆" },
+    { "type": "image_text", "role": "detail", "text": "双层真空结构", "assetUrls": ["https://img.alicdn.com/d1.jpg", "https://img.alicdn.com/d2.jpg"] },
+    { "type": "text", "role": "spec", "text": "容量 500ml" }
+  ],
+  "assets": [
+    { "url": "https://img.alicdn.com/spec.jpg", "role": "spec" },
+    { "url": "https://example.com/login?token=SECRET", "role": "unknown" }
+  ],
+  "payload": {
+    "attributes": [
+      { "name": "材质", "value": "316不锈钢" },
+      { "name": "loginToken", "value": "xxx" }
+    ]
+  }
+}

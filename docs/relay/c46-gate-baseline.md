@@ -170,3 +170,1069 @@ C46 环 4（`relay-04of04`）在 `phase189` 登记进 `SELF` 后，对 §一 全
 - 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **134/134 PASS**；`pnpm typecheck` RC=0。
 - 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（全量 L1 与门禁四表属环 4）。
 
+## 十四、C62 自动化脚本引擎新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（新）· `resources/automation-scripts/web-article.json`（新）· `electron/main/paths.ts`（`bundledAutomationScriptsDir` / `localAutomationScriptsDir`）· `electron/main/platform-actions.ts`（`rpcAutomation` · runner `msg.type==='automation'` 分支 · `runAutomationScriptById`）· `electron/main/host-service.ts`（`hostListAutomationScripts` / `hostRunAutomationScript`）· `electron/main/host-bridge.ts`（capabilities 增 `automationScripts` · `automation-run` op）· `resources/mcp/host-server.mjs`（`ecclaw_run_action` 双模式：`scriptId`+`variables`，`required: []`）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件。零 git 写 · 零新增依赖 · 宿主 MCP 工具数仍 27 · 零新增 MCP server · 未改 `mcp-bridge.ts`。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 134 / 0 | **169 / 0** | **+35** | C62 自动化脚本引擎（C60 能力① 最小闭环）：脚本目录加载器（内置 + 本地目录、非法脚本隔离进 `issues` 不阻塞合法脚本）、变量必填/默认值与 `{{模板}}` 替换、步骤 DSL 执行器（`wait` 延迟区间、`assertPageState` 通过/命中拦截文案后消失仍通过/超时报错 三态、`execute` 经 `host.eval` 提取并按 `saveAs` 存输出、`saveMarkdown` 经 `host.runOp('save-markdown')` 落文件库且 `inputFrom` 取上一步输出）、`fnFile` 安全边界、内置 `web-article.json` 全链路（夹具页 → 4 步 → 文件库落盘，核对写入文件正文含标题与正文）、步骤执行器以宿主对象为 `this` 调用 `host.eval`/`host.runOp` 不丢绑定（回归断言）、源码级接线（`paths.ts` 两个目录函数 · `platform-actions.ts` `rpcAutomation` 与 `automation` 分支与 `runAutomationScript` 不再走 `unsupported` · `host-service.ts` 列表/执行导出 · `host-bridge.ts` capabilities 与 `automation-run` · `host-server.mjs` `ecclaw_run_action` 双模式）、MCP 工具数实测仍 27 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **169/169 PASS**；`node electron/main/platform-package/site-match.selftest.mjs` 实测 **67/67 PASS**；`pnpm typecheck` RC=0。
+- 构建与真机端到端（补充证据，非套件）：`npx electron-vite build` 成功（日志 `C:\Temp\ecclaw-verify\c62-e2e\build.log`）；沙箱实例（CDP 9248）经 `resources/mcp/host-server.mjs` 实测：`tools/list` = 27、`ecclaw_list_capabilities` 返回 `automationScripts:['web-article']`、`ecclaw_run_action {scriptId:'web-article', variables:{url}}` 4 步全过并落盘 `C:\Temp\ecclaw-verify\c62-e2e\userdata\openclaw\.openclaw\file-library\files\C62 自动化测试文章.md`（180 B，正文与夹具页一致）、未知脚本返回「未找到自动化脚本：no-such-script」（报告 `C:\Temp\ecclaw-verify\c62-e2e\automation-report.json`）。
+- 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（单文件 TS 回退 + 既有自测加断言 + 沙箱 e2e，不触发 L1 强制条件）。
+
+## 十五、C63 自动化脚本动作面（click / scroll / waitForNavigation）新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（`waitForNavigation` 改**轮询式落地判定**：`urlIncludes` + `settleMs` + `timeoutMs`；新增 `AUTOMATION_NAVIGATION_TIMEOUT` 错误码；`click`/`scroll` 仍走宿主 `runOp`）· `electron/main/paths.ts`（`localAutomationScriptsDir()` 访问时惰性建目录，用户有地方放脚本）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· `docs/automation-scripts.md`（新，用户向脚本文档）· `docs/templates/automation-script.sample.json`（新，可复制的本地脚本样例）· 本文件。零 git 写 · 零新增依赖 · 宿主 MCP 工具数仍 27 · 零新增 MCP server · 未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`（⇒ 不触发 L1 强制条件）。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 169 / 0 | **181 / 0** | **+12** | C63 动作面：动作白名单恒为 7 个（`wait`/`click`/`scroll`/`waitForNavigation`/`execute`/`assertPageState`/`saveMarkdown`）；`click` 步骤把 `target.selector` 的 `{{变量}}` 渲染后交给宿主 `click`，并透传动作名/`options`/`source`/超时；`click`/`scroll` 步骤以宿主对象为 `this` 调用 `runOp`（不丢绑定）；`scroll` 按 `deltaY` 映射、`selector` 包成 `target.target`；`click` 缺 target ⇒ `AUTOMATION_STEP_INVALID`；宿主缺 `runOp` ⇒ `AUTOMATION_HOST_MISSING`；`waitForNavigation` 命中 `urlIncludes` 且等到 URL 稳定（`settleMs` 生效，未稳定不提前返回）；不给 `urlIncludes` 时按 URL 稳定判定；未命中 ⇒ `AUTOMATION_NAVIGATION_TIMEOUT`（错误文案含「URL 未包含」） |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+- 新增断言计数来源：`node electron/main/platform-package/taobao-package.selftest.mjs` 实测 **181/181 PASS**；`node electron/main/platform-package/site-match.selftest.mjs` 实测 **67/67 PASS**；`pnpm typecheck` RC=0；`npx electron-vite build` 成功。
+- 真机（沙箱）端到端（补充证据，非套件）：CDP 9251、隔离 profile `C:\Temp\ecclaw-verify\c63-e2e\userdata`（预置 `ecclaw-settings.json` 的 `hostWriteGuard=allow`），经 `resources/mcp/host-server.mjs` 实测：`tools/list` = **27**；`ecclaw_list_capabilities` 返回 `automationScripts = ['local-click-nav','web-article']`（**前者来自用户可写本地目录 `<userData>/automation-scripts`，后者来自内置目录**）；`ecclaw_run_action {scriptId:'local-click-nav', variables:{url}}` 六步全过 `wait>click>waitForNavigation>assertPageState>execute>saveMarkdown`，`waitForNavigation` 落地 URL = `http://127.0.0.1:9363/page2`，产出落文件库 `C:\Temp\ecclaw-verify\c63-e2e\userdata\openclaw\.openclaw\file-library\files\C63 落地页标题.md`（204 B，已回读正文含标题与「这是 C63 点击跳转后的正文内容…」）。报告 `C:\Temp\ecclaw-verify\c63-e2e\report.json`；沙箱实例已停（killed 54488/65224/101704）。
+- 本项未新增套件 ⇒ 全量 L1 套件数基线（112）不变；未跑全量 L1（本轮改动集中在自动化脚本引擎一个模块 + 文档，未触共享契约）。
+
+## 十六、C64 自动化脚本界面新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/shared/types.ts`（7 个界面契约类型 + `EcclawApi.automation` 组）· `electron/main/host-service.ts`（脚本清单增 `stepList` / `origin` / `defaultValue`）· `electron/main/index.ts`（`automation:list` / `automation:run` / `automation:reveal-local-dir` 三个 IPC；界面触发走 `source='ui'`）· `electron/preload/index.ts`（`automation` 三通道）· `src/views/AutomationScripts.tsx`（新）· `src/App.tsx`（视图接线）· `src/api.ts`（类型转出）· `src/views/icons.tsx`（`IconAutomation`）· `src/styles.css`（`auto-` 样式段，零裸 hex）· `tools/suites/phase191-automation-ui-e2e.cjs`（新）· `tools/run-gui-suites.cjs`（`SELF` 表登记）· `tools/suites/phase76-e2e.cjs` / `phase77-e2e.cjs` / `phase95-e2e.cjs`（**只改计数断言**）· `electron/main/platform-package/taobao-package.selftest.mjs`（仅加断言）· 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（界面走普通 IPC，不进 MCP 工具面）· 零新增 MCP server。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 181 / 0 | **187 / 0** | **+6** | C64 界面接线：共享契约声明 `automation` 组与 7 个界面侧类型；主进程注册三个自动化脚本 IPC；界面触发的运行用 `source='ui'`（写操作不弹确认卡）；`automation:list` 同时返回本地与内置两个目录；preload 暴露 automation 三通道；脚本清单带步骤摘要/来源/默认值 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+### 全量 L1（本轮**触发**强制条件：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）
+
+| 项 | 值 |
+|---|---|
+| 跑批目录 | `C:\Temp\ecclaw-verify\runs\2026-12-21T05-39-50-597Z-173672\`（summary `gui-summary.txt`） |
+| 对比基线 | `C:\Temp\ecclaw-verify\runs\2026-12-21T00-38-54-372Z-147340\gui-summary.txt`（上轮 112 套件） |
+| 套件数 | **112 → 113**（新增 `phase191-automation-ui-e2e.cjs`） |
+| 原始计数 | **3536 PASS / 1 FAIL / 5 SKIP**（上轮 3509 PASS / 0 FAIL） |
+| 新增红点 | **1 项**：`phase77-e2e.cjs` 上轮 27/0 → 本轮 26/1（差分器判「②′ 同名数不同 ⇒ 必须单跑复核」） |
+| 红点归因与处置 | 根因 = **计数随产品增长而变**：`phase77` 断言「默认工作区是 8 个业务视图」，C64 新增 `automation` 视图 ⇒ 9 个。处置 = **只改断言，不回退产品**（沿用第一百四十一阶段先例）：断言改 9 ⇒ 单跑复核 **27/0 全绿**（`node tools/run-gui-suites.cjs phase77`） |
+| 差分口径终值 | **PASS=3537 / FAIL=0**（扣除上述新增红点后；差分器 `tools/regress-diff.cjs` 口径） |
+| 本轮新增套件实测 | `phase191-automation-ui-e2e.cjs`: **PASS=25 FAIL=0 SKIP=0**（单独跑 + 批次内跑均绿） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（phase191 登记进 `SELF` 之后实测） |
+| 构建 | `npx electron-vite build` 成功；`pnpm typecheck` RC=0 |
+
+### 只改计数断言的三处（产品不回退）
+
+| 套件 | 断言原值 | 改后 | 原因 |
+|---|---|---|---|
+| `phase76-e2e.cjs` | 活动栏 `.act` 数量 = 10 | **= 11** | 活动栏新增「脚本」入口（NAV 10 项 + 设置 = 11 个 `.act`） |
+| `phase77-e2e.cjs` | 默认工作区是 8 个业务视图 | **9 个** | `isBusinessView` 纳入 `automation` |
+| `phase95-e2e.cjs` | `C9 View 枚举仍是 10 值（未加第 11 个 view）` | **11 值（未加第 12 个 view）** | `View` 联合类型新增 `'automation'`；「不含 detached」那条继续独立守原意 |
+
+### 真机 GUI e2e（`phase191-automation-ui-e2e.cjs`，25/0/0）
+
+自带沙箱实例（CDP 9261 + 隔离 profile `C:\Temp\ecclaw-verify\phase191-userdata`）+ 自建夹具页（9262：`/page1` 的 `#go` 按钮 → `/page2`）+ 预置本地脚本 `local-ui-demo.json` 与 `ecclaw-settings.json`（`hostWriteGuard=allow`）→ 走**真实界面**：点活动栏 `act-automation` → 视图出现 → 脚本条目可见 → 变量框出现 → **必填未填被拦**（不发请求）→ 填 url → 运行 → `auto-result[data-ok=true]` → 6 步动作顺序正确（wait/click/waitForNavigation/assertPageState/execute/saveMarkdown）→ 产物条目含完整落盘路径 → 文件库新增 `.md` 且正文含「C64 落地页标题」与「这是 C64 界面脚本产出的正文内容。」。
+
+## 十七、C65 自动化脚本「界面里新建 / 编辑」新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（新增 `checkAutomationFnSource` / `checkAutomationScriptDraft` / `saveAutomationScriptFile` / `readAutomationScriptDraft`；**纯 Node ⇒ 可被自测直接 import**）· `electron/main/host-service.ts`（三个 host 函数）· `electron/main/index.ts`（三个新 IPC：`automation:validate` / `automation:read` / `automation:save`）· `electron/shared/types.ts`（`AutomationDraftCheck` / `AutomationScriptDraft` / `AutomationSaveOutcome` + `EcclawApi.automation` 增三方法）· `electron/preload/index.ts`（暴露三通道）· `src/api.ts`（类型转出）· `src/views/AutomationScriptEditor.tsx`（**新**）· `src/views/AutomationScripts.tsx`（入口接线）· `src/styles.css`（`auto-ed-*` 段）· `electron/main/platform-package/taobao-package.selftest.mjs`（**仅加断言**）· `tools/suites/phase192-automation-editor-e2e.cjs`（**新**）· `tools/run-gui-suites.cjs`（`SELF` 表登记 `phase192-automation-editor`）· `docs/automation-scripts.md` §9 · 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（走普通 IPC，不进 MCP 工具面）· 零新增 MCP server。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 187 / 0 | **210 / 0** | **+23** | C65 界面化编辑：fn 语法检查 **4** 条 · 草稿校验 **7** 条 · 保存落盘 **6** 条 · 接线源码 **6** 条 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+### 门禁（本轮实测）
+
+| 门禁 | 值 |
+|---|---|
+| 主进程自测 | `node electron/main/platform-package/taobao-package.selftest.mjs` → **210 / 210 PASS · FAIL 0** |
+| 站点匹配自测 | `node electron/main/platform-package/site-match.selftest.mjs` → **67 / 67 PASS · FAIL 0**（未改该文件） |
+| 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0** |
+| 类型检查 | `pnpm typecheck` → **RC=0** |
+| 构建 | `npx electron-vite build` 成功 → `out/renderer/assets/index-BofZXMTP.js` **1,529,610 B** |
+
+### 全量 L1（本轮**触发**强制条件：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）
+
+| 项 | 值 |
+|---|---|
+| 跑批目录 | `C:\Temp\ecclaw-verify\runs\2026-12-21T06-29-49-969Z-112644\`（summary `gui-summary.txt`，**114** 份 `gui-*.log`） |
+| 对比基线 | `C:\Temp\ecclaw-verify\runs\2026-12-21T05-39-50-597Z-173672\gui-summary.txt`（上轮 113 套件） |
+| 套件数 | **113 → 114**（新增 `phase192-automation-editor-e2e.cjs`） |
+| 原始计数 | **3597 PASS / 0 FAIL / 5 SKIP**（上轮 3536 PASS / 1 FAIL / 5 SKIP） |
+| 新增红点 | **0 项**（其中**必须单跑复核 0 项**；待单跑复核清单 0 项） |
+| 红点自愈 | **1 项**：`phase77-e2e.cjs` **26/1 → 27/0**（C64 轮已改那条计数断言，本轮全绿） |
+| 差分口径终值 | **PASS=3597 / FAIL=0**（差分器 `tools/regress-diff.cjs` 判定，**RC=0**） |
+| 跑批器健康度 | 零断言套件 **0** · 缺段 **0** · 豁免 **0** · SKIP_HEAVY **0**；SKIP **5** = phase89 1 + phase95 2 + phase96 2（与上轮等值，SKIP ≠ 回归） |
+| 本轮新增套件实测 | `phase192-automation-editor-e2e.cjs`: **PASS=60 FAIL=0 SKIP=0**（批次内实跑即绿，与单跑一致） |
+
+> 断言总数变化 = 上轮 3536 → 本轮 3597，**净 +61** = 新增套件 60 + `phase77` 红点自愈后补回 1（26 → 27）。**零新增红点、零红点恶化**。
+
+### 真机 GUI e2e（`phase192-automation-editor-e2e.cjs`，60/0/0）
+
+自带沙箱实例（CDP **9263** + 隔离 profile `C:\Temp\ecclaw-verify\phase192-userdata`）+ 本地脚本目录 `<userData>/automation-scripts`；**不跑脚本、不联网**。走**真实界面**：脚本视图点「新建脚本」⇒ 模板起步（1 变量 + 3 步）⇒ 改坏字段被校验拦下（按钮禁用）⇒ 改回后按钮解禁 ⇒ 增删变量行 / 步骤行 ⇒ 保存后**真落盘**（`<userData>/automation-scripts/<id>.json`）⇒ 再编辑**写回同一个文件** ⇒ 内置脚本只读（进 copy 模式、落本地副本）⇒ 点「取消」**不落盘**。
+
+> **首轮 7 条红的根因 = 测试竞态，不是产品缺陷**：在「加变量（空 key）」产生本地校验错误后的 **350 ms 防抖窗口内**，e2e 立刻点了保存，此时按钮仍是禁用态（`disabled={saving || errors.length > 0}`），点击被忽略 ⇒ 没落盘、编辑器没关。处置 = **改测试不改产品**：e2e 新增 `waitSaveEnabled()`（轮询等按钮解禁）并在每次保存前调用，同时新增 `editorState()` 失败取证（抓 `auto-ed-error` / `auto-ed-save-error` / 脚本 id 列表）。产品侧仅追加 `data-testid="auto-ed-save-error"`（可诊断性增强，**不改行为**）。
+
+### 只改断言 / 未改产品（登记）
+
+- 本轮**没有**新增活动栏项、**没有**新增 `View` 枚举值 ⇒ 旧套件的「活动栏项数 / View 枚举个数」断言**无需改动**（沿用第一百四十一阶段与 C64 先例）。
+- 本轮**未实现删除脚本**（删用户文件属不可逆操作，需另行拍板）⇒ 登记为开放项，不夹带实现。
+
+## 十八、C66 自动化脚本「运行历史」新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（新增 `AUTOMATION_RUN_HISTORY_LIMIT` / `AUTOMATION_RUN_TEXT_MAX` / `AUTOMATION_RUN_ERROR_MAX` / `AutomationRunHistoryEntry` / `truncateHistoryText` / `sanitizeAutomationHistoryValue` / `buildAutomationRunHistoryEntry` / `loadAutomationRunHistory` / `appendAutomationRunHistory`；**纯 Node ⇒ 可被自测直接 import**）· `electron/main/paths.ts`（新增 `automationRunsFile()`，可被 `ECCLAW_AUTOMATION_RUNS_FILE` 覆盖）· `electron/main/host-service.ts`（新增 `hostListAutomationRuns(scriptId?)`；`hostRunAutomationScript` 运行后落历史、写失败不阻塞）· `electron/main/index.ts`（新增 IPC `automation:runs`）· `electron/shared/types.ts`（`AutomationRunHistoryEntry` + `EcclawApi.automation.runs`）· `electron/preload/index.ts`（暴露 `automation.runs` 通道）· `src/api.ts`（类型转出）· `src/views/AutomationScripts.tsx`（「最近运行记录」区）· `src/styles.css`（`auto-history-*` / `auto-badge.is-ok|is-fail` 段）· `electron/main/platform-package/taobao-package.selftest.mjs`（**仅加断言**）· `tools/suites/phase191-automation-ui-e2e.cjs`（**仅加断言**）· `docs/automation-scripts.md` §10 · 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（走普通 IPC，不进 MCP 工具面）· 零新增 MCP server · **不新增 e2e 套件、不改 `tools/run-gui-suites.cjs` 表**。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 210 / 0 | **230 / 0** | **+20** | C66 运行历史：缺失读空 **2** 条 · 成功条目字段/步骤产物/截断 **4** 条 · 落盘/读回/无 tmp/失败条目 **4** 条 · 最新在前/损坏容错/损坏恢复/上限丢老/默认上限常量 **5** 条 · 接线源码（host-service / types / IPC / preload / 视图 / paths）**6** 条 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+### 门禁（本轮实测）
+
+| 门禁 | 值 |
+|---|---|
+| 主进程自测 | `node electron/main/platform-package/taobao-package.selftest.mjs` → **230 / 230 PASS · FAIL 0** |
+| 站点匹配自测 | `node electron/main/platform-package/site-match.selftest.mjs` → **67 / 67 PASS · FAIL 0**（未改该文件） |
+| 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（未改跑批器） |
+| 类型检查 | `pnpm typecheck` → **RC=0** |
+| 构建 | `npx electron-vite build` 成功 → `out/renderer/assets/index-D873CHKL.js` **1,534.98 kB** |
+| MCP 工具面 | 宿主 MCP 工具数 **27**（自测断言「C62：MCP 工具数保持 27（不新增工具）」通过） |
+
+### 真机 GUI e2e（`phase191-automation-ui-e2e.cjs`，25/0/0 → **32/0/0**）
+
+沿用已有套件（CDP 9261 + 夹具 9262 + 隔离 profile `C:\Temp\ecclaw-verify\phase191-userdata`），在第 8 段「产物文本含落盘文件路径」后追加第 9 段 C66 断言 **7** 条：历史条目 `auto-history-item[data-ok=true]` 出现 · 列表 count=1 / ok=true / scriptId=`local-ui-demo` · 条目文本含「成功」与 `6 步` · `<profile>/openclaw/.openclaw/automation-runs.json` 存在 · 文件首条 `scriptId/ok/steps=6/outputs.savedMarkdown` · 步骤动作顺序 = `EXPECTED_ACTIONS` · `location.reload()` 后重进 `act-automation` → 选脚本 → 历史仍显示（读盘持久化）。单跑 **PASS=32 FAIL=0 SKIP=0**。
+
+### 全量 L1（本轮**触发**强制条件：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）
+
+| 项 | 值 |
+|---|---|
+| 跑批目录 | `C:\Temp\ecclaw-verify\runs\2026-12-21T07-13-14-100Z-83060\`（summary `gui-summary.txt`，**114** 份 `gui-*.log`） |
+| 对比基线 | `C:\Temp\ecclaw-verify\runs\2026-12-21T06-29-49-969Z-112644\gui-summary.txt`（上轮 114 套件） |
+| 套件数 | **114 → 114**（本轮不新建套件） |
+| 原始计数 | **3604 PASS / 0 FAIL / 5 SKIP**（上轮 3597 PASS / 0 FAIL / 5 SKIP） |
+| 新增红点 | **0 项**（其中**必须单跑复核 0 项**；待单跑复核清单 0 项） |
+| 红点自愈 | **0 项** |
+| 差分口径终值 | **PASS=3604 / FAIL=0**（差分器 `tools/regress-diff.cjs` 判定，**RC=0**） |
+| 跑批器健康度 | 零断言套件 **0** · 缺段 **0** · 豁免 **0** · SKIP_HEAVY **0**；SKIP **5** = phase89 1 + phase95 2 + phase96 2（与上轮等值，SKIP ≠ 回归） |
+| 本轮新增断言实测 | `phase191-automation-ui-e2e.cjs` 批次内实跑 **PASS=32 FAIL=0 SKIP=0**（与单跑一致） |
+
+> 断言总数变化 = 上轮 3597 → 本轮 3604，**净 +7** = `phase191` C66 新增 7 条。**零新增红点、零红点恶化**。
+
+### 只改断言 / 未改产品（登记）
+
+- 本轮**没有**新增活动栏项、**没有**新增 `View` 枚举值、**没有**新建 e2e 套件 ⇒ 旧套件断言与 `tools/run-gui-suites.cjs` 表**无需改动**（套件数基线保持 **114**）。
+- 本轮**未做「清空 / 删除历史」**（删本机记录属删除范围，未获授权）⇒ 登记为开放项，不夹带实现。
+- 本轮**未实现删除脚本**（C65 开放项原样保留）。
+
+## 十九、C67 自动化脚本「删除脚本」新增断言登记（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（新增 `deleteAutomationScriptFile(rootDir, file)`，**纯 Node ⇒ 可被自测直接 import**）· `electron/main/host-service.ts`（新增 `hostDeleteAutomationScript(file)`，根固定 `paths.localAutomationScriptsDir()`）· `electron/main/index.ts`（新增 IPC `automation:delete`）· `electron/shared/types.ts`（`AutomationDeleteOutcome` + `EcclawApi.automation.delete`）· `electron/preload/index.ts`（暴露 `automation.delete`）· `src/api.ts`（类型转出）· `src/views/AutomationScripts.tsx`（删除入口 + 确认条 + 问题列表坏脚本删除）· `src/styles.css`（`auto-btn.is-danger` / `auto-confirm*` / `auto-notice` / `auto-issue-actions`）· `electron/main/platform-package/taobao-package.selftest.mjs`（**仅加断言**）· `tools/suites/phase192-automation-editor-e2e.cjs`（**仅加断言**）· `docs/automation-scripts.md` §9.5 / §9.6 · 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（走普通 IPC，不进 MCP 工具面）· 零新增 MCP server · **不新增 e2e 套件、不改 `tools/run-gui-suites.cjs` 表**。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 230 / 0 | **247 / 0** | **+17** | C67 删除脚本：真删 + 清单移除 **2** 条 · 越界 / `..` 穿越 / 非 `.json` / 空路径 / 不存在 / 写坏 JSON 可删 / 同名文件夹 / 内置路径拒绝 **8** 条 · 接线源码（host-service / types / IPC / preload / 视图本地 / 视图问题列表 / api.ts）**7** 条 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+### 门禁（本轮实测）
+
+| 门禁 | 值 |
+|---|---|
+| 主进程自测 | `node electron/main/platform-package/taobao-package.selftest.mjs` → **247 / 247 PASS · FAIL 0** |
+| 站点匹配自测 | `node electron/main/platform-package/site-match.selftest.mjs` → **67 / 67 PASS · FAIL 0**（未改该文件） |
+| 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（未改跑批器） |
+| 类型检查 | `pnpm typecheck` → **RC=0** |
+| 构建 | `npx electron-vite build` 成功 → `out/renderer/assets/index-BBFG-MNy.js` **1,540.02 kB** |
+| MCP 工具面 | 宿主 MCP 工具数 **27**（自测断言「C62：MCP 工具数保持 27（不新增工具）」通过） |
+
+### 真机 GUI e2e（`phase192-automation-editor-e2e.cjs`，60/0/0 → **78/0/0**）
+
+沿用已有套件（CDP 9263 + 隔离 profile `C:\Temp\ecclaw-verify\phase192-userdata`），在第 11 段「取消 ⇒ 不落盘」后追加第 12 段 C67 断言 **18** 条：内置脚本可查看且有编辑入口 · **内置脚本无 `auto-delete` 按钮** · 选中本地脚本显示「删除脚本」 · 点删除先弹确认条且文件仍在 · 点取消确认条消失且文件仍在 · 再点删除 → 确认 → 清单条目消失 · 文件真的删除 · 另一份本地脚本（`web-article-copy.json`）不受影响 · 「已删除」提示出现 · 写坏 `e2e-broken.json` 刷新后问题列表出现删除按钮 · 点删除弹出二次确认且文件仍在 · 确认后问题条目消失 · 坏文件被删除。单跑 **PASS=78 FAIL=0 SKIP=0**。
+
+### 全量 L1（本轮**触发**强制条件：改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）
+
+| 项 | 值 |
+|---|---|
+| 跑批目录 | `C:\Temp\ecclaw-verify\runs\2026-12-21T10-21-22-246Z-145416\`（summary `gui-summary.txt`，**114** 份 `gui-*.log`） |
+| 对比基线 | `C:\Temp\ecclaw-verify\runs\2026-12-21T07-13-14-100Z-83060\gui-summary.txt`（上轮 114 套件） |
+| 套件数 | **114 → 114**（本轮不新建套件） |
+| 原始计数 | **3622 PASS / 0 FAIL / 5 SKIP**（上轮 3604 PASS / 0 FAIL / 5 SKIP） |
+| 新增红点 | **0 项**（其中**必须单跑复核 0 项**；待单跑复核清单 0 项） |
+| 红点自愈 | **0 项** |
+| 差分口径终值 | **PASS=3622 / FAIL=0**（差分器 `tools/regress-diff.cjs` 判定，**RC=0**） |
+| 跑批器健康度 | 零断言套件 **0** · 缺段 **0** · 豁免 **0** · SKIP_HEAVY **0**；SKIP **5** = phase89 1 + phase95 2 + phase96 2（与上轮等值，SKIP ≠ 回归） |
+| 本轮新增断言实测 | `phase192-automation-editor-e2e.cjs` 批次内实跑 **PASS=78 FAIL=0 SKIP=0**（与单跑一致） |
+
+> 断言总数变化 = 上轮 3604 → 本轮 3622，**净 +18** = `phase192` C67 新增 18 条。**零新增红点、零红点恶化**。
+
+### 只改断言 / 未改产品（登记）
+
+- 本轮**没有**新增活动栏项、**没有**新增 `View` 枚举值、**没有**新建 e2e 套件 ⇒ 旧套件断言与 `tools/run-gui-suites.cjs` 表**无需改动**（套件数基线保持 **114**）。
+- 本轮**只实现删除本地脚本**；运行历史「清空 / 删除单条」仍未做（属删除范围，需另行拍板）。
+
+## 二十、C62/C63/C64 README/task.md 历史欠账补记（2026-12-21，普通会话）
+
+> 写集：`README.md`（追加 §5.206 / §5.207 / §5.208 + 目录行 `195 → 201 个阶段` / `§5.202 → §5.208 为最新`；目录计数自 C62 起未随补记递增，本轮直接按实际阶段总数订正）· `task.md`（追加 第二百零六 / 第二百零七 / 第二百零八阶段）· 本文件（追加 §二十）· `handoff-ecclaw-readme-c62c64-backfill-2026-12-21.md`（gitignored，不入库）。**零产品码改动 · 零测试断言改动 · 零 git 写 · 零新增依赖 · 宿主 MCP 工具数仍 27**。
+
+- **缺口来源**：§5.204 / §5.205 诚实清单与 task.md 第二百零三–二百零五阶段交人工「C62/C63/C64 未进 README §5.x / task.md（缺口原样登记，不夹带补写）」。本轮只补文档，不夹带任何产品/测试/提交动作。
+- **处理**：旧编号 README §5.203–§5.205 与 task.md 第二百零三–第二百零五阶段保持不动（不破坏既有引用），补记条目顺延为 §5.206–§5.208 / 第二百零六–第二百零八阶段，正文各自注明「补记」并说明顺延原因。
+- **数字来源（逐项回读，不重跑）**：`handoff-ecclaw-automation-scripts-2026-12-21.md`（C62）· `handoff-ecclaw-automation-actions-2026-12-21.md`（C63）· `handoff-ecclaw-automation-ui-2026-12-21.md`（C64）与 §十四（169/0，+35）· §十五（181/0，+12）· §十六（187/0，+6；L1 113 套 / 3536 PASS / 1 FAIL / 5 SKIP，`phase77` 改断言后差分终值 3537/0）。
+- **门禁口径**：本轮未改产品或断言 ⇒ 全部计数基线不变（主进程自测 247/0 · site-match 67/0 · 跑批器自测 219/0 · L1 114 套 / 3622 PASS / 0 FAIL / 5 SKIP 沿用 C67 实测）。
+- **未验证**：本轮为文档补记，未跑任何测试或构建；补记中的历史数字仅做交叉核对（handoff ↔ 本文件 §十四–§十六 一致），未重新实跑复核。
+
+## 二十一、C68 自动化脚本「运行历史」删除单条 / 清空全部（2026-12-21，普通会话）
+
+> 写集：`electron/main/automation-scripts.ts`（新增 `writeAutomationRunHistoryAtomic` / `deleteAutomationRunHistoryEntry` / `clearAutomationRunHistory`，**纯 Node ⇒ 可被自测直接 import**）· `electron/main/host-service.ts`（新增 `hostDeleteAutomationRun(id)` / `hostClearAutomationRuns()`，根固定 `paths.automationRunsFile()`）· `electron/main/index.ts`（新增 IPC `automation:runs-delete` / `automation:runs-clear`）· `electron/shared/types.ts`（`AutomationRunDeleteOutcome` + `EcclawApi.automation.deleteRun/clearRuns`）· `electron/preload/index.ts`（暴露 `automation.deleteRun/clearRuns`）· `src/api.ts`（类型转出）· `src/views/AutomationScripts.tsx`（历史区「清空全部」+ 每条「删除」+ 内联确认条 + 提示/错误条）· `src/styles.css`（`auto-history-bar` / `auto-history-clear-btn` / `auto-history-actions`）· `electron/main/platform-package/taobao-package.selftest.mjs`（**仅加断言**）· `tools/suites/phase191-automation-ui-e2e.cjs`（**仅加断言**）· `docs/automation-scripts.md` §10.3 / §10.4 / §10.5 · `README.md` §5.209 · `task.md` 第二百零九阶段 · 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（走普通 IPC，不进 MCP 工具面）· 零新增 MCP server · **不新增 e2e 套件、不改 `tools/run-gui-suites.cjs` 表**。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 247 / 0 | **262 / 0** | **+15** | C68 运行历史删除：删中间一条顺序不变 / 盘上 JSON 合法无 `.tmp` / `NOT_FOUND` 不改文件 / 空 id 拒绝 / 删末条写回 `[]` / 清空计数与读回 0 / 清空只动 runs 文件 / 文件不存在不建文件目录 / 损坏文件写回 `[]` **9** 条 · 接线源码（host-service / types / IPC / preload / 视图 / api.ts）**6** 条 |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件与匹配语义 |
+
+### 门禁（本轮实测）
+
+| 门禁 | 值 |
+|---|---|
+| 主进程自测 | `node electron/main/platform-package/taobao-package.selftest.mjs` → **262 / 262 PASS · FAIL 0** |
+| 站点匹配自测 | `node electron/main/platform-package/site-match.selftest.mjs` → **67 / 67 PASS · FAIL 0**（未改该文件） |
+| 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（未改跑批器） |
+| 类型检查 | `pnpm typecheck` → **RC=0**（四项 EXITS=0,0,0,0） |
+| 构建 | `npx electron-vite build` 成功 → `out/renderer/assets/index-CmiBP3kK.js` **1,545.99 kB**（磁盘 1,545,989 B） |
+| MCP 工具面 | 宿主 MCP 工具数 **27**（自测断言「C62：MCP 工具数保持 27（不新增工具）」通过） |
+
+### 真机 GUI e2e（`phase191-automation-ui-e2e.cjs`，32/0/0 → **47/0/0**）
+
+沿用已有套件（CDP + 隔离 profile），在「重进界面后运行历史仍在」之后追加第 10 段 C68 断言 **15** 条：往 `RUNS_FILE` 头部插克隆条目 `id:'e2e-extra-run'` 后 `location.reload()` 重进看到 2 条 · 每条有删除且历史区有「清空全部」 · 点删除出确认条且文件仍 2 条 · 取消删除确认条消失、界面与文件仍 2 条 · 确认删除后界面剩 1 条 · 被删 id 不在文件且原 `h0.id` 仍在 · 删除提示含「删除」 · 本地脚本文件仍在 · 点清空出确认条且文件仍 1 条 · 取消清空 · 确认清空后出空态 · `RUNS_FILE` 解析数组 length=0 · `.md` 产物仍在 · 清空提示含「清空」 · 再次 reload 重进历史仍为空。单跑 **PASS=47 FAIL=0 SKIP=0**。
+
+### 全量 L1
+
+**114 套 · 3635 PASS / 2 FAIL / 5 SKIP**（上轮 2026-12-21T10-21-22-246Z-145416 = 3622/0/5；预期 3637/0/5 = 上轮 + phase191 新增 15）。跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-21T14-47-22-078Z-28976`，日志 `C:\Temp\ecclaw-verify\l1-c68.log`。健康度：零断言 0 / 缺段 0 / 豁免 0 / SKIP_HEAVY 0。本轮 phase191-automation-ui-e2e **47/0/0**、phase192-automation-editor-e2e **78/0/0** 均绿。
+
+差分器 `node tools/regress-diff.cjs <上轮summary> <本轮summary> --logs=<本轮目录>` 判：套件数 114→114 · 原始 PASS=3635 FAIL=2 · **新增红点 2 项（必须单跑复核 2 项）**：
+
+- `agent-guard-e2e.cjs`：上轮 7/0 → 本轮 6/1（`PASS=6 FAIL=1 SKIP=0 rc=1 class=FAIL`）
+- `agent-two-stage-e2e.cjs`：上轮 8/0 → 本轮 7/1（`PASS=7 FAIL=1 SKIP=0 rc=1 class=FAIL`）
+- 扣除新增红点后 PASS=3637 FAIL=0 · 红点自愈 0 项
+
+**两红点已按铁律单跑复核（不复现）**：`node tools/run-gui-suites.cjs agent-guard-e2e agent-two-stage-e2e` → `agent-guard-e2e.cjs: PASS=7 FAIL=0 SKIP=0` · `agent-two-stage-e2e.cjs: PASS=8 FAIL=0 SKIP=0` · `ALL: 15 PASS / 0 FAIL / 0 SKIP（0 个套件有红）`（RERUN_EXIT=0，跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-21T15-23-34-889Z-146620`）。
+
+归因 = **状态/顺序依赖抖动，与 C68 改动无关**：两套件失败断言同为「页面真被点了 · before=0 after=0」，现场 `cardSeen=true` / `approved=true` / `exitCode=0` / `pendingLeft=0`；桩模型首请求即发 `ecclaw_click {selector:'#btn-increment'}` 而不调 `ecclaw_open_page`，两套件自己也只读夹具 8897 的 `/api/writer/stats` 而从不切换活动标签页 ⇒ 点击落在当时活动 tab；本轮全量里活动 tab 是前序套件残留的 `https://sycm.taobao.com/custom/no_permission?code=5902&message=No%20Shop.`（`agent-two-stage` 现场 `cardText` 实证），页上无 `#btn-increment` ⇒ echoCount 仍 0；单跑时活动 tab 是 8897 夹具页 ⇒ 通过。C68 只动 `automation:runs-delete` / `automation:runs-clear` 两个普通 IPC 与脚本界面运行历史区，不涉及 agent 点击链路与活动标签。
+
+### 只改断言 / 未改产品（登记）
+
+- 本轮**没有**新增活动栏项、**没有**新增 `View` 枚举值、**没有**新建 e2e 套件 ⇒ 旧套件断言与 `tools/run-gui-suites.cjs` 表**无需改动**（套件数基线保持 **114**）。
+- 本轮新增断言全部追加在已有 `phase191-automation-ui-e2e.cjs`（**+15**）与已有 `taobao-package.selftest.mjs`（**+15**），**未改动产品既有断言**。
+- 用户回执（2026-12-21）：C67 打包的 `release\dist\ecclaw-0.2.0-setup.exe`「exe 装机肉眼验收，没有问题」（286,509,545 B，sha256 `17b0e0686c9a5e632a640cb0d711ed91330b4ea3725d9a75a0d44175f339897f`）；**本轮未重新打包**。
+
+## 二十二、C69 agent 两套件顺序依赖修复：桩模型先开夹具页再点击（2026-12-22，普通会话）
+
+> 写集：`tools/lib/stub-llm.cjs`（**唯一代码改动**，+38 / −6）· 文档（本文件 §二十二 · `README.md` §5.210 · `task.md` 第二百一十阶段 · `handoff-ecclaw-agent-order-fix-2026-12-22.md`，gitignored）。**产品代码零改动**（`electron/` / `src/` / `resources/` 均未动）· `tools/suites/agent-guard-e2e.cjs` 与 `tools/suites/agent-two-stage-e2e.cjs` **零改动**（断言仍 7 / 8）· `tools/run-gui-suites.cjs` 零改动（套件数基线仍 **114**）· 零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27** · 零新增 MCP server。
+
+| 自测文件 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `electron/main/platform-package/taobao-package.selftest.mjs` | 262 / 0 | 262 / 0 | 0 | 未改产品代码与断言（本轮未重跑） |
+| `electron/main/platform-package/site-match.selftest.mjs` | 67 / 0 | 67 / 0 | 0 | 未改该文件（本轮未重跑） |
+
+### 根因（C68 全量轮已登记，未改）
+
+- 两套件用的桩模型（`tools/lib/stub-llm.cjs` 的 `decide()`）首请求即发 `ecclaw_click {selector:'#btn-increment'}`，**从不调 `ecclaw_open_page`**；两套件自己也只读夹具 8897 的 `/api/writer/stats`，不切活动标签页。
+- `ecclaw_click` 经 `hostWriteOp('click', ...)` 落在 `browser-host.ts ensureView()` 选出的视图上：优先 `agentTabId`，否则借用**当时活动 tab** 并把 `agentTabId` 钉到它。
+- 全量跑批时活动 tab 是前序套件残留的 `https://sycm.taobao.com/custom/no_permission?code=5902&message=No%20Shop.`（C68 轮 `agent-two-stage` 现场 `cardText` 实证），页上无 `#btn-increment` ⇒ echoCount 0 未增加（`before=0 after=0`）；单跑时活动 tab 就是 8897 夹具页 ⇒ 通过。表现为 `agent-guard-e2e` 7/0 → 6/1、`agent-two-stage-e2e` 8/0 → 7/1。
+
+### 修法（三选一里的方案②：共享桩先开页再点击）
+
+- `tools/lib/stub-llm.cjs`：`decide()` 按**本轮已发工具调用数**分步（新 `roundToolCalls(messages, lastUser)` 只统计最后一条 user 之后的 assistant `tool_calls`，跨轮不串）：
+  - `calls.length === 0` → `ecclaw_open_page {url:'http://127.0.0.1:8897/'}`（`FIXTURE_URL` 常量；tools 里找不到该工具则回文本 `桩模型：tools 里找不到 ecclaw_open_page 工具。`）
+  - `calls.length === 1` → `ecclaw_click {selector:'#btn-increment'}`
+  - `mode === 'guard'` → click 拿到工具结果即收尾文本 `已点击按钮，操作完成。`
+  - `mode === 'two-stage'` → 从 click 结果读 `approvalId`（`toolMsgs.slice(1)`，跳过 open_page 结果）→ `ecclaw_approval_status {approvalId}` 轮询；`status` 命中终态集 `executed / failed / rejected / timeout` 回文本 `最终状态：${status}`，未终态带同一 `approvalId` 继续轮询。
+- 为什么能解耦：`ecclaw_open_page` 走 `browser-host.ts open()` —— **新建标签页、`agentTabId = tab.id`、`setActiveTab(tab.id)`、`safeLoad(url)`** ⇒ 后续 `ensureView()` 必取这个 agent 专属标签页，与活动 tab 历史无关。
+- 为什么不动套件：一处共享改动对两个套件同时生效，且不改变断言口径（7 / 8 维持），不增删断言、不动跑批器表。
+
+### 门禁（本轮实测）
+
+| 门禁 | 值 |
+|---|---|
+| 离线桩自检 | `C:\Temp\ecclaw-verify\c69-stub-check.cjs` 直接驱动 `decide()`：guard `open_page → click → 文本`；two-stage `open_page → click → approval_status(ap-1) → 最终状态：executed`；polling 返回 `pending` 时继续用同一 `approvalId` 轮询 |
+| 单跑复核（先） | `node tools/run-gui-suites.cjs agent-guard-e2e agent-two-stage-e2e` → `agent-guard-e2e.cjs: PASS=7 FAIL=0 SKIP=0` · `agent-two-stage-e2e.cjs: PASS=8 FAIL=0 SKIP=0` · `ALL: 15 PASS / 0 FAIL / 0 SKIP（0 个套件有红）` · `RERUN_EXIT=0`（跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-22T00-03-33-367Z-26092`，日志 `C:\Temp\ecclaw-verify\c69-single-rerun.log`） |
+| 全量 L1（后） | **114 套 · 3637 PASS / 0 FAIL / 5 SKIP**（上轮 C68 3635/2/5）· `FULL_EXIT=0`（跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-22T00-06-14-111Z-51656`，日志 `C:\Temp\ecclaw-verify\l1-c69.log`） |
+| 差分器 | `node tools/regress-diff.cjs <C68 summary> <本轮 summary> --logs=<本轮目录>` → 套件数 114→114 · 原始 PASS 3635→3637 · FAIL 2→0 · **新增红点 0 项 · 红点自愈 2 项**（`agent-guard-e2e.cjs 6/1 → 7/0`、`agent-two-stage-e2e.cjs 7/1 → 8/0`）· 扣除后 PASS=3637 FAIL=0 · RC=0 |
+| 健康度 | 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0 |
+
+### 全量现场证据（本轮跑批日志）
+
+- `gui-agent-guard-e2e.log`：`cardText` 含 `页面 http://127.0.0.1:8897/`；`PASS · 页面真被点了 · before=0 after=1`；`toolSummary.calls=2`（`ecclaw_open_page` + `ecclaw_click`）；`断言合计：7 PASS / 0 FAIL / 0 SKIP`。
+- `gui-agent-two-stage-e2e.log`：`cardText` 含 `页面 http://127.0.0.1:8897/`；`PASS · 页面真被点了 · before=1 after=2`；`toolSummary.calls=5`（`ecclaw_open_page` + 1 次 `ecclaw_click` + 3 次 `ecclaw_approval_status`）；终态文本 `最终状态：executed`；`断言合计：8 PASS / 0 FAIL / 0 SKIP`。
+
+### 只改断言 / 未改产品（登记）
+
+- 本轮**未改任何产品代码**、**未改任何断言**、**未新增套件**：套件数基线保持 **114**，断言数保持 `agent-guard-e2e` 7、`agent-two-stage-e2e` 8；`tools/run-gui-suites.cjs` 表未动。
+- 未重跑 `taobao-package.selftest.mjs` / `site-match.selftest.mjs` / `run-gui-suites-selftest.cjs` / `pnpm typecheck` / `electron-vite build`（无产品与依赖改动，沿用 C68 实测 262/0 · 67/0 · 219/0 · RC=0）。
+
+### 未验证 / 诚实清单
+
+- 全量 L1 只跑了一次（用户要求「单跑 + 全量各一次确证」），未做连续两次全量重复验证。
+- 桩的 `open_page` 固定开 `http://127.0.0.1:8897/`（写死常量）；若将来夹具端口变更需同步改 `FIXTURE_URL`。
+- 未打包 exe；**未 commit / 未 push**。
+
+## 二十三、C70 打包产物真机验收（2026-12-22，普通会话）
+
+> 本节**不新增任何自动化断言**：C70 是对既有功能（C65–C68）的**打包产物真机验收**，验收驱动脚本写在 `C:\Temp\ecclaw-verify\`（临时目录，铁律 5），不入仓、不改跑批器表 ⇒ **套件数基线仍 114、自测基线仍 262 / 0 · 67 / 0 · 219 / 0**。
+
+### 打包状态核查（盘上回读）
+
+| 项 | 值 |
+|---|---|
+| 安装包 | `release\dist\ecclaw-0.2.0-setup.exe` · **286,511,537 B** · 2026-12-22 09:20:44 |
+| sha256 | `E4BF8556DC4C720951AC69DFACD7D862D80C28D047671CABC96C19D82BD9B8F9` |
+| 配套产物 | `ecclaw-0.2.0-setup.exe.blockmap`（297,676 B）· `latest.yml`（341 B）· `builder-debug.yml` —— 均 2026-12-22 09:20:57（**晚于 setup.exe ⇒ builder 正常收尾，非半成品**） |
+| 免安装目录 | `release\dist\win-unpacked\`（`ecclaw.exe` 249,788,928 B）· `resources\app\out\{main,preload,renderer}` + `resources\app\node_modules` + `resources\app\resources\{automation-scripts,mcp}` 全部就位 |
+| 残留进程 | 无（构建进程已退出，无 electron-builder / 7z 悬挂） |
+| 包内含 C68 | 主进程 `automation:runs-delete` / `automation:runs-clear` / `deleteAutomationRunHistoryEntry` / `clearAutomationRunHistory` 全部命中；preload 两通道命中；renderer `index-CmiBP3kK.js`（1,545,989 B）与 C68 构建一致，含 `deleteRun` + 「清空全部」 |
+| 版本号 | 仍 **0.2.0**（与已发布同号）⇒ **开发包，不得对外发布**；识别「是不是新包」只能看界面有无「清空全部」按钮 |
+
+### 验收方式（打包产物 · 不抢用户前台）
+
+- 验的是**打包好的 exe**（`release\dist\win-unpacked\ecclaw.exe`），不是仓库里的 `electron.exe` ⇒ 验的是用户真会装的产物。
+- 独立虚拟桌面（`CreateDesktop` + `CreateProcess(lpDesktop)`）+ `ECCLAW_SANDBOX=1`（窗口 show:false + showInactive）⇒ 不抢前台、不闪现在用户桌面（铁律 15）。
+- 隔离 profile（`--user-data-dir` ⇒ `app.getPath('userData')` 即它）+ 自建 HTTP 夹具（127.0.0.1:9371 两页）⇒ **不碰用户真实数据**，破坏性验证的靶子全是自建夹具。
+- 驱动只用 CDP DOM（`Runtime.evaluate` + `document.querySelector` 点击 / 原生 setter 写值），**不用 OS 级按键、不用 computer-use**（铁律 7 / 铁律 15）。
+- 验收脚本（临时目录，不入库）：`C:\Temp\ecclaw-verify\pkg-accept-c70.cjs`（主流程 39 条）· `pkg-accept-c70b.cjs`（C65 校验顺序复核 8 条）· `pkg-accept-c70c.cjs`（fn 语法复核 4 条）· 启动器 `start-pkg-sandbox.ps1`（**纯 ASCII**：PS 5.1 无 BOM 时按 GBK 读 .ps1，中文字面量会解析失败）。
+
+### 验收结果（全部 PASS）
+
+| 段 | 项 | 结果 |
+|---|---|---|
+| 入口 | 「脚本」视图可达（`auto-view`）· 清单含预置 + 内置脚本 · `web-article` 带「内置」徽标 | PASS |
+| C65 | 点「新建脚本」打开**表单**编辑器（基础信息 5 项 + 变量 1 行 + 步骤 3 行） | PASS |
+| C65 | 引用未声明变量 ⇒ 报错含「引用了未声明的变量「nope」」且「保存」禁用 | PASS |
+| C65 | 改回合法 ⇒ 恢复「校验通过，可以保存。」且保存可用 | PASS |
+| C65 | `execute` 步骤 fn 语法错误 ⇒ 报错含「第 2 步的 fn 语法有误：Unexpected token ')'」且保存禁用（**两个不同非法样本均拦下**） | PASS |
+| C65 | 保存落盘到本地目录（`automation-scripts\<id>.json`，JSON 合法、id/名称正确） | PASS |
+| C65 | 编辑已有本地脚本 ⇒ ID 锁定 + **写回同一文件**（未多出副本） | PASS |
+| C65 | 点「取消」关闭编辑器且**不落盘** | PASS |
+| C66 | 填变量 → 运行成功（`auto-result[data-ok=true]`，≤90s）· 历史条目「成功 + N 步 · X ms」· `automation-runs.json` 落盘 | PASS |
+| C66 | **重进界面（reload）后历史仍在**（来自磁盘，非内存态） | PASS |
+| C67 | 点「删除脚本」出二次确认条（文案含「永久删除，无法恢复」）· 取消 ⇒ 确认条消失且文件仍在 · 确认 ⇒ 文件真没了 + 提示「已删除：…」 | PASS |
+| C67 | **内置脚本无「删除脚本」按钮**，按钮文案是「复制到本地并编辑」 | PASS |
+| C67 | 坏 JSON 文件进问题列表且有「删除文件」· 确认后被删掉 | PASS |
+| C68 | 点历史条目「删除」出确认条（文案含「无法恢复」）· 取消 ⇒ 仍 2 条 · 确认 ⇒ 剩 1 条 + 提示「已删除 1 条运行记录（剩余 1 条）」· 磁盘文件同步剩 1 条 | PASS |
+| C68 | 点「清空全部」出确认条（文案含「脚本文件与已保存的产物不受影响」）· 取消 ⇒ 仍 1 条 · 确认 ⇒ 回空态 + 提示「已清空全部运行记录（共 1 条）」· 磁盘文件清成 `[]` | PASS |
+| C68 | 清空历史后**脚本文件仍在、已保存的 `.md` 产物仍在** · 再跑一次历史从 1 条重新开始 | PASS |
+
+### 首轮 3 个 FAIL 的归因（均为**验收脚本自身问题**，非产品缺陷）
+
+1. **「引用未声明变量」与「校验通过」两条首轮 FAIL** ⇒ 驱动脚本**先改起始地址、后填 ID** ⇒ 校验先卡在「id 缺失或不合法」，报错文案自然不含「nope」。改用**正确顺序**（先填合法 ID 与名称，再注入未声明变量）后两条均 PASS（`c70b.log`）。
+2. **「fn 语法错误」一条 FAIL** ⇒ 驱动脚本给的非法样本是 `(ctx) => { return  }`，而产品校验口径是 `new Function('"use strict"; return (fn);')`（**单表达式模式**）⇒ 该样本实际**可编译**，产品正确地不报错。换成两个真正非法的样本（`(ctx) => ({ a: 1 ` 与 `const = 1`）后均被拦下并给出 `fn 语法有误`（`c70c2.log`）。
+
+> 口径提示：`fn` 必须写成**单个表达式**（例如 `(ctx) => ({ ... })`）；写函数体（`() => { return ... }`）会被判非法 —— 这是产品既定口径，不是缺陷。
+
+### 未验证 / 诚实清单
+
+- **未做逐页肉眼观感验收**：本轮验的是**功能与流程**（CDP 驱动断言），界面观感仍需人眼过一遍。
+- 未装 `setup.exe` 本体（走的是同源的免安装目录 `win-unpacked\ecclaw.exe`）⇒ **NSIS 安装/卸载流程本身未验**（上一版包的安装流程用户已回执通过）。
+- 未做 Windows 之外的系统验证；未验证真实站点场景（夹具为自建本机页）。
+- **未 commit / 未 push**（工作区仍带 C62–C69 累积改动，提交须用户逐文件点名）。
+
+## 二十四、C71 安装包提速（2026-12-22，普通会话）
+
+> 本节**不新增任何自动化断言、不改任何产品代码**：仅改打包配置 `electron-builder.yml` 并重打包。套件数基线仍 **114**，自测基线仍 **262 / 0 · 67 / 0 · 219 / 0**（沿用 C68/C69 实测），未重跑 L1。
+
+### 结论：不联网
+
+- `electron-builder.yml` 的 win 目标为 `nsis`（**非 `nsis-web`**）⇒ 载荷整体内嵌 `setup.exe`。
+- electron-builder 26.18.0 模板 `templates\nsis\include\installer.nsh`：未定义 `APP_PACKAGE_URL` 时走 `!else !insertmacro extractEmbeddedAppPackage`。
+- `setup.exe`（旧包）二进制扫描：`app-64.7z` / `nsis7z` / `7za.exe` / `electron-builder` 均无命中；`http://` 命中仅为 NSIS 字符串（无下载行为）。
+
+### 慢的四层根因（electron-builder 26.18.0 源码取证）
+
+1. **7z 分支双趟搬运**：`extractAppPackage.nsh` 的 `extractUsing7za` 先 `Nsis7z::Extract` 解到 `$PLUGINSDIR\7z-out`，再 `CopyFiles /SILENT "$PLUGINSDIR\7z-out\*" $OUTDIR` 整份复制到安装目录 ⇒ 854.1 MB / 36,765 文件写两遍（约 7.3 万次文件创建）。
+2. **LZMA 单线程解码**：7z 载荷 854 MB 单线程 LZMA 解压。
+3. **安装器再复制一份自身**：`installer.nsh` 的 `installApplicationFiles` 里 `copyFile "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"` ⇒ 286 MB `setup.exe` 再拷一份进 `%LOCALAPPDATA%`。
+4. **Defender 实时扫描**：3.6 万+ 小文件的创建被逐文件扫描。
+
+合计：数据移动 > 2.2 GB · 文件创建 7 万+ · 单线程 LZMA 解码。
+
+### 配置改动（`electron-builder.yml`）
+
+| 项 | 值 | 理由 |
+|---|---|---|
+| `nsis.differentialPackage` | `false` | 产品代码无 `electron-updater` / `autoUpdater` / `blockmap` / `latest.yml` 引用 ⇒ 关闭差分包无功能损失；且为 `useZip` 生效前提 |
+| `nsis.useZip` | `true` | `nsisOptions.d.ts` / `NsisTarget.js` 证实仅对 `differentialPackage:false` 的非 web nsis 生效；zip 分支 `nsisunz::Unzip "$PLUGINSDIR\app-64.zip" "$INSTDIR"` **单趟直接解到安装目录**（消除 7z-out 中转复制） |
+| `electronLanguages`（顶层） | `[zh-CN, en-US]` | `locales` 55 个（48.8 MB）→ 2 个（约 1.8 MB），部分抵消 deflate 相对 LZMA 的体积增长 |
+
+### 重打包与产物核验（盘上回读）
+
+| 项 | 旧包（C70） | 新包（C71） |
+|---|---|---|
+| setup.exe 字节 | 286,511,537 B | **332,649,105 B**（11:01:19） |
+| sha256 | `E4BF8556DC4C720951AC69DFACD7D862D80C28D047671CABC96C19D82BD9B8F9` | `698ABB3C1F02C336E4A8E264E2BC6BDED7E199581721D2F1B9116DEF16D285CF` |
+| 体积变化 | — | +46.1 MB（+16.1%，deflate 效率低于 LZMA 属预期） |
+| win-unpacked 文件数 | 36,765 | **36,712** |
+| win-unpacked 大小 | 854.1 MB | **806.4 MB** |
+| locales | 55 个 / 48.8 MB | **2 个 / 约 1.8 MB** |
+| 配套产物 | blockmap 297,676 B · latest.yml 341 B · builder-debug.yml | blockmap **残留未删**（旧 09:20:57）· latest.yml 321 B（sha512 `X0slT3hvu0bcw203BI17vdTNDf/MwfPOWU7OFmXp4QcBGgp5L1nyy2zEcmktbYtE7ze7gnSW+3BKlxo5XXoZhQ==`，releaseDate `2026-12-22T03:01:20.740Z`）· builder-debug.yml 11:01:20 |
+| 必备文件 | — | `out/main/index.js` · `node_modules/openclaw/openclaw.mjs` · `resources/mcp/host-server.mjs` · `resources/automation-scripts` 全在；`ecclaw.exe` 249,788,928 B |
+| 构建 | — | `node tools/build-win-package.cjs` **6m58.7s** · `EXIT=0` · 验收清单 7 项全 OK · 日志 `C:\Temp\ecclaw-verify\c71-build.log` · 无残留 makensis / 7za |
+
+版本号仍 **0.2.0**（与已发布同号 ⇒ 开发包，不得对外发布）。
+
+### 未验证 / 诚实清单
+
+- **未实机安装新 `setup.exe` 测耗时**：会写 HKCU 卸载注册表、开始菜单/桌面快捷方式并覆盖用户已装实例 ⇒ 提速为**结构性论证**（双趟→单趟、deflate 解压比 LZMA 快、文件数略减），无实测秒数，需用户装新包回执。
+- 旧包无安装时长基线（用户主观「非常缓慢」）。
+- 未重跑 L1 / 单测 / typecheck / build（无产品代码改动）：套件基线仍 114 套 · 3637 PASS（C69 实测）；自测基线仍 262/0 · 67/0 · 219/0（C68 实测）。
+- 旧 `ecclaw-0.2.0-setup.exe.blockmap` 残留未删；**未 commit / 未 push**（工作区带 C62–C71 累积改动，提交须用户逐文件点名）。
+
+## 二十五、C72–C73 安装实测与再提速（2026-12-22，普通会话）
+
+> 本节**不新增任何自动化断言、不改任何产品代码**：唯一代码/配置改动是 `electron-builder.yml` 的 `files` 排除项并重打包。套件数基线仍 **114**，自测基线沿用 C68 的 **262 / 0 · 67 / 0 · 219 / 0**，未重跑 L1。
+
+### 实测方法
+
+- 本机：D: 为 NVMe SSD（安装目标 `D:\Program Files\ecclaw`），F: 为机械 HDD（安装包所在盘）。
+- 静默参数 `/S /allusers /D=D:\Program Files\ecclaw`，用 `ProcessStartInfo` 起安装器等其退出；每次干净安装前先单独静默卸载，**等到 `Un_A` / `old-uninstaller` 进程退出且目录与 HKLM 卸载项消失**再起安装器（第一次因未等卸载器退出而竞态，数据作废）。
+- 脚本 `C:\Temp\ecclaw-verify\c72-install-bench.ps1`（约 1 Hz 采样安装目录文件数/字节 + `%TEMP%\ns*.tmp` 文件数/字节）；包装 `c72-uninst-then-bench.ps1`（先卸载后计时）。原始数据：`bench-old-clean-1.json`、`bench-new-clean-1.json`、`bench-new-upgrade-2.json`、`bench-c73-clean-1.json`、`uninstall-new-clean-1.json`、`uninstall-c73-clean-1.json` 及对应 `-samples.txt`。
+
+### A/B 实测（干净安装，均 `exitCode 0`）
+
+| 包 | 字节 | 耗时 | 安装后文件 / 大小 | locales |
+|---|---|---|---|---|
+| 旧包 `release\ecclaw-0.2.0-setup.exe`（12-15 旧配置，sha `C92248…9278`） | 286,459,062 | **1183.66 s（19.7 分钟）** | 36,755 / 854.0 MB | 55 |
+| C71 包 `release\dist\…`（zip 单趟，sha `698ABB…5CF`） | 332,649,105 | **90.99 s** | 36,713 / 806.6 MB | 2 |
+| C73 包 `release\dist\…`（再裁 `.map`/`.d.*`，sha `EB531A…C316`） | 316,694,517 | **73.19 s** | 28,004 / 740.7 MB | 2 |
+
+### 阶段拆解（逐秒采样）
+
+- **旧包**：0→290.8 s 才往安装目录写第一个文件；`%TEMP%\nsa6EBF.tmp` 峰值 36,764 文件 / 1127.1 MB（7z-out 854 MB + app-64.7z 286 MB，复现了「双趟搬运」）；321→1142 s 为 NSIS `CopyFiles` 搬运 36,755 文件（≈851.5 s，**≈43 文件/秒**）；尾段（清临时目录 + 注册表 + 复制 setup 到 `%LOCALAPPDATA%\ecclaw-updater\installer.exe`）~41 s。
+  - 对照：本机原生 `File.Copy` 写 2,000 个 1 KB 文件 3.92 s（≈510 文件/秒）、`WriteAllBytes` 2,000 个 3.42 s、50 MB 单写 0.08 s ⇒ **单线程逐文件搬运（NSIS CopyFiles）是最大瓶颈（比原生慢 ~12 倍），不是解压**。
+- **C71 包**：0→10.8 s 载荷 317.1 MB 从 setup.exe 落到 `%TEMP%`；10.8→88.3 s `nsisunz::Unzip` 直写 36,713 文件（≈474 文件/秒）；尾 ~2.7 s。剩余耗时由**文件个数**决定。
+- **C73 包**：0→10.3 s 载荷 301.9 MB 落到 `%TEMP%`；10.3→67.4 s 写 27,529 文件；67.4→73.19 s 收尾（临时目录已清空）。
+- **升级路径**（C71 包覆盖已装 C71 实例）：288.14 s = 前 ~200 s NSIS `uninstallOldVersion` 删旧 36,713 文件（受 1 Hz 采样干扰）+ 解压 ~86 s。单独静默卸载（无采样）实测 **45.7 s**（旧配置实例 36,755 文件）/ **57.6 s**（C71 实例 36,713 文件）。
+- 注意：1 Hz 递归枚举目录本身对耗时有一定干扰；三次干净安装用同一脚本，A/B 结论可比。
+
+### C73 改动（`electron-builder.yml`）
+
+```yaml
+files:
+  - out/**/*
+  - resources/**/*
+  - package.json
+  - node_modules/**/*
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.d.ts'
+  - '!node_modules/**/*.d.mts'
+  - '!node_modules/**/*.d.cts'
+```
+
+- 依据：安装目录 node_modules 中 `.map` 7,043 个 + `.d.ts/.d.mts/.d.cts` 1,666 个 = 8,709 个（占 36,713 的 23.7%），仅类型声明 / source map，运行期不加载。
+- **不删 `.md`**：openclaw 的 `custodian-skills/*/SKILL.md`、`dist/bundled/*/HOOK.md` 等运行期要读。
+- **不删 `.ts`**：`@mistralai/mistralai`、`openai`、`@anthropic-ai/sdk`、`zod` 等 `exports` 有 `source` 条件指向 `.ts`（非 `default` 条件）。
+- 曾评估 `compression: store` 并放弃：`NsisTarget.js` 里 `createAppPackageArchiveOptions(packager.compression, …)` 让同一开关也作用在 zip 载荷上（`SetCompress off` ⇒ 载荷不压缩），包体将从 317 MB 涨到 ~800 MB；外层 NSIS 只是 zlib，收益不足以抵消。
+
+### 重打包与实装核验（盘上回读）
+
+| 项 | C71 包 | C73 包 |
+|---|---|---|
+| setup.exe 字节 | 332,649,105 B | **316,694,517 B**（12:24:22，−15.95 MB / −4.8%） |
+| sha256 | `698ABB3C1F02C336E4A8E264E2BC6BDED7E199581721D2F1B9116DEF16D285CF` | `EB531AB8E7C449C4BDD02F2B28A27F03914CB7BC58E54861A7981C6A62BDC316` |
+| win-unpacked | 36,712 文件 / 806.4 MB | **28,003 文件 / 740.5 MB** · `.map` 0 · `.d.*` 0 |
+| 构建 | 6m58.7 s | **838.4 s**（builder 自报 `Done in 8m 58.6s`）· `EXIT=0` · 验收清单 7 项全 OK · 日志 `C:\Temp\ecclaw-verify\c73-build.log` |
+| 配套 | latest.yml 321 B | latest.yml 12:24:23 更新（sha512 `9zo3jDw3YgYoV/L7uMHrGNSXZt4l28taT5kvMj9H/jxn/MewOZC61JEQXFJy7Bjmb6h+k4nOtQLaPZyEykxFrw==`，releaseDate `2026-12-22T04:24:23.219Z`）· builder-debug.yml 8,019 B 12:24:22 · 旧 blockmap 297,676 B（09:20:57）已按用户裁决删掉（移入回收站） |
+
+- C73 实装：卸载已装 C71（57.6 s）→ 干净静默装 C73 **73.19 s** → `D:\Program Files\ecclaw` 28,004 文件 / 740.7 MB / locales 2 / `ecclaw.exe` 249,788,928 B @12:25:50 / HKLM 卸载项重建 / `%LOCALAPPDATA%\ecclaw-updater\installer.exe` 316,694,517 B @12:24:22。
+- 内核冒烟（`ELECTRON_RUN_AS_NODE=1`，不启 GUI）：`ecclaw.exe --version` → `v24.22.1`（exit 0）；`ecclaw.exe resources/app/node_modules/openclaw/openclaw.mjs --version` → `OpenClaw 2026.10.9 (8b18b55)`（exit 0）。
+- 结论：**1183.66 s → 90.99 s（C71）→ 73.19 s（C73）**；比旧包快 **16.2 倍**，比 C71 再省 **17.8 s（−19.6%）**。版本仍 0.2.0（开发包，不得对外发布）。
+
+### 未验证 / 诚实清单
+
+- 未重跑 L1 / 单测 / typecheck / build（无产品代码改动；套件基线沿用 C69 的 114 套 · 3637 PASS，自测沿用 C68 的 262/0 · 67/0 · 219/0）。
+- 未做 GUI 验收（改用内核冒烟）；C70 的「逐页肉眼观感验收」已由用户口语确认通过。
+- 未直接测 C73 的覆盖升级路径（按 卸载 57.6 s + 安装 73.19 s 推算 ~131 s）。
+- 旧 `.blockmap` 已按用户裁决删掉；**未 commit / 未 push**（工作区带 C62–C73 累积改动，提交须用户逐文件点名）。
+
+## 二十六、C74 再裁文档/样式源码与重打包实测（2026-12-22，普通会话）
+
+> 本节**不新增任何自动化断言、不改任何产品代码**：改动为 `tools/after-pack-trim.cjs`（新）+ `electron-builder.yml` + `tools/build-win-package.cjs` 并重打包。套件数基线仍 **114**，自测基线沿用 C68 的 **262 / 0 · 67 / 0 · 219 / 0**，未重跑 L1。
+
+### 裁什么（探针坐实运行期不读）
+
+- `node_modules/openclaw/docs/` 整目录（1,299 个：.md 1,291 + .json 5 + .mdx 3，18.08 MB）—— 全 dist 扫 fs 调用涉及 docs 的只有 `dist/docs-path-*.mjs` 的 `fs.existsSync(docs/docs.json)`；缺失时 `docsPath=null`，消费侧 `docsPath ?? void 0` 回退在线文档 URL（不崩）。
+- 非 openclaw 的 `*.md / *.mdx / *.txt`（370 个，2.57 MB）与 `*.scss / *.less / *.sass / *.styl`（258 个，0.80 MB，来自 highlight.js）。
+- 保留：openclaw `.md` 135（SKILL.md / HOOK.md 运行期读）+ `.txt` 11、openclaw `.ts`、根 `LICENSE.electron.txt`。
+
+### 实现与重打包（盘上回读）
+
+- `tools/after-pack-trim.cjs`：electron-builder `afterPack` 钩子（appOutDir 生成后、NSIS 打包前裁）；`electron-builder.yml` 加 `afterPack: ./tools/after-pack-trim.cjs`；`tools/build-win-package.cjs` 把钩子复制进 staging（路径相对 staging 解析）。
+- `node tools/build-win-package.cjs`：**EXIT=0** · 验收清单 7/7 OK · pnpm install `Done in 4m 17.3s` · builder `Done in 5m 6.4s` · 钩子日志 `[afterPack-trim] 裁掉 1927 个文件 / 21.44 MB：openclaw/docs 1299 (18.08 MB)、md/mdx/txt 370 (2.57 MB)、样式源码 258 (0.80 MB)` · 日志 `C:\Temp\ecclaw-verify\c74-build.log`。
+- 新包 `release\dist\ecclaw-0.2.0-setup.exe`：**308,726,971 B**（13:22:45）· sha256 `86DBCB3A61508D1274A66711EACFFED884372CA46056490155C3B64CC544FD31`（C73 316,694,517 B ⇒ −7.97 MB / −2.5%）· `latest.yml` @13:22:45（sha512 `T7M/zxOzzgysTE6QgWpCwoz2O5sHBusLHPKWyg4k2SGUfnbNyprN+nnrGqmHPS9ASiI1MEqZvYzc3wFipPJldw==`，releaseDate `2026-12-22T05:22:45.699Z`）· `builder-debug.yml` @13:22:45。
+- `win-unpacked`：**26,076 文件 / 719.1 MB**（C73 28,003 / 740.5；−1,927 文件 / −6.9%，−21.4 MB）· `openclaw/docs` 不存在 · `.map` 0 · `.d.*` 0 · 样式源码 0 · `ecclaw.exe` 249,788,928 B · locales 2。
+
+### 干净安装实测（均 exitCode 0）与判读
+
+| 轮次 | 卸载 | 安装 | 安装后 | 备注 |
+|---|---|---|---|---|
+| C73（C72 轮） | 57.6 s | 73.19 s | 28,004 文件 / 740.7 MB | 对照 |
+| C74 `c74-clean-3` | 67.4 s | **92.26 s** | 26,077 文件 / 719.2 MB | 采样 2 s |
+| C74 `c74-clean-4` | 46.4 s | **78.46 s** | 26,077 文件 / 719.2 MB | 采样 2 s |
+
+- 方法：静默卸载（等目录与卸载进程消失）→ `/S /allusers /D=D:\Program Files\ecclaw`（`ProcessStartInfo.UseShellExecute=false`）；脚本 `C:\Temp\ecclaw-verify\c74-clean-cycle.ps1`；数据 `cycle-c74-clean-{3,4}.json` / `samples-c74-clean-{3,4}.txt`。
+- 安装后状态：`ecclaw.exe` 249,788,928 B @13:37:05 · `uninstallReg` `"D:\Program Files\ecclaw\Uninstall ecclaw.exe" /allusers` · 升级器副本 308,726,971 B @13:22:45 · `openclaw/docs` 不存在 · 内核冒烟 `ecclaw.exe --version` → `v24.22.1`、`openclaw.mjs --version` → `OpenClaw 2026.10.9 (8b18b55)`（均 exit 0）。
+- **判读**：同包两次相差 13.8 s、卸载 46.4↔67.4 s ⇒ 环境抖动 ±15 s 级；写入阶段 C74 约 56 s 写 26,077 文件 vs C73 57.1 s 写 27,529 文件（同吞吐折算约 −3 s）；当刻 `tasklist` 12.13 s、PowerShell CIM 探测 8 s ⇒ 前置探测比 C73 时多占 ~9 s。**绝对耗时是否更快无法证实（噪声内）**；结论：裁剪收益已低于测量噪声，不建议继续追加。
+- 已知取舍：删 `openclaw/docs/` 后 agent 系统提示的本地 docs 路径引用失效（回退在线文档 URL，null-safe）；**用户裁决（2026-12-22）：「保留裁剪」**（该取舍保留，C74 定稿）。
+- 未验证：未做同负载 no-hook 对照 A/B；未测覆盖升级路径；未重跑 L1/单测/typecheck/build（零产品代码改动）；未做 GUI 验收；**未 commit / 未 push**（工作区带 C62–C74 累积改动，提交须用户逐文件点名）。
+
+## 二十七、C75 安装器前置探测消除（自定义 CHECK_APP_RUNNING · 2026-12-22，普通会话）
+
+> 本节**不新增任何自动化断言、不改任何产品代码**：改动为 `tools/nsis-custom-check-app-running.nsh`（新）+ `electron-builder.yml`（`nsis.include`）+ `tools/build-win-package.cjs`（staging 复制）并重打包。套件数基线仍 **114**，自测基线沿用 C68 的 **262 / 0 · 67 / 0 · 219 / 0**，未重跑 L1。
+
+### 探针坐实（~12 s 前置探测来自模板 spawn）
+
+- electron-builder 26.18.0 `app-builder-lib/templates/nsis/include/allowOnlyOneInstallerInstance.nsh`：每次安装前 `IS_POWERSHELL_AVAILABLE` 起 2 次 `powershell.exe`（`Get-Command Get-CimInstance` 本机实测 **1.82 s / 1.77 s**；`Get-ExecutionPolicy` 另一次同类 ~1.8 s），`_CHECK_APP_RUNNING` 再起 `powershell Get-CimInstance Win32_Process`（**8.53 s**）；PowerShell 不可用退路 `tasklist` 本机实测 **8.56 s** ⇒ 与 C74 观测到的「0→8.8 s 前置探测、合计 ~9–13 s」吻合。
+- 模板自带覆盖钩子 `!ifmacrodef customCheckAppRunning`（定义后不再展开 `IS_POWERSHELL_AVAILABLE` + `_CHECK_APP_RUNNING`）；`nsis.include` 由 `platformPackager.getResource` 相对 `buildResourcesDir`→`projectDir`（staging）解析；`nsProcess.dll` 已在 `release/eb-cache/nsis-resources-3.4.1`。
+
+### 实现与重打包（盘上回读）
+
+- `tools/nsis-custom-check-app-running.nsh`：快速路径 `nsProcess` 插件按进程名判 `ecclaw.exe`（进程内枚举、毫秒级、不起子进程）；「应用在跑」罕见路径沿用模板语义（升级宽限退出 → 非升级弹窗 → `taskkill` → 重试/强杀 → 重试/取消）。
+- makensis 单独编译语法测试 `C:\Temp\ecclaw-verify\c75-nsh-syntax-test.nsi`：**EXIT=0**。
+- `node tools/build-win-package.cjs`：**EXIT=0** · 验收清单 7/7 OK · pnpm install `Done in 5m 47.9s` · builder `Done in 6m 9.2s` · 钩子日志仍 `裁掉 1927 个文件 / 21.44 MB` · 日志 `C:\Temp\ecclaw-verify\c75-build.log` · `builder-debug.yml` 确认脚本头 `!include "F:\soft\00selfmade\ecclaw\release\staging\tools\nsis-custom-check-app-running.nsh"`、新包内查无 `Get-CimInstance`。
+- 新包 `release\dist\ecclaw-0.2.0-setup.exe`：**308,729,078 B**（14:40:13）· sha256 `1D58DDD042F4208FC1405111D8646C19D0790F7FF6314D3FB8B3275E38038E7C`（C74 308,726,971 B ⇒ +2,107 B）· `latest.yml` 321 B @14:40:14（sha512 `EGuEteOX0lmk…J4ZWrQ==`，releaseDate `2026-12-22T06:40:14.416Z`）· `builder-debug.yml` 8,189 B。
+- `win-unpacked`：**26,076 文件 / 719.1 MB**（与 C74 同）· `openclaw/docs` 不存在 · `ecclaw.exe` 249,788,928 B · locales 2。
+
+### 干净安装实测（均 exitCode 0）
+
+| 轮次 | 脚本 | 卸载 | 安装 | 首个文件 | 结果 |
+|---|---|---|---|---|---|
+| C74 `c74-clean-3`（对照） | 2 s 采样 | 67.4 s | 92.26 s | —（探测 8.8 s，19.7 s 开始写） | 26,077 / 719.2 MB |
+| C74 `c74-clean-4`（对照） | 2 s 采样 | 46.4 s | 78.46 s | — | 26,077 / 719.2 MB |
+| C75 `c75-clean-1` | 2 s 采样（含慢 CIM） | 98.5 s | 83.77 s | ≤15.3 s（已写 3,195 文件） | 26,077 / 719.2 MB |
+| C75 `c75-light-1` | 轻量 0.2 s 轮询 | 32.9 s | **55.8 s** | **3.3 s** | 26,077 / 719.2 MB |
+| C75 `c75-light-2`（正路径：假 `ecclaw.exe` 在跑） | 轻量 0.2 s 轮询 | 29.2 s | 73.41 s | 17.67 s（含杀进程/重试） | 装后 ecclaw 进程 0 · 26,077 / 719.2 MB |
+
+- 数据文件：`C:\Temp\ecclaw-verify\cycle-c75-clean-1.json` / `samples-c75-clean-1.txt` / `light-c75-light-1.json` / `light-c75-light-2.json` / `c75-light-cycle.ps1`。
+- 安装后盘上状态：`D:\Program Files\ecclaw\ecclaw.exe` 249,788,928 B @14:47:48 · `locales` 2 · `openclaw/docs` 不存在 · 卸载项 `"D:\Program Files\ecclaw\Uninstall ecclaw.exe" /allusers` · 升级器副本 308,729,078 B @14:40:13 · 内核冒烟 `ecclaw.exe --version` → `v24.22.1`、`openclaw.mjs --version` → `OpenClaw 2026.10.9 (8b18b55)`（均 exit 0）。
+- **判读**：直接证据 = 起装到首个文件写入 **19.7 s → 3.3 s**（探测段 ~12 s 被消除）；安装总时长 55.8 s vs C74 78.46/92.26 s，但卸载 32.9 s vs 46.4/67.4 s ⇒ 当刻负载更轻，**总时长差不能全部归因于本改动**。
+- **语义差异（已知）**：快速路径按进程名 `ecclaw.exe` 判断（模板 tasklist 退路同口径），不按 `$INSTDIR` 路径过滤 ⇒ 其他目录起的同名 `ecclaw.exe` 也会在静默安装时被结束。
+- 未验证：未做同负载 A/B；未测覆盖升级路径（`${isUpdated}` 分支仅编译通过未实跑）；未重跑 L1 / 单测 / typecheck / build（零产品代码改动）；未做 GUI 验收；**未 commit / 未 push**（工作区带 C62–C75 累积改动，提交须用户逐文件点名）。
+
+## 二十八、C76 覆盖升级路径实装验证（C75 钩子的 `${isUpdated}` 分支 · 2026-12-22，普通会话）
+
+> 本节**不新增断言、不改产品代码、不重打包**：只实装验证 C75 安装器钩子的升级分支并回填证据。套件数基线仍 **114**，自测基线沿用 C68 的 **262 / 0 · 67 / 0 · 219 / 0**，未重跑 L1。
+
+### 测法与结果（盘上回读）
+
+- 包与测前状态：`release\dist\ecclaw-0.2.0-setup.exe` **308,729,078 B** · sha256 `1D58DDD042F4208FC1405111D8646C19D0790F7FF6314D3FB8B3275E38038E7C`；`D:\Program Files\ecclaw` 已装 C75（`ecclaw.exe` @14:47:48 · HKLM 卸载项在 · 无 `ecclaw` 进程）。
+- 脚本 `C:\Temp\ecclaw-verify\c76-upgrade-cycle.ps1`：不卸载，直接静默覆盖安装 `/S /allusers /D=D:\Program Files\ecclaw`；0.2 s 轮询「目录被清空」与「首个新文件出现」，不调 CIM；数据 `upgrade-c76-upgrade-{1,2}.json` / 日志 `c76-upgrade-{1,2}.log`。
+
+| 轮次 | 场景 | 总时长 | 目录清空 | 首个新文件 | 结果 |
+|---|---|---|---|---|---|
+| `c76-upgrade-1` | 升级，应用未在跑 | **194.33 s** | 96.18 s | 137.26 s | exit 0 · 26,077 / 719.2 MB · exe @15:07:01 |
+| `c76-upgrade-2` | 升级，假 `ecclaw.exe` 在跑 | **253.51 s** | 127.07 s | 184.7 s | exit 0 · 假进程被结束（装后 `ecclaw` 进程 0）· 26,077 / 719.2 MB · exe @15:11:28 |
+
+- 升级后状态：`ecclaw.exe` 249,788,928 B @15:11:28 · locales 2 · `openclaw/docs` 不存在 · `.map` 0 · 升级器副本 308,729,078 B @14:40:13 · 卸载项 `"D:\Program Files\ecclaw\Uninstall ecclaw.exe" /allusers` · 冒烟 `ecclaw.exe --version` → `v24.22.1`（exit 0）、`openclaw.mjs --version` → `OpenClaw 2026.10.9 (8b18b55)`（exit 0）。
+- **判读**：C75 自定义 `customCheckAppRunning` 的 `${isUpdated}` 分支与「升级时应用在跑」路径**首次真机实跑通过**（C75 时仅编译通过未实跑）；两轮安静模式无弹窗卡死。B 比 A 慢 59 s 主要来自卸载/载荷段的机器负载抖动（钩子多出 300 ms + 1000 ms 宽限 Sleep 与 `taskkill`），不作强因果断言。探针误报：`dummyAliveAfter: true`（进程已消失时 `$null` 取反为真），权威判据 `afterInstallEcclawProcs: 0` 与观测 pid 1037992 已不在进程表。
+- 语义差异补充：开发态进程名为 `electron.exe`（不被按名 `ecclaw.exe` 命中），受影响仅另装/另拷贝的 `ecclaw.exe`。
+- 待用户拍板：管线下一方向（A 现状定稿 / B 增量更新 / C 便携包 / D 换框架）；是否接受按进程名口径；commit/push 逐文件点名。
+- 未验证：未做同负载 A/B；未重跑 L1 / 单测 / typecheck / build（零产品代码改动）；未做 GUI 验收；**未 commit / 未 push**（工作区带 C62–C76 累积改动，提交须用户逐文件点名）。
+
+
+## 二十九、主计划增补：电商工具箱（少壮AI 整合）E0–E8 并入 + E0 资产冻结与集成勘察（2026-12-22，普通会话）
+
+- **门禁口径**：零产品代码改动（只新建文档与 `resources/ecommerce/ATTRIBUTION.md`）· 零断言变更 · 零构建/测试重跑；L1 沿用 **114 套 / 3637 PASS / 0 FAIL / 5 SKIP**（本文 `:457`）、自测 262/0 · 67/0 · 219/0（`:432-433`、`:469`）；HEAD `ee2607e`，零 git 写。
+- **计划并入**：`task.md` 末尾新增「主计划增补（2026-12-22 · 电商工具箱 / 少壮AI 整合计划并入）：新增阶段 E0–E8」表（阶段 / 依赖 / 写集 / 验收判据 + 里程碑 + 红线 + E0 勘察回填）；`README.md` 新增 §5.217 并更新索引行；`docs/plan-shaozhuangai-ecommerce-integration-2026-12-22.md` 追加 §12 裁决补记。
+- **E0 产出（盘上回读）**：`docs/ecommerce-integration/asset-inventory.md` 68,613 B / 348 行 / sha256 `8DD8ACB5…3E5A89`；`docs/ecommerce-integration/ec-0-ecclaw-integration-probe.md` 51,476 B / 348 行 / sha256 `F7FBBA98…BD11934`；`resources/ecommerce/ATTRIBUTION.md` 8,742 B / 80 行 / sha256 `BE5D2296…BA4868F`。
+- **E0 验收（Y0）**：资产清单 202/202（快照 ZIP sha256 `fd7a7b06…01103b` 与预期一致；202 文件 / 52,171,561 字节；分类 原样搬 4 / 改适配搬 54 / 只作参考重写 86 / 不搬 58）；探针 8 问均带 `file:line`；第三方裁决门已决（tesseract.js / `@ffmpeg/core` 已批准装入 `resources/ecommerce/`；其余不引入）；零产品代码改动；零 git 写。
+- **对后续阶段的修正**：① E2 写集追加非 canvas 内置技能发现/注入接线（`package-skills.ts` 不处理 `resources/skills/*`，现仅 `canvas/skill.ts` 写死路径）；② E3 以 CDP Network 抓取为主 + 加载后 MAIN 世界 `eval`/`extract` 兜底（当前无 `document_start` / 隔离世界能力）；③ 盘上安装包为 C77 重打包 308,731,160 B · sha256 `341FED60…` @15:29:30（`win-unpacked` 26,076 文件 / 719.1 MB 与旧账一致）；④ `searchpush/core` 的 `pilot.js` / `gate.js` 属官网 SaaS（不搬），引用其常量的 3 个模块与 `contracts.js` / `video-services.js` 的官网字段在 E1/E7 剥离。
+- **未验证**：未跑构建 / 测试 / GUI；E0 探针为只读代码结论；E1 未开始；C77 在途未解；**未 commit / 未 push**。
+
+## 三十、E1 电商工具箱核心合同与纯逻辑层：新增纯逻辑自测登记（2026-12-22，普通会话）
+
+> 本节**只登记新增断言**，不改既有基线值。E1 未改 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts` ⇒ **不触发 L1 全量**；套件数与 L1 断言数沿用 `:457` 的 114 套 / 3637 PASS，未重跑。
+
+| 自测入口 | 断言数 | FAIL | 变更来源 |
+|---|---:|---:|---|
+| `node tools/ecommerce-selftest.cjs` | **592** | **0** | **新增**（E1 新设）：合同 JSON 与合同索引自洽（源 sha256 现场重算 / 键数键序 / keyValues 计数与取值）、20 列固定顺序、L 编号 L001/L042/L999/L1000、FNV-1a 32 位标准向量、纯逻辑层静态扫描（禁宿主 API + 禁官网绑定）、searchpush core 全模块 require、提示词 sha256 与源逐字回切、图标字节原样、类目三源投票规则载体 |
+
+- **实测**：`node tools/ecommerce-selftest.cjs` ⇒ **PASS=592 FAIL=0 WARN=3**（exit 0），2026-12-22 实跑。
+- **WARN 1 条**：类目三源投票（35/35/30、支持度 >50%）只存在于源提示词 `src/background.js`，未出现在已提取提示词中 → 须在 E2 把该规则写进 `ecommerce-link-planning` 技能文本，否则该验收项不算达成。
+- **零 git 写**：未 commit / 未 push；`package.json` / `pnpm-lock.yaml` 字节未动（零新增 npm 依赖）。
+
+## 三十一、E2 电商工具箱内置技能包与提示词工作流：Y2 自测新增断言 + L1 全量登记（2026-12-22，普通会话）
+
+> 本节只登记 E2 新增断言与门禁实跑结果，不改既有基线值。E2 改了 `electron/main/index.ts`（新增内置技能接线）⇒ **触发 L1 全量**。
+
+| 自测入口 | 断言数 | FAIL | 变更来源 |
+|---|---:|---:|---|
+| `node tools/ecommerce-selftest.cjs` | **977** | **0** | **新增 385 条**（E1 基线 592 → 977）：5 个 `resources/skills/ecommerce-*/SKILL.md` 存在与 frontmatter、占位符白名单与 64 处引用可达、禁词/外部 URL 审查、逐技能规则原文关键词断言、5 份内嵌 `EC_*_V1` JSON Schema 结构与示例校验、`link-planning` 20 列 enum/required 比对、`electron/main/builtin-skills.ts` 与 `electron/main/index.ts` 接线静态检查、宿主 MCP 唯一 `ecclaw_*` 工具 id = 27 |
+
+- **实测（2026-12-22）**：
+  - Y2 自测 `node tools/ecommerce-selftest.cjs` ⇒ **PASS=977 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 遗留的提示词「重组 vs 落盘」人工核对项，本轮已人工核对，技能引用以盘上 `.txt` 为准）。
+  - 首轮 FAIL=5 全为自测校验器自身过严（`schema_shape` 把 `title`/`$schema` 当每个嵌套节点必填）；修正为根节点必填 `title`+`$schema`、嵌套节点必填 `type` 或 `enum`，非放宽 Y2 判据。
+  - `pnpm typecheck` RC=0；`pnpm exec electron-vite build` exit 0。
+  - **L1 全量**：`node tools/run-gui-suites.cjs` ⇒ **114 套 / PASS=3637 / FAIL=0**（运行目录 `C:\TEMP\ecclaw-verify\runs\2026-12-22T12-15-51-491Z-1146684`）；`regress-diff` 对照上一轮 `C:\TEMP\ecclaw-verify\runs\2026-12-22T00-06-14-111Z-51656\gui-summary.txt` ⇒ **新增红点 0 项 / 待单跑复核 0 项 / 套件数 114（上轮 114）**。
+  - **真机**：沙箱 Electron 隔离 profile 启动后 `openclaw/.openclaw/skills/` 落地 5 个 `ecommerce-*`（`ph102-userdata`、`ph103-userdata`、`e2-skill-probe-userdata`；落地文件与模板渲染逐字相等、无 `{{` 残留）；CDP 探针 `C:\Temp\ecclaw-verify\e2-skill-list-probe.cjs` 调 `window.ecclaw.skills.list()` 返回 `total=6 / ecomCount=5`（`ecclaw-canvas` + 5 个 `ecommerce-*`）。
+- **产物**：5 个技能模板 `resources/skills/ecommerce-{fact-guard,link-planning,visual-studio,video-studio,knowledge-base}/SKILL.md`；新增 `electron/main/builtin-skills.ts`（4,525 B）；`electron/main/index.ts` 接线；`tools/ecommerce-selftest.cjs` 扩展；报告 `docs/ecommerce-integration/ec-2-report.md`（15,829 B / sha256 前 16 位 `A1CB9D2425259FBA`）。
+- **零 git 写**：未 commit / 未 push；`package.json` / `pnpm-lock.yaml` 字节未动；`electron/main/mcp-bridge.ts`、`resources/mcp/**` 未动（MCP 工具仍 27）。
+- **诚实清单**：计划 E2 文本引述的「20 语言 / 统一负面约束 9 项」为观察值，源合同实测为 21 语言 / 11 条统一负面词 / 场景延展负面 23 条（详见 `docs/ecommerce-integration/ec-2-report.md` §六）。
+
+## 三十二、E3 电商工具箱数据采集：纯逻辑自测新增断言 + 平台包自测同步登记（2026-12-22，普通会话）
+
+> 本节只登记 E3 新增断言与受影响族实跑结果，不改既有基线值。E3 未改 `electron/main/*.ts` / `electron/shared/types.ts` / `electron/preload/**` ⇒ **不触发 L1 全量**；L1 套件数与断言数沿用 `:457` 的 **114 套 / 3637 PASS**（以及 §三十一 的 114 套 / 3637 PASS 实跑），未重跑。
+
+| 自测入口 | 断言数 | FAIL | 变更来源 |
+|---|---:|---:|---|
+| `node tools/ecommerce-selftest.cjs` | **1241** | **0** | **新增 264 条**（E2 基线 977 → 1241）：`// ---------- 11. E3：数据采集 ----------` 段——collector 导出/枚举/载荷解析/DOM 表格兜底/状态判定/诊断/选项与注入 rng/会话状态机/日期与文件名/导出请求/SKU/参考成详、平台包静态合同（5 页 13 动作 5 `automationActions ⊆ actions` 5 docs）、3 脚本静态校验、MCP 唯一工具 id = 27、`roundtrip-export-check.mjs` 子进程回环（xlsx/csv 回读 + 3 脚本 `checkAutomationScriptDraft` ok + 夹具解析计数）、runtime 异步动作 |
+| `node electron/main/platform-package/taobao-package.selftest.mjs` | **282** | **0** | 既有条数不变；同步 7 处旧计数/定位（C62 内置脚本期望数 1 → 4；`web-article` 由 `scripts[0]` 改为按 id 查找；其余 5 处随平台包变更同步）。属测试同步，未放宽判据 |
+
+- **实测（2026-12-22）**：
+  - `node tools/ecommerce-selftest.cjs` ⇒ **PASS=1241 FAIL=0 WARN=3**（exit 0；输出 `C:\Temp\ecclaw-verify\e3-selftest-run.txt`；WARN 3 条为 E1 遗留的 `prompts:*reconstructed_diff` 既有项）。
+  - `node electron/main/platform-package/taobao-package.selftest.mjs` ⇒ **282/282 PASS, FAIL=0**（exit 0；输出 `C:\Temp\ecclaw-verify\e3-taobao-pkg-test2.txt`；首轮 280/282、FAIL=2 = 旧计数与 `scripts[0]` 假设，已同步后全绿）。
+  - `node tools/fixtures/ecommerce/roundtrip-export-check.mjs` ⇒ RC=0，单行 JSON `ok:true`（输出 `C:\Temp\ecclaw-verify\e3-roundtrip2.txt`）：xlsx `{sheetName:'市场排行', columns:14, rows:3, truncated:false, bytes:2215}`、csv `{bom:true, lines:4, bytes:752}`、3 脚本 `{ok:true, errors:[], warnings:[], stepCount:4}`、导出文件落 `C:\Temp\ecclaw-verify\e3-export-check\`（2,215 B / 752 B）。
+  - `node --check resources/ecommerce/core/collector.cjs` 与 `node --check tools/ecommerce-selftest.cjs` ⇒ 均 RC=0。
+- **未跑**：L1 全量（未改 `.ts`）、`pnpm typecheck` / `electron-vite build`（零 TS 改动）、GUI（无界面改动）、真站套件 `phase3s` / `phase3q`（红线不访真站；采集验证仅走 `127.0.0.1` 本地夹具页）。
+- **产物（盘上回读）**：`resources/ecommerce/core/collector.cjs` 57,400 B `67433E281CB7203B`；`resources/platform-packages/taobao/manifest.json` 2,034 B `B0382D7CAAEC7667`；`runtime.cjs` 31,673 B `E286D8D5E69F0379`；`docs/tx/taobao/sycm.md` 3,176 B `DC99D7612F9A5E1B`；`reference-detail.md` 2,735 B `8EC377209A88F109`；3 脚本 `resources/automation-scripts/ecommerce-{sycm-keywords,taobao-sales-top,reference-detail}.json`（3,098 B `6F2A0ECE2A129058` / 3,359 B `439D8A90D5944555` / 2,962 B `8B513CEEB5836C22`）；`tools/fixtures/ecommerce/` 11 文件；`tools/ecommerce-selftest.cjs` 73,913 B `922B52AEC60C7AE0`；`electron/main/platform-package/taobao-package.selftest.mjs` 79,227 B `2774ED7B9ED9E268`；报告 `docs/ecommerce-integration/ec-3-report.md`（16,177 B）。
+- **零 git 写**：未 commit / 未 push；`package.json` / `pnpm-lock.yaml` 字节未动（零新增 npm 依赖）；`electron/main/mcp-bridge.ts`、`resources/mcp/**` 未动（MCP 工具仍 27）。
+- **诚实清单**：`actKeywordsVerify` 文本验证返回 `stopReason:'no_data'` + 诊断 `NO_DATA`（`verification_required` 由 `detectPageState` 返回），断言按实测；`normalizeSkuSnapshot` 的 `relaxed` 第二参数未测；真站页面选择器与接口响应未验证；详见 `docs/ecommerce-integration/ec-3-report.md` §六。
+
+## 三十三、E4 电商工具箱链接企划 20 列流水线：Y4 自测新增断言 + 新增 TS 适配层构建/类型检查登记（2026-12-22，普通会话）
+
+> 本节只登记 E4 新增断言与门禁实跑结果，不改既有基线值。E4 新增 `electron/main/ecommerce/{prompts,model-client,link-plan-runner}.ts`，未改共享契约面（`electron/shared/types.ts` / `electron/preload/**` / `electron/main/index.ts` / `host-service.ts` / `platform-actions.ts`）⇒ **不触发 L1 全量**；L1 套件数与断言数沿用 `:457` 的 **114 套 / 3637 PASS**（以及 §三十一 的 114 套 / 3637 PASS 实跑），未重跑。
+
+| 自测入口 | 断言数 | FAIL | 变更来源 |
+|---|---:|---:|---|
+| `node tools/ecommerce-selftest.cjs` | **1365** | **0** | **新增 124 条**（E3 基线 1241 → 1365）：`// ---------- 12. E4：链接企划流水线 ----------` 段（`runE4` 异步链）—— link-plan 常量/导出面/接线文件、三源投票 7 用例与品类降级、别名与非法类型、parseTable 表头/去重/计数/错误码、模型 JSON 解析与三类结构校验、状态机与确认门（三错误 + 预算低于估算 + 未确认不放行 + 终止态）、runJob 场景（3 关键词 mock、确定性、非法 JSON 3 次、错类型、抖动重试、预算超额、暂停恢复不重调关键词、control terminated）、行数上限 100/20000、合成 250 行复核预览/排除/恢复/冲突、确认保留 150 行重编号与 2 sheet、xlsx/csv 分段 100+50、全排除 NO_ROWS_LEFT、EC_LINK_PLAN_V1 形状与 4 键、serialize/deserialize、spawnSync 跑 `e4-plan-e2e.mjs` 断言全部 e2e 字段 |
+| `node tools/fixtures/ecommerce/e4-plan-e2e.mjs` | 单行 JSON `ok:true` | — | mock 端到端（`fetchImpl` 注入）：3 提示词白名单/穿越拒绝（`PROMPT_NOT_ALLOWED`）、模型配置（`MODEL_CONFIG_MISSING`）与 HTTP 401 不回显 Key（`模型接口返回 HTTP 401`）、门禁（估算 5/1、指纹、`CONFIRMATION_REQUIRED` / `ESTIMATE_MISMATCH`）、mock 运行 `fetchCount:4` `keyword-root,demand-classify,selling-brief,selling-brief` → `reviewing`、5 行 × 20 列 `L001…L005` `保温杯_5条链接上架清单_AI`、暂停/继续/终止、复核（排除/冲突/未确认导出/确认后 done）、非法类目 `123`→`保温杯` 更正、xlsx 回读 20 列 5 行、csv BOM 6 行、`EC_LINK_PLAN_V1` 6 键/4 键/4 键、确定性 |
+
+- **实测（2026-12-22）**：
+  - `node tools/ecommerce-selftest.cjs` ⇒ **PASS=1365 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 遗留 `prompts:*reconstructed_diff`；输出 `C:\Temp\ecclaw-verify\e4-selftest-out.txt`）。首轮 FAIL=2（`e4.vote.candidate_override` 期望值误写、`link-plan.cjs` 导出面漏 `normalizeDemandTypes`）与二次 FAIL=1（恢复页断言误对未排除任务调用）已修复，属自测侧缺陷，非产品语义放宽。
+  - `node tools/fixtures/ecommerce/e4-plan-e2e.mjs` ⇒ RC=0、单行 JSON `ok:true`（输出 `C:\Temp\ecclaw-verify\e4-e2e-out.txt`；结果 `C:\Temp\ecclaw-verify\e4-plan-check\e4-plan-e2e-result.json`）。
+  - `node tools/fixtures/ecommerce/e4-fixtures-build.mjs` ⇒ RC=0（生成 `e4-word-roots.xlsx` 1,780 B、`e4-market-rank.xlsx` 2,119 B）。
+  - `npx electron-vite build` ⇒ **RC=0**（built in 264ms；输出 `C:\Temp\ecclaw-verify\e4-build-out.txt`）；`pnpm typecheck` ⇒ **RC=0**（`tsc -p tsconfig.node.json` + `tsconfig.web.json`；输出 `C:\Temp\ecclaw-verify\e4-typecheck-out.txt`）。
+- **产物（盘上回读）**：`resources/ecommerce/core/link-plan.cjs` 69,430 B `27EDC01811DEC357`；`electron/main/ecommerce/prompts.ts` 3,812 B `718137F4ABE81C7B`；`model-client.ts` 11,374 B `7408026C4B88C2C6`；`link-plan-runner.ts` 13,519 B `F849015D35B3DE0E`；`tools/fixtures/ecommerce/e4-fixtures-build.mjs` 3,091 B `2DE7F442C8E0D5B3`、`e4-plan-e2e.mjs` 21,310 B `AA2BC879FF7817BE`、`e4-word-roots.xlsx` 1,780 B `6C45D1796AF163A5`、`e4-market-rank.xlsx` 2,119 B `A99447DFDFBBF3B8`；`tools/ecommerce-selftest.cjs` 107,785 B `3C6C467C43A6FE31`；报告 `docs/ecommerce-integration/ec-4-report.md`。
+- **零 git 写**：未 commit / 未 push；`package.json` / `pnpm-lock.yaml` 字节未动（零新增 npm 依赖）；`electron/main/mcp-bridge.ts`、`resources/mcp/**` 未动（MCP 工具仍 27）。
+- **未跑**：L1 全量（未改共享契约面）、GUI（无界面改动，E6 范围）、真实付费模型与真站（红线，全部 mock）。
+- **诚实清单**：评分公式复用 E1 `linkmatrix.cjs`（数值断言在同一次自测 PASS，E4 只新增投票/降级断言）；`buildExportRequests` 格式校验先于状态校验（`'pdf'` 在 reviewing 返回 `EXPORT_FORMAT_INVALID`，断言兼容两值）；`resources/skills/ecommerce-link-planning/SKILL.md` 本轮未改；详见 `docs/ecommerce-integration/ec-4-report.md` §六。
+
+## 三十四、E5 电商工具箱创作工作流：Y5 自测新增断言 + `creative-runner.ts` 构建/类型检查登记（2026-12-22，普通会话）
+
+> 本节只登记 E5 新增断言与门禁实跑结果，不改既有基线值。E5 新增 `electron/main/ecommerce/creative-runner.ts` 并扩展 `prompts.ts`（创作白名单 25 条），未改共享契约面（`electron/shared/types.ts` / `electron/preload/**` / `electron/main/index.ts` / `host-service.ts` / `platform-actions.ts`）及 `resources/mcp/**` ⇒ **不触发 L1 全量**；L1 套件数与断言数沿用 `:457` 的 **114 套 / 3637 PASS**（以及 §三十一 的实跑），未重跑。
+
+| 自测入口 | 断言数 | FAIL | 变更来源 |
+|---|---:|---:|---|
+| `node tools/ecommerce-selftest.cjs` | **1469** | **0** | **新增 104 条**（E4 基线 1365 → 1469）：`// ---------- 13. E5：创作工作流 ----------` 段（`runE5`，链 `runE3Runtime().then(runE4).then(runE5)`）—— 常量/导出面/OCR 限额、纯逻辑冒烟（方案 3 条守卫、未选中不可规划、内部词黑名单、裂变 5 变体 7 轴、风格三档 45/68/86、详情 5–16 屏编辑、事实草稿与 11 条质检、视频三模式与分镜合规、知识库底稿/8 份上限/作用域隔离/Obsidian 本地）、`prompts.ts` 25 条创作白名单与 `creative-runner.ts` 导出静态检查、spawnSync 跑 `e5-workflow-e2e.mjs` 断言全部 e2e 字段（提示词/视觉二阶段+暂停续做/详情编辑+锁+批量暂停续做/裂变/风格/场景/黑名单/事实两段式票据+事件回放/视频参数与分镜与台账/知识库导入与三作用域/档案）、spawnSync 跑 `e5-ocr-e2e.mjs` 断言 `空调密封圈`、vendor 5 文件 sha256 与 LICENSE 在位、禁词扫描、MCP 唯一 id 27 |
+| `node tools/fixtures/ecommerce/e5-workflow-e2e.mjs` | 单行 JSON `ok:true` | — | mock `callModel` 端到端；产物 `C:\Temp\ecclaw-verify\e5-check\` |
+| `node tools/fixtures/ecommerce/e5-ocr-e2e.mjs` | 单行 JSON `ok:true`、`text:"空调密封圈"` | — | 本地 vendor tesseract.js 离线识别固定夹具（2,907 B） |
+
+- **实测（2026-12-22）**：
+  - `node tools/ecommerce-selftest.cjs` ⇒ **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 遗留 `prompts:*reconstructed_diff`；输出 `C:\Temp\ecclaw-verify\e5-selftest-out.txt`）。首跑 FAIL=1（`e5.detail.edit_ops` 合成 6 屏先删再合被产品规则正确拒绝），改为复制 7→删 6→合并 5 后全绿（测试侧修正，非产品放宽）。
+  - `node tools/fixtures/ecommerce/e5-workflow-e2e.mjs` ⇒ RC=0、单行 JSON `ok:true`（输出 `C:\Temp\ecclaw-verify\e5-e2e-out.txt`）。
+  - `node tools/fixtures/ecommerce/e5-ocr-e2e.mjs` ⇒ RC=0、`ok:true`、`text:"空调密封圈"`、`exact:true`、`confidence:61`（输出 `C:\Temp\ecclaw-verify\e5-ocr-out.txt`）。
+  - `pnpm typecheck` ⇒ **RC=0**（输出 `C:\Temp\ecclaw-verify\e5-typecheck-out.txt`）；`npx electron-vite build` ⇒ **RC=0**（built in 221ms；输出 `C:\Temp\ecclaw-verify\e5-build-out.txt`）。
+- **产物（盘上回读）**：`resources/ecommerce/core/{creative-workflow,fact-guard,video-studio,knowledge-base,reference-detail-ocr-core}.cjs`（27,760 / 8,603 / 12,353 / 10,334 / 10,401 B）；`electron/main/ecommerce/prompts.ts` 5,667 B、`creative-runner.ts` 22,856 B；`tools/fixtures/ecommerce/e5-{workflow-e2e.mjs,ocr-e2e.mjs,ocr-fixture.png}`（25,316 / 1,880 / 2,907 B）；`resources/ecommerce/vendor/ocr/**` 206 文件 46,341,166 B + `PROVENANCE.json` 39,338 B；`tools/ecommerce-selftest.cjs` 130,255 B；报告 `docs/ecommerce-integration/ec-5-report.md`。
+- **零 git 写**：未 commit / 未 push；`package.json` / `pnpm-lock.yaml` 字节未动（零新增 npm 依赖）；`electron/main/mcp-bridge.ts`、`resources/mcp/**` 未动（MCP 工具仍 27）。
+- **未跑**：L1 全量（未改共享契约面）、GUI（无界面改动，E6 范围）、真实付费模型 / 视频供应商（红线，全 mock）、ffmpeg.wasm（未落盘）。
+- **诚实清单**：OCR 浏览器 dist 在 Node 报 `self is not defined`，故额外 vendor 上游 Node 运行时（`vendor/ocr/node/node_modules/`）；chi_sim 经 jsDelivr 镜像取得（sha256 与上游一致）；详见 `docs/ecommerce-integration/ec-5-report.md` §六。
+
+## 三十五、E6a 电商工具箱数据采集面板：主进程 runner + IPC 接线 + 原生界面 + 沙箱 GUI e2e 新增断言登记（2026-12-23，普通会话）
+
+> 写集：`electron/main/ecommerce/collector-runner.ts`（**新**）· `electron/shared/types.ts`（Ecommerce 类型 + `EcclawApi.ecommerce` 13 方法）· `electron/preload/index.ts`（`ecommerce` 13 通道）· `electron/main/index.ts`（13 个 `ecommerce:collector-*` IPC + `collector-run` 注入 `hostRunAction('taobao', ...)`）· `src/api.ts`（类型导入/转出）· `src/views/Ecommerce.tsx`（**新**，数据采集面板）· `src/views/icons.tsx`（`IconEcommerce`）· `src/styles.css`（`.ecom-*` 段）· `src/App.tsx`（`View` 加 `'ecommerce'` / `NAV` / `SIDE_META` / key 校验 / 主区渲染，7 处）· `tools/suites/phase193-ecommerce-collect-ui-e2e.cjs`（**新**）· `tools/run-gui-suites.cjs`（`SELF` 表登记 `phase193-ecommerce-collect-ui`）· `tools/suites/phase76-e2e.cjs` / `phase95-e2e.cjs`（**只改计数断言**：`.act` 11 → 12、`viewMembers` 11 → 12）· `docs/ecommerce-integration/ec-6-report.md`（**新**）· 本文件。零 git 写 · 零新增依赖（`package.json` / `pnpm-lock.yaml` 字节未动）· **宿主 MCP 工具数仍 27** · 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数 | **114 → 115**（新增 `phase193-ecommerce-collect-ui-e2e.cjs`；L1 未跑，见诚实清单） |
+| `pnpm typecheck` | **RC=0**（tsc node + web） |
+| `npx electron-vite build` | **RC=0**（out/main、out/preload、out/renderer 均生成；仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 警告） |
+| 本轮新增套件实测 | `phase193-ecommerce-collect-ui-e2e.cjs`: **PASS=44 FAIL=0 SKIP=0**（自带沙箱 CDP 9267 + 隔离 profile `C:\Temp\ecclaw-verify\phase193-userdata`，夹具 `tools/fixtures/ecommerce/sycm-keywords.json`） |
+| 计数断言同步（只改断言不回退产品） | `phase76-e2e.cjs:93` `.act` 11 → **12**；`phase95-e2e.cjs:3301` `viewMembers` 11 → **12**（全仓库仅此两处计数断言） |
+| `node tools/run-gui-suites.cjs phase76-e2e` | **PASS=60 FAIL=0 SKIP=0**（exit 0；日志 `C:\Temp\ecclaw-verify\e6a-p76.log`，跑批目录 `runs\2026-12-22T16-19-50-811Z-643288`） |
+| `node tools/run-gui-suites.cjs phase95-e2e` | **PASS=561 FAIL=0 SKIP=2**（exit 0；日志 `C:\Temp\ecclaw-verify\e6a-p95.log`，跑批目录 `runs\2026-12-22T16-20-24-421Z-648616`） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| **L1 全量** | **未跑**（本轮改动了三件套 `types.ts` / `preload/index.ts` / `main/index.ts`，按口径触发 L1；基线沿用 `:457` 的 **114 套 / 3637 PASS**，未重跑） |
+
+### 真机 GUI e2e（`phase193-ecommerce-collect-ui-e2e.cjs`，44/0/0）
+
+覆盖：元数据 3 类型 / 6 时间档 / 来源 radio / 合规提示；IPC 非法日期 `DATE_TYPE_INVALID`；界面新建 network 任务（7天 / 间隔 9000–3000 归一为 3000–9000 / 最多 3 页）；无效 JSON 导入不终止 + 诊断 `INVALID_PAYLOAD` 2 条建议；夹具导入 3 行（首行含 `316L不锈钢保温杯 500ml`、`pagesDone 1`、`nextDelay ms`）；重复导入去重仍 3 行 `pagesDone 2`；第 3 页含新行 4 行 → `stopped` / `max_pages` → 诊断 `MAX_PAGES_REACHED`「已达最大采集页数，停止翻页」；导出 xlsx（PK 头 2183 字节）/ csv（BOM `EF BB BF` + 排名 + 首行）/ 复制提示（沙箱回退「复制失败，请改用导出」）；不限页数任务（不改动 / 不限页数）→ 导入 → 停止（`manual_stop`）→ 清空（0 行 / 0 页 / `running`）；table 来源 12 列 HTML 解析 1 行「表格商品 500ml」；衍生计划 3 词 `["保温杯","咖啡杯","户外水壶"]`（去重、`户外水壶 custom=true`、夹逼 50 页、摘要共 3 个词/每词最多 50 页/合计上限 150 页）；空词报错含「至少」；衍生任务 2 词、`ec-word` 出现；保温杯 1/2→2/2 去重仍 3 行且会话仍 `running` → 第 3 次被拒「衍生词「保温杯」已达页数上限（2 页）」；户外水壶 1/2 共 6 行；衍生 CSV `sycm-keywords-derived.csv` 含「衍生词」「户外水壶」「排名」；`location.reload()` 后磁盘 4 个任务、下拉 4 项、默认选中衍生任务 6 行 2 词条。
+
+### 诚实清单（E6a）
+
+1. **L1 全量未跑**：改动命中共享契约三件套 ⇒ 触发 L1 全量口径；本轮单轮工具预算耗尽前未跑 `node tools/run-gui-suites.cjs` 全量，**不能宣称 114 套全绿**。已单跑新增 `phase193`（44/0/0）与受计数断言影响的两套（`phase76` 经跑批器 60/0/0；`phase95` 见收尾实测）。基线值 `:457`（114 套 / 3637 PASS）仍有效，L1 全量须由下一轮补齐并对照 `regress-diff`。
+2. **直接跑 `phase76` / `phase95` 报「CDP 目标未就绪」是用法错误**：两套属共享实例族（只连 `ECCLAW_CDP_PORT` 默认 9223），必须经跑批器 `node tools/run-gui-suites.cjs <name>` 起沙箱实例；改经跑批器后 `phase76` exit 0。
+3. **产品缺陷修复（本轮实测发现）**：`exportCollectJob` 衍生导出原读 `core.FILE_PREFIX[raw.kind]`，而 `resources/ecommerce/core/collector.cjs` 的 `module.exports` 未导出 `FILE_PREFIX` ⇒ 衍生导出抛异常无落盘（首轮 phase193 43/1/0）。已改为 `String(core.defaultFileName(raw.kind, fmt) || 'ec-collect.csv').replace(/\.(csv|xlsx)$/i, '') || 'ec-collect'`，重建后 44/0/0；产品侧修复，非测试侧放宽。
+4. 「从当前页面采集」按钮走 `hostRunAction('taobao', ...)`，离线 e2e 按计划不点，只验证接线与 typecheck；复制按钮「已复制 N 行（含表头）」路径未在真实桌面验证（沙箱走回退）。
+5. E6b–E6e（词根/链接企划、图像/详情工作台、视频工坊+知识库、搜推发布/清理+支持诊断）尚未开始，详见 `docs/ecommerce-integration/ec-6-report.md` §六。
+
+### 收尾实测
+
+- `phase95-e2e.cjs` 经跑批器：**PASS=561 FAIL=0 SKIP=2**（exit 0；`VIEW_MEMBERS=12` 断言通过）。
+- `phase76-e2e.cjs` 经跑批器：**PASS=60 FAIL=0 SKIP=0**（exit 0；`.act = 12` 断言通过）。
+- 导出目录 `<phase193-userdata>/openclaw/.openclaw/ecommerce/exports/` 盘上回读：`sycm-keywords-derived.csv` 1,164 B、`sycm-keywords.csv` 784 B、`sycm-keywords.xlsx` 2,183 B。
+
+## 三十六、E6b 电商工具箱词根/链接企划面板：主进程 panel 封装 runner + IPC 接线 + 原生 tab 界面 + 沙箱 GUI e2e 登记 + 最终 L1 全量全绿（2026-12-23，普通会话）
+
+> 写集：`electron/main/ecommerce/link-plan-panel.ts`（**新**）· `electron/shared/types.ts`（E6b 13 个导出类型 + `EcclawApi.ecommerce.linkPlan*` 17 方法）· `electron/preload/index.ts`（17 条 `ecommerce:linkplan-*` 通道）· `electron/main/index.ts`（17 条 `ipcMain.handle('ecommerce:linkplan-*')`）· `src/api.ts`（类型导入/转出）· `src/views/Ecommerce.tsx`（改页签外壳：`ec-tab-collect` / `ec-tab-linkplan`，原面板改名 `EcommerceCollectPanel`）· `src/views/EcommerceLinkPlan.tsx`（**新**，词根/链接企划面板）· `src/styles.css`（`.ecp-*` 段）· `tools/suites/phase194-ecommerce-linkplan-ui-e2e.cjs`（**新**）· `tools/run-gui-suites.cjs`（`SELF` 表登记 `phase194-ecommerce-linkplan-ui`）· `tools/suites/phase77-e2e.cjs`（**只改计数断言**：默认业务视图 9 → 10，含 `ecommerce` 不含 `settings`）· `docs/ecommerce-integration/ec-6-report.md` · `task.md` · 本文件。零 git 写 · 零新增依赖（`package.json` / `pnpm-lock.yaml` 字节未动）· **宿主 MCP 工具数仍 27** · 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数 | **114 → 116**（新增 `phase193-ecommerce-collect-ui-e2e.cjs`（E6a，上轮登记）与 `phase194-ecommerce-linkplan-ui-e2e.cjs`（E6b 本轮）；最终 L1 实跑 116 套） |
+| `pnpm typecheck` | **RC=0**（tsc node + web；E6b 接线后复测） |
+| `npx electron-vite build` | **RC=0**（E6b 代码后重建；out/main、out/preload、out/renderer 均生成；仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 警告；日志 `C:\Temp\ecclaw-verify\e6b-build.log`） |
+| 本轮新增套件实测 | `phase194-ecommerce-linkplan-ui-e2e.cjs`: **PASS=34 FAIL=0 SKIP=0**（自带沙箱 CDP 9268 + 隔离 profile `C:\Temp\ecclaw-verify\phase194-userdata`，启动 env `ECCLAW_LINKPLAN_FIXTURE=1`；日志 `C:\Temp\ecclaw-verify\e6b-phase194.log`） |
+| 计数断言同步（只改断言不回退产品） | `tools/suites/phase77-e2e.cjs` 约行 166–170：默认业务视图 **9 → 10**（`length === 10 && !includes('settings') && includes('ecommerce')`；E6a 新增 `ecommerce` 后原「9 个业务视图」断言失效）；经跑批器 `node tools/run-gui-suites.cjs phase77-e2e` → **PASS=27 FAIL=0 SKIP=0**（exit 0；日志 `C:\Temp\ecclaw-verify\e6b-phase77.log`，跑批目录 `runs\2026-12-23T00-44-59-899Z-64768`） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| **L1 全量（E6b 构建）** | **116 套 · 3718 PASS / 0 FAIL / 5 SKIP**（`ALL: 3718 PASS / 0 FAIL / 5 SKIP（0 个套件有红）`）· `L1_EXIT=0`（跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T00-45-38-279Z-8624`，日志 `C:\Temp\ecclaw-verify\l1-final-e6b.log`） |
+| 差分器 | `node tools/regress-diff.cjs <基线 114 套 summary> <本轮 summary> --logs=<本轮目录>` → 套件数 114→116 · 原始 PASS 3637→3718 · FAIL 0→0 · **新增红点 0 项** · 红点自愈 0 项 · 本轮新增套件 2 项（`phase193 44/0`、`phase194 34/0`）· **扣除「新增红点」后 PASS=3718 FAIL=0** · `DIFF_RC=0`（基线 `C:\Temp\ecclaw-verify\runs\2026-12-22T00-06-14-111Z-51656\gui-summary.txt`（`:457`）；输出 `C:\Temp\ecclaw-verify\e6b-regress-diff.txt`） |
+| 健康度 | 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0 |
+
+### 真机 GUI e2e（`phase194-ecommerce-linkplan-ui-e2e.cjs`，34/0/0）
+
+覆盖：活动栏「电商」入口 → `ecom-view` → 切「词根/链接企划」页签（`ec-linkplan-panel`）；元数据「方案列数：20 列 · 提示词白名单：3 条 · 模型调用：离线夹具（不发起真实模型外呼）」与隔离任务目录；夹具 xlsx 两表读取（关键词词根 2 列 6 行、市场排行 14 列 3 行）；第一个任务新建 draft → 未确认预算启动被拒（`INVALID_TRANSITION`）→ 估算（关键词 5 / 预估链接 10 / 模型调用 5 / 运行时调用 1 / 指纹 `d36cf2a48788f289`）→ 确认门（勾选前禁用、勾选后可用、确认后 `confirmedByUser=true`）→ 启动 running → 暂停 paused → 继续 running → 终止 terminated；第二个任务（类目 `'123'`）估算→确认→启动→离线夹具运行→reviewing；复核段：20 列表头、11 行 / 1 页 / `第 1 / 1 页 · 共 11 行 · 本页 11 行（page-1）`、首行 `L001`；排除 page-1 → 再保留报 `PAGE_STATE_CONFLICT`（页 page-1 已被排除，请先恢复）→ 恢复（`undecided`）；更正类目 `123 → 密封件`（类目更正：123 → 密封件 · 行变更 1 · 槽位 22，状态条含「密封件」）；未确认保留导出报 `EXPORT_NOT_CONFIRMED`；确认保留并重新编号（已确认保留 · 共 11 行 · 首行编号 L001，状态 done）；导出 xlsx（`密封件_11条链接上架清单_AI.xlsx`，PK 头）、csv（UTF-8 BOM + 链接编号 + L001）；磁盘 jobs ≥2 个 json；`location.reload()` 后 2 个任务在册（含已完成 / 已终止）。
+
+### 产品缺陷修复（本轮实测发现）
+
+- **预览页码 0 基 vs 1 基**：组件 `EcommerceLinkPlan.tsx` 把 0 基 `page` 传给 core `previewReview`，core `parsePageId` 只接受 1..totalPages（传 0 抛 `PAGE_NOT_FOUND`）⇒ 改 `api.ecommerce.linkPlanPreview(selectedJobId, page + 1)`；重建后 phase194 复核段全绿（产品侧修复，非测试放宽）。
+- **套件更正场景**：core `planCorrection` 规则不允许更正有效类目名（`category_valid`：「本组类目「X」是有效类目名，不属于明显错误；如需换品类请重新生成清单。」）；`createJob` 放行「非空但 assess 无效」的类目留待人工复核。故套件第二个任务以无效类目 `'123'` 新建（`fillField('ecp-category', '123')`）再更正为「密封件」，未改产品规则。
+
+### 只改断言 / 未改产品（登记）
+
+- `tools/suites/phase77-e2e.cjs`：默认工作区业务视图数断言 **9 → 10** 并加 `includes('ecommerce')`（E6a 已把活动栏/视图加 `ecommerce`，原断言欠账由本轮补齐）；单跑 PASS=27 FAIL=0 SKIP=0，最终 L1 中 `phase77-e2e.cjs: PASS=27 FAIL=0 SKIP=0`。
+
+### 诚实清单（E6b）
+
+1. **E6a 构建上的 L1 遗留已补齐**：上一轮 E6a 未跑 L1；本轮在 E6a 构建上补跑得 `ALL: 3683 PASS / 1 FAIL / 5 SKIP`，唯一红点 `phase77-e2e.cjs`（视图数 9 → 10）；修断言后最终 **E6b 构建** L1 全量 116 套 3718/0/5 全绿、差分 `DIFF_RC=0`（新增红点 0、扣除后 FAIL=0），不把 E6a 构建那轮绿数当作最终口径。
+2. **离线夹具只测 mock `callModel`**：`ECCLAW_LINKPLAN_FIXTURE=1` 由主进程注入确定性 mock；生产路径默认 chat transport 的真实模型调用本轮未验证（红线：零真实付费外呼）。
+3. **页码契约**：core `previewReview` 1 基；组件已按 `page + 1` 上送。首轮 6 FAIL 的表象是「复核段在预览加载完成前断言」，根因是产品 0 基传参；两处（先加套件等待、再修产品页码）分别处理。
+4. **界面验收口径**：DOM 断言，未做逐像素肉眼观感验收；沙箱 `show:false` 不抢前台。
+5. E6c–E6e 未开始；未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com。
+6. `handoff-ecclaw-ecommerce-e6b-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 三十七、E6c 电商工具箱图像/详情工作台：主进程创作面板封装 runner + 24 条 IPC 接线 + 原生第五分区界面 + 沙箱 GUI e2e 登记 + L1 全量（2026-12-23，普通会话）
+
+> 写集：`electron/main/ecommerce/creative-panel.ts`（**新**）· `electron/shared/types.ts`（`EcommerceCreativeOutcome` / `EcommerceCreativeMeta` + `EcclawApi.ecommerce.creative*` 24 方法）· `electron/preload/index.ts`（24 条 `ecommerce:creative-*` 通道）· `electron/main/index.ts`（24 条 `ipcMain.handle('ecommerce:creative-*')`）· `src/api.ts`（类型导入/转出补两项）· `src/views/Ecommerce.tsx`（第三页签「图像/详情」`ec-tab-creative`，三分支渲染）· `src/views/EcommerceCreative.tsx`（**新**，五分区面板：视觉 / 详情 / 事实护栏 / 档案库 / OCR）· `src/styles.css`（`.ecpc-*` 段）· `tools/suites/phase195-ecommerce-creative-ui-e2e.cjs`（**新**，56 断言）· `tools/run-gui-suites.cjs`（`SELF` 表登记 `phase195-ecommerce-creative-ui`）· `docs/ecommerce-integration/ec-6-report.md`（§八）· `task.md`（第二百二十五阶段）· 本文件。零 git 写 · 零新增依赖（`package.json` / `pnpm-lock.yaml` 字节未动）· **宿主 MCP 工具数仍 27** · 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站 · 画布联动不接（`electron/main/index.ts` 无独立 `canvas:` IPC；`resources/mcp/canvas-server.mjs` 是独立第二 MCP 服务器，`canvas_*` 不并入宿主 27），记为后续项。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数 | **116 → 117**（新增 `phase195-ecommerce-creative-ui-e2e.cjs`） |
+| `pnpm typecheck` | **RC=0**（tsc node + web） |
+| `npx electron-vite build` | **RC=0**（日志 `C:\Temp\ecclaw-verify\e6c-build.log`） |
+| 本轮新增套件实测 | `phase195-ecommerce-creative-ui-e2e.cjs`: **PASS=56 FAIL=0 SKIP=0**（自带沙箱 CDP 9269 + 隔离 profile `C:\Temp\ecclaw-verify\phase195-userdata`，启动 env `ECCLAW_CREATIVE_FIXTURE=1`；日志 `C:\Temp\ecclaw-verify\e6c-phase195.log`） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| **L1 全量（E6c 构建）** | **117 套 · 3774 PASS / 0 FAIL / 5 SKIP**（`ALL: 3774 PASS / 0 FAIL / 5 SKIP（0 个套件有红）`）· `L1_EXIT=0`（跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T02-11-15-372Z-52464`，日志 `C:\Temp\ecclaw-verify\e6c-l1.log`；健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0） |
+| 差分器 | `node tools/regress-diff.cjs <基线 116 套 summary> <本轮 summary> --logs=<本轮目录>` → 套件数 116→117 · 原始 PASS 3718→3774 · FAIL 0→0 · **新增红点 0 项** · 红点自愈 0 项 · 本轮新增套件 1 项（`phase195 PASS=56 FAIL=0`）· **扣除「新增红点」后 PASS=3774 FAIL=0** · `DIFF_RC=0`（基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T00-45-38-279Z-8624\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e6c-regress-diff.txt`） |
+
+### 真机 GUI e2e（`phase195-ecommerce-creative-ui-e2e.cjs`，56/0/0）
+
+覆盖：活动栏「电商」→ `ecom-view` → 切「图像/详情」页签（`ec-creative-panel`）；元数据（`提示词 5 条 · 离线夹具 开启 · 方案上限 3 · 详情 5-16 屏`）与隔离任务/档案目录；视觉 v1 create → shortlist（3 方案）→ 选 P1（`已选方案 P1`）→ planShots 2 → run done（2 分镜完成且含画面文案，界面与磁盘 `visual-v1.json` 双验）；视觉 v2 pause → run paused（0 完成）→ resume → run done（2 完成）；详情 d1 create（5 屏）→ 未锁 run 报 `STRUCTURE_NOT_LOCKED` → edit sc-1 → copy 得 sc-6 → remove 回 5 屏 → copy 再得 sc-6 → merge 回 5 屏且标题含 ` + ` → reorder sc-5 到首屏 → bind 主体图 → lock → 锁后 edit 报 `STRUCTURE_LOCKED` → run done（5 屏）→ preview `完成 5/5` 且 5 项 data-done；详情 d2 create/bind/lock → pause → run paused（0 完成）→ resume → run done（5 屏）；事实 f1 create → identify（事实项 1 + 不确定项 1）→ 批准按钮初始禁用 → request 写票据 → 勾选确认后 approve → `approved` → replay 含 `fact_approved`；事实 f2 identify → request → reject → `rejected`；质检坏文本 `无依据的价格和促销 / 拼图 / 新增水印` → data-ok=false 且列出三项，干净文本 → 通过；档案库空态「暂无档案」；OCR 夹具识别成功含「密封」；磁盘 jobs ≥6 个 json；`location.reload()` 后 2 视觉 / 2 详情 / 2 事实草稿在册。
+
+### 诚实清单（E6c）
+
+1. **离线夹具只测 mock `callModel`**：`ECCLAW_CREATIVE_FIXTURE=1` 走主进程确定性 mock；生产路径真实模型调用本轮未验证（红线：零真实付费外呼、零访真站）。
+2. **画布联动未接**：主进程无独立 `canvas:` IPC；画布服务器为独立第二 MCP 服务器，E6c 不接画布，记为后续项；宿主 `ecclaw_*` MCP 工具仍 27。
+3. **暂停语义**：状态机无「执行中打断」，暂停由面板侧登记请求、下一次运行时消费生效（e2e 走 pause → run → paused → resume → run → done）。
+4. **OCR**：走本机 `resources/ecommerce/vendor/ocr/` 的 tesseract.js（`vendor/ocr/node/anchor.cjs` createRequire 加载，`langPath` 指 `vendor/ocr/lang`，零网络）；仅验证夹具 PNG（`tools/fixtures/ecommerce/e5-ocr-fixture.png`，2,907 B，「空调密封圈」置信度 61）。
+5. **界面验收口径**：DOM 断言，未做逐像素肉眼观感验收；沙箱 `show:false` 不抢前台。
+6. E6d–E6e 未开始；未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com。
+7. `handoff-ecclaw-ecommerce-e6c-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 三十八、E6d 电商工具箱视频工坊 + 知识库面板：主进程面板封装 E5 runner + 23 条 IPC 接线 + 原生第四页签界面 + 沙箱 GUI e2e 登记 + L1 全量（2026-12-23，普通会话）
+
+> 写集：`electron/main/ecommerce/video-knowledge-panel.ts`（**新**）· `src/views/EcommerceVideoKnowledge.tsx`（**新**）· `tools/suites/phase196-ecommerce-videokb-ui-e2e.cjs`（**新**，58 个 `check(` 调用点，实跑 PASS 57）· `docs/ecommerce-integration/ec-6d-design.md`（**新**，合同单一真源）· `electron/shared/types.ts`（`EcommerceVideoKbMeta` / `EcommerceVideoKbOutcome` + `EcclawApi.ecommerce.videokb*` 23 方法）· `electron/preload/index.ts`（23 条 `ecommerce:videokb-*` 通道）· `electron/main/index.ts`（23 条 `ipcMain.handle('ecommerce:videokb-*')`）· `src/api.ts`（类型导入/转出补两项）· `src/views/Ecommerce.tsx`（第四页签「视频/知识库」`ec-tab-videokb`，四分支渲染）· `src/styles.css`（`.ecvk-*` 段）· `tools/run-gui-suites.cjs`（`SELF` 表登记 `phase196-ecommerce-videokb-ui`）· `docs/ecommerce-integration/ec-6-report.md`（§九）· `task.md`（第二百二十六阶段）· 本文件。零 git 写 · 零新增依赖（`package.json` 1,242 B / `pnpm-lock.yaml` 159,845 B 字节未动）· **宿主 MCP 工具数仍 27**（盘上实测 `resources/mcp/host-server.mjs` 中 `ecclaw_*` 工具 27 个；`canvas_*` 5 个属独立第二 MCP 服务器，不并入）· 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站 · `creative-runner.ts` 零改动 · 画布联动不接，记为后续项。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数（**基线值 + 变更来源**） | **117 → 118**；变更来源 = 新增 `phase196-ecommerce-videokb-ui-e2e.cjs`（57 断言，全部新增，不改既有断言、不回退产品凑数） |
+| `pnpm typecheck` | **RC=0**（tsc node + web；日志 `C:\Temp\ecclaw-verify\e6d-typecheck.log`） |
+| `npx electron-vite build` | **RC=0**（日志 `C:\Temp\ecclaw-verify\e6d-build.log`） |
+| 本轮新增套件实测 | `phase196-ecommerce-videokb-ui-e2e.cjs`: **PASS=57 FAIL=0 SKIP=0**（自带沙箱 CDP 9270 + 隔离 profile `C:\Temp\ecclaw-verify\phase196-userdata` + 哨兵 Key `ECCLAW_VIDEO_PROVIDER_KEY`；日志 `C:\Temp\ecclaw-verify\e6d-phase196.log`） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| L1 全量 `node tools/run-gui-suites.cjs` | **118 套 · 3831 PASS / 0 FAIL / 5 SKIP**（`0 个套件有红`；健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；16:00:50→16:36:32，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T08-00-50-896Z-9016`，日志 `C:\Temp\ecclaw-verify\e6d-l1.log`，`gui-summary.txt` 122 行） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 117→118 · 原始 PASS 3774→3831 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 1 项 `phase196-ecommerce-videokb-ui-e2e.cjs PASS=57 FAIL=0` · 扣除新增红点后 PASS=3831 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T02-11-15-372Z-52464\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e6d-regress-diff.txt`） |
+
+### 真机 GUI e2e（`phase196-ecommerce-videokb-ui-e2e.cjs`，57/0/0）
+
+覆盖：活动栏「电商」→ `ecom-view` → 切「视频/知识库」页签；meta 三模式 / 音频三态 / 创意路线 6 条（direct 与 remix 并集）/ 风格 8 项 / 模型 2 项 / 分辨率 4 项；参数上下限提示随模式刷新；三条 core 错误码透出（`ANALYSIS_REQUIRED` / `REMIX_VIDEO_FORBIDDEN` / `REFERENCE_FRAMES_NOT_ALLOWED`）；素材登记 → 建任务 v1（`data-state=draft`）→ 磁盘 `jobs/video-v1.json` → 推进 `draft→analyzing→needs_confirmation` → 非法迁移 `INVALID_TRANSITION`；分镜草稿生成 → 校验 `data-ok=true` → 注入违规 ⇒ `data-ok=false` 且 `URGE_ORDER` + `PERSON_IN_SCENE_WITHOUT_FLAG` 可见 ⇒ 保存后磁盘含 storyboard；素材不存在 ⇒ `ASSET_FILE_NOT_FOUND`；登记 ⇒ 删除 ⇒ 该条消失；合规扫描命中；服务配置状态可见 + 「仅保存在本机」提示 + **哨兵 Key 未出现**；三步底稿 11 字段 + 空字段「待补证据」；导入 1 份成功 / 9 份 `KNOWLEDGE_TOO_MANY_FILES` / `.exe` `UNSUPPORTED_FORMAT`；保存落盘 `knowledge-base.json`；reload 后页签 / 知识库名称 / 任务台账仍在册；三作用域开关 + `injectionScopes` 落盘；注入预览「连接数 ≠ 命中数」；Obsidian 空 / 回环 / 非回环三分支。
+
+### 诚实清单（E6d）
+
+1. **分镜草稿是本地确定性构造，不是模型生成**（真实模型接入列为后续项；生产路径零外呼）。
+2. **服务配置状态只读不写**：不提供写入 UI、不联网，Key 值永不跨 IPC（e2e 哨兵实测）。
+3. **知识库是单例**（固定 `knowledge-base.json`），未做多知识库管理。
+4. **角色非法分支无 UI 断言**（面板已按 core `ASSET_ROLES` 拒收，界面无法触发该分支）。
+5. **跨作用域不串用未逐字段验证**（只验证作用域开关、`injectionScopes` 落盘与两数显示）。
+6. **`meta.sourceNotice` 已渲染但未写进断言**。
+7. **主图兜底会改写任务记录**（任务无主图时把占位 `subject.png` 写回 `<jobsDir>/video-<id>.json`）。
+8. **Obsidian 只做地址校验、不发请求**；未连真实 Obsidian 实例。
+9. **界面验收口径**：DOM 断言，未做逐像素肉眼观感验收；沙箱 `show:false` 不抢前台。
+10. **画布联动仍未接**；`videokbKbValidate` / `videokbListArchives` 有通道但无界面入口。
+11. **子代理交付口径**：三个新文件由 worker 子代理并行产出且交付后套件被改过一版，实跑一律以盘上日志为准。
+12. E6e 未开始；未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com。
+13. `handoff-ecclaw-ecommerce-e6d-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 三十九、E6e 电商工具箱搜推发布/清理 + 支持诊断面板：主进程面板状态机 + 16 条 IPC 接线 + 原生第五页签「搜推」+ 沙箱 GUI e2e 登记 + L1 全量（2026-12-23，普通会话）
+
+> 写集：`electron/main/ecommerce/searchpush-panel.ts`（**新**，40,110 B `FD34727A62951F95`；16 个 `searchpush*` 导出；状态 `<state>/ecommerce/searchpush/state.json` 原子写 + `exports/logs-<ts>.json`；复用 searchpush core `prune` / `review` / `support-feedback` / `contracts`，不加载 `runtime.cjs`）· `src/views/EcommerceSearchPush.tsx`（**新**，47,228 B `5C6E3A713E0F351F`；75 个 `data-testid`）· `tools/suites/phase197-ecommerce-searchpush-ui-e2e.cjs`（**新**，48,133 B `B455BCD7798CF44F`；CDP 9271 + 隔离 profile `C:\Temp\ecclaw-verify\phase197-userdata`；63 断言，实跑 PASS=63）· `docs/ecommerce-integration/ec-6e-design.md`（**新**，34,204 B `D6C8140677EF205E`；合同单一真源）· `electron/shared/types.ts`（90,633 B `7E33DB5847EE087B`；`EcommerceSearchPush*` 7 个类型 + `EcclawApi.ecommerce.searchpush*` 16 方法）· `electron/preload/index.ts`（40,854 B `7CAB87EEB7168911`；16 条 `ecommerce:searchpush-*` 通道）· `electron/main/index.ts`（55,137 B `7F9079485A47BC2C`；16 条 `ipcMain.handle('ecommerce:searchpush-*')`）· `src/views/Ecommerce.tsx`（26,988 B `831D5EC4A1406041`；第五页签「搜推」`ec-tab-searchpush`，五分支渲染）· `src/styles.css`（102,737 B `53D96D977313685D`；追加 `.ecsp-*` 段）· `tools/run-gui-suites.cjs`（69,891 B `15C8C446C5C8FEFF`；`SELF` 表登记 `phase197-ecommerce-searchpush-ui`）· `docs/ecommerce-integration/ec-6-report.md`（§十）· `task.md`（第二百二十七阶段）· 本文件。零 git 写 · 零新增依赖（`package.json` 1,242 B `19527EE8EFAD7FDE` / `pnpm-lock.yaml` 159,845 B `14B2D8F40BCDB4D2` 字节未动）· **宿主 MCP 工具数仍 27**（盘上实测 `resources/mcp/host-server.mjs` 中唯一 `ecclaw_*` 工具名 27 个）· 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站 · 离线面板（E7 千牛自动化未开始，写动作只登记本地状态与日志）· 脱敏截图本期不做（诚实清单）。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数（**基线值 + 变更来源**） | **118 → 119**；变更来源 = 新增 `phase197-ecommerce-searchpush-ui-e2e.cjs`（63 断言，全部新增，不改既有断言、不回退产品凑数） |
+| `pnpm typecheck` | **RC=0**（tsc node + web；日志 `C:\Temp\ecclaw-verify\e6e-typecheck.log`） |
+| `npx electron-vite build` | **RC=0**（日志 `C:\Temp\ecclaw-verify\e6e-build.log`） |
+| 本轮新增套件实测 | `phase197-ecommerce-searchpush-ui-e2e.cjs`: **PASS=63 FAIL=0 SKIP=0**（自带沙箱 CDP 9271 + 隔离 profile `C:\Temp\ecclaw-verify\phase197-userdata`；日志 `C:\Temp\ecclaw-verify\e6e-phase197.log`） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1469 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| L1 全量 `node tools/run-gui-suites.cjs`（第二轮·干净） | **119 套 · 3894 PASS / 0 FAIL / 5 SKIP / 0 个套件有红**（健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；20:31:31→21:19:48，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T12-31-31-199Z-57032`，日志 `C:\Temp\ecclaw-verify\e6e-l1b.log`，`gui-summary.txt` 123 行；其中 `phase197-ecommerce-searchpush-ui-e2e.cjs: PASS=63 FAIL=0 SKIP=0`） |
+| L1 首轮（波动记录） | **3876 PASS / 0 FAIL / 5 SKIP / 1 RC_FAIL**（`phase127-e2e.cjs` rc=2 `CDP 目标未就绪：9236`、0 断言；单跑复核 **PASS=18 / FAIL=0**；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T11-47-42-786Z-40504`，日志 `C:\Temp\ecclaw-verify\e6e-l1.log`；据「0 个套件有红」口径重跑第二轮） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 118→119 · 原始 PASS 3831→3894 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 1 项 `phase197-ecommerce-searchpush-ui-e2e.cjs PASS=63 FAIL=0` · 扣除新增红点后 PASS=3894 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T08-00-50-896Z-9016\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e6e-regress-diff.txt`） |
+
+### 真机 GUI e2e（`phase197-ecommerce-searchpush-ui-e2e.cjs`，63/0/0）
+
+覆盖：活动栏「电商」→ 第五页签「搜推」（离线横幅含「离线」「不触达真站」+ 五分区）；日志上限预置 1300 条（含 5 条 8 天前）⇒ 界面 1200 条 + 磁盘回读 1200 条且 7 天前已裁；批次保存落盘、五类校验错误码（`SP_BATCH_IDS_REQUIRED` / `SP_BATCH_IDS_INVALID` / `SP_BATCH_INVALID`×图片 0、10、预算 0、1000001）；指定商品进度 `0 / 4` + 续跑顺序 `item:700001 ×2 / item:700002 ×2 / total=2`；`pause → resume → archive` + `SP_BATCH_STATE` 两类拒绝 + 归档删除；待核对风险三句 + `SP_RISK_NOT_ACKED` 两路 + retry 新增记录 + abandoned；旧图组 `parked` / `kept` + 新草稿批次；清理 `idle` → `await_verify` → `scanned`(2 条：cid-1 / cid-2) → `SP_CONFIRM_MISMATCH` → `confirmed`（不可撤回）→ `SP_IRREVERSIBLE_NOT_ACKED` → `await_readback`（`SP_PRUNE_AWAIT_READBACK` 直调复核）→ `still-present`/`retain` → 第二轮 `gone`/`removed` → `cleared`；脱敏简报 7 键 + `SECRET-TOKEN-123` 不出现 + 截图说明含「脱敏截图」「E7」；导出 `exports/logs-<ts>.json` count 与界面一致；reload 按钮与整页 reload 重进页签数据仍在；店铺非法名 `SP_SHOP_INVALID` / 切 `shop-b` 清空 / 切回仍在；清除历史（批次与 logs 消失、待核对与待回查保留）；零外呼（CDP Network taobao/alicdn 0 条、资源目录无 `runtime.cjs`、源码无 http/fetch）。
+
+### 诚实清单（E6e）
+
+1. **离线面板**：起跑批次 / 删除素材只登记本地状态与流程日志，未验证真实千牛提交、删除、回查（E7 才接千牛自动化）。
+2. **脱敏截图未实现**（需 E7 页面自动化）。
+3. **「回查」由用户本地回报**（不抓千牛素材页）；`judgeReadback` 未调用，判定用面板两态模型。
+4. **批次进度不是真实发布进度**（本地状态机 + 本地记录）。
+5. **界面验收口径**：DOM 断言，未做逐像素肉眼观感验收；沙箱 `show:false` 不抢前台。
+6. **core 函数未经真实页面状态驱动**，仅以离线数据探针 + 面板自测验证；`prune.buildPreview` / `judgeReadback` / `material-recovery.*` / `batch-order.*` 未调用（离线构造恒 blocked 或缺任务形状，原因记合同 §2.4）。
+7. **首轮 L1 有 1 个非本轮相关套件 `phase127` 的环境抖动**（rc=2、0 断言、单跑复核 18/0），第二轮重跑全绿。
+8. **子代理交付口径**：worker 写出 `searchpush-panel.ts` 与 `EcommerceSearchPush.tsx` 后因用量上限中断，样式段 / `SELF` 登记 / `phase197` 套件由主会话补写；实跑一律以盘上日志为准。
+9. **本棒修掉两处真实缺陷**：多标签 `texts` 拼接导致 core `label/support` 全串失配（改为逐条判定取首个非空）；首次 `searchpushLoad` 裁剪只改内存不落盘（`openCtx` 记 `trimmed` 标记）。
+10. E6e 已交付；未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com；`handoff-ecclaw-ecommerce-e6e-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 四十、E7 千牛搜推素材发布与清理自动化：平台包 `searchpush`（4 页 9 能力）+ 写操作票据与护栏门 + 夹具/只读编排脚本/平台包自测 + `phase198` 沙箱 GUI e2e + 断言过期修正 + L1 全量（2026-12-23，普通会话）
+
+> 写集：`docs/ecommerce-integration/ec-7-design.md`（**新**，7,738 B `856556D63D572AB0`；合同单一真源）· `resources/platform-packages/searchpush/manifest.json`（**新**，1,760 B `BADCA14A99561880`；packageId `searchpush` v0.1.0 / platform `qianniu-searchpush` / matchPriority 20 / 4 页 9 能力）· `resources/platform-packages/searchpush/runtime.cjs`（**新**，24,736 B `AF0F81BE21EB93F9`；`module.exports={manifest,pages}`；materialScan / materialReadback / materialRemove / publishPrepare / publishSubmitInternal / publishReadback / productList / guangheStatus / pageMatch）· `resources/platform-packages/searchpush/docs/{material,publish,product,guanghe}.md`（**新**，1,631 `6FD61959B870F156` / 1,347 `71A06679B384F303` / 503 `04D63DD303FAC608` / 522 `3B7BD405E10D8474`）· `electron/main/ecommerce/searchpush-ticket.ts`（**新**，5,712 B `35A63C2481AC6643`；单次票据，TTL 默认 600,000ms 夹 300,000–1,800,000）· `electron/main/ecommerce/searchpush-write.ts`（**新**，5,944 B `DCAD9C40D5E245FB`；写护栏门：consumeTicket → host 白名单 → `runWithWriteApproval` → host-events page 事件 phase=ticket/host/result）· `electron/main/platform-actions.ts`（40,996 B `1274A68BA198ECA7`；`setSearchpushWriteGate` + `runPageAction` 写能力无 gate 拒 `SP_TICKET_REQUIRED`）· `electron/main/write-guard.ts`（28,890 B `2CB5FA7A622838A7`；`MUTATING_OPS` +3；`source==='ui'` 记 executed 事件）· `electron/shared/types.ts`（90,957 B `B0CF5C1FCCC7E801`；`searchpushIssueTicket` + `Outcome.ticket?`）· `electron/preload/index.ts`（41,150 B `553BACBC02BB3BEB`；`ecommerce.searchpushIssueTicket`）· `electron/main/index.ts`（55,461 B `24F29EA287101976`；`installSearchpushWriteGate()` + 第 17 条本地 IPC `ecommerce:searchpush-issue-ticket`）· `tools/fixtures/searchpush-fake/{material,publish,product}.html`（**新**，3,489 `86910B222B7D49D5` / 1,303 `FFE73359A39E5907` / 790 `5F1AC5B9431FF4A0`）· `resources/automation-scripts/ecommerce-searchpush-{material-scan,publish-graphic}.json`（**新**，3,280 `33D2DC573E969549` / 3,036 `57DC437A4AE56960`；只读编排）· `electron/main/platform-package/searchpush-package.selftest.mjs`（**新**，18,338 B `8C6FADD52C4DD3BA`；69 检查 / 0 失败）· `tools/ecommerce-selftest.cjs`（132,522 B `592369CBEDB0C8D3`；新增 `runE7`）· `tools/suites/phase198-ecommerce-searchpush-automation-e2e.cjs`（**新**，22,412 B `A9AFDC98352AA8C7`；CDP 9272 + 隔离 profile `C:\Temp\ecclaw-verify\phase198-userdata`；21 断言）· `tools/suites/phase197-ecommerce-searchpush-ui-e2e.cjs`（48,479 B `78C81D8B06816376`；**断言过期修正**：E6e「资源目录无 runtime.cjs」⇒「面板源码不 require/import runtime.cjs」，断言数不变仍 63）· `tools/run-gui-suites.cjs`（69,935 B `5E6F6C03B9099BD3`；`SELF` 表登记 `phase198-ecommerce-searchpush-automation`）· `docs/ecommerce-integration/ec-7-report.md`（**新**，§一–§五）· `task.md`（第二百二十八阶段）· 本文件。零 git 写 · 零新增依赖 · **宿主 MCP 工具数仍 27**（盘上实测 `resources/mcp/host-server.mjs` 唯一 `ecclaw_*` 工具名 27 个）· 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼/访真站（夹具 127.0.0.1 + CDP Network 捕获 taobao/alicdn 0 条）· 光合阶段诚实 `adapted:false` · 未 commit / 未 push。
+
+| 项 | 实测（2026-12-23） |
+|---|---|
+| 套件数（**基线值 + 变更来源**） | **119 → 120**；变更来源 = 新增 `phase198-ecommerce-searchpush-automation-e2e.cjs`（21 断言，全部新增）；`phase197` 断言文本因 E7 落成平台包 `runtime.cjs` 做过期修正、断言数仍 63（不改计数、不回退产品凑数） |
+| `npx tsc --noEmit` | **TSC_RC=0** |
+| `npx electron-vite build` | **BUILD_RC=0**（1.27s） |
+| 本轮新增套件实测 | `phase198-ecommerce-searchpush-automation-e2e.cjs`: **PASS=21 FAIL=0 SKIP=0**（CDP 9272 + 夹具服务器 127.0.0.1；日志 `C:\Temp\ecclaw-verify\e7-phase198.log`） |
+| 平台包自测 | `searchpush-package.selftest.mjs` ⇒ **69 checks / 0 failed / RC=0**（由 `ecommerce-selftest.cjs` 的 `runE7` 驱动） |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0；日志 `C:\Temp\ecclaw-verify\e7-selftest-guisuites.log`） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1476 FAIL=0 WARN=3**（exit 0；日志 `C:\Temp\ecclaw-verify\e7-selftest-ecommerce.log`；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| L1 全量 `node tools/run-gui-suites.cjs`（第二轮·干净） | **120 套 · 3915 PASS / 0 FAIL / 5 SKIP / 0 个套件有红**（健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；22:37:10→23:19:19，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T14-37-07-422Z-29584`，日志 `C:\Temp\ecclaw-verify\e7-l1b.log`，`gui-summary.txt` 124 行；其中 `phase197-ecommerce-searchpush-ui-e2e.cjs: PASS=63 FAIL=0 SKIP=0`、`phase198-ecommerce-searchpush-automation-e2e.cjs: PASS=21 FAIL=0 SKIP=0`） |
+| L1 首轮（断言过期记录） | **3914 PASS / 1 FAIL / 5 SKIP / 1 个套件有红**（唯一红点 `phase197` 旧断言「资源目录无 `runtime.cjs`」被 E7 新增平台包文件打破，属断言过期非产品缺陷；修正后单跑复核 **PASS=63 / FAIL=0**，日志 `C:\Temp\ecclaw-verify\e7-phase197-single.log`；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T13-52-54-395Z-40864`，日志 `C:\Temp\ecclaw-verify\e7-l1-full.log`；据「0 个套件有红」口径重跑第二轮） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 118→120 · 原始 PASS 3831→3915 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 2 项 `phase197-ecommerce-searchpush-ui-e2e.cjs PASS=63 FAIL=0`（相对该基线）、`phase198-ecommerce-searchpush-automation-e2e.cjs PASS=21 FAIL=0` · 扣除新增红点后 PASS=3915 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T08-00-50-896Z-9016\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e7-regress-diff.txt`） |
+
+### 真机 GUI e2e（`phase198-ecommerce-searchpush-automation-e2e.cjs`，21/0/0）
+
+覆盖：平台包注册（`packages.list` 含 `manifest.packageId='searchpush'` / `version='0.1.0'`，origin `bundled`）；`packages.capabilities()` 含 9 条能力；`product.list` 读 700001 / 700002（商品甲 / 商品乙）；`material.scan {fixture:true,ageDays:90}` count=4 / featured 1 / nonFeatured 2 / unsure 1 / aged 1 / toDelete 1 / blocked=false 且 cid-1 reason 含「非精选」「已完成流量扶持」；`verifyBlocked:true` ⇒ blocked=true / toDelete=0 / list=[]；无票 remove ⇒ `SP_TICKET_REQUIRED` 且回查 cid-1 仍在；非法 op 签发 ⇒ `SP_TICKET_OP_INVALID`；签票 `prune-delete`（`spt-` 前缀 / shop=`shop-default` / expiresAt>issuedAt / ttl=600000）；带票 remove ⇒ removed=true / dialogConfirmed=true / stillThere=false，回查不在、重扫 count=3 / toDelete=0；同票重用 ⇒ `SP_TICKET_USED`，cid-2 仍在，磁盘 `tickets.json` 该票 `usedAt` 已写；`publish.prepare`（ready/hostAllowed/hasTitle/hasRichText/hasSubmit/fileInputs=1/maxImageBytes=26214400）；签票 submit ⇒ submitted=true / postId=`post-1001` 且 readback found=true / stillThere=true；发布票打 retry ⇒ `SP_TICKET_OP_MISMATCH`，另签 retry 票 ⇒ retried=true / mode=`retry-original`；hostEvents page 事件（不票 `ok=false code=SP_TICKET_REQUIRED` + remove/submit result `ok=true` 且 ticketPrefix 匹配票据前 12 位）+ approval executed（via=ui, ok=true）覆盖 `searchpush.material.remove` / `searchpush.publish.submit` / `searchpush.publish.retry`；零外呼（CDP Network taobao/alicdn 0 条）。
+
+### 诚实清单（E7）
+
+1. 全部能力只在**本地夹具**（127.0.0.1）上验证，未对真实千牛外呼；选择器基于夹具与既有页面结构，未真站回归。
+2. 光合页未适配：`guanghe.status` 返回 `adapted:false` / `SP_GUANGHE_NOT_ADAPTED`。
+3. 视频素材生成未做（ffmpeg.wasm 未批）；发布只统计 `fileInputs` 并给出 `maxImageBytes=26214400`，不校验真实上传。
+4. 平台包动作只打 **agent 标签页**（`host.open()` 设 `agentTabId`）；工作台 `host.openTab()` 只改 `activeTabId`，不改变动作目标页。`phase198` 因此用 `host.open` 开夹具页（套件设计修正，非产品缺陷）。
+5. 票据签发 IPC `ecommerce:searchpush-issue-ticket` 为本地第 17 条 IPC，不进 MCP 工具面；票据文件在 `<userData>/openclaw/.openclaw/ecommerce/searchpush/tickets.json`。
+6. 自动化脚本仅只读编排，不含写点击；写动作只能由带票的能力调用触发。
+7. 页面/界面断言均为 DOM/事件断言，未逐像素肉眼验收。
+8. 首轮 L1 有 1 个红点：`phase197` 的 E6e 旧断言「资源目录无 `runtime.cjs`」被 E7 新增平台包 `runtime.cjs` 打破（断言过期），改为「面板源码不 require/import `runtime.cjs`」后单跑 63/0，第二轮全量全绿。
+9. 未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com；`handoff-ecclaw-ecommerce-e7-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 四十一、E9 经营报告工作台（Y9）：纯本地报告核心 + 主进程 runner/面板 + 9 条本地 IPC + 原生第六页签「经营报告」+ 沙箱 GUI e2e `phase199` + L1 全量（2026-12-23，普通会话）
+
+> 写集：`resources/ecommerce/reports/report-core.cjs`（**新**，40,018 B `82EBDD6BFE6AC87C`；纯逻辑核心 `SCHEMA=EC_REPORT_V1` / `INSUFFICIENT=数据不足` / `ROLES` 5 / `FIELDS` 27 / `REPORT_TYPES` 7；`detectMapping` / `applyMapping` / `buildDataset` / `buildMetrics` / `buildReport` / `datasetFingerprint` / `reportFingerprint` / `toMarkdown` / `toCsvRows`）· `resources/ecommerce/reports/metrics.md`（**新**，11,415 B `6D4A5F9313AD64D0`；指标公式 / 判定阈值 / 数据不足口径）· `resources/ecommerce/reports/report-core.selftest.cjs`（**新**，23,703 B `F41012DF4165E83D`；151 检查）· `electron/main/ecommerce/reports/report-runner.ts`（**新**，24,142 B `11C1FD1BD69AD022`；`loadReportCore` / `defaultReportsDir` / `defaultExportsDir` / `readTableFile` / `checkSources` / `generateReport` / `listReports` / `readReport` / `checkReport` / `remapReport` / `exportReport`；输入表上限 `MAX_TABLE_BYTES=20*1024*1024`，`REPORT_ID_PATTERN=/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$/`）· `electron/main/ecommerce/reports/report-panel.ts`（**新**，5,304 B `552C8E1AC1C825A6`；9 个 `reports*` 导出，失败统一 `{ok:false,code,message}`）· `src/views/EcommerceReports.tsx`（**新**，28,041 B `823334C911D203CB`；本地窄类型直调 `window.ecclaw.ecommerce.reports*`，不改 `src/api.ts`）· `resources/skills/ecommerce-reporting/SKILL.md`（**新**，3,317 B `A428C345881B83E2`）· `tools/fixtures/ecommerce/e9-fixtures-build.mjs`（**新**，2,857 B `2B50E5E7AD84DE91`；`e9-operation.xlsx` / `e9-ads.xlsx` / `e9-operation-partial.xlsx`）· `tools/suites/phase199-ecommerce-reports-ui-e2e.cjs`（**新**，38,286 B `DAFBF74C26C6D5E2`；CDP 9273 + 隔离 profile；34 断言，实跑 PASS=34）· `docs/ecommerce-integration/ec-9-design.md`（**新**，11,101 B `9032C795938FE8E3`；合同单一真源）· `docs/ecommerce-integration/ec-9-report.md`（**新**；交付报告）· `electron/shared/types.ts`（95,824 B `A3B3A44438D1F0CC`；E9 报告类型 + `EcclawApi.ecommerce.reports*` 9 方法）· `electron/preload/index.ts`（42,554 B `C3EC7F49D376E3C2`；9 条 `ecommerce:reports-*` 通道）· `electron/main/index.ts`（56,718 B `185E39A4FF701CDD`；9 条 `ipcMain.handle('ecommerce:reports-*')`）· `src/views/Ecommerce.tsx`（27,427 B `4B66ACF3BC8852CA`；第六页签「经营报告」`ec-tab-reports` 挂 `<EcommerceReports />`）· `tools/run-gui-suites.cjs`（69,972 B `CF9F8749DB15C66B`；`SELF` 表登记 `phase199-ecommerce-reports-ui`）· `tools/ecommerce-selftest.cjs`（134,494 B `8AC40989DBE65EEB`；新增 `runE9`）· `task.md`（第二百二十九阶段）· 本文件。`src/styles.css` 未改（102,737 B `53D96D977313685D`）· 零 git 写 · 零新增依赖（`package.json` 1,242 B `19527EE8EFAD7FDE` / `pnpm-lock.yaml` 159,845 B `14B2D8F40BCDB4D2` 字节未动）· **宿主 MCP 工具数仍 27**（盘上实测 `resources/mcp/host-server.mjs` 中 `ecclaw_*` 唯一工具名 27 个）· 零新增 MCP server · 未接 shaozhuangai.com、零真实外呼、零模型调用 · 报告与导出只落本机 `<openclawStateDir>/ecommerce/{reports,exports}`。
+
+| 项 | 实测（2026-12-23/24） |
+|---|---|
+| 套件数（**基线值 + 变更来源**） | **120 → 121**；变更来源 = 新增 `phase199-ecommerce-reports-ui-e2e.cjs`（34 断言，全部新增，不改既有断言、不回退产品凑数） |
+| `npx tsc --noEmit` | **RC=0**（无输出） |
+| `npx electron-vite build` | **BUILD_RC=0**（out/main 992.92 kB、out/preload 25.14 kB、out/renderer 1,775.41 kB；仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 提示，其中新增一条 `document-preview.ts` 被 `report-runner.ts` 静态引入的提示，不影响产物） |
+| 本轮新增套件实测 | `phase199-ecommerce-reports-ui-e2e.cjs`: **PASS=34 FAIL=0 SKIP=0**（自带沙箱 CDP 9273 + 隔离 profile `C:\Temp\ecclaw-verify\phase199-userdata` + 夹具 `C:\Temp\ecclaw-verify\phase199-fixtures`；日志 `C:\Temp\ecclaw-verify\runs\2026-12-23T16-23-55-722Z-7112\gui-phase199-ecommerce-reports-ui-e2e.log`；首轮 33/1 为套件把指标标签误写「经营数据·收藏人数」而核心实际输出「经营数据·收藏率」，只改套件断言，未改产品代码，首轮目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T16-23-15-203Z-9540`） |
+| 报告核心自测 | `node resources/ecommerce/reports/report-core.selftest.cjs` ⇒ **151 checks / 0 failed / RC=0** |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1481 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| L1 全量 `node tools/run-gui-suites.cjs` | **121 套 · 3949 PASS / 0 FAIL / 5 SKIP / 0 个套件有红**（健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；00:24:33→01:08:01，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-23T16-24-33-445Z-34292`，`gui-summary.txt` 125 行；其中 `phase199-ecommerce-reports-ui-e2e.cjs: PASS=34 FAIL=0 SKIP=0`） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 120→121 · 原始 PASS 3915→3949 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 1 项 `phase199-ecommerce-reports-ui-e2e.cjs PASS=34 FAIL=0` · 扣除新增红点后 PASS=3949 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T14-37-07-422Z-29584\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e9-regress-diff.txt`） |
+
+### 真机 GUI e2e（`phase199-ecommerce-reports-ui-e2e.cjs`，34/0/0）
+
+覆盖（12 段 34 断言）：夹具生成 3 张 xlsx；活动栏「电商」→ 第六页签「经营报告」`ec-tab-reports`；元信息 7 类型 5 角色 + 本地口径声明；读经营日报（8 列自动识别 8 字段全集含收藏率/投入产出比缺失预提示 + 非法路径 `TABLE_NOT_FOUND` 且不新增数据集）；加广告表生成报告（核心/派生/缺字段指标、质量声明「数据不足项：5 项」、诊断与行动计划一一对应 `cvr_low`/`cart_abandon`/`data_insufficient`、落盘 `report.json`+`inputs.json`）；映射校正两向（清空 `orders` ⇒ 转化率降级「数据不足」且落盘 `operation.mapping.orders=null`、`createdAt` 不变；恢复 ⇒ 转化率 `1.55%`、订单 `34`、数据不足回 5 项）；导出 md/csv/xlsx 与 xlsx 经 `linkPlanReadTable` 回读（`sheet=经营报告 / 5 列 / rows=34`）；草稿数据集可移除（2→1→0）；缺字段简表报告（数据不足 6 项）；stale 触发（覆盖输入文件 ⇒ `stale=true` 文案含「数据已变化（报告失效）」）与恢复；恢复后重新生成（新 reportId，三份独立报告）；重载渲染进程后持久化（自动加载最新）；零外呼（CDP Network 非本机 http(s) 0 条）。
+
+### 诚实清单（E9）
+
+1. **纯本地不调模型**：计划 §E9 提到「现有模型配置 + 本地纯计算」，本期为保证零外呼与确定性未调用任何模型，报告全部指标/诊断/行动为确定性规则；模型摘要列为后续可选扩展。
+2. **导出目录非文件库**：导出落 `<openclawStateDir>/ecommerce/exports`，未接入「文件库」列表与画布放置；xlsx 可被 `linkPlanReadTable`（底层 `extractXlsxFirstSheetFromBytes`）回读，但未做 `document-preview` 端到端打开验证。
+3. **诊断规则自定**：阈值清单见 `metrics.md`，不等价于任何官网未取证算法；无自动取数、不读取浏览器登录态。
+4. **`data_insufficient` 遮挡效应**：信号按 operation → product → ads 先到先得，全量报告中 operation 的 `roi` 缺失会遮蔽 ads 的有效 `roi`（故无 `roi_healthy` 信号）；属当前设计行为，已在 `ec-9-design.md` §2.4 注明。
+5. **套件首轮 1 条断言修正**：`经营数据·收藏人数` → `经营数据·收藏率`（套件笔误，非产品缺陷；只改套件未改产品）。
+6. **界面为 DOM 断言**，未逐像素肉眼验收；沙箱 `show:false` 不抢前台。
+7. **共享契约三件套已改**（`types.ts` / `preload/index.ts` / `main/index.ts`），按铁律跑 L1 全量 + 差分器：121 套 3949/0/5 全绿、`DIFF_RC=0`。
+8. 未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com；`handoff-ecclaw-ecommerce-e9-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 四十二、E10 采集联动工作流（Y10）：工作流核心/运行器/面板 11 条本地 IPC + 原生第七页签「联动工作流」+ 三道确认门 + 事件回放 + 沙箱 GUI e2e `phase200` + L1 全量（2026-12-24，普通会话）
+
+> 写集：`electron/main/ecommerce/workflows/workflow-core.ts`（**新**，20,102 B `E2C8A7BA4B678E70`；纯逻辑状态机 `SCHEMA=EC_WORKFLOW_V1` / `STAGES` 5 / `STATUSES` 7 / `GATES` 3；`createWorkflow` / `startWorkflow` / `startStage` / `completeStage` / `failStage` / `requestGate` / `confirmGate` / `pauseWorkflow` / `resumeWorkflow` / `terminateWorkflow` / `allowedActions` / `pendingGate` / `replayEvents` / `verifyReplay` / `assertNotTerminal` / `errorInfo`）· `electron/main/ecommerce/workflows/workflow-core.selftest.mjs`（**新**，15,666 B `79F3828E4243C882`；132 检查）· `electron/main/ecommerce/workflows/workflow-runner.ts`（**新**，20,626 B `BCA57BC583074631`；`createWorkflow` / `advanceWorkflow` / `runWorkflow` / `loadWorkflow` / `saveWorkflow` / `listWorkflows` / `listWorkflowIds` / `readWorkflowEvents` / `workflowFile` / `workflowEventsFile` / `workflowExists` / `validateWorkflowId` / `extractKeywordsFromRows` / `defaultWorkflowsDir`；落盘 `<id>.json` + `<id>.events.jsonl` 只追加；`SAFE_ID=/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`、`RUN_MAX_STEPS=24`）· `electron/main/ecommerce/workflows/workflow-panel.ts`（**新**，6,772 B `02B467338FC5FD7E`；11 个 `workflow*` 导出，失败统一 `{ok:false,code,message}`）· `src/views/EcommerceWorkflows.tsx`（**新**，23,907 B `9262151506DB66E3`；本地窄类型直调 `window.ecclaw.ecommerce.workflow*`，不改 `src/api.ts` / `src/styles.css`）· `resources/skills/ecommerce-workflow/SKILL.md`（**新**，3,839 B `DDFA3940EDD31050`）· `tools/suites/phase200-ecommerce-workflow-ui-e2e.cjs`（**新**，24,207 B `FB702D8A818C6B50`；CDP 9274 + 隔离 profile；20 断言，实跑 PASS=20）· `docs/ecommerce-integration/ec-10-report.md`（**新**，13,365 B `61E402FD46D50DEC`；交付报告）· `electron/shared/types.ts`（97,736 B `9154B5BC1C50579A`；`EcommerceWorkflowMeta` / `EcommerceWorkflowSummary` / `EcommerceWorkflowOutcome` + `EcclawApi.ecommerce.workflow*` 11 方法）· `electron/preload/index.ts`（44,195 B `BD34D01A7C0D3531`；11 条 `ecommerce:workflow-*` 通道）· `electron/main/index.ts`（58,260 B `ED821D610C1EE4F8`；11 条 `ipcMain.handle('ecommerce:workflow-*')`）· `src/views/Ecommerce.tsx`（27,881 B `548A7316884EF627`；第七页签「联动工作流」`ec-tab-workflow` 挂 `<EcommerceWorkflows />`）· `tools/run-gui-suites.cjs`（70,006 B `F896C31E735BDCF8`；`SELF` 表登记 `phase200-ecommerce-workflow-ui`）· `tools/ecommerce-selftest.cjs`（136,751 B `C510D97F18975BBF`；新增 `runE10`）· `task.md`（第二百三十阶段）· 本文件。`src/styles.css` 未改（102,737 B `53D96D977313685D`）· `src/api.ts` 未改（6,063 B `60E53822A9A73ACD`）· 零 git 写 · 零新增依赖（`package.json` 1,242 B `19527EE8EFAD7FDE` / `pnpm-lock.yaml` 159,845 B `14B2D8F40BCDB4D2` 字节未动）· **宿主 MCP 工具数仍 27**（盘上实测 `resources/mcp/host-server.mjs` 中 `name: 'ecclaw_` 计数 27）· 零新增 MCP server · 未接任何官网、零真实外呼、零模型调用 · 工作流只落本机 `<openclawStateDir>/ecommerce/workflows`。
+
+| 项 | 实测（2026-12-24） |
+|---|---|
+| 套件数（**基线值 + 变更来源**） | **121 → 122**；变更来源 = 新增 `phase200-ecommerce-workflow-ui-e2e.cjs`（20 断言，全部新增，不改既有断言、不回退产品凑数） |
+| `npx tsc --noEmit -p tsconfig.web.json` | **WEB_RC=0**（无输出） |
+| `npx tsc --noEmit -p tsconfig.node.json` | 本轮新增 `workflows/` 文件 **0 错**（过滤 `workflows\` 无输出）；整项目仍非零为 E9 预存 9 处（`report-panel.ts` 8 处 + `report-runner.ts` 1 处，非本轮引入、未触碰 E9 文件） |
+| `npx electron-vite build` | **BUILD_RC=0**（out/renderer `index-*.js` 1,799.37 kB；仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 提示） |
+| 本轮新增套件实测 | `phase200-ecommerce-workflow-ui-e2e.cjs`: **PASS=20 FAIL=0 SKIP=0**（自带沙箱 CDP 9274 + 隔离 profile `C:\Temp\ecclaw-verify\phase200-userdata` + 夹具采集 `collect-e10`；日志 `C:\Temp\ecclaw-verify\runs\2026-12-24T00-22-35-221Z-109864\gui-phase200-ecommerce-workflow-ui-e2e.log`；前两轮失败：① 阶段 `plan` `WF_PLAN_CREATE_FAILED`（运行器按 `id` 取新建企划任务编号，实际字段 `jobId`）⇒ 改 `workflow-runner.ts` 取 `jobId ?? id`，属产品缺陷已修；② 阶段 `queue` `SP_BATCH_INVALID`（每条图文图片数需 3–9，套件填 1）⇒ 只改套件参数 `images=3` 与断言，产品规则正确拒收非法参数；第 3 次 20/0/0） |
+| 工作流核心自测 | `node electron/main/ecommerce/workflows/workflow-core.selftest.mjs` ⇒ `{"ok":true,"checks":132,"failed":0,"failedNames":[]}` **RC=0** |
+| 门禁自测 | `node tools/run-gui-suites-selftest.cjs` → **PASS 219 / FAIL 0**（exit 0） |
+| 电商自测 | `node tools/ecommerce-selftest.cjs` → **PASS=1486 FAIL=0 WARN=3**（exit 0；WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`；较 E9 的 1481 新增 5 条 E10 断言） |
+| L1 全量 `node tools/run-gui-suites.cjs` | **122 套 · 3969 PASS / 0 FAIL / 5 SKIP / 0 个套件有红**（健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；08:23:43→09:04:57 约 41 分钟，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-24T00-23-43-195Z-77912`，`gui-summary.txt` 126 行；其中 `phase200-ecommerce-workflow-ui-e2e.cjs: PASS=20 FAIL=0 SKIP=0`） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 121→122 · 原始 PASS 3949→3969 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 1 项 `phase200-ecommerce-workflow-ui-e2e.cjs PASS=20 FAIL=0` · 扣除新增红点后 PASS=3969 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-23T16-24-33-445Z-34292\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e10-regress-diff.txt` + `C:\Temp\ecclaw-verify\e10-regress-diff.json`） |
+
+### 真机 GUI e2e（`phase200-ecommerce-workflow-ui-e2e.cjs`，20/0/0）
+
+覆盖（13 段 20 断言）：夹具就绪（采集结果文件 3 行含 1 重复词）→ 沙箱实例 → 活动栏「电商」→ 第七页签「联动工作流」`ec-tab-workflow` → 元信息 5 阶段/7 状态/3 确认门 + 确认门文案 + 目录文案 → 新建并运行到预算门（`awaiting_confirm`，关键词去重后 2）→ 门 payload 与工作流派生字段（`planJobId` / `planStatus=estimated`）→ 未确认不写（`state.json` 不存在、企划 `estimated`）→ 确认预算到复核门（企划运行至 `reviewing`）→ 确认复核到队列门（企划 `done`）→ 队列参数确认（`mode=specified / ids=7001001 / images=3 / maxPerItem=1`）→ 工作流 `done` 且批次落盘（`batch=b-1798071772473-ihn`、`shop=shop-default`）→ 事件流 jsonl 一致性（`lines=19 ui=19 seqOk=true wfEvents=19`）→ 回放校验（「回放一致（19 条事件，末 seq 19）」）→ 第二条「暂停恢复链」（`pause → paused`、`resume → awaiting_confirm`、`terminate → terminated`，终态再运行 `[WF_STATUS_INVALID] 当前状态不可推进：已终止`，事件 11→11 不增）→ 列表两条 → 重载渲染进程后持久化 → 零外呼（CDP Network 非本机 http(s) 0 条，总请求 5 条均本机）。
+
+### 诚实清单（E10）
+
+1. **首版范围**：按计划 §10 默认裁决，只覆盖「采集 → 链接企划 → 发布队列」主链；清理与回查仍走 E7 写操作票据流程，未纳入工作流；不实现 SW 插件打包/授权/跨插件联动；命名不含 SW 产品名禁词（`runE10` 断言零命中）。
+2. **发布队列为本地状态写入**（离线演练），不触达千牛/真站，不做真实发布。
+3. **链接企划在 e2e 中以离线夹具驱动**（`ECCLAW_LINKPLAN_FIXTURE=1`），不调用模型，未接任何官网。
+4. **整项目 node 配置类型检查非零来自 E9 预存问题**（9 处），本轮新增 `workflows/` 文件 0 错；web 配置 0 错。
+5. **前两轮单跑失败**：一轮是真实缺陷（`jobId` 字段名）已修 runner；一轮是套件参数越界（`images=1`）只改套件；均已重跑通过。
+6. **共享契约三件套已改**（`types.ts` / `preload/index.ts` / `main/index.ts`），按铁律跑 L1 全量（122 套 / 3969 PASS / 0 FAIL / 5 SKIP / 0 红）+ 差分器（0 新增红点）。
+7. **界面为 DOM 断言**，沙箱 `show:false` 不抢前台，未逐像素肉眼验收。
+8. 未 commit / 未 push；零新增 npm 依赖；MCP 仍 27；零新增 MCP server；`handoff-ecclaw-ecommerce-e10-2026-12-23.md` 在仓库根（gitignored，不入库）。
+
+## 四十三、E8 收尾（Y8）：文档齐全 + 门禁全绿 + 打包包含全部新增资源 + 零未决裁决门（2026-12-24，普通会话）
+
+> 写集：`electron/main/ecommerce/reports/report-panel.ts`（**改**，6,093 B `4CCE0852359BB4FB`；新增 `toReport` / `toSummaries` / `toChanged` 三个 IPC 边界收敛助手，8 处 `Plain` 赋值点全部改用助手，**运行时行为不变**）· `electron/main/ecommerce/reports/report-runner.ts`（**改**，24,553 B `0B3B510F4D75E6B0`；L636 `prepared` 补齐 `GenerateDatasetInput` 必填 `role`（连同 id / name / columns / rows / mapping），`inputsPayload` 仍只取 `prepared[i].rows` ⇒ **落盘 JSON 形状不变**）· `resources/ecommerce/ATTRIBUTION.md`（**改**，21,608 B `B2C8A93642BBE1B6`；E8 定稿：§1.3 收官核对 6 项 · §3 文件级来源登记表 50 件（表 A 11 / 表 B 39 / 表 C 自研）· §4.1 OCR 已落盘（含 Node 运行时**生产依赖**口径）· §4.2 ffmpeg 已批准未落盘 + 触发条件 · §4.5 裁决门零未决表 · §5 清理与不入库口径）· `electron-builder.yml`（**改**，4,329 B `D22C60F3FC50D486`；`files` 末尾追加 `- 'resources/ecommerce/vendor/ocr/node/node_modules/**/*'` + 机制注释）· `tools/build-win-package.cjs`（**改**，9,605 B `6281F3767B9FF088`；验收清单 7→9 条，新增 `tesseract.js/package.json` 与 `tesseract.js-core/tesseract-core-lstm.wasm.js` 两条断言，运行时再被排除则**打包失败退出**）· `.gitignore`（**改**，1,984 B `52331466E172D330`；补 `/reports/`（**根锚定**）+ `!resources/ecommerce/vendor/ocr/node/node_modules/**` 反忽略）· `README.md`（**改**，999,916 B `67CCDE232B9E6528`；新增 `## 5.223`「电商工具箱 E5–E10 交付汇总索引 + E8 收官」，初稿 `5.222` 与 E5 历史段撞号已改 `5.223`，L269 索引行同步）· `docs/ecommerce-integration/ec-8-report.md`（**新**，22,862 B `A1EA41E6DE318E28`；§一–§十一）· `docs/relay/c46-gate-baseline.md`（**改**，+§四十三）· `task.md`（**改**，+第二百三十一阶段）· `handoff-ecclaw-ecommerce-e8-2026-12-24.md`（**新**，20,810 B `AABDCE5B8B0A6F5A`；仓库根，**gitignored 不入库**）。
+> **未改动**：共享契约三件套（`electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`）· `package.json`（1,242 B `19527EE8EFAD7FDE`）· `pnpm-lock.yaml`（159,845 B `14B2D8F40BCDB4D2`）· `tools/after-pack-trim.cjs`（裁剪规则与数值前后逐项一致）· `src/**` · `resources/ecommerce/**` 中任何来源件。
+
+| 项 | 实测（2026-12-24） |
+|---|---|
+| `npx tsc -p tsconfig.node.json --noEmit` | **NODE_RC=0**（E9 遗留 9 处错误已闭合） |
+| `npx tsc -p tsconfig.web.json --noEmit` | **WEB_RC=0**（即 `pnpm typecheck` 现整体 RC=0） |
+| `npx electron-vite build` | **BUILD_RC=0**（`out/renderer/index-*.js` 1,799.37 kB） |
+| `node tools/ecommerce-selftest.cjs` | **PASS=1486 FAIL=0 WARN=3**（WARN 3 条为 E1 既有 `prompts:*reconstructed_diff`） |
+| `node tools/run-gui-suites-selftest.cjs` | **PASS 219 / FAIL 0**（exit 0） |
+| `node electron/main/ecommerce/workflows/workflow-core.selftest.mjs` | `{"ok":true,"checks":132,"failed":0}` **RC=0** |
+| 宿主 MCP 工具 id 唯一集合 | **27**（纯静态，零网络，零新增 MCP server） |
+| L1 全量 `node tools/run-gui-suites.cjs` | **122 套 · 3969 PASS / 0 FAIL / 5 SKIP / 0 个套件有红**（健康度 零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；10:02:07→10:43:14 约 41 分钟，退出码 0；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-24T02-02-07-515Z-52848`，`gui-summary.txt` 126 行 / 5,327 B；**本轮自愿加跑**，非计划 §E8 第 4 条强制项） |
+| 差分器 `node tools/regress-diff.cjs` | **DIFF_RC=0**（套件数 122→122 · 原始 PASS 3969→3969 · FAIL 0→0 · 新增红点 0 项（必须单跑复核 0 项） · 待单跑复核清单 0 项 · 红点自愈 0 项 · 本轮新增套件 0 项 · 扣除新增红点后 PASS=3969 FAIL=0；基线 `C:\Temp\ecclaw-verify\runs\2026-12-24T00-23-43-195Z-77912\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e8-regress-diff.txt` + `.json`） |
+
+### 打包验证（E8 第 5 条）
+
+`node tools/build-win-package.cjs` ⇒ **PACK_EXIT=0**（总耗时 **7m09s**，其中 `pnpm install --prod` 5m01.6s）。
+
+| 项 | 实测 | 对照 |
+|---|---|---|
+| 安装包 `release/dist/ecclaw-0.2.0-setup.exe` | **326,550,042 B** | C75 基线 308,729,078 B ⇒ **+17,820,964 B（+16.99 MiB）** |
+| 免安装目录 `release/dist/win-unpacked` | **26,381 文件 / 801,908,024 B（≈764.8 MiB）** | C75 基线 26,076 文件 / 719.1 MB ⇒ +305 文件 / ≈+45.7 MiB；E8 修复前同轮 26,193 文件 / 729.85 MB ⇒ **+188 文件 / +36,494,866 B**（= OCR 生产运行时） |
+| afterPack 裁剪 | **1,927 文件 / 21.44 MB**（openclaw/docs 1,299 / 18.08 MB、非 openclaw 的 md/mdx/txt 370 / 2.57 MB、样式源码 258 / 0.80 MB） | 与修复前**逐项一致** ⇒ OCR 运行时不在裁剪范围（它在 `resources/` 下，不在 `appDir/node_modules/` 下） |
+| 验收清单 | **9/9 全 OK** | 本轮新增 2 条 OCR 生产运行时关键文件断言 |
+| `resources/ecommerce`（包内） | **256 文件 / 47,082,457 B** | 修复前 69 / 10,587,139 |
+| `vendor/ocr/node/node_modules`（包内） | **187 文件 / 36,494,866 B** | 仓库侧 196 / 36,506,022；差 9 个（4 个 `.d.ts` + `.npmignore` + `.iml` + `.travis.yml` + `.gitkeep`，共 10,148 B，**均非运行期**） |
+| 包内 OCR 实跑 | `{"ok":true,"text":"空调密封圈","exact":true,"confidence":61,"fixtureBytes":2907}` | 用**安装包内**引擎跑 E5 同一夹具图 ⇒ 与仓库侧 E5 基线完全一致 |
+
+### 本轮修复的打包缺陷（E8 关键产出）
+
+**症状**：首轮打包 `win-unpacked` 内 `resources/ecommerce/vendor/ocr/node/node_modules/**` **整棵缺失**（`tesseract.js/package.json`、`tesseract.js-core/package.json` 均不存在）⇒ 装机后参考图 OCR 必坏、Y8「打包包含全部新增资源」不成立。
+
+**根因**：electron-builder 26.18.0 `app-builder-lib/out/fileMatcher.js` 的 `getMainFileMatchers`（L126–138）—— 只要 `files` 里存在含 `node_modules/` 的 include（本仓库 L27 `node_modules/**/*`）就自动插入 `'!**/node_modules/**'`；叠加 `out/util/filter.js` 的 `minimatchAll` **后匹配者胜**语义，该排除反超更靠前的 `resources/**/*`，把**嵌套** node_modules 整棵挡掉（根级 `node_modules` 因后面还有 `node_modules/**/*` 兜住而幸存）。
+
+**修法**：`electron-builder.yml` 的 `files` **末尾**显式追加 `- 'resources/ecommerce/vendor/ocr/node/node_modules/**/*'`（位置确定、语义经探针实证、后人可直接在配置里看到）+ `tools/build-win-package.cjs` 加 2 条护栏断言（运行时再被排除 ⇒ 打包失败退出，不再静默产出坏包）。
+
+**探针实证**：`C:\Temp\ecclaw-verify\eb-filter-probe.cjs`（用 electron-builder 自己的 minimatch + createFilter + copyDir 搭同构夹具）⇒ 现状 patterns 运行时 **0 个文件**进包；加 include ⇒ 全部进包（PROBE_EXIT=0）。
+
+### 诚实清单（E8）
+
+1. **E5–E10 交付时未逐阶段写 README §5.x 记录** —— 属流程缺口。E8 按计划只补「汇总索引 + 汇总表」，逐阶段详记以 `docs/ecommerce-integration/ec-*-report.md` 为准，**不补造 9 段不存在的阶段记录**。
+2. **ffmpeg.wasm 属「已批准、未落盘」** —— 不是未决裁决（用户结论明确、触发条件明确），但也不是已交付；若后续出现视频合成 / 转码需求，必须先补 NOTICE / LICENSE 与 sha256 登记再落盘。
+3. **浏览器端 OCR 资产未瘦身**（`vendor/ocr/core/**` ≈7.9 MB + `tesseract.min.js` 63 KB + `worker.min.js` 111 KB，共约 8.07 MB）：当前无产品代码引用（OCR 走主进程 Node 运行时），但 E5 门禁校验其 sha256 且 Y8 要求「打包包含全部新增资源」⇒ 本轮原样整包。
+4. **未做真机安装包装机验收** —— 安装包已生成、目录级清单 9/9 通过、包内引擎实跑识别出「空调密封圈」（conf 61，与仓库侧基线一致），但**没有在真机安装运行**；界面验收口径为 DOM 断言，未做逐像素肉眼观感验收。
+5. **整个电商整合（E0–E10）在盘上仍为未跟踪状态**（`git ls-files resources/ecommerce/` 为 0）—— 按家规未获逐文件点名不 commit，本轮同样不 commit / 不 push；`git status --porcelain -uall` = **480 行**（已跟踪修改 27 / 未跟踪 453）。
+6. **WARN 3 条**（`prompts:*reconstructed_diff`）为 E1 遗留，跨 E5–E10 未变，本轮未处理。
+7. **README 编号重号已处置** —— 初稿新汇总段编为 `## 5.222`，与 E5 历史段（README L4648）撞号，已改为 `## 5.223` 并同步 ec-8-report 内 3 处引用与 README L269 索引行；E5 历史编号未动（被 `ec-5-report.md` 与 E5 handoff 引用）。
+8. **本轮自查发现并修正了一处自己引入的 `.gitignore` 误挡** —— 初稿写裸 `reports/`，会匹配任意层级同名目录，把 E9 的 `electron/main/ecommerce/reports/`（含本轮修过的 `report-panel.ts` / `report-runner.ts`）与 `resources/ecommerce/reports/` 两个**生产代码目录**整棵排除，5 个文件当场从 `git status` 消失、逐文件提交会被静默跳过；已改为根锚定 `/reports/` 并用 `git check-ignore -v` 逐条复验（根证据目录仍忽略、两处代码目录恢复可见、OCR 生产运行时 196 个文件反忽略依旧有效、`git status` 475 → 480 行）。
+9. **L1 全量 122 套是自愿加跑，不是计划 §E8 第 4 条强制项**（强制条件是改共享契约三件套，本轮未改）；加跑只为给 E8 收官留一条可对照基线，结果与 E10 基线**逐项等值**（122 套 / 3969 PASS / 0 FAIL / 5 SKIP / 0 红）⇒ 零回归。**L1 全绿不等于装机可用**。
+10. **打包修法绑定 electron-builder 26.18.0 当前行为** —— 换 builder 版本时需复核 `files` 末尾的显式 include 是否仍被自动排除反超。
+11. **未 commit / 未 push**；零新增 npm 依赖（`package.json` / `pnpm-lock.yaml` 字节冻结）；MCP 仍 27；零新增 MCP server；未接 shaozhuangai.com；`handoff-ecclaw-ecommerce-e8-2026-12-24.md` 在仓库根（gitignored，不入库）。
+
+## 四十四、E11 顺延批次：安装包瘦身 + 真机装机验收 + 逐文件入库清单（2026-12-24，普通会话）
+
+> 背景：E8 收官（§四十三）留下三项顺延工作 —— ① 用户逐文件点名入库；② 真机装机验收；③ 可选瘦身安装包。E11 **不新增产品功能**，只把这三件事各推进一步。
+> 本节数值**全部盘上回读实测**（2026-12-24），不以摘要抄录为准。
+
+### 本批次三件事的结果
+
+| 项 | 计划顺序 | 本轮结果 | 状态 |
+|---|---|---|---|
+| ③ 瘦身安装包 | 最后 | 渲染层 OCR 资产（4 个文件 / 8,082,873 B）从**安装包**排除，仓库内保留；重打包 + 4 条负向护栏 | ✅ 已完成并实测 |
+| ② 真机装机验收 | 次之 | 真机静默安装 → 校验安装树 → **安装件**引擎实跑 OCR → 安装件 7 页签 CDP 冒烟 **23/23 全绿** | ✅ 已完成并实测（E8 遗留项闭合） |
+| ① 用户逐文件点名入库 | 最先 | 逐文件清单（7 批 / 逐行 状态⇥路径⇥字节⇥sha256 前 16 位）已落盘 | ⏸ **待用户点名**：本轮**不 commit / 不 push** |
+
+### 瘦身改动（2 个文件，只动「装什么进包」，不动「仓库里有什么」）
+
+| 文件 | 字节 / sha256 前 16 位 | 改动 |
+|---|---|---|
+| `electron-builder.yml` | 5,470 B `76DC1569C2F8A8AA` | `files` **末尾**追加 3 条排除（`core/**`、`tesseract.min.js`、`worker.min.js`）+ 机制注释；排除必须排在 `resources/**/*` 之后（electron-builder `files` 语义为「后匹配者胜」，同 E8） |
+| `tools/build-win-package.cjs` | 11,016 B `EFF68B4D19AC5E6E` | 新增 `mustNotHave` **4 条负向护栏**（渲染层 OCR 资产进包 ⇒ 打包失败退出）+ 「瘦身负向清单」打印段 |
+
+**仓库内 4 个文件全部保留**（E5 门禁校验其 sha256）。判定依据：产品代码只经 `createRequire` 用 OCR 的 Node 运行时；`out/renderer` 对这些资产 0 命中；`core/*.wasm.js` 与 `tesseract.js-core` 同名同尺寸（3,954,181 B）属纯重复。
+
+### 打包实测（瘦身版）
+
+`node tools/build-win-package.cjs` ⇒ **PACK_EXIT=0**（总耗时 **7m30.8s**，其中 `pnpm install --prod` 4m33.9s，371 个包全部 reused、0 网络下载）。
+
+| 项 | E11 实测 | 对照 E8（§四十三） |
+|---|---|---|
+| 安装包 `release/dist/ecclaw-0.2.0-setup.exe` | **323,668,460 B**（sha256 `DD2C6E1D6E9092D4…`） | E8 326,550,042 B ⇒ **−2,881,582 B（−2.75 MiB）** |
+| 免安装目录 `release/dist/win-unpacked` | **26,377 文件 / 793,825,151 B** | E8 26,381 / 801,908,024 ⇒ **−4 文件 / −8,082,873 B（−7.71 MiB）** |
+| 包内 `resources/ecommerce` | **252 文件 / 38,999,584 B** | E8 256 / 47,082,457 ⇒ −4 文件 / −8,082,873 B（**恰好等于被排除 4 文件之和 ⇒ 未误伤**） |
+| afterPack 裁剪 | **1,927 文件 / 21.44 MB** | 与 E8 逐项一致 |
+| 验收清单 | **9/9 全 OK** | 与 E8 同 |
+| 瘦身负向清单 | **4/4 全 OK** | 本轮新增 |
+
+E8 的 OCR 生产运行时（187 文件 / 36,494,866 B）**仍完整在包内**。
+
+### 真机装机验收（E8 遗留项闭合）
+
+私有虚拟桌面 `/S` 静默安装（铁律 15：不抢前台）⇒ 安装器 **exit 0**（213.2 s）。本机 `EnableLUA=0` ⇒ 自动提权 ⇒ **机器级**安装，落 **`D:\Program Files\ecclaw`**（程序文件目录重定向到 D 盘）；卸载登记项在 **HKLM**（`ecclaw 0.2.0`），HKCU 无。
+
+| 项 | 实测 |
+|---|---|
+| 安装树规模 | **26,378 文件 / 794,003,153 B**（比免安装目录多 1 个 `Uninstall ecclaw.exe` 178,002 B） |
+| 主程序 `ecclaw.exe` | **249,788,928 B**（与 E8 记录逐字节一致） |
+| 安装件校验探针 | **`"ok": true`**（`missing: []` · `leaked: []` · `ecommerce` 252 / 38,999,584 B · `ocrVendor` 194 / 38,286,475 B · `ocrRuntime` 187 / 36,494,866 B · 7 个 `ecommerce-*` 技能包齐） |
+| 安装件引擎实跑 OCR | 识别「空调密封圈」`exact: true` / conf **61** / 夹具 2,907 B —— 与 E5 仓库侧、E8 包内基线**三方一致** |
+| 安装件 7 页签 CDP 冒烟 | **23/23 全绿**，exit 0，pid 336044，`distinct = 7/7`（面板长 514 / 434 / 695 / 862 / 854 / 492 / 296） |
+| 快捷方式 | ⚠️ **未创建**开始菜单 / 桌面快捷方式（`/S` 跳过 MUI 结束页） |
+
+### 门禁复跑（与 E8 基线逐项等值）
+
+| 项 | 实测 |
+|---|---|
+| `node tools/ecommerce-selftest.cjs` | **PASS=1486 FAIL=0 WARN=3**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`），exit 0 |
+| `node tools/run-gui-suites-selftest.cjs` | **PASS 219 / FAIL 0**，exit 0 |
+
+未重跑 `tsc` / `electron-vite build` / L1 全量：本轮**零 TS、零 `src/` 改动**，构建产物与 E8 收官基线一致；L1 全量沿用 E8 基线（122 套 / 3969 PASS / 0 FAIL / 5 SKIP / 0 红）。
+
+### 入库清单（待用户逐文件点名）
+
+`docs/ecommerce-integration/ec-11-commit-manifest.md`，由 `C:\Temp\ecclaw-verify\ec11-make-manifest.cjs` 以 `git status --porcelain -uall -z`（**零通配符**）生成，分 **7 批**：① 电商资源与内置技能包 ② 平台包 ③ 主进程 / 预加载 / 共享契约 ④ 渲染层视图 ⑤ 工具与 GUI 套件 ⑥ 文档与门禁台账 ⑦ 仓库根配置与台账。执行口径：按**精确路径**逐个 `git add -- <路径…>`；**禁** `git add -A` / `git add .` / 目录级点名。高风险项：`resources/ecommerce/vendor/ocr/node/node_modules/**`（196 文件 / 36,506,022 B，OCR 生产运行时，`.gitignore` 已反忽略）与 `electron-builder.yml` + `tools/build-win-package.cjs` 末尾打包规则。不入库：根 `reports/` · `release/` · `handoff-*.md` · `prompt-*.md`。
+
+### 诚实清单（E11）
+
+1. **静默安装没有创建开始菜单 / 桌面快捷方式**（NSIS 的 MUI 结束页在 `/S` 下被跳过）—— 交互式安装才是完整形态；这是静默路径的口径差异，不是安装失败（安装树 / 卸载项 / 主程序全部到位）。
+2. **界面验收口径是 DOM 断言**（面板是否出现、内容是否非空、是否互不相同），**未做逐像素肉眼观感验收**。
+3. **未用安装件跑全套 GUI 套件** —— L1 全量是仓库侧跑的，本轮只做了 7 个页签的定点冒烟。
+4. **L1 全量未重跑**，沿用 E8 收官基线（零 TS / 零 `src/` 改动）。
+5. **瘦身的 4 个文件仍在仓库里**（E5 门禁校验其 sha256）。将来若要启用渲染层 OCR，必须把 `electron-builder.yml` 里那 3 条排除改回 include 并重跑打包 + 验收清单，否则会得到「仓库里有、包里没有」的坏包 —— `tools/build-win-package.cjs` 的 4 条负向护栏会在那种情况下**主动让打包失败**（有意设计）。
+6. **ffmpeg.wasm 仍未落盘**（E8 已批准、待真实视频合成路径触发；触发时须取上游正版 + NOTICE/LICENSE + sha256 登记）。
+7. **未 commit / 未 push**，整个电商整合（E0–E11）在盘上仍为未跟踪 / 已修改状态；`git status --porcelain -uall` = **482 行**（已跟踪修改 27 / 未跟踪 455；较 E8 的 480 行 +2 = 本轮新增 `ec-11-report.md` 与 `ec-11-commit-manifest.md`；清单正文自身已排除，共列 **481** 个待入库文件）。
+8. **本轮我自己写错的探针期望，不是产品缺陷**：初版校验探针把「电商创意技能包 `ecommerce-creative`」列进必备清单、并按 8 个技能包计数 —— 实测**仓库、免安装目录、安装树三处一致地只有 7 个 `ecommerce-*` 技能包**（`fact-guard` / `knowledge-base` / `link-planning` / `reporting` / `video-studio` / `visual-studio` / `workflow`），本仓库**不存在** `ecommerce-creative`。修正探针期望后 `missing: []`。E8 台账「`resources/skills/ecommerce-*` 8 件」应读作「8 个技能目录（含 `canvas`）」，以盘上回读为准。
+9. **瘦身护栏的覆盖范围**：负向清单只管「渲染层 OCR 资产不得进包」；「OCR 生产运行时不得被误删」由 E8 的 9 条验收清单兜住。两者共同构成打包期的双向护栏。
+10. **`/S` 静默安装会提权**（本机 UAC 已关闭故无感）；UAC 开启的机器上可能需人工批准。
+11. **安装包只省下 2.75 MiB 而非 7.71 MiB**（推断）：被排除的是已压缩度很高的 `.wasm.js` / minified JS，二次压缩收益有限（未做压缩率对比实验）。
+12. **静默安装落在 `D:\Program Files\ecclaw` 而非 `%LOCALAPPDATA%\Programs`**（推断）：与「UAC 关闭 ⇒ 自动提权 ⇒ 机器级路径」及本机程序文件目录重定向到 D 盘有关（未做逐条归因实验）。
+13. **零新增 npm 依赖**（`package.json` 1,242 B `19527EE8EFAD7FDE` / `pnpm-lock.yaml` 159,845 B `14B2D8F40BCDB4D2` 字节冻结）；**MCP 仍 27**；零新增 MCP server；未接 shaozhuangai.com。
+
+### 本轮新增 / 改动仓库文件（未 commit / 未 push）
+
+`docs/ecommerce-integration/ec-11-report.md`（新）· `docs/ecommerce-integration/ec-11-commit-manifest.md`（新）· `electron-builder.yml` · `tools/build-win-package.cjs` · `README.md`（§5.224 + L269 索引行）· `docs/relay/c46-gate-baseline.md` · `task.md`；`handoff-ecclaw-ecommerce-e11-2026-12-24.md` 在仓库根（gitignored，不入库）。**提交须逐文件点名**（禁 `git add -A` / `git add .`），**push 不在本轮授权内**。

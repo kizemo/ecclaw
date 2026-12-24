@@ -1,0 +1,64 @@
+{
+  "contract": "LINK_MAIN_OPTIONS_V1",
+  "version": "LINK_MAIN_OPTIONS_V1",
+  "data": {
+    "version": "LINK_MAIN_OPTIONS_V1",
+    "internalCopy": {
+      "source": "营销企划|总主张|论点|品类锚点|消费者受益|用户受益|竞争理由|定位逻辑|首屏定位|展示证据|核心功能|销售任务|视觉证明|证据需求|证据元素|画面任务|承接关系|优先级|待补证据|待补充|待核验|待确认|策划说明|内部说明|占位文案|待填写|不(?:使用|作|做|写).{0,8}承诺|把.{0,8}接入.{0,8}习惯",
+      "flags": "",
+      "termCount": 28,
+      "terms": [
+        "营销企划",
+        "总主张",
+        "论点",
+        "品类锚点",
+        "消费者受益",
+        "用户受益",
+        "竞争理由",
+        "定位逻辑",
+        "首屏定位",
+        "展示证据",
+        "核心功能",
+        "销售任务",
+        "视觉证明",
+        "证据需求",
+        "证据元素",
+        "画面任务",
+        "承接关系",
+        "优先级",
+        "待补证据",
+        "待补充",
+        "待核验",
+        "待确认",
+        "策划说明",
+        "内部说明",
+        "占位文案",
+        "待填写",
+        "不(?:使用",
+        "作",
+        "做",
+        "写).{0,8}承诺",
+        "把.{0,8}接入.{0,8}习惯"
+      ]
+    },
+    "fnv1a": {
+      "offsetBasis": 2166136261,
+      "prime": 16777619,
+      "bitWidth": 32,
+      "outputFormat": "length:hex8",
+      "implementation": "core/fnv1a.cjs",
+      "exportedNames": [
+        "hash",
+        "stable"
+      ]
+    }
+  },
+  "source": {
+    "project": "shaozhuang-ai v2.3.14",
+    "file": "labs/image-prompt-lab/link-main-copy-contract.js",
+    "sha256": "a2be03ae1ede59c0b3d0069a27ecccce7799b261eba5afb9dd11380b76e3ea78",
+    "extraction": "require() for `version` + AST literal extraction of internal `INTERNAL_COPY` regex literal (source/flags) + FNV-1a constants read from the same file's `hash` implementation",
+    "dataKeyCount": 3,
+    "note": "copied with developer permission (user-confirmed 2026-12-22)"
+  }
+}

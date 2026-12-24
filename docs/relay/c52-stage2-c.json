@@ -1,0 +1,6 @@
+{
+  "stage_done": 2,
+  "bump_current_stage": true,
+  "next_session_id": "0ee29610-ebee-42f9-b6c5-79f783ddcea4",
+  "notes_append": "C52 stage2 done. X3b ok: this link's attempt a-20261217-231955-6607507e (stage 2, session 62702c27) recorded dual pid (runtime 401296 claude-sidecar + driver 383532 relay-spawn.ps1, both alive) and inflight-check -Stage 2 refused with SPAWN_REFUSED reason=stage_already_spawned (exit 5) while the link was alive. Lead time re-verified for ring 1: its attempt closed at 23:19:44 (ended_by=0362e049, self-close) while ring 1 driver 249028 and sidecar 246952 were still running (checked live at 23:2x) - nested chain releases the stage before the link exits; ring 2 claimed stage 2 at 23:19:55, 11s after ring 1 released stage 1. Ring 1 wiring render_mismatch sampled again: still red, chain-external (0f315e1 dropped the space before ' (the driver reads' in start-relay.ps1:874 while relay-wiring-check.cjs:51 expects one); git status shows zero tracked modifications so the chain did not introduce it. Ring 2 closed its own attempt before hand-over; ring 3 must re-check inflight-check -Stage 2 = none plus pid 401296/383532 still alive."
+}

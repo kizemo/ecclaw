@@ -63,7 +63,14 @@ export interface WriteApprovalTicket {
 }
 
 /** 需要用户确认的写操作（改动页面的那些） */
-const MUTATING_OPS = new Set(['click', 'scroll'])
+const MUTATING_OPS = new Set([
+  'click',
+  'scroll',
+  // E7：搜推写能力（带票据）同样属于改动页面的写操作，必须发审批事件可审计
+  'searchpush.publish.submit',
+  'searchpush.publish.retry',
+  'searchpush.material.remove'
+])
 
 /**
  * 阻塞式等待窗口。

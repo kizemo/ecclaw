@@ -1,0 +1,21 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "C53 stage 2: fix the three red suites (widen phase3m/phase3o summary wait to a poll, fix phase3t B2 event sampling), keep assertion total conserved, zero product change",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-2-c53-inventory.md",
+    "write_set": [
+      "tools/suites/phase3m-e2e.cjs",
+      "tools/suites/phase3o-e2e.cjs",
+      "tools/suites/phase3t-e2e.cjs",
+      "tools/lib/p3m-fixture.cjs",
+      "tools/fixtures/p3m-fixture-meta.json",
+      "docs/relay/stage-2-c53-inventory.md",
+      "docs/relay/c53-stage2-a.json",
+      "docs/relay/c53-stage2-b.json",
+      "docs/relay/c53-stage2-c.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y3 part 1: the three suites are green when run alone and no assertion is added or removed. Fix mechanism A (14 reds of phase3m m1-m6 and phase3o o1-o8): the host scanDiskEvents reads the whole host-events directory before filtering by packageId, so a summary costs a full disk scan (measured 3116 ms over 45 files / 13228 lines / 12751 events / 33 data days) while the suites waited a fixed 1800 ms (phase3m) and 2200 ms (phase3o) => always red; the suites now poll the DOM until the result of THIS summary is rendered (max 30 s, step 250 ms) instead of a fixed sleep, and the phase3m hour switch waits for a hint containing the hourly granularity so it cannot read the stale daily hint. Fix mechanism B (1 red of phase3t B2): ecclaw_event_replay(kinds=[page], limit=2000) is saturated (about 3600 page events, replayHostEvents keeps the seq-smallest first N) so the tail was an old event (url 127.0.0.1:8897/sess while the suite opened 8898/demo); B2 now takes the highest-seq event of the seq delta list that B1 already fetched with ecclaw_events_since, the same sampling rule as B1. Measured on the first clean batch of this ring (log dir C:/Temp/ecclaw-verify/runs/2026-12-18T03-53-55-657Z-721724, fixtures 8897 pid 727824 and 8898 pid 730844 both state=fresh, no preflight abort): phase3m-e2e PASS=69 FAIL=0 SKIP=0, phase3o-e2e PASS=44 FAIL=0 SKIP=0, phase3t-e2e PASS=16 FAIL=0 SKIP=0, runner line ALL: 129 PASS / 0 FAIL / 0 SKIP (0 suites with reds), ZERO 0, no missing sections, 0 exemptions. Assertion conservation: the executed assertion counts 69 / 44 / 16 are equal to both the C52 red round (2026-12-18T00-46-52-544Z-193900, same totals) and the chain baseline run of the activating session => zero assertions added or removed (source record() counts 69 / 45 / 16; the one extra phase3o record() sits in a conditional branch that also did not run before). Full L1 assertion total 3512 / 112 suites / SKIP 5 is sampled by stage 3. Write set discipline: git diff --numstat shows only tools/suites/phase3m-e2e.cjs 30/12, tools/suites/phase3o-e2e.cjs 14/5, tools/suites/phase3t-e2e.cjs 6/1; tools/lib/p3m-fixture.cjs and tools/fixtures/p3m-fixture-meta.json untouched because ring 1 refuted the fixture-date-bomb hypothesis and no red pointed at the fixture; zero product code change, zero git write, zero file deletion, chain specific artifact name only. Y1 still holds in this ring: node tools/relay-wiring-check.cjs returns WIRING_CHECK action=ok checks=12 and the completionRule marker was not hand-edited (only stage number, artifact name, session uuid and the chain specific STAGE PLAN line were changed). Operational handover: after the batch the runner left its own fixture orphans (pid 727824 fixture-writer.cjs on 8897, pid 730844 fixture-server.cjs on 8898); this ring stopped exactly those two processes and verified PORTS_FREE and electron main count 0, so stage 3 can start its batch directly; the runner aborts fail closed with no gui-summary.txt when 8897/8898 are owned by another process, so the same cleanup is mandatory before every batch and no unrelated process may be killed. Registered side effect for stage 4, not fixed here: the fixture writes events-<day>.jsonl.gz with the same name the host uses for its own daily archive, so seeding can overwrite that day host archive, and the fixture cannot be renamed without breaking the host archive recognition."
+  }
+}

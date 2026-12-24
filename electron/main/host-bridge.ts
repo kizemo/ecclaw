@@ -7,6 +7,8 @@ import {
   hostOpen,
   hostReadDom,
   hostRunAction,
+  hostListAutomationScripts,
+  hostRunAutomationScript,
   hostRunDataQuery,
   hostRunExtract,
   hostRunObserve,
@@ -143,6 +145,13 @@ async function capabilitiesPayload(): Promise<unknown> {
         error: c?.error
       }
     }),
+    automationScripts: (() => {
+      try {
+        return hostListAutomationScripts()
+      } catch (err) {
+        return { scripts: [], issues: [{ file: '', error: (err as Error).message }] }
+      }
+    })(),
     mounted: currentMountPayload(),
     navigationMount: navigationMountPayload()
   }
@@ -240,6 +249,14 @@ async function dispatch(op: string, params: Record<string, unknown>): Promise<un
         url,
         'agent'
       )
+    case 'automation-run': {
+      const rawVars = params.variables
+      const vars: Record<string, unknown> =
+        rawVars && typeof rawVars === 'object' && !Array.isArray(rawVars)
+          ? (rawVars as Record<string, unknown>)
+          : {}
+      return hostRunAutomationScript(String(params.scriptId ?? ''), vars, url)
+    }
     case 'click':
       return hostWriteOp('click', {
         target: {

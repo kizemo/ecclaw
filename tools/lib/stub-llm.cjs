@@ -9,13 +9,21 @@
  * → 宿主审批卡片 → 真实点击 的整条链路。
  *
  * 脚本（mode）：
- *   - 'guard'      : 第一次请求发 ecclaw_click{selector:'#btn-increment'}，拿到工具结果后收尾。
- *   - 'two-stage'  : 第一次发 ecclaw_click；工具结果给出 pending 票据后用
+ *   - 两种模式都**先发 ecclaw_open_page{url:'http://127.0.0.1:8897/'}**，再发
+ *     ecclaw_click{selector:'#btn-increment'}（C69 顺序依赖修复）。
+ *     原因：ecclaw_click 落在 BrowserHost 的 agent 标签页 / 当时活动标签页上
+ *     （browser-host.ts ensureView()）；不先 open_page 时点击目标取决于前序
+ *     套件残留的活动 tab（全量跑批实测落在 sycm.taobao.com no_permission 页）。
+ *     ecclaw_open_page 会新建标签页并设为 agent 页 + 激活（browser-host.ts open()），
+ *     点击必然落在夹具页上，与活动标签页历史无关。
+ *   - 'guard'      : ecclaw_click 拿到工具结果后收尾。
+ *   - 'two-stage'  : ecclaw_click 结果给出 pending 票据后用
  *                    ecclaw_approval_status 轮询同一 approvalId，直到终态再收尾。
  */
 const http = require('node:http')
 
 const TERMINAL_STATUSES = new Set(['executed', 'failed', 'rejected', 'timeout'])
+const FIXTURE_URL = 'http://127.0.0.1:8897/'
 
 function toolNames(tools) {
   return (Array.isArray(tools) ? tools : [])
@@ -62,6 +70,19 @@ function readApprovalId(text) {
   return m ? m[1] : null
 }
 
+/** 本轮（最后一条 user 消息之后）已发出的工具调用名列表（按顺序）。 */
+function roundToolCalls(messages, lastUser) {
+  const calls = []
+  for (const m of messages.slice(lastUser + 1)) {
+    if (!m || m.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue
+    for (const c of m.tool_calls) {
+      const name = (c && ((c.function && c.function.name) || c.name)) || ''
+      calls.push(String(name))
+    }
+  }
+  return calls
+}
+
 function decide(mode, body) {
   const tools = body.tools
   const messages = Array.isArray(body.messages) ? body.messages : []
@@ -72,24 +93,35 @@ function decide(mode, body) {
       break
     }
   }
+  const calls = roundToolCalls(messages, lastUser)
   const toolMsgs = messages
     .slice(lastUser + 1)
     .filter((m) => m && m.role === 'tool')
     .map((m) => contentText(m.content))
 
-  if (toolMsgs.length === 0) {
+  // 第 1 步：先 open_page 把夹具页开成 agent 专属标签页（与活动标签页历史解耦）
+  if (calls.length === 0) {
+    const openName = pickTool(tools, 'ecclaw_open_page')
+    if (!openName) return { text: '桩模型：tools 里找不到 ecclaw_open_page 工具。' }
+    return { tool: { name: openName, args: { url: FIXTURE_URL } } }
+  }
+
+  // 第 2 步：open_page 已调用 → 发 ecclaw_click
+  if (calls.length === 1) {
     const name = pickTool(tools, 'ecclaw_click')
     if (!name) return { text: '桩模型：tools 里找不到 ecclaw_click 工具。' }
     return { tool: { name, args: { selector: '#btn-increment' } } }
   }
 
   if (mode === 'two-stage') {
-    const all = toolMsgs.join('\n')
+    // toolMsgs[0] = open_page 结果；toolMsgs[1] = ecclaw_click 结果；toolMsgs[2..] = 轮询结果
+    const clickAndPolls = toolMsgs.slice(1)
+    const all = clickAndPolls.join('\n')
     const approvalId = readApprovalId(all)
-    const last = toolMsgs[toolMsgs.length - 1] || ''
+    const last = clickAndPolls[clickAndPolls.length - 1] || ''
     const status = readStatus(last)
     // 最近一次 ecclaw_click 的返回仍是 pending（尚未轮询过）→ 开始轮询 approval_status
-    if (toolMsgs.length === 1 && approvalId) {
+    if (calls.length === 2 && approvalId) {
       const pollName = pickTool(tools, 'ecclaw_approval_status')
       if (pollName) return { tool: { name: pollName, args: { approvalId } } }
     }

@@ -1,0 +1,3 @@
+// source: shaozhuang-ai v2.3.14 modules/searchpush/core/batch-slots.js | copied with developer permission (user-confirmed 2026-12-22)
+'use strict';
+const i=["qsp_batch","qsp_video_batch"],s=e=>e==="videos"?i[1]:i[0];function a(e,n){const t=e.qsp_batch?.config?.mode==="videos";return n==="videos"?e.qsp_video_batch||(t?e.qsp_batch:null):t?null:e.qsp_batch||null}function d(e,{mode:n,runId:t,clientBatchId:c,batchId:o}={}){return!!e&&(n===void 0||n===e.config?.mode)&&(t===void 0||t===e.runId)&&(c===void 0||c===e.clientBatchId)&&(o===void 0||o===e.batchId)}module.exports = {BATCH_KEYS: i,batchFor: a,batchKey: s,matchesBatch: d};

@@ -3299,9 +3299,11 @@ function restoreWindow() {
     const viewBlock = (appSrc.match(/type View =([\s\S]*?)\n\n/) || ['', ''])[1]
     const viewMembers = (viewBlock.match(/'[^']+'/g) || []).length
     // 第一百八十九阶段（C46 帮助中心）：View 枚举加了 'help' ⇒ 9 → 10。
-    // 断言的**原意**是「分离窗重构不得新增 View」⇒ 口径改为「枚举仍是 10 值（未加第 11 个 view）」，
+    // C64（自动化脚本界面）：View 枚举加了 'automation' ⇒ 10 → 11。
+    // E6a（电商工具箱数据采集面板）：View 枚举加了 'ecommerce' ⇒ 11 → 12。
+    // 断言的**原意**是「分离窗重构不得新增 View」⇒ 口径改为「枚举仍是 12 值（未加第 13 个 view）」，
     // 「不含 detached」那条继续独立守着原意（只改断言，不回退产品 —— 第一百四十一阶段先例）。
-    check('C9 View 枚举仍是 10 值（未加第 11 个 view）', viewMembers === 10, `count=${viewMembers}`)
+    check('C9 View 枚举仍是 12 值（未加第 13 个 view）', viewMembers === 12, `count=${viewMembers}`)
     check('C9 View 枚举不含 detached', !viewBlock.includes("'detached'"))
     check('C9 data-view 语义未改', wbSrc.includes('data-testid="wb"') && !wbSrc.includes("data-view='detached'"))
 

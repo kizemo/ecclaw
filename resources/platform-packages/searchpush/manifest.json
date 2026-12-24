@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "packageId": "searchpush",
+  "displayName": "千牛搜推",
+  "version": "0.1.0",
+  "platform": "qianniu-searchpush",
+  "description": "千牛搜推素材发布与清理平台包（E7：搜推素材扫描/回读/删除、发布表单准备/提交/重试/回读、商品列表；写操作必须携带票据并经写护栏门）",
+  "sites": ["myseller", "guanghe"],
+  "match": ["myseller.taobao.com", "*.myseller.taobao.com", "market.m.taobao.com"],
+  "matchPriority": 20,
+  "minClientVersion": "0.1.0",
+  "runtime": "runtime.cjs",
+  "pages": [
+    {
+      "id": "builtin:searchpush-material",
+      "path": "material",
+      "type": "material",
+      "docs": "docs/material.md",
+      "actions": ["searchpush.material.scan", "searchpush.material.readback", "searchpush.material.remove"],
+      "automationActions": ["searchpush.material.scan", "searchpush.material.readback"]
+    },
+    {
+      "id": "builtin:searchpush-publish",
+      "path": "publish",
+      "type": "publish",
+      "docs": "docs/publish.md",
+      "actions": ["searchpush.publish.prepare", "searchpush.publish.submit", "searchpush.publish.retry", "searchpush.publish.readback"],
+      "automationActions": ["searchpush.publish.prepare", "searchpush.publish.readback"]
+    },
+    {
+      "id": "builtin:searchpush-product",
+      "path": "product",
+      "type": "product",
+      "docs": "docs/product.md",
+      "actions": ["searchpush.product.list"],
+      "automationActions": ["searchpush.product.list"]
+    },
+    {
+      "id": "builtin:searchpush-guanghe",
+      "path": "guanghe",
+      "type": "guanghe",
+      "docs": "docs/guanghe.md",
+      "actions": ["searchpush.guanghe.status"],
+      "automationActions": ["searchpush.guanghe.status"]
+    }
+  ]
+}

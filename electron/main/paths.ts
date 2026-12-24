@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 
 /**
@@ -30,6 +31,34 @@ export const paths = {
   localPackagesDir: () =>
     process.env.ECCLAW_LOCAL_PACKAGES_DIR ||
     path.join(app.getPath('userData'), 'platform-packages'),
+
+  /** 内置自动化脚本（C62，随包；可用 ECCLAW_AUTOMATION_SCRIPTS_DIR 覆盖） */
+  bundledAutomationScriptsDir: () =>
+    process.env.ECCLAW_AUTOMATION_SCRIPTS_DIR ||
+    path.join(app.getAppPath(), 'resources', 'automation-scripts'),
+  /**
+   * 用户本地自动化脚本目录（可用 ECCLAW_LOCAL_AUTOMATION_SCRIPTS_DIR 覆盖）。
+   * C63：访问时顺手把目录建出来 —— 用户要往里丢脚本，得先有个地方可丢，
+   * 且不能要求他先手动建目录（本地目录优先于内置目录，见 host-service 的 automationScriptDirs）。
+   */
+  localAutomationScriptsDir: () => {
+    const dir =
+      process.env.ECCLAW_LOCAL_AUTOMATION_SCRIPTS_DIR ||
+      path.join(app.getPath('userData'), 'automation-scripts')
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+    } catch {
+      /* 建不出来也不该拖垮读脚本（目录不存在时加载器只是少几个脚本） */
+    }
+    return dir
+  },
+  /**
+   * C66：自动化脚本运行历史（最新在前，上限 50 条；可用 ECCLAW_AUTOMATION_RUNS_FILE 覆盖便于测试）。
+   * 只存脚本 id/名称、变量、步骤摘要与产物摘要（长文本截断），不存 cookie / 页面原文。
+   */
+  automationRunsFile: () =>
+    process.env.ECCLAW_AUTOMATION_RUNS_FILE ||
+    path.join(paths.openclawStateDir(), 'automation-runs.json'),
 
   /** 聊天/工作区目录 */
   workspaceDir: () => path.join(paths.openclawStateDir(), 'workspace'),

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>searchpush fixture · 素材列表</title>
+  <style>
+    body { font-family: sans-serif; padding: 16px; }
+    [class*="MaterialCell_materialCell"] { border: 1px solid #ddd; padding: 8px; margin: 8px 0; }
+    #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; }
+    #dlg .box { background: #fff; padding: 16px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>搜推素材列表（夹具）</h1>
+  <div id="list">
+    <div class="MaterialCell_materialCell" data-published-at="1700000000000">
+      <span class="CopyId_value">cid-1</span>
+      <span class="MaterialCell_title">旧素材A</span>
+      <div class="ContentTagList_tagList">
+        <span class="ContentTag_tag">非精选</span>
+        <span class="ContentTag_tag">已完成流量扶持</span>
+      </div>
+      <button data-searchpush-delete="1" type="button">删除</button>
+    </div>
+    <div class="MaterialCell_materialCell" id="t2">
+      <span class="CopyId_value">cid-2</span>
+      <span class="MaterialCell_title">精选素材B</span>
+      <div class="ContentTagList_tagList">
+        <span class="ContentTag_tag">平台精选</span>
+        <span class="ContentTag_tag">流量加权中</span>
+      </div>
+      <button data-searchpush-delete="1" type="button">删除</button>
+    </div>
+    <div class="MaterialCell_materialCell" id="t3">
+      <span class="CopyId_value">cid-3</span>
+      <span class="MaterialCell_title">新素材C</span>
+      <div class="ContentTagList_tagList">
+        <span class="ContentTag_tag">非精选</span>
+      </div>
+      <button data-searchpush-delete="1" type="button">删除</button>
+    </div>
+    <div class="MaterialCell_materialCell" id="t4">
+      <span class="CopyId_value">cid-4</span>
+      <span class="MaterialCell_title">无标签素材D</span>
+      <div class="ContentTagList_tagList"></div>
+      <button data-searchpush-delete="1" type="button">删除</button>
+    </div>
+  </div>
+  <div id="dlg" role="dialog" aria-modal="true">
+    <div class="box">
+      <p>确认删除该素材？</p>
+      <button id="dlg-cancel" type="button">取消</button>
+      <button id="dlg-ok" type="button">确认</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var day = 86400000
+      var now = Date.now()
+      document.getElementById('t2').setAttribute('data-published-at', String(now - 5 * day))
+      document.getElementById('t3').setAttribute('data-published-at', String(now - 2 * day))
+      document.getElementById('t4').setAttribute('data-published-at', String(now - 5 * day))
+      var pending = null
+      var dlg = document.getElementById('dlg')
+      document.getElementById('list').addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-searchpush-delete]') : null
+        if (!btn) return
+        pending = btn.closest('[class*="MaterialCell_materialCell"]')
+        dlg.style.display = 'flex'
+      })
+      document.getElementById('dlg-cancel').addEventListener('click', function () {
+        pending = null
+        dlg.style.display = 'none'
+      })
+      document.getElementById('dlg-ok').addEventListener('click', function () {
+        if (pending && pending.parentNode) pending.parentNode.removeChild(pending)
+        pending = null
+        dlg.style.display = 'none'
+      })
+    })()
+  </script>
+</body>
+</html>

@@ -58,7 +58,7 @@ function eq(name, actual, expected) {
 /* ---------------- 清单：双表口径 + 站点知识文档 ---------------- */
 const manifest = JSON.parse(fs.readFileSync(path.join(TAOBAO, 'manifest.json'), 'utf8'))
 check('清单：packageId=taobao', manifest.packageId === 'taobao')
-check('清单：声明了 3 个页面', manifest.pages.length === 3, `pages=${manifest.pages.length}`)
+check('清单：声明了 5 个页面', manifest.pages.length === 5, `pages=${manifest.pages.length}`)
 const declared = []
 for (const page of manifest.pages) {
   check(`清单：页面 ${page.id} 声明了 actions`, Array.isArray(page.actions) && page.actions.length > 0)
@@ -76,14 +76,14 @@ check('清单：至少 1 个可执行动作', declared.length >= 1, `capabilitie
 const loaded = loadPackageDir(TAOBAO)
 check('加载器：淘宝包 ok（docs 指针不再悬空）', loaded?.ok === true,
   loaded ? loaded.issues.map((i) => `${i.code}/${i.severity}`).join(',') : 'null')
-check('加载器：淘宝包 3 篇站点知识文档均存在且非空',
+check('加载器：淘宝包 5 篇站点知识文档均存在且非空',
   (loaded?.pages ?? []).every((page) => page.docsExists && page.docsBytes > 0),
   (loaded?.pages ?? []).map((page) => `${page.id}:${page.docsBytes}B`).join(' '))
 
 /* ---------------- runtime：声明的能力都有处理器且可执行 ---------------- */
 const require = createRequire(import.meta.url)
 const runtime = require(path.join(TAOBAO, 'runtime.cjs'))
-check('runtime：导出 pages[]', Array.isArray(runtime.pages) && runtime.pages.length === 3)
+check('runtime：导出 pages[]', Array.isArray(runtime.pages) && runtime.pages.length === 5)
 const handlers = new Map()
 for (const page of runtime.pages ?? []) {
   for (const [id, fn] of Object.entries(page.actions ?? {})) handlers.set(id, fn)
@@ -112,8 +112,8 @@ check('挂载：淘宝 URL 命中淘宝包', taobaoMount?.packageId === 'taobao'
 eq('挂载：淘宝包能力集合 = 清单声明',
   taobaoMount?.packages[0]?.capabilities,
   [...declared].sort())
-check('挂载：挂载包带 3 篇站点知识文档正文',
-  (taobaoMount?.docs ?? []).length === 3 && (taobaoMount?.docs ?? []).every((doc) => doc.content.trim().length > 0),
+check('挂载：挂载包带 5 篇站点知识文档正文',
+  (taobaoMount?.docs ?? []).length === 5 && (taobaoMount?.docs ?? []).every((doc) => doc.content.trim().length > 0),
   (taobaoMount?.docs ?? []).map((doc) => `${doc.pageId}:${doc.bytes}B`).join(' '))
 check('挂载：天猫 URL 同样命中淘宝包',
   resolveMountForUrl('https://www.tmall.com/', roots)?.packageId === 'taobao')
@@ -218,8 +218,8 @@ const pkg1688C59 = loadPackageDir(PKG1688)
 const codes1688 = (pkg1688C59?.issues ?? []).map((i) => i.code)
 check('C59：1688 包无 page_docs_missing', !codes1688.includes('page_docs_missing'), codes1688.join(',') || 'none')
 const taobaoMountC59 = resolveMountForUrl('https://item.taobao.com/item.htm?id=1', roots)
-check('C59：taobao 挂载能力数仍为 6 且 observable docs=3',
-  taobaoMountC59?.packages[0]?.capabilities.length === 6 && (taobaoMountC59?.docs ?? []).length === 3,
+check('C59：taobao 挂载能力数仍为 13 且 observable docs=5',
+  taobaoMountC59?.packages[0]?.capabilities.length === 13 && (taobaoMountC59?.docs ?? []).length === 5,
   taobaoMountC59 ? `caps=${taobaoMountC59.packages[0].capabilities.length}:docs=${taobaoMountC59.docs.length}` : 'null')
 check('C59：未申报站点仍 fail-closed（example.org ⇒ null）',
   resolveMountForUrl('https://example.org/', roots) === null)
@@ -689,6 +689,699 @@ check('C61-Y3：runner SDK 桩 saveCSV/saveXLSX 已改接 rpcLibrary（不再返
     PA_SRC.includes("saveXLSX: (input, options) => rpcLibrary('save-xlsx'") &&
     !PA_SRC.includes('saveCSV: async () => null') &&
     !PA_SRC.includes('saveXLSX: async () => null'))
+
+/* ---------------- C62：自动化脚本引擎（脚本目录 + 步骤 DSL 执行器 + 接线） ---------------- */
+const auto = await import('../automation-scripts.ts')
+const AUTO_DIR = path.join(ROOT, 'resources', 'automation-scripts')
+const errInfo = async (fn) => {
+  try {
+    await fn()
+    return { code: 'NO_ERROR', message: '' }
+  } catch (err) {
+    return {
+      code: String(err && err.code ? err.code : 'NO_CODE'),
+      message: String(err && err.message ? err.message : err)
+    }
+  }
+}
+const syncErrCode = (fn) => {
+  try {
+    fn()
+    return 'NO_ERROR'
+  } catch (err) {
+    return String(err && err.code ? err.code : err && err.message ? err.message : err)
+  }
+}
+
+const autoLoaded = auto.loadAutomationScripts([AUTO_DIR])
+eq('C62：内置脚本目录加载内置脚本（web-article + 3 个电商采集脚本）且无 issue', { count: autoLoaded.scripts.length, issues: autoLoaded.issues.length }, { count: 4, issues: 0 })
+const webArticle = autoLoaded.scripts.find((s) => (s && s.script && s.script.id === 'web-article') || (s && s.id === 'web-article'))
+eq('C62：内置 web-article 步骤动作序列', webArticle.script.steps.map((s) => s.action), ['wait', 'assertPageState', 'execute', 'saveMarkdown'])
+eq('C62：内置 web-article 变量与必填标记', webArticle.script.variables.map((v) => ({ key: v.key, required: v.required === true })), [{ key: 'url', required: true }, { key: 'exportDir', required: false }])
+
+eq('C62：renderTemplate 替换声明变量（含空白）', auto.renderTemplate('{{url}}/a/{{ exportDir }}', { url: 'http://x', exportDir: 'dir' }), 'http://x/a/dir')
+check('C62：renderTemplate 未声明变量 ⇒ AUTOMATION_VARIABLE_MISSING', syncErrCode(() => auto.renderTemplate('{{nope}}', {})) === 'AUTOMATION_VARIABLE_MISSING')
+const webArtScript = webArticle.script
+check('C62：resolveAutomationVariables 缺必填变量 ⇒ AUTOMATION_VARIABLE_MISSING', syncErrCode(() => auto.resolveAutomationVariables(webArtScript, {})) === 'AUTOMATION_VARIABLE_MISSING')
+eq('C62：resolveAutomationVariables 缺可选变量补空串', auto.resolveAutomationVariables(webArtScript, { url: 'http://x/1' }), { url: 'http://x/1', exportDir: '' })
+eq('C62：validateAutomationScript 拒绝非对象/非法 id/空 steps', [
+  syncErrCode(() => auto.validateAutomationScript(null)),
+  syncErrCode(() => auto.validateAutomationScript({ id: 'bad id', steps: [{ action: 'wait' }] })),
+  syncErrCode(() => auto.validateAutomationScript({ id: 'ok-id', steps: [] }))
+], ['AUTOMATION_SCRIPT_INVALID', 'AUTOMATION_SCRIPT_INVALID', 'AUTOMATION_SCRIPT_INVALID'])
+
+const AUTO_TMP = 'C:/Temp/ecclaw-verify/automation-selftest'
+fs.rmSync(AUTO_TMP, { recursive: true, force: true })
+fs.mkdirSync(AUTO_TMP, { recursive: true })
+fs.writeFileSync(path.join(AUTO_TMP, 'helper.js'), 'async function(ctx){ return { ok: 1 } }\n', 'utf8')
+fs.writeFileSync(path.join(AUTO_TMP, 'good.json'), JSON.stringify({ id: 't-good', variables: [{ key: 'url', required: true }], steps: [{ action: 'wait', duration: 10 }, { action: 'execute', params: { saveAs: 'r', fnFile: 'helper.js' } }] }), 'utf8')
+fs.writeFileSync(path.join(AUTO_TMP, 'bad.json'), JSON.stringify({ id: 'bad id', steps: [] }), 'utf8')
+const tmpLoaded = auto.loadAutomationScripts([AUTO_TMP])
+eq('C62：目录加载器隔离合法与非法脚本', { scripts: tmpLoaded.scripts.map((s) => s.script.id), issues: tmpLoaded.issues.length }, { scripts: ['t-good'], issues: 1 })
+check('C62：非法脚本 issue 指向 bad.json', tmpLoaded.issues[0] && path.basename(tmpLoaded.issues[0].file) === 'bad.json')
+eq('C62：readAutomationFnFile 拒绝穿越/非 .js/缺失', [
+  syncErrCode(() => auto.readAutomationFnFile(AUTO_TMP, '../evil.js')),
+  syncErrCode(() => auto.readAutomationFnFile(AUTO_TMP, 'a.txt')),
+  syncErrCode(() => auto.readAutomationFnFile(AUTO_TMP, 'no.js'))
+], ['AUTOMATION_FN_PATH_REJECTED', 'AUTOMATION_FN_PATH_REJECTED', 'AUTOMATION_FN_NOT_FOUND'])
+check('C62：readAutomationFnFile 读取根内 .js', auto.readAutomationFnFile(AUTO_TMP, 'helper.js').includes('return { ok: 1 }'))
+eq('C62：pickAutomationDelay 区间/定值/缺省', [
+  auto.pickAutomationDelay([4000, 6000], () => 0.5),
+  auto.pickAutomationDelay(120),
+  auto.pickAutomationDelay(undefined)
+], [5000, 120, 0])
+check('C62：findAutomationScript 未知 id ⇒ AUTOMATION_SCRIPT_NOT_FOUND', syncErrCode(() => auto.findAutomationScript([AUTO_DIR], 'no-such-script')) === 'AUTOMATION_SCRIPT_NOT_FOUND')
+check('C62：assertPageState 不支持条件类型 ⇒ AUTOMATION_ASSERT_INVALID', syncErrCode(() => auto.normalizeAssertConditions([{ type: 'xpath', value: '//a' }])) === 'AUTOMATION_ASSERT_INVALID')
+
+const unknownLoaded = { script: auto.validateAutomationScript({ id: 't-unknown', steps: [{ action: 'type', params: {} }] }), file: 'memory', rootDir: AUTO_TMP }
+const unknownErr = await errInfo(() => auto.executeAutomationScript(unknownLoaded, {}, {}))
+check('C62：未知步骤动作 ⇒ AUTOMATION_ACTION_UNSUPPORTED（错误含步骤定位）',
+  unknownErr.code === 'AUTOMATION_ACTION_UNSUPPORTED' && unknownErr.message.includes('第 1 步（type）') && unknownErr.message.includes('不支持的自动化步骤动作'),
+  `${unknownErr.code} · ${unknownErr.message}`)
+
+const assertScript = auto.validateAutomationScript({ id: 't-assert', steps: [{ action: 'assertPageState', timeout: 200, params: { failWhen: [{ type: 'text', value: '请完成验证' }] } }] })
+const assertLoaded = { script: assertScript, file: 'memory', rootDir: AUTO_TMP }
+const assertPassRes = await auto.executeAutomationScript(assertLoaded, {}, { eval: async () => ({ hits: [] }) }, { deps: { sleep: async () => {} } })
+check('C62：assertPageState 无命中即通过', assertPassRes.steps[0].value.passed === true && assertPassRes.steps[0].value.attempts === 1, JSON.stringify(assertPassRes.steps[0].value))
+let assertCalls = 0
+const assertRetryRes = await auto.executeAutomationScript(assertLoaded, {}, { eval: async () => (++assertCalls === 1 ? { hits: [{ type: 'text', value: '请完成验证' }] } : { hits: [] }) }, { deps: { sleep: async () => {} } })
+check('C62：assertPageState 命中后消失可重试通过', assertRetryRes.steps[0].value.passed === true && assertRetryRes.steps[0].value.attempts === 2, JSON.stringify(assertRetryRes.steps[0].value))
+const assertFailScript = auto.validateAutomationScript({ id: 't-assert-fail', steps: [{ action: 'assertPageState', timeout: 40, params: { failWhen: [{ type: 'text', value: '请完成验证' }], errorMessage: '页面出现验证拦截，无法继续保存文章' } }] })
+const assertFail = await errInfo(() => auto.executeAutomationScript({ script: assertFailScript, file: 'memory', rootDir: AUTO_TMP }, {}, { eval: async () => ({ hits: [{ type: 'text', value: '请完成验证' }] }) }))
+check('C62：assertPageState 持续命中超时 ⇒ AUTOMATION_ASSERT_FAILED（含 errorMessage）',
+  assertFail.code === 'AUTOMATION_ASSERT_FAILED' && assertFail.message.includes('页面出现验证拦截，无法继续保存文章') && assertFail.message.includes('命中'),
+  `${assertFail.code} · ${assertFail.message}`)
+
+let execEvalSource = ''
+const execScript = auto.validateAutomationScript({ id: 't-exec', variables: [{ key: 'url', required: true }], steps: [{ action: 'execute', params: { saveAs: 'article', fn: 'async function(ctx) { return { title: "T", len: ctx.page.url.length } }' } }] })
+const execHost = {
+  info: () => ({ url: 'http://x/1', title: '示例' }),
+  eval: async (source) => {
+    execEvalSource = source
+    return { title: 'T', contentText: '正文', url: 'http://x/1' }
+  }
+}
+const execRes = await auto.executeAutomationScript({ script: execScript, file: 'memory', rootDir: AUTO_TMP }, { url: 'http://x/1' }, execHost)
+eq('C62：execute 步骤结果记录 saveAs 与 keys（不塞大对象）', execRes.steps[0].value, { saveAs: 'article', keys: ['title', 'contentText', 'url'] })
+check('C62：execute 步骤把变量与页面信息作为参数送入页面函数',
+  execEvalSource.startsWith('(async function(ctx) {') && execEvalSource.includes('{"variables":{"url":"http://x/1"},"page":{"url":"http://x/1","title":"示例"}}'),
+  execEvalSource)
+eq('C62：execute 步骤结果存入上下文', execRes.contextKeys, ['article'])
+const thisBoundHost = {
+  pageUrl: 'http://this-bound/1',
+  info() {
+    return { url: this.pageUrl, title: '绑定检查' }
+  },
+  async eval() {
+    if (!this.pageUrl) throw new Error('this 丢失')
+    return { hits: [] }
+  }
+}
+const thisBoundScript = auto.validateAutomationScript({
+  id: 't-this-bound',
+  steps: [
+    { action: 'assertPageState', timeout: 50, params: { failWhen: [{ type: 'text', value: '验证' }] } },
+    { action: 'execute', params: { saveAs: 'r', fn: 'async function(ctx) { return { ok: true } }' } }
+  ]
+})
+const thisBoundErr = await errInfo(() =>
+  auto.executeAutomationScript({ script: thisBoundScript, file: 'memory', rootDir: AUTO_TMP }, {}, thisBoundHost, {
+    deps: { sleep: async () => {} }
+  })
+)
+check('C62：步骤执行器以宿主对象为 this 调用 eval/info（不丢绑定）', thisBoundErr.code === 'NO_ERROR', `${thisBoundErr.code} · ${thisBoundErr.message}`)
+
+let savedCapture = null
+const saveStepScript = auto.validateAutomationScript({
+  id: 't-save',
+  variables: [{ key: 'url', required: true }, { key: 'exportDir', required: false }],
+  steps: [
+    { action: 'execute', params: { saveAs: 'article', fn: 'async function(ctx) { return {} }' } },
+    { action: 'saveMarkdown', params: { inputFrom: 'article', destDir: '{{exportDir}}', defaultDir: 'openclaw-articles', saveAs: 'exportResult' } }
+  ]
+})
+const saveHost = {
+  info: () => ({ url: 'http://x/1', title: '页面标题' }),
+  eval: async () => ({ title: '示例文章', url: 'http://x/1', contentText: '正文内容' })
+}
+const saveRes = await auto.executeAutomationScript(
+  { script: saveStepScript, file: 'memory', rootDir: AUTO_TMP },
+  { url: 'http://x/1' },
+  saveHost,
+  {
+    deps: {
+      sleep: async () => {},
+      savedAt: () => '2026-12-21 12:00',
+      saveMarkdown: (fileName, markdown) => {
+        savedCapture = { fileName, markdown }
+        return { name: fileName + '.md', path: 'C:/fake/' + fileName + '.md' }
+      }
+    }
+  }
+)
+check('C62：saveMarkdown 组装 Markdown（标题/来源/保存时间/正文）',
+  savedCapture && savedCapture.fileName === '示例文章' &&
+    savedCapture.markdown.startsWith('# 示例文章') &&
+    savedCapture.markdown.includes('**来源**：http://x/1') &&
+    savedCapture.markdown.includes('**保存时间**：2026-12-21 12:00') &&
+    savedCapture.markdown.includes('正文内容'),
+  savedCapture ? savedCapture.fileName : 'no-capture')
+eq('C62：saveMarkdown 产出 requestedDir/format 并写入 outputs', saveRes.outputs.exportResult, {
+  title: '示例文章',
+  url: 'http://x/1',
+  requestedDir: 'openclaw-articles',
+  format: 'markdown',
+  file: { name: '示例文章.md', path: 'C:/fake/示例文章.md' }
+})
+const missingInputScript = auto.validateAutomationScript({ id: 't-save-missing', steps: [{ action: 'saveMarkdown', params: { inputFrom: 'article' } }] })
+const missingInputErr = await errInfo(() => auto.executeAutomationScript({ script: missingInputScript, file: 'memory', rootDir: AUTO_TMP }, {}, saveHost))
+check('C62：saveMarkdown 缺输入 ⇒ AUTOMATION_INPUT_MISSING', missingInputErr.code === 'AUTOMATION_INPUT_MISSING' && missingInputErr.message.includes('找不到输入：article'), `${missingInputErr.code} · ${missingInputErr.message}`)
+
+const autoOpened = []
+const articleHost = {
+  open: async (url) => {
+    autoOpened.push(url)
+  },
+  info: () => ({ url: autoOpened[autoOpened.length - 1] || '', title: '示例文章' }),
+  eval: async (source) => {
+    if (source.includes('const hits')) return { hits: [] }
+    return {
+      title: '示例文章',
+      author: '',
+      publishTime: '',
+      errorHint: '',
+      contentText: '正文内容',
+      contentHtml: '<p>正文内容</p>',
+      imageUrls: [],
+      url: autoOpened[autoOpened.length - 1] || ''
+    }
+  }
+}
+const articleRun = await auto.executeAutomationScript(
+  webArticle,
+  { url: 'http://127.0.0.1:9361/demo' },
+  articleHost,
+  { deps: { sleep: async () => {}, pickDelay: () => 0, savedAt: () => '2026-12-21 12:00' } }
+)
+eq('C62：内置 web-article 经 startUrl 打开变量渲染后的地址', autoOpened, ['http://127.0.0.1:9361/demo'])
+eq('C62：内置 web-article 全链路四步均记录', articleRun.steps.map((s) => s.action), ['wait', 'assertPageState', 'execute', 'saveMarkdown'])
+const exportOut = articleRun.outputs.exportResult
+const exportFileExists = Boolean(exportOut && exportOut.file && fs.existsSync(exportOut.file.path))
+const exportedText = exportFileExists ? fs.readFileSync(exportOut.file.path, 'utf8') : ''
+check('C62：内置 web-article 落盘文件库且含标题/正文',
+  Boolean(exportOut) && exportOut.title === '示例文章' && exportOut.requestedDir === 'openclaw-articles' &&
+    exportOut.format === 'markdown' && exportFileExists &&
+    path.resolve(path.dirname(exportOut.file.path)) === path.resolve(FILES_DIR) &&
+    exportedText.startsWith('# 示例文章') && exportedText.includes('正文内容'),
+  exportOut && exportOut.file ? String(exportOut.file.path) : 'no-output')
+
+const HOST_SERVER_SRC = fs.readFileSync(path.join(ROOT, 'resources', 'mcp', 'host-server.mjs'), 'utf8')
+const HOST_BRIDGE_SRC = fs.readFileSync(path.join(MAIN_DIR, 'host-bridge.ts'), 'utf8')
+const HOST_SERVICE_SRC = fs.readFileSync(path.join(MAIN_DIR, 'host-service.ts'), 'utf8')
+check('C62：runner SDK 桩 runAutomationScript 接 rpcAutomation（不再 unsupported）',
+  PA_SRC.includes('function rpcAutomation(') && PA_SRC.includes('runAutomationScript: (scriptId, variables, options) => rpcAutomation') &&
+    !PA_SRC.includes("unsupported('runAutomationScript')"))
+check('C62：主进程 runRunner 处理 {type:automation} 并导出 runAutomationScriptById',
+  PA_SRC.includes("msg.type === 'automation'") && PA_SRC.includes('export async function runAutomationScriptById(') &&
+    PA_SRC.includes('dirs = [pathsMod.paths.localAutomationScriptsDir(), pathsMod.paths.bundledAutomationScriptsDir()]'))
+check('C62：host-service 导出自动化脚本列出与执行入口',
+  HOST_SERVICE_SRC.includes('export function hostListAutomationScripts(') &&
+    HOST_SERVICE_SRC.includes('export async function hostRunAutomationScript(') &&
+    HOST_SERVICE_SRC.includes('localAutomationScriptsDir()'))
+check('C62：host-bridge 能力目录带 automationScripts 且有 automation-run op',
+  HOST_BRIDGE_SRC.includes('automationScripts: (() =>') && HOST_BRIDGE_SRC.includes("case 'automation-run':") &&
+    HOST_BRIDGE_SRC.includes('hostRunAutomationScript('))
+check('C62：MCP ecclaw_run_action 支持 scriptId 路由到 automation-run',
+  HOST_SERVER_SRC.includes("callBridge('automation-run'") && HOST_SERVER_SRC.includes('scriptId: { type') &&
+    HOST_SERVER_SRC.includes('variables: { type'))
+eq('C62：MCP 工具数保持 27（不新增工具）', (HOST_SERVER_SRC.match(/^    name: 'ecclaw_/gm) || []).length, 27)
+
+/* ---------------- C63：自动化脚本动作面（click / scroll / waitForNavigation） ---------------- */
+eq('C63：动作白名单含 7 个动作', Array.from(auto.AUTOMATION_STEP_ACTIONS),
+  ['wait', 'click', 'scroll', 'waitForNavigation', 'execute', 'assertPageState', 'saveMarkdown'])
+
+const opCalls = []
+const opHost = {
+  marker: 'op-host',
+  info() {
+    return { url: 'http://x/1', title: '动作面' }
+  },
+  async runOp(op, params, options) {
+    if (!this.marker) throw new Error('this 丢失')
+    opCalls.push({ op, params, options })
+    return { ok: true, op }
+  }
+}
+const clickScript = auto.validateAutomationScript({
+  id: 't-click',
+  variables: [{ key: 'sel', required: true }],
+  steps: [
+    { action: 'click', params: { target: { selector: '{{sel}}' }, options: { humanize: true }, timeoutMs: 1500 } },
+    { action: 'scroll', params: { deltaY: 600 } },
+    { action: 'scroll', params: { selector: '#more' } }
+  ]
+})
+const clickErr = await errInfo(() =>
+  auto.executeAutomationScript({ script: clickScript, file: 'memory', rootDir: AUTO_TMP }, { sel: '#go' }, opHost, {
+    source: 'agent',
+    deps: { sleep: async () => {} }
+  })
+)
+check('C63：click/scroll 步骤以宿主对象为 this 调用 runOp（不丢绑定）', clickErr.code === 'NO_ERROR', `${clickErr.code} · ${clickErr.message}`)
+eq('C63：click 步骤把 selector 模板渲染后交给宿主 click', opCalls[0] && opCalls[0].params.target, { selector: '#go' })
+eq('C63：click 步骤透传动作名/options/source/超时', opCalls[0] && {
+  op: opCalls[0].op,
+  humanize: opCalls[0].params.options.humanize,
+  source: opCalls[0].options.source,
+  timeoutMs: opCalls[0].options.timeoutMs
+}, { op: 'click', humanize: true, source: 'agent', timeoutMs: 1500 })
+eq('C63：scroll 步骤按 deltaY 映射到宿主 scroll', opCalls[1] && opCalls[1].params.target, { deltaY: 600 })
+eq('C63：scroll 步骤把 selector 包成 target.target', opCalls[2] && opCalls[2].params.target, { target: { selector: '#more' } })
+
+const clickBadScript = auto.validateAutomationScript({ id: 't-click-bad', steps: [{ action: 'click', params: {} }] })
+const clickBadErr = await errInfo(() => auto.executeAutomationScript({ script: clickBadScript, file: 'memory', rootDir: AUTO_TMP }, {}, opHost))
+check('C63：click 缺 target ⇒ AUTOMATION_STEP_INVALID', clickBadErr.code === 'AUTOMATION_STEP_INVALID' && clickBadErr.message.includes('click 步骤缺少'), `${clickBadErr.code} · ${clickBadErr.message}`)
+
+const noOpHostScript = auto.validateAutomationScript({ id: 't-click-nohost', steps: [{ action: 'click', params: { target: { selector: '#x' } } }] })
+const noOpHostErr = await errInfo(() => auto.executeAutomationScript({ script: noOpHostScript, file: 'memory', rootDir: AUTO_TMP }, {}, { info: () => ({ url: 'http://x/1' }) }))
+check('C63：宿主缺 runOp ⇒ AUTOMATION_HOST_MISSING', noOpHostErr.code === 'AUTOMATION_HOST_MISSING', `${noOpHostErr.code} · ${noOpHostErr.message}`)
+
+let navClock = 0
+const navDeps = { now: () => navClock, sleep: async (ms) => { navClock += ms } }
+const navScript = auto.validateAutomationScript({ id: 't-nav', steps: [{ action: 'waitForNavigation', params: { urlIncludes: 'page2', settleMs: 300, timeoutMs: 2000 } }] })
+const navRes = await auto.executeAutomationScript({ script: navScript, file: 'memory', rootDir: AUTO_TMP }, {}, { info: () => ({ url: 'http://x/page2', title: '落地页' }) }, { deps: navDeps })
+eq('C63：waitForNavigation 命中 urlIncludes 且等到 URL 稳定', navRes.steps[0].value && { matched: navRes.steps[0].value.matched, url: navRes.steps[0].value.url }, { matched: true, url: 'http://x/page2' })
+check('C63：waitForNavigation 未稳定前不提前返回（settleMs 生效）', navRes.steps[0].value.settledMs >= 300, String(navRes.steps[0].value.settledMs))
+
+const navPlainScript = auto.validateAutomationScript({ id: 't-nav-plain', steps: [{ action: 'waitForNavigation', params: { settleMs: 100, timeoutMs: 2000 } }] })
+const navPlainRes = await auto.executeAutomationScript({ script: navPlainScript, file: 'memory', rootDir: AUTO_TMP }, {}, { info: () => ({ url: 'http://x/still' }) }, { deps: navDeps })
+check('C63：waitForNavigation 不给 urlIncludes 时按 URL 稳定判定', navPlainRes.steps[0].value.matched === true && navPlainRes.steps[0].value.url === 'http://x/still', JSON.stringify(navPlainRes.steps[0].value))
+
+const navTimeoutScript = auto.validateAutomationScript({ id: 't-nav-timeout', steps: [{ action: 'waitForNavigation', params: { urlIncludes: 'expected-page', timeoutMs: 300 } }] })
+const navTimeoutErr = await errInfo(() => auto.executeAutomationScript({ script: navTimeoutScript, file: 'memory', rootDir: AUTO_TMP }, {}, { info: () => ({ url: 'http://x/old' }) }, { deps: navDeps }))
+check('C63：waitForNavigation 未命中 ⇒ AUTOMATION_NAVIGATION_TIMEOUT', navTimeoutErr.code === 'AUTOMATION_NAVIGATION_TIMEOUT' && navTimeoutErr.message.includes('URL 未包含'), `${navTimeoutErr.code} · ${navTimeoutErr.message}`)
+
+/* ---------------- C64：自动化脚本界面接线（共享契约 → 主进程 → preload） ---------------- */
+const SHARED_TYPES_SRC = fs.readFileSync(path.join(ROOT, 'electron', 'shared', 'types.ts'), 'utf8')
+const MAIN_INDEX_SRC = fs.readFileSync(path.join(MAIN_DIR, 'index.ts'), 'utf8')
+const PRELOAD_SRC = fs.readFileSync(path.join(ROOT, 'electron', 'preload', 'index.ts'), 'utf8')
+check('C64：共享契约声明 automation 组与界面侧类型',
+  /automation:\s*\{/.test(SHARED_TYPES_SRC) &&
+    ['AutomationScriptList', 'AutomationScriptInfo', 'AutomationVariableInfo', 'AutomationStepInfo',
+      'AutomationRunOutcome', 'AutomationRunResultInfo', 'AutomationStepResultInfo'].every((t) =>
+      SHARED_TYPES_SRC.includes(`export interface ${t} `)),
+  'automation 组 / 类型声明')
+eq('C64：主进程注册三个自动化脚本 IPC', [
+  MAIN_INDEX_SRC.includes("ipcMain.handle('automation:list'"),
+  MAIN_INDEX_SRC.includes("'automation:run'"),
+  MAIN_INDEX_SRC.includes("ipcMain.handle('automation:reveal-local-dir'")
+], [true, true, true])
+check('C64：界面触发的运行用 source=ui（写操作不弹确认卡）',
+  MAIN_INDEX_SRC.includes("hostRunAutomationScript(String(scriptId ?? ''), variables ?? {}, undefined, 'ui')"),
+  'source=ui')
+check('C64：automation:list 同时返回本地与内置两个目录',
+  MAIN_INDEX_SRC.includes('localDir: paths.localAutomationScriptsDir()') &&
+    MAIN_INDEX_SRC.includes('bundledDir: paths.bundledAutomationScriptsDir()'),
+  '两个目录')
+check('C64：preload 暴露 automation 三个通道',
+  /automation:\s*\{/.test(PRELOAD_SRC) &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:list')") &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:run'") &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:reveal-local-dir')"),
+  'preload automation')
+check('C64：脚本清单带步骤摘要/来源/默认值（界面要显示）',
+  HOST_SERVICE_SRC.includes('stepList:') && HOST_SERVICE_SRC.includes('origin:') &&
+    HOST_SERVICE_SRC.includes('defaultValue:'),
+  'host-service 列表字段')
+
+/* ---------------- C65：脚本草稿校验与落盘（界面里新建 / 编辑脚本） ---------------- */
+const fnOk = auto.checkAutomationFnSource('(ctx) => ({ title: ctx.page.title })')
+const fnBad = String(auto.checkAutomationFnSource('(ctx) => ({ title: '))
+const fnEmpty = String(auto.checkAutomationFnSource(''))
+const fnStmt = String(auto.checkAutomationFnSource('const a = 1; return a'))
+check('C65：fn 语法检查：合法箭头函数通过', fnOk === null, String(fnOk))
+check('C65：fn 语法检查：坏语法被拦下并带错误文案', fnBad.length > 0, fnBad.slice(0, 120))
+check('C65：fn 语法检查：空 fn 被拦下', fnEmpty.includes('不能为空'), fnEmpty)
+check('C65：fn 语法检查：多语句写法被拦下（必须是单表达式）', fnStmt.length > 0, fnStmt.slice(0, 120))
+
+const c65GoodDraft = {
+  id: 'c65-good',
+  name: 'C65 样例',
+  startUrl: '{{url}}',
+  variables: [{ key: 'url', label: '网址', required: true }],
+  steps: [
+    { action: 'wait', duration: 100 },
+    { action: 'execute', params: { saveAs: 'a', fn: '(ctx) => ({ t: ctx.page.title })' } }
+  ]
+}
+const c65GoodCheck = auto.checkAutomationScriptDraft(c65GoodDraft)
+check('C65：草稿校验：合法草稿通过', c65GoodCheck.ok === true, JSON.stringify(c65GoodCheck.errors))
+check('C65：草稿校验：动作不在白名单要报错',
+  auto.checkAutomationScriptDraft({ id: 'x', steps: [{ action: 'teleport' }] }).errors.some((e) => e.includes('白名单')))
+check('C65：草稿校验：模板变量未声明要报错',
+  auto.checkAutomationScriptDraft({ id: 'x', startUrl: '{{nope}}', steps: [{ action: 'wait' }] }).errors.some((e) => e.includes('nope')))
+check('C65：草稿校验：fn 语法错要报错',
+  auto.checkAutomationScriptDraft({ id: 'x', steps: [{ action: 'execute', params: { fn: '(ctx) => ({' } }] }).errors.some((e) => e.includes('fn')))
+check('C65：草稿校验：结构非法（空 steps）要报错',
+  auto.checkAutomationScriptDraft({ id: 'x', steps: [] }).errors.length > 0)
+check('C65：草稿校验：重复变量 key 要报错',
+  auto.checkAutomationScriptDraft({ id: 'x', variables: [{ key: 'a' }, { key: 'a' }], steps: [{ action: 'wait' }] }).errors.some((e) => e.includes('重复')))
+check('C65：草稿校验：没有起始地址只给警告（不是错误）',
+  auto.checkAutomationScriptDraft({ id: 'x', steps: [{ action: 'wait' }] }).warnings.length > 0 &&
+    auto.checkAutomationScriptDraft({ id: 'x', steps: [{ action: 'wait' }] }).ok === true)
+
+const C65_DIR = path.join(AUTO_TMP, 'c65-saved')
+const c65Saved = auto.saveAutomationScriptFile(C65_DIR, c65GoodDraft)
+check('C65：保存脚本：文件真的落盘（文件名 = id.json）',
+  fs.existsSync(c65Saved.file) && path.basename(c65Saved.file) === 'c65-good.json', c65Saved.file)
+const c65Raw = JSON.parse(fs.readFileSync(c65Saved.file, 'utf8'))
+check('C65：保存脚本：落盘内容是脚本 JSON（id 一致、步骤 2 条）',
+  c65Raw.id === 'c65-good' && Array.isArray(c65Raw.steps) && c65Raw.steps.length === 2,
+  JSON.stringify({ id: c65Raw.id, steps: c65Raw.steps?.length }))
+check('C65：保存脚本：保存后能被加载器读回',
+  auto.loadAutomationScripts([C65_DIR]).scripts.map((s) => s.script.id).includes('c65-good'))
+check('C65：保存脚本：校验不过的草稿不落盘',
+  syncErrCode(() => auto.saveAutomationScriptFile(C65_DIR, { id: 'bad id', steps: [] })) === 'AUTOMATION_SCRIPT_INVALID')
+check('C65：保存脚本：目标文件越出本地目录要拒绝',
+  syncErrCode(() => auto.saveAutomationScriptFile(C65_DIR, c65GoodDraft, path.join(AUTO_TMP, 'evil.json'))) === 'AUTOMATION_SCRIPT_INVALID')
+const c65Target = path.join(C65_DIR, 'renamed-file.json')
+const c65Resaved = auto.saveAutomationScriptFile(C65_DIR, { ...c65GoodDraft, name: '改名了' }, c65Target)
+check('C65：保存脚本：编辑已有脚本时写回同一个文件（不新建第二份）',
+  c65Resaved.file === c65Target && fs.existsSync(c65Target) &&
+    JSON.parse(fs.readFileSync(c65Target, 'utf8')).name === '改名了',
+  c65Resaved.file)
+
+const EDITOR_SRC = fs.readFileSync(path.join(ROOT, 'src', 'views', 'AutomationScriptEditor.tsx'), 'utf8')
+const AUTO_VIEW_SRC = fs.readFileSync(path.join(ROOT, 'src', 'views', 'AutomationScripts.tsx'), 'utf8')
+check('C65：共享契约声明草稿校验/原文/保存结果三类型',
+  ['AutomationDraftCheck', 'AutomationScriptDraft', 'AutomationSaveOutcome'].every((t) =>
+    SHARED_TYPES_SRC.includes(`export interface ${t} `)), '三类')
+check('C65：主进程注册三个新 IPC（validate/read/save）',
+  MAIN_INDEX_SRC.includes("ipcMain.handle('automation:validate'") &&
+    MAIN_INDEX_SRC.includes("ipcMain.handle('automation:read'") &&
+    MAIN_INDEX_SRC.includes("ipcMain.handle('automation:save'"), 'validate/read/save')
+check('C65：preload 暴露三个新通道',
+  PRELOAD_SRC.includes("ipcRenderer.invoke('automation:validate'") &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:read'") &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:save'"), 'preload')
+check('C65：host-service 暴露草稿校验/读原文/保存三个入口',
+  HOST_SERVICE_SRC.includes('export function hostValidateAutomationDraft(') &&
+    HOST_SERVICE_SRC.includes('export function hostReadAutomationScript(') &&
+    HOST_SERVICE_SRC.includes('export function hostSaveAutomationScript('), 'host-service')
+check('C65：界面有编辑器组件（保存 + 实时校验 + 三种模式）',
+  EDITOR_SRC.replace(/\s+/g, '').includes('api.automation.validate(script)') &&
+    EDITOR_SRC.replace(/\s+/g, '').includes('api.automation.save(script,targetFile)') &&
+    EDITOR_SRC.includes('data-testid="auto-ed-save"') &&
+    EDITOR_SRC.includes("mode === 'copy'"), 'editor')
+check('C65：脚本视图接入新建/编辑入口',
+  AUTO_VIEW_SRC.includes('data-testid="auto-new"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-edit"') &&
+    AUTO_VIEW_SRC.includes('<AutomationScriptEditor'), '视图接线')
+
+/* ---------------- C66：自动化脚本运行历史（落用户数据目录 · 界面回看） ---------------- */
+
+const c66Dir = path.join(AUTO_TMP, 'c66-history')
+const c66File = path.join(c66Dir, 'automation-runs.json')
+check('C66：运行历史：文件不存在时读到空数组',
+  Array.isArray(auto.loadAutomationRunHistory(c66File)) && auto.loadAutomationRunHistory(c66File).length === 0)
+
+const c66Now = new Date('2026-12-21T08:00:00.000Z')
+const c66Result = {
+  scriptId: 'c66-demo',
+  name: 'C66 样例脚本',
+  startedAt: '2026-12-21 16:00:00',
+  durationMs: 1234,
+  steps: [
+    { index: 1, action: 'wait', description: '等一下', durationMs: 400, value: { waitedMs: 400 } },
+    { index: 2, action: 'execute', description: '抓正文', durationMs: 800, value: { title: '标题', contentText: 'x'.repeat(3000) } }
+  ],
+  outputs: { savedMarkdown: { file: { name: 'c66.md', path: '/tmp/c66.md' }, bytes: 12 } },
+  contextKeys: ['article', 'savedMarkdown']
+}
+const c66Entry = auto.buildAutomationRunHistoryEntry({
+  scriptId: 'c66-demo',
+  name: 'C66 样例脚本',
+  ok: true,
+  durationMs: 1234,
+  source: 'ui',
+  variables: { url: 'https://example.com/article', body: 'y'.repeat(2500) },
+  result: c66Result,
+  now: c66Now
+})
+check('C66：运行历史条目：成功条目带脚本 id/名称/source',
+  c66Entry.ok === true && c66Entry.scriptId === 'c66-demo' && c66Entry.name === 'C66 样例脚本' && c66Entry.source === 'ui',
+  JSON.stringify({ ok: c66Entry.ok, id: c66Entry.scriptId, source: c66Entry.source }))
+check('C66：运行历史条目：步骤与产物摘要保留',
+  c66Entry.steps.length === 2 && c66Entry.steps[0].action === 'wait' &&
+    c66Entry.outputs.savedMarkdown && c66Entry.outputs.savedMarkdown.file.path === '/tmp/c66.md')
+const c66LongStep = c66Entry.steps[1].value && c66Entry.steps[1].value.contentText
+check('C66：运行历史条目：长文本被截断并带原长说明',
+  typeof c66LongStep === 'string' && c66LongStep.includes('已截断') && c66LongStep.length < 1200,
+  `len=${c66LongStep && c66LongStep.length}`)
+check('C66：运行历史条目：超长变量也被截断',
+  c66Entry.variables.body.includes('已截断') && c66Entry.variables.url === 'https://example.com/article')
+
+const c66Appended = auto.appendAutomationRunHistory(c66File, c66Entry)
+check('C66：运行历史落盘：文件真的写入', fs.existsSync(c66File) && c66Appended.length === 1, c66File)
+const c66Loaded = auto.loadAutomationRunHistory(c66File)
+check('C66：运行历史读回：内容一致',
+  c66Loaded.length === 1 && c66Loaded[0].id === c66Entry.id && c66Loaded[0].ok === true && c66Loaded[0].steps.length === 2)
+check('C66：运行历史落盘：不留临时文件',
+  fs.readdirSync(c66Dir).filter((f) => f.includes('.tmp')).length === 0, fs.readdirSync(c66Dir).join(','))
+
+const c66Fail = auto.buildAutomationRunHistoryEntry({
+  scriptId: 'c66-demo', name: 'C66 样例脚本', ok: false, error: 'AUTOMATION_ASSERT_FAILED: 页面出现坏状态',
+  durationMs: 50, source: 'agent', variables: {}, result: null, now: c66Now
+})
+const c66AfterFail = auto.appendAutomationRunHistory(c66File, c66Fail)
+check('C66：失败运行也记历史（ok=false + error）',
+  c66AfterFail.length === 2 && c66AfterFail[0].ok === false &&
+    String(c66AfterFail[0].error).includes('AUTOMATION_ASSERT_FAILED') && c66AfterFail[0].source === 'agent')
+check('C66：最新一条排在最前', c66AfterFail[0].id === c66Fail.id && c66AfterFail[1].id === c66Entry.id)
+
+const c66Other = auto.buildAutomationRunHistoryEntry({ scriptId: 'another-script', ok: true, durationMs: 5, variables: {}, result: null, now: c66Now })
+auto.appendAutomationRunHistory(c66File, c66Other)
+check('C66：历史文件损坏时容错读空', (() => { fs.writeFileSync(c66File, '{bad json', 'utf8'); return auto.loadAutomationRunHistory(c66File).length === 0 })())
+check('C66：历史文件损坏后再追加可从零恢复', (() => {
+  const r = auto.appendAutomationRunHistory(c66File, c66Entry)
+  return r.length === 1 && auto.loadAutomationRunHistory(c66File).length === 1
+})())
+
+const c66CapFile = path.join(c66Dir, 'cap-runs.json')
+for (let i = 0; i < 7; i++) {
+  const capEntry = auto.buildAutomationRunHistoryEntry({ scriptId: `cap-${i}`, ok: true, durationMs: i, variables: {}, result: null, now: c66Now })
+  auto.appendAutomationRunHistory(c66CapFile, capEntry, 5)
+}
+const c66Capped = auto.loadAutomationRunHistory(c66CapFile)
+check('C66：历史条数有上限（超限丢最老）',
+  c66Capped.length === 5 && c66Capped[0].scriptId === 'cap-6' && c66Capped[4].scriptId === 'cap-2',
+  c66Capped.map((x) => x.scriptId).join(','))
+check('C66：默认上限常量 = 50', auto.AUTOMATION_RUN_HISTORY_LIMIT === 50, String(auto.AUTOMATION_RUN_HISTORY_LIMIT))
+
+check('C66：host-service 提供历史读取并在运行后落历史',
+  HOST_SERVICE_SRC.includes('export function hostListAutomationRuns(') &&
+    HOST_SERVICE_SRC.includes('appendAutomationRunHistory(paths.automationRunsFile(), entry)') &&
+    HOST_SERVICE_SRC.includes('buildAutomationRunHistoryEntry('), 'host-service')
+check('C66：共享契约声明 AutomationRunHistoryEntry 且 EcclawApi.automation 增 runs',
+  SHARED_TYPES_SRC.includes('export interface AutomationRunHistoryEntry ') &&
+    /automation:\s*\{[\s\S]*?runs\(scriptId\?: string\)/.test(SHARED_TYPES_SRC), 'types')
+check('C66：主进程注册 automation:runs IPC', MAIN_INDEX_SRC.includes("ipcMain.handle('automation:runs'"), 'index')
+check('C66：preload 暴露 automation.runs 通道', PRELOAD_SRC.includes("ipcRenderer.invoke('automation:runs'"), 'preload')
+check('C66：界面有运行历史区并接入 api.automation.runs',
+  AUTO_VIEW_SRC.replace(/\s+/g, '').includes('api.automation.runs()') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-history-item"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-history"'), '视图')
+check('C66：paths 暴露 automationRunsFile（可 env 覆盖）',
+  fs.readFileSync(path.join(MAIN_DIR, 'paths.ts'), 'utf8').includes('automationRunsFile: () =>') &&
+    fs.readFileSync(path.join(MAIN_DIR, 'paths.ts'), 'utf8').includes('ECCLAW_AUTOMATION_RUNS_FILE'), 'paths')
+
+/* ---------------- C67：删除本地脚本（仅本地 .json 普通文件 · 界面二次确认） ---------------- */
+const c67Dir = path.join(AUTO_TMP, 'c67-delete')
+const c67Saved = auto.saveAutomationScriptFile(c67Dir, c65GoodDraft)
+const c67File = c67Saved.file
+let c67Del = null
+try {
+  c67Del = auto.deleteAutomationScriptFile(c67Dir, c67File)
+} catch (e) {
+  c67Del = { err: String(e) }
+}
+check('C67：删除脚本：本地脚本文件真的被删掉',
+  c67Del && c67Del.file === path.resolve(c67File) && !fs.existsSync(c67File), JSON.stringify(c67Del))
+check('C67：删除脚本：删后清单不再出现该脚本', auto.loadAutomationScripts([c67Dir]).scripts.length === 0)
+
+const c67Outside = path.join(AUTO_TMP, 'c67-outside.json')
+fs.writeFileSync(c67Outside, JSON.stringify(c65GoodDraft), 'utf8')
+check('C67：删除脚本：目录外的 json 文件拒绝删除（文件仍在）',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, c67Outside)) === 'AUTOMATION_SCRIPT_DELETE_REJECTED' &&
+    fs.existsSync(c67Outside))
+check('C67：删除脚本：用 .. 穿越到目录外也拒绝',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, path.join(c67Dir, '..', 'c67-outside.json'))) ===
+      'AUTOMATION_SCRIPT_DELETE_REJECTED' && fs.existsSync(c67Outside))
+const c67Txt = path.join(c67Dir, 'keep.txt')
+fs.mkdirSync(c67Dir, { recursive: true })
+fs.writeFileSync(c67Txt, 'keep', 'utf8')
+check('C67：删除脚本：非 .json 文件拒绝删除（文件仍在）',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, c67Txt)) === 'AUTOMATION_SCRIPT_DELETE_REJECTED' &&
+    fs.existsSync(c67Txt))
+check('C67：删除脚本：空路径拒绝',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, '')) === 'AUTOMATION_SCRIPT_DELETE_REJECTED')
+check('C67：删除脚本：不存在的文件报 NOT_FOUND',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, path.join(c67Dir, 'nope.json'))) ===
+    'AUTOMATION_SCRIPT_NOT_FOUND')
+const c67Broken = path.join(c67Dir, 'broken.json')
+fs.writeFileSync(c67Broken, '{bad json', 'utf8')
+let c67BrokenOk = false
+try {
+  auto.deleteAutomationScriptFile(c67Dir, c67Broken)
+  c67BrokenOk = !fs.existsSync(c67Broken)
+} catch {
+  c67BrokenOk = false
+}
+check('C67：删除脚本：写坏的 JSON 也能删（不依赖解析内容）', c67BrokenOk)
+const c67Folder = path.join(c67Dir, 'folder.json')
+fs.mkdirSync(c67Folder, { recursive: true })
+check('C67：删除脚本：同名文件夹不是普通文件，拒绝删除',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, c67Folder)) === 'AUTOMATION_SCRIPT_DELETE_REJECTED' &&
+    fs.existsSync(c67Folder))
+const c67Bundled = path.join(ROOT, 'resources', 'automation-scripts', 'web-article.json')
+check('C67：删除脚本：把内置脚本路径塞给本地目录根也拒绝（文件仍在）',
+  syncErrCode(() => auto.deleteAutomationScriptFile(c67Dir, c67Bundled)) === 'AUTOMATION_SCRIPT_DELETE_REJECTED' &&
+    fs.existsSync(c67Bundled))
+
+check('C67：host-service 暴露 hostDeleteAutomationScript 并限定本地目录',
+  HOST_SERVICE_SRC.includes('export function hostDeleteAutomationScript(') &&
+    HOST_SERVICE_SRC.includes('deleteAutomationScriptFile(paths.localAutomationScriptsDir(), file)'), 'host-service')
+check('C67：共享契约声明 AutomationDeleteOutcome 且 EcclawApi.automation 增 delete',
+  SHARED_TYPES_SRC.includes('export interface AutomationDeleteOutcome ') &&
+    /automation:\s*\{[\s\S]*?delete\(file: string\)/.test(SHARED_TYPES_SRC), 'types')
+check('C67：主进程注册 automation:delete IPC', MAIN_INDEX_SRC.includes("ipcMain.handle('automation:delete'"), 'index')
+check('C67：preload 暴露 automation.delete 通道', PRELOAD_SRC.includes("ipcRenderer.invoke('automation:delete'"), 'preload')
+check('C67：界面本地脚本有删除入口且必须二次确认',
+  AUTO_VIEW_SRC.includes("selected.origin === 'local'") &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-delete"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-delete-confirm"') &&
+    AUTO_VIEW_SRC.replace(/\s+/g, '').includes('api.automation.delete('), '视图')
+check('C67：界面问题列表可删本地坏脚本并带确认',
+  AUTO_VIEW_SRC.includes('data-testid="auto-issue-delete"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-issue-delete-confirm"') &&
+    AUTO_VIEW_SRC.includes('isInsideDir('), '视图')
+check('C67：src/api.ts 转出 AutomationDeleteOutcome',
+  fs.readFileSync(path.join(ROOT, 'src', 'api.ts'), 'utf8').includes('AutomationDeleteOutcome'))
+
+/* ---------------- C68：运行历史删除 / 清空（只动 automation-runs.json） ---------------- */
+const c68Dir = path.join(AUTO_TMP, 'c68-runs')
+const c68File = path.join(c68Dir, 'automation-runs.json')
+const c68MakeEntry = (id, scriptId = 'local-ui-demo') => ({
+  id,
+  scriptId,
+  name: '演示脚本',
+  ok: true,
+  startedAt: '2026-12-21 10:00:00',
+  finishedAt: '2026-12-21T02:00:00.000Z',
+  durationMs: 120,
+  source: 'ui',
+  variables: {},
+  steps: [],
+  outputs: {}
+})
+fs.mkdirSync(c68Dir, { recursive: true })
+fs.writeFileSync(
+  c68File,
+  JSON.stringify([c68MakeEntry('r3'), c68MakeEntry('r2'), c68MakeEntry('r1')], null, 2) + '\n',
+  'utf8'
+)
+const c68Del = auto.deleteAutomationRunHistoryEntry(c68File, 'r2')
+const c68AfterDel = auto.loadAutomationRunHistory(c68File)
+check('C68：删除历史：删中间一条后剩余 2 条且顺序不变',
+  c68Del.removed === 1 && c68Del.remaining === 2 &&
+    c68AfterDel.length === 2 && c68AfterDel[0].id === 'r3' && c68AfterDel[1].id === 'r1',
+  JSON.stringify(c68Del))
+check('C68：删除历史：盘上 JSON 可解析且无临时文件残留',
+  Array.isArray(JSON.parse(fs.readFileSync(c68File, 'utf8'))) &&
+    !fs.existsSync(`${c68File}.${process.pid}.tmp`))
+const c68BeforeBad = fs.readFileSync(c68File, 'utf8')
+check('C68：删除历史：id 不存在报 NOT_FOUND 且文件不变',
+  syncErrCode(() => auto.deleteAutomationRunHistoryEntry(c68File, 'nope')) === 'AUTOMATION_RUN_NOT_FOUND' &&
+    fs.readFileSync(c68File, 'utf8') === c68BeforeBad)
+check('C68：删除历史：空 id 报 DELETE_REJECTED',
+  syncErrCode(() => auto.deleteAutomationRunHistoryEntry(c68File, '   ')) === 'AUTOMATION_RUN_DELETE_REJECTED')
+const c68LastDel = auto.deleteAutomationRunHistoryEntry(c68File, 'r3')
+const c68LastDel2 = auto.deleteAutomationRunHistoryEntry(c68File, 'r1')
+let c68EmptyRaw = null
+try {
+  c68EmptyRaw = JSON.parse(fs.readFileSync(c68File, 'utf8'))
+} catch {
+  c68EmptyRaw = null
+}
+check('C68：删除历史：删掉最后一条后文件写回合法 []',
+  c68LastDel.remaining === 1 && c68LastDel2.remaining === 0 &&
+    Array.isArray(c68EmptyRaw) && c68EmptyRaw.length === 0,
+  JSON.stringify({ a: c68LastDel, b: c68LastDel2 }))
+const c68Keep = path.join(c68Dir, 'keep.txt')
+const c68Side = path.join(c68Dir, 'artifact.md')
+fs.writeFileSync(c68Keep, 'keep', 'utf8')
+fs.writeFileSync(c68Side, '# artifact', 'utf8')
+fs.writeFileSync(
+  c68File,
+  JSON.stringify([c68MakeEntry('a1'), c68MakeEntry('a2', 'other-script')], null, 2) + '\n',
+  'utf8'
+)
+const c68Clear = auto.clearAutomationRunHistory(c68File)
+check('C68：清空历史：removed 计数正确且 load 为 0',
+  c68Clear.removed === 2 && auto.loadAutomationRunHistory(c68File).length === 0,
+  JSON.stringify(c68Clear))
+check('C68：清空历史：只动 automation-runs.json（同目录旁路文件仍在）',
+  fs.existsSync(c68Keep) && fs.existsSync(c68Side) &&
+    fs.readFileSync(c68Keep, 'utf8') === 'keep' && fs.readFileSync(c68Side, 'utf8') === '# artifact')
+const c68MissingDir = path.join(AUTO_TMP, 'c68-missing')
+const c68MissingFile = path.join(c68MissingDir, 'automation-runs.json')
+let c68MissingRes = null
+try {
+  c68MissingRes = auto.clearAutomationRunHistory(c68MissingFile)
+} catch (e) {
+  c68MissingRes = { err: String(e) }
+}
+check('C68：清空历史：文件不存在 ⇒ removed=0 且不创建文件',
+  c68MissingRes && c68MissingRes.removed === 0 &&
+    !fs.existsSync(c68MissingFile) && !fs.existsSync(c68MissingDir),
+  JSON.stringify(c68MissingRes))
+const c68BrokenFile = path.join(c68Dir, 'broken-runs.json')
+fs.writeFileSync(c68BrokenFile, '{bad json', 'utf8')
+const c68BrokenClear = auto.clearAutomationRunHistory(c68BrokenFile)
+let c68BrokenJson = null
+try {
+  c68BrokenJson = JSON.parse(fs.readFileSync(c68BrokenFile, 'utf8'))
+} catch {
+  c68BrokenJson = null
+}
+check('C68：清空历史：损坏文件写回合法 []（removed=0）',
+  c68BrokenClear.removed === 0 && Array.isArray(c68BrokenJson) && c68BrokenJson.length === 0)
+check('C68：host-service 暴露 hostDeleteAutomationRun / hostClearAutomationRuns 并固定 automationRunsFile',
+  HOST_SERVICE_SRC.includes('export function hostDeleteAutomationRun(') &&
+    HOST_SERVICE_SRC.includes('export function hostClearAutomationRuns(') &&
+    HOST_SERVICE_SRC.includes('deleteAutomationRunHistoryEntry(paths.automationRunsFile(), id)') &&
+    HOST_SERVICE_SRC.includes('clearAutomationRunHistory(paths.automationRunsFile())'), 'host-service')
+check('C68：共享契约声明 AutomationRunDeleteOutcome 且 EcclawApi.automation 增 deleteRun/clearRuns',
+  SHARED_TYPES_SRC.includes('export interface AutomationRunDeleteOutcome ') &&
+    /automation:\s*\{[\s\S]*?deleteRun\(id: string\)/.test(SHARED_TYPES_SRC) &&
+    /automation:\s*\{[\s\S]*?clearRuns\(\)/.test(SHARED_TYPES_SRC), 'types')
+check('C68：主进程注册 automation:runs-delete / automation:runs-clear IPC',
+  MAIN_INDEX_SRC.includes("ipcMain.handle('automation:runs-delete'") &&
+    MAIN_INDEX_SRC.includes("ipcMain.handle('automation:runs-clear'"), 'index')
+check('C68：preload 暴露 automation.deleteRun / clearRuns 通道',
+  PRELOAD_SRC.includes("ipcRenderer.invoke('automation:runs-delete'") &&
+    PRELOAD_SRC.includes("ipcRenderer.invoke('automation:runs-clear'"), 'preload')
+check('C68：界面运行历史有单条删除 + 清空全部入口且必须二次确认',
+  AUTO_VIEW_SRC.includes('data-testid="auto-history-clear"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-history-clear-confirm"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-history-delete"') &&
+    AUTO_VIEW_SRC.includes('data-testid="auto-history-delete-confirm"') &&
+    AUTO_VIEW_SRC.replace(/\s+/g, '').includes('api.automation.clearRuns(') &&
+    AUTO_VIEW_SRC.replace(/\s+/g, '').includes('api.automation.deleteRun('), '视图')
+check('C68：src/api.ts 转出 AutomationRunDeleteOutcome',
+  fs.readFileSync(path.join(ROOT, 'src', 'api.ts'), 'utf8').includes('AutomationRunDeleteOutcome'))
+
+fs.rmSync(AUTO_TMP, { recursive: true, force: true })
 
 cleanupSelftestDir()
 

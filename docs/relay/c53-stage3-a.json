@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "C53 stage 3: gate four tables (guard 46/46, capture 237/0, ps-decode 35/0, wiring checks=12) + full L1 batch (112 suites / 3512 assertions / SKIP 5, zero non-quota-type reds), verify launcher fix across links",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-3-c53-inventory.md",
+    "write_set": [
+      "docs/relay/stage-3-c53-inventory.md",
+      "docs/relay/c53-stage3-a.json",
+      "docs/relay/c53-stage3-b.json",
+      "docs/relay/c53-stage3-c.json",
+      "docs/relay/next-relay-prompt.txt"
+    ],
+    "acceptance": "Y4 gate four tables plus Y5 L1 three-way equality plus Y1 per-link wiring proof, all sampled by this ring. GATE FOUR TABLES (measured this ring, 2026-12-18 ~12:10 +08:00): guard 'node tools/relay-chain-guard.cjs --selftest' => '=== relay-chain-guard selftest: PASS 46 / 46'; capture 'node tools/relay-capture-encoding-selftest.cjs' => '=== 自测结果：PASS 237 / FAIL 0'; ps-decode 'node tools/ps-decode-selftest.cjs' => '=== 自测结果：PASS 35 / FAIL 0'; wiring 'node tools/relay-wiring-check.cjs' => 'WIRING_CHECK action=ok checks=12'. All four equal to the chain baseline in docs/plan-relay-c53.md section 5, zero degradation. Preflight before the batch: 8897/8898 both free (PORTS_FREE), electron main count 0 (stage 2 had already stopped its two fixture orphans), so no runner preflight abort. FULL L1: 'pnpm -s run typecheck' rc 0, 'pnpm -s run build' rc 0 (electron-vite, 43+3+66 modules), then 'node tools/run-gui-suites.cjs' (all 112 suites) with the run dir under C:/Temp/ecclaw-verify/runs; the three C52 red suites phase3m-e2e / phase3o-e2e / phase3t-e2e must show FAIL=0 after the ring 2 fixes, the assertion total must stay 3512 (suites 112, SKIP 5), and every remaining FAIL must be attributable to provider monthly quota (aliyun-maas qwen3.8-max, reset 2026-12-27 00:00 +08:00) with the 429 text quoted verbatim; any non-quota-type red is a chain-internal defect and must be reported, not hidden. Y1 per-link proof: the completionRule marker ' (the driver reads' must be present exactly once in the prompt with zero hand edit of the marker; only stage number, artifact name, session uuid and the chain specific STAGE PLAN line may differ between links, and each link's wiring must stay action=ok checks=12. Write set discipline: zero product code change (git diff --numstat must show no electron/, src/, resources/ change), zero git write, zero file deletion, chain specific artifact name only. If the L1 batch surfaces a new defect that needs a product or tool change, this ring writes blocked instead of widening the write set."
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "ecommerce-searchpush-material-scan",
+  "platform": "taobao",
+  "name": "千牛搜推素材扫描快照",
+  "description": "薄编排（只读）：在千牛搜推素材页等待渲染、拦截登录/安全验证态，读取当前页素材 tile 快照并整理为 Markdown 存入文件库。真正的可清理资格判定与票据写操作由平台包能力 searchpush.material.scan / searchpush.material.remove 承担，本脚本不做任何点击或写入。",
+  "startUrl": "{{url}}",
+  "variables": [
+    { "key": "url", "label": "搜推素材页地址", "type": "url", "required": true, "placeholder": "https://myseller.taobao.com/..." },
+    { "key": "exportDir", "label": "导出目录提示", "type": "text", "required": false, "placeholder": "ecommerce-searchpush" }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "description": "等待素材列表渲染",
+      "duration": [800, 1600]
+    },
+    {
+      "action": "assertPageState",
+      "description": "遇到登录或安全验证立即停止",
+      "timeout": 3000,
+      "params": {
+        "failWhen": [
+          { "type": "text", "value": "请登录" },
+          { "type": "text", "value": "安全验证" },
+          { "type": "text", "value": "验证码" }
+        ],
+        "errorMessage": "页面要求登录或安全验证，扫描已停止（请手动处理后重试；不绕过风控）"
+      }
+    },
+    {
+      "action": "execute",
+      "description": "只读读取素材列表快照（不点击、不删除）",
+      "params": {
+        "saveAs": "materialSnapshot",
+        "fn": "(ctx) => {\n  const vars = (ctx && ctx.variables) || {};\n  const page = (ctx && ctx.page) || {};\n  const clean = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  const tiles = Array.from(document.querySelectorAll('[class*=\"MaterialCell_materialCell\"]'));\n  const lines = [];\n  for (const t of tiles) {\n    const cidEl = t.querySelector('[class*=\"CopyId_value\"]');\n    const titleEl = t.querySelector('[class*=\"MaterialCell_title\"]');\n    const cid = cidEl ? clean(cidEl.textContent) : clean(t.getAttribute('data-cid'));\n    const title = titleEl ? clean(titleEl.textContent) : clean(t.getAttribute('data-searchpush-title'));\n    const pub = clean(t.getAttribute('data-published-at'));\n    const tags = Array.from(t.querySelectorAll('[class*=\"ContentTagList_tagList\"] [class*=\"ContentTag\"]')).map((el) => clean(el.textContent)).filter(Boolean);\n    lines.push([cid || '(无编号)', title || '(无标题)', pub || '(无发布时间)', tags.join('、') || '(无标签)'].join(' | '));\n  }\n  const contentText = ['| 素材编号 | 标题 | 发布时间(ms) | 标签 |', '| --- | --- | --- | --- |'].concat(lines).join('\\n') || '（当前页未找到素材；请确认列表已加载）';\n  return { title: clean(page.title) || '千牛搜推素材扫描', url: String(page.url || ''), count: tiles.length, contentText, pageReady: tiles.length > 0 };\n}"
+      }
+    },
+    {
+      "action": "saveMarkdown",
+      "description": "把素材快照写入文件库",
+      "params": {
+        "inputFrom": "materialSnapshot",
+        "destDir": "{{exportDir}}",
+        "defaultDir": "ecommerce-searchpush",
+        "saveAs": "savedMarkdown"
+      }
+    }
+  ]
+}

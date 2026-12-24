@@ -1,0 +1,495 @@
+{
+  "$schema": "ecclaw://ecommerce/contract-index/v1",
+  "project": "ecclaw 阶段 E1 · 电商工具箱核心合同",
+  "note": "少壮AI 扩展快照 v2.3.14 搬运；copied with developer permission (user-confirmed 2026-12-22)",
+  "snapshotRoot": "reports/shaozhuang-rea/ext-src/shaozhuang-ai-2.3.14",
+  "contracts": [
+    {
+      "contract": "CREATIVE_TOOLS_V1",
+      "file": "resources/ecommerce/contracts/creative-tools.json",
+      "sourceFile": "labs/image-prompt-lab/creative-tools-contract.js",
+      "sourceSha256": "1767e42315b149b76f43f63fc088804dd0342dd8df7986bb8e83717f03086640",
+      "extraction": "require() of UMD module (data-only export surface) + AST literal extraction of internal `NEGATIVE` string",
+      "topLevelKeyCount": 6,
+      "topLevelKeys": [
+        "version",
+        "route",
+        "ratios",
+        "languages",
+        "toolLabels",
+        "negative"
+      ],
+      "keyValues": {
+        "route": "creative-tools",
+        "ratioCount": 14,
+        "ratios": [
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "4:1",
+          "1:4",
+          "8:1",
+          "1:8"
+        ],
+        "languageCount": 21,
+        "languages": [
+          "无文字纯视觉",
+          "中文简体",
+          "中文繁体",
+          "英语",
+          "日语",
+          "韩语",
+          "德语",
+          "荷兰语",
+          "法语",
+          "意大利语",
+          "阿拉伯语",
+          "俄语",
+          "泰语",
+          "印尼语",
+          "越南语",
+          "马来语",
+          "西班牙语",
+          "墨西哥西班牙语",
+          "葡萄牙语",
+          "巴西葡萄牙语",
+          "罗马尼亚语"
+        ],
+        "toolLabelCount": 5,
+        "toolLabels": {
+          "clothing": "服装",
+          "buyer": "买家秀",
+          "refinement": "产品精修",
+          "model": "模特素材",
+          "scene": "场景素材"
+        },
+        "negativeConstraintCount": 11,
+        "negativeConstraints": [
+          "换款",
+          "混入其他SKU",
+          "改色号",
+          "改变商品部件数量",
+          "虚构不可见结构",
+          "虚构性能或认证",
+          "无依据的价格和促销",
+          "参考模特服装替换商品",
+          "场景图商品替换商品原图",
+          "拼图",
+          "新增水印"
+        ]
+      }
+    },
+    {
+      "contract": "SCENE_EXTENSION_V3",
+      "file": "resources/ecommerce/contracts/scene-extension.json",
+      "sourceFile": "labs/image-prompt-lab/scene-extension-contract.js",
+      "sourceSha256": "4f51f46d0c970bf9e47332a5503650e78830472f35fe01c49c07318f6326e451",
+      "extraction": "require() for `version` + AST literal extraction of all 15 internal constant declarations (factory scope)",
+      "topLevelKeyCount": 16,
+      "topLevelKeys": [
+        "version",
+        "route",
+        "roles",
+        "labels",
+        "shots",
+        "defaultShots",
+        "categories",
+        "ratios",
+        "resolutions",
+        "textFields",
+        "categoryRules",
+        "shotDefinitions",
+        "ultrawideFraming",
+        "angles",
+        "compositions",
+        "negativePrompt"
+      ],
+      "keyValues": {
+        "route": "scene-extension",
+        "roleCount": 4,
+        "roles": [
+          "front",
+          "detail",
+          "section",
+          "angle"
+        ],
+        "roleLabelCount": 4,
+        "shotCount": 4,
+        "shots": [
+          "macro",
+          "near",
+          "wide",
+          "ultrawide"
+        ],
+        "defaultShotCount": 3,
+        "defaultShots": [
+          "macro",
+          "near",
+          "wide"
+        ],
+        "categoryCount": 7,
+        "categories": [
+          "general",
+          "material",
+          "furniture",
+          "daily",
+          "jewelry",
+          "beauty",
+          "clothing"
+        ],
+        "ratioCount": 5,
+        "ratios": [
+          "1:1",
+          "3:4",
+          "16:9",
+          "9:16",
+          "21:9"
+        ],
+        "resolutionCount": 3,
+        "resolutions": [
+          "1K",
+          "2K",
+          "4K"
+        ],
+        "textFieldCount": 11,
+        "textFields": [
+          "materialName",
+          "sku",
+          "colorNotes",
+          "textureNotes",
+          "finishNotes",
+          "dimensions",
+          "scene",
+          "installation",
+          "lighting",
+          "displayNotes",
+          "styleTone"
+        ],
+        "categoryRuleCount": 7,
+        "shotDefinitionCount": 4,
+        "ultrawideFramingCount": 7,
+        "angleCount": 5,
+        "compositionCount": 6,
+        "negativeConstraintCount": 23
+      }
+    },
+    {
+      "contract": "VIRAL_SERIES_V3",
+      "file": "resources/ecommerce/contracts/viral-series.json",
+      "sourceFile": "labs/image-prompt-lab/viral-series-contract.js",
+      "sourceSha256": "114c8adef9d6dc986a4bdf1fc2fcd9627caf319fc8854a24c949a6557178d1e1",
+      "extraction": "require() then read global `SZ_VIRAL_SERIES_CONTRACT` (file exposes contract via root global, not module.exports)",
+      "topLevelKeyCount": 4,
+      "topLevelKeys": [
+        "version",
+        "config",
+        "differentiationAxes",
+        "variantTemplates"
+      ],
+      "keyValues": {
+        "defaultVariantCount": 5,
+        "minVariantCount": 1,
+        "maxVariantCount": 20,
+        "visualSimilarityTarget": 30,
+        "redesignTarget": 70,
+        "productConsistencyMode": "strict_same_sku",
+        "differentiationAxisCount": 7,
+        "differentiationAxes": [
+          "构图布局",
+          "镜头角度与裁切",
+          "使用场景",
+          "人物互动",
+          "道具组合",
+          "文案钩子",
+          "视觉焦点层级"
+        ],
+        "variantTemplateCount": 20
+      }
+    },
+    {
+      "contract": "STYLE_REFRESH_V10",
+      "file": "resources/ecommerce/contracts/style-refresh.json",
+      "sourceFile": "labs/image-prompt-lab/style-refresh-contract.js",
+      "sourceSha256": "8eae2a88d78beaa40def247ac315ec6368365ef2d3de4d1ed748794cd4afcb1e",
+      "extraction": "require() of UMD module (data-only export surface)",
+      "topLevelKeyCount": 5,
+      "topLevelKeys": [
+        "version",
+        "config",
+        "styles",
+        "strengths",
+        "copyModes"
+      ],
+      "keyValues": {
+        "styleCount": 68,
+        "styleGroups": [
+          "高级棚拍",
+          "材质叙事",
+          "潮流编辑",
+          "运动能量",
+          "创意实验",
+          "平面设计",
+          "生活方式",
+          "复古美学",
+          "社媒热门",
+          "东方审美",
+          "珠宝美学",
+          "地板美学",
+          "地毯美学",
+          "日用美学",
+          "营养美学"
+        ],
+        "strengthCount": 3,
+        "strengths": [
+          "stable",
+          "commercial",
+          "breakthrough"
+        ],
+        "strengthRedesignTargets": {
+          "stable": 45,
+          "commercial": 68,
+          "breakthrough": 86
+        },
+        "copyModeCount": 3,
+        "copyModes": [
+          "none",
+          "generate",
+          "rewrite"
+        ],
+        "defaultOutputCount": 4,
+        "minOutputCount": 1,
+        "maxOutputCount": 20,
+        "defaultStyleSource": "library",
+        "defaultStyleId": "gallery-white",
+        "defaultStrength": "commercial",
+        "defaultCopyMode": "none"
+      }
+    },
+    {
+      "contract": "LINK_MAIN_OPTIONS_V1",
+      "file": "resources/ecommerce/contracts/link-main-copy.json",
+      "sourceFile": "labs/image-prompt-lab/link-main-copy-contract.js",
+      "sourceSha256": "a2be03ae1ede59c0b3d0069a27ecccce7799b261eba5afb9dd11380b76e3ea78",
+      "extraction": "require() for `version` + AST literal extraction of internal `INTERNAL_COPY` regex literal (source/flags) + FNV-1a constants read from the same file's `hash` implementation",
+      "topLevelKeyCount": 3,
+      "topLevelKeys": [
+        "version",
+        "internalCopy",
+        "fnv1a"
+      ],
+      "keyValues": {
+        "internalCopyTermCount": 28,
+        "internalCopyFlags": "",
+        "internalCopyPatternSha256": "74ccb24246013d602a798df355af9fefdba94d757d6c9eec71eaea8722819b90",
+        "fnv1aOffsetBasis": 2166136261,
+        "fnv1aPrime": 16777619,
+        "fnv1aOutputFormat": "length:hex8",
+        "fnv1aImplementation": "core/fnv1a.cjs"
+      }
+    },
+    {
+      "contract": "LINK_DETAIL_OPTIONS_V1",
+      "file": "resources/ecommerce/contracts/link-detail-copy.json",
+      "sourceFile": "labs/image-prompt-lab/link-detail-copy-contract.js",
+      "sourceSha256": "fe48e612302a30416f5a5b5dad8ef854afccc5d674268292f63ea905d7dd2cac",
+      "extraction": "require() for `version` + AST literal extraction of internal `INTERNAL_COPY` regex literal (source/flags) + FNV-1a constants read from the same file's `hash` implementation",
+      "topLevelKeyCount": 3,
+      "topLevelKeys": [
+        "version",
+        "internalCopy",
+        "fnv1a"
+      ],
+      "keyValues": {
+        "internalCopyTermCount": 28,
+        "internalCopyFlags": "",
+        "internalCopyPatternSha256": "74ccb24246013d602a798df355af9fefdba94d757d6c9eec71eaea8722819b90",
+        "fnv1aOffsetBasis": 2166136261,
+        "fnv1aPrime": 16777619,
+        "fnv1aOutputFormat": "length:hex8",
+        "fnv1aImplementation": "core/fnv1a.cjs"
+      }
+    },
+    {
+      "contract": "ECOMMERCE_VIDEO_STUDIO_V1",
+      "file": "resources/ecommerce/contracts/video-studio.json",
+      "sourceFile": "labs/ecommerce-video-studio/video-studio-contract.js",
+      "sourceSha256": "255efdde8b06baee0e79a13d9b7e3234c1827771ae916a62dfbf4aa83e59fed3",
+      "extraction": "require() of UMD module (data-only export surface; 20 constant tables, all functions excluded)",
+      "topLevelKeyCount": 20,
+      "topLevelKeys": [
+        "CONTRACT_VERSION",
+        "TASK_SCHEMA_VERSION",
+        "ASSET_DB_NAME",
+        "ASSET_STORE_NAME",
+        "MODES",
+        "MODE_ALIASES",
+        "AUDIO_MODES",
+        "ASSET_ROLES",
+        "ASSET_ROLE_LABELS",
+        "CREATIVE_ROUTES",
+        "STYLE_PROFILES",
+        "MODEL_DISPLAY_NAMES",
+        "DEFAULT_PROVIDER_MODELS",
+        "MODEL_CAPABILITIES",
+        "RESOLUTIONS",
+        "RATIOS",
+        "ADAPTERS",
+        "TASK_STATES",
+        "TERMINAL_STATES",
+        "TRANSITIONS"
+      ],
+      "keyValues": {
+        "taskSchemaVersion": 1,
+        "modeCount": 3,
+        "modes": [
+          "direct",
+          "assist",
+          "remix"
+        ],
+        "modeLimits": {
+          "direct": {
+            "label": "脚本直出",
+            "imageMin": 0,
+            "imageMax": 30,
+            "videoMin": 0,
+            "videoMax": 10,
+            "audioMax": 10,
+            "referenceFrameMin": null,
+            "referenceFrameMax": null,
+            "requiresAnalysis": false,
+            "requiresConfirmation": false
+          },
+          "assist": {
+            "label": "脚本帮写",
+            "imageMin": 0,
+            "imageMax": 30,
+            "videoMin": 0,
+            "videoMax": 10,
+            "audioMax": 10,
+            "referenceFrameMin": null,
+            "referenceFrameMax": null,
+            "requiresAnalysis": true,
+            "requiresConfirmation": true
+          },
+          "remix": {
+            "label": "爆款复刻",
+            "imageMin": 1,
+            "imageMax": 30,
+            "videoMin": 0,
+            "videoMax": 0,
+            "audioMax": 3,
+            "referenceFrameMin": 1,
+            "referenceFrameMax": 6,
+            "requiresAnalysis": true,
+            "requiresConfirmation": true
+          }
+        },
+        "audioModeCount": 3,
+        "audioModes": [
+          "silent",
+          "sound_only",
+          "narration"
+        ],
+        "assetRoleCount": 7,
+        "assetRoles": [
+          "product",
+          "person",
+          "scene",
+          "style",
+          "motion",
+          "rhythm",
+          "asset"
+        ],
+        "creativeRouteCount": 6,
+        "styleProfileCount": 8,
+        "modelDisplayNameCount": 2,
+        "modelDisplayNames": {
+          "seedance-2.0": "Seedance 2.0",
+          "seedance-2.5": "Seedance 2.5"
+        },
+        "defaultProviderModels": {
+          "seedance-2.0": "doubao-seedance-2-0-260128",
+          "seedance-2.5": "doubao-seedance-2-5-260628"
+        },
+        "resolutionCount": 4,
+        "resolutions": [
+          "480p",
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "ratioCount": 7,
+        "ratios": [
+          "9:16",
+          "16:9",
+          "1:1",
+          "3:4",
+          "4:3",
+          "21:9",
+          "adaptive"
+        ],
+        "adapterCount": 2,
+        "adapters": [
+          "ark",
+          "generic-multipart"
+        ],
+        "taskStateCount": 9,
+        "terminalStateCount": 3,
+        "transitionCount": 9
+      }
+    }
+  ],
+  "coreModules": [
+    {
+      "file": "resources/ecommerce/core/linkmatrix.cjs",
+      "sourceFile": "src/linkmatrix.js",
+      "sourceSha256": "8efaf15b24bcab89671c0055382c5dc1cb464723e3036e3139bcabe2b60e8e5d",
+      "adaptation": "浏览器 IIFE 末尾的全局挂载改为 CommonJS module.exports；内部函数与算法一字未改；额外导出 LINKMATRIX_COLUMNS"
+    },
+    {
+      "file": "resources/ecommerce/core/linkmatrix-category.cjs",
+      "sourceFile": "src/linkmatrix-category.js",
+      "sourceSha256": "97d75957c3e51581b793485ee33063325408e30917d745c67b3786f18be308d3",
+      "adaptation": "UMD 只保留 factory 函数体，去掉全局写入，改为 CommonJS module.exports"
+    },
+    {
+      "file": "resources/ecommerce/core/linkmatrix-review.cjs",
+      "sourceFile": "src/linkmatrix-review.js",
+      "sourceSha256": "aca317851323c3c89abc17b2ea1167a6e0ef95d10217747337fe06619824716f",
+      "adaptation": "UMD 只保留 factory 函数体，去掉全局写入，改为 CommonJS module.exports"
+    },
+    {
+      "file": "resources/ecommerce/core/fnv1a.cjs",
+      "sourceFile": "labs/image-prompt-lab/link-main-copy-contract.js",
+      "sourceSha256": "a2be03ae1ede59c0b3d0069a27ecccce7799b261eba5afb9dd11380b76e3ea78",
+      "adaptation": "逐字抽出 plain / hash / stable 三个函数，作为共享 FNV-1a 稳定哈希实现"
+    }
+  ],
+  "icons": [
+    {
+      "file": "resources/ecommerce/icons/icon16.png",
+      "sourceFile": "icons/icon16.png",
+      "sourceSha256": "c7d3c8bf186faae251def11e0ec88c3650364e43592eac8d2aabb66eb60bfb79",
+      "copy": "byte-identical"
+    },
+    {
+      "file": "resources/ecommerce/icons/icon48.png",
+      "sourceFile": "icons/icon48.png",
+      "sourceSha256": "a96485c8f016da4530cb5b4b24446f58ba7041801337f0e521c30b860accf65f",
+      "copy": "byte-identical"
+    },
+    {
+      "file": "resources/ecommerce/icons/icon128.png",
+      "sourceFile": "icons/icon128.png",
+      "sourceSha256": "1037144a5144b210a556c7874e8cf72cb3eebed948a7e76871c28000c5086959",
+      "copy": "byte-identical"
+    }
+  ]
+}

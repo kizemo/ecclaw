@@ -1,0 +1,47 @@
+{
+  "code": 0,
+  "data": {
+    "list": [
+      {
+        "rank": 1,
+        "rankChange": "+2",
+        "title": "316L不锈钢保温杯 500ml",
+        "itemId": "7001001",
+        "itemPic": "https://img.alicdn.com/k1.jpg",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7001001",
+        "shopName": "示范旗舰店",
+        "shopUrl": "",
+        "shopPic": "",
+        "uv": "1.2万",
+        "payBuyers": "500+",
+        "keyword": "保温杯"
+      },
+      {
+        "排名": "2",
+        "排名环比": "-1",
+        "商品名称": "真空焖烧杯 750ml",
+        "商品ID": "7001002",
+        "商品图片URL": "https://img.alicdn.com/k2.jpg",
+        "商品链接": "https://item.taobao.com/item.htm?id=7001002",
+        "店铺名称": "暖冬专营店",
+        "店铺链接": "",
+        "店铺图片URL": "",
+        "访客数(区间)": "8600",
+        "支付买家数(区间)": "320",
+        "商品关键词": "保温杯"
+      },
+      {
+        "rank": 3,
+        "rankChange": "0",
+        "itemTitle": "便携咖啡保温杯 350ml",
+        "item_id": "7001003",
+        "image": "https://img.alicdn.com/k3.jpg",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7001003",
+        "shopName": "暖冬专营店",
+        "uv": "3400",
+        "payBuyers": "120",
+        "keywords": "保温杯"
+      }
+    ]
+  }
+}

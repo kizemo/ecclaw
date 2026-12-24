@@ -1,0 +1,362 @@
+{
+  "contract": "ECOMMERCE_VIDEO_STUDIO_V1",
+  "version": "ECOMMERCE_VIDEO_STUDIO_V1",
+  "data": {
+    "CONTRACT_VERSION": "ECOMMERCE_VIDEO_STUDIO_V1",
+    "TASK_SCHEMA_VERSION": 1,
+    "ASSET_DB_NAME": "sz_ecommerce_video_studio",
+    "ASSET_STORE_NAME": "assets",
+    "MODES": {
+      "direct": {
+        "id": "direct",
+        "label": "脚本直出",
+        "legacyAliases": [
+          "omni"
+        ],
+        "requiresAnalysis": false,
+        "requiresConfirmation": false,
+        "imageMin": 0,
+        "imageMax": 30,
+        "videoMin": 0,
+        "videoMax": 10,
+        "audioMax": 10
+      },
+      "assist": {
+        "id": "assist",
+        "label": "脚本帮写",
+        "legacyAliases": [
+          "storyboard"
+        ],
+        "requiresAnalysis": true,
+        "requiresConfirmation": true,
+        "imageMin": 0,
+        "imageMax": 30,
+        "videoMin": 0,
+        "videoMax": 10,
+        "audioMax": 10
+      },
+      "remix": {
+        "id": "remix",
+        "label": "爆款复刻",
+        "legacyAliases": [
+          "remake"
+        ],
+        "requiresAnalysis": true,
+        "requiresConfirmation": true,
+        "imageMin": 1,
+        "imageMax": 30,
+        "videoMin": 0,
+        "videoMax": 0,
+        "audioMax": 3,
+        "referenceFrameMin": 1,
+        "referenceFrameMax": 6
+      }
+    },
+    "MODE_ALIASES": {
+      "direct": "direct",
+      "omni": "direct",
+      "script": "direct",
+      "assist": "assist",
+      "storyboard": "assist",
+      "assisted": "assist",
+      "remix": "remix",
+      "remake": "remix",
+      "replicate": "remix"
+    },
+    "AUDIO_MODES": {
+      "silent": {
+        "id": "silent",
+        "label": "无声音",
+        "generateSound": false,
+        "narration": false
+      },
+      "sound_only": {
+        "id": "sound_only",
+        "label": "生成声音 · 无口播",
+        "generateSound": true,
+        "narration": false
+      },
+      "narration": {
+        "id": "narration",
+        "label": "生成声音 · 有口播",
+        "generateSound": true,
+        "narration": true
+      }
+    },
+    "ASSET_ROLES": [
+      "product",
+      "person",
+      "scene",
+      "style",
+      "motion",
+      "rhythm",
+      "asset"
+    ],
+    "ASSET_ROLE_LABELS": {
+      "product": "目标商品",
+      "person": "人物主体",
+      "scene": "场景",
+      "style": "视觉风格",
+      "motion": "动作/运镜",
+      "rhythm": "节奏/声音",
+      "asset": "通用素材"
+    },
+    "CREATIVE_ROUTES": {
+      "free_direct": {
+        "id": "free_direct",
+        "label": "自由直出",
+        "description": "纯文本或多模态自由生成，严格执行用户脚本。",
+        "supportedModes": [
+          "direct",
+          "assist"
+        ],
+        "promptInstruction": "以用户脚本为最高优先级组织主体、动作、场景和镜头；无参考素材时不虚构具体商品事实，有参考素材时只按明确角色使用。"
+      },
+      "hero_product": {
+        "id": "hero_product",
+        "label": "商品主角",
+        "description": "围绕一件目标商品完成稳定、清晰的商业展示。",
+        "supportedModes": [
+          "direct",
+          "assist"
+        ],
+        "promptInstruction": "目标商品始终是画面主角；保持外形、比例、包装版式、颜色、材质、Logo 与可见文字稳定，镜头运动服务于卖点展示。"
+      },
+      "elements_compose": {
+        "id": "elements_compose",
+        "label": "多元素编排",
+        "description": "把商品、人物、场景或风格素材按角色组合。",
+        "supportedModes": [
+          "direct",
+          "assist"
+        ],
+        "promptInstruction": "逐一遵守每个素材的角色绑定，明确元素的空间关系与出场顺序；禁止把不同主体错误融合、换脸、串色或互换身份。"
+      },
+      "storyboard_direct": {
+        "id": "storyboard_direct",
+        "label": "分镜叙事",
+        "description": "按时间轴组织连续镜头、动作和节奏。",
+        "supportedModes": [
+          "direct",
+          "assist"
+        ],
+        "promptInstruction": "按时间顺序规划镜头，每镜只承担一个清晰叙事目标；保持主体、方向、空间和动作连续，以已确认分镜时长作为编排目标。"
+      },
+      "reference_rebuild": {
+        "id": "reference_rebuild",
+        "label": "参考重构",
+        "description": "用获授权参考的关键帧重构静态视觉结构与镜头顺序。",
+        "supportedModes": [
+          "remix"
+        ],
+        "promptInstruction": "参考内容仅通过按时间排序的关键帧提供静态视觉结构、构图与镜头顺序线索；运镜、连续动作和声音必须围绕目标商品重新设计，不得声称从关键帧提取；必须替换第三方品牌、人物身份、原文案和商品事实。"
+      },
+      "audio_visual": {
+        "id": "audio_visual",
+        "label": "音画共创",
+        "description": "以音乐、音效或口播节奏驱动画面变化。",
+        "supportedModes": [
+          "direct",
+          "assist"
+        ],
+        "promptInstruction": "按音频节拍、重音与语义安排动作和转场；不得承诺逐帧精确口型。无口播仅作为提示词软约束，不宣称绝对无人声。"
+      }
+    },
+    "STYLE_PROFILES": {
+      "commerce_studio": {
+        "id": "commerce_studio",
+        "label": "商业棚拍",
+        "description": "干净布光、清晰材质与转化导向的商品画面。",
+        "promptInstruction": "使用克制的商业棚拍布光、干净背景和可读细节，优先呈现商品质感与卖点，不堆叠无关装饰。"
+      },
+      "lifestyle_social": {
+        "id": "lifestyle_social",
+        "label": "生活方式",
+        "description": "自然生活场景中的社交媒体原生表达。",
+        "promptInstruction": "使用可信的日常场景、自然光与轻量手持感，让商品真实融入使用情境，避免过度广告腔。"
+      },
+      "ugc_mobile": {
+        "id": "ugc_mobile",
+        "label": "UGC 手机感",
+        "description": "近距离、自然、未经重度包装的移动端内容。",
+        "promptInstruction": "采用手机竖屏原生质感、近距离构图和轻微自然手持，保留真实生活细节，同时保证主体清楚稳定。"
+      },
+      "cinematic_brand": {
+        "id": "cinematic_brand",
+        "label": "电影品牌片",
+        "description": "克制运镜、戏剧光影与品牌氛围。",
+        "promptInstruction": "采用电影化光影、明确景深与有动机的镜头运动，建立品牌氛围但不牺牲商品可辨识度。"
+      },
+      "viral_fastcut": {
+        "id": "viral_fastcut",
+        "label": "爆款快切",
+        "description": "首镜钩子、快速信息节奏与动作匹配转场。",
+        "promptInstruction": "首镜建立强钩子，以清晰重音组织快切和动作匹配转场；每镜只突出一个信息点，避免拥挤和无意义闪切。"
+      },
+      "animation_ip": {
+        "id": "animation_ip",
+        "label": "动画 IP",
+        "description": "风格化动画并保持角色与商品特征一致。",
+        "promptInstruction": "采用统一动画语言，保持角色轮廓、服饰、商品结构和主色稳定；动作需可读，避免形体漂移和额外肢体。"
+      },
+      "mixed_motion": {
+        "id": "mixed_motion",
+        "label": "实拍动效融合",
+        "description": "实拍主体与图形、文字感动效的分层融合。",
+        "promptInstruction": "保持实拍主体与动效层级清楚，让图形运动响应动作和节奏；动效不得遮挡、改写或扭曲商品关键特征。"
+      },
+      "surreal_vfx": {
+        "id": "surreal_vfx",
+        "label": "超现实特效",
+        "description": "用不可能转场和视觉奇观强化记忆点。",
+        "promptInstruction": "使用有因果的超现实变化与视觉特效制造记忆点，但目标商品核心结构、品牌信息和材质必须真实稳定。"
+      }
+    },
+    "MODEL_DISPLAY_NAMES": {
+      "seedance-2.0": "Seedance 2.0",
+      "seedance-2.5": "Seedance 2.5"
+    },
+    "DEFAULT_PROVIDER_MODELS": {
+      "seedance-2.0": "doubao-seedance-2-0-260128",
+      "seedance-2.5": "doubao-seedance-2-5-260628"
+    },
+    "MODEL_CAPABILITIES": {
+      "seedance-2.0": {
+        "productKey": "seedance-2.0",
+        "providerModel": "doubao-seedance-2-0-260128",
+        "minDuration": 4,
+        "maxDuration": 15,
+        "resolutions": [
+          "480p",
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "ratios": [
+          "9:16",
+          "16:9",
+          "1:1",
+          "3:4",
+          "4:3",
+          "21:9",
+          "adaptive"
+        ],
+        "imageMax": 9,
+        "videoMax": 3,
+        "audioMax": 3,
+        "maxAssets": 15,
+        "maxVideoDuration": 15,
+        "maxAudioDuration": 15
+      },
+      "seedance-2.5": {
+        "productKey": "seedance-2.5",
+        "providerModel": "doubao-seedance-2-5-260628",
+        "minDuration": 4,
+        "maxDuration": 30,
+        "resolutions": [
+          "480p",
+          "720p",
+          "1080p"
+        ],
+        "ratios": [
+          "9:16",
+          "16:9",
+          "1:1",
+          "3:4",
+          "4:3",
+          "21:9",
+          "adaptive"
+        ],
+        "imageMax": 30,
+        "videoMax": 10,
+        "audioMax": 10,
+        "maxAssets": 50,
+        "maxVideoDuration": 30,
+        "maxAudioDuration": 30
+      }
+    },
+    "RESOLUTIONS": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+    ],
+    "RATIOS": [
+      "9:16",
+      "16:9",
+      "1:1",
+      "3:4",
+      "4:3",
+      "21:9",
+      "adaptive"
+    ],
+    "ADAPTERS": [
+      "ark",
+      "generic-multipart"
+    ],
+    "TASK_STATES": [
+      "draft",
+      "analyzing",
+      "needs_confirmation",
+      "queued",
+      "submitting",
+      "processing",
+      "succeeded",
+      "failed",
+      "cancelled"
+    ],
+    "TERMINAL_STATES": [
+      "succeeded",
+      "failed",
+      "cancelled"
+    ],
+    "TRANSITIONS": {
+      "draft": [
+        "analyzing",
+        "queued",
+        "cancelled"
+      ],
+      "analyzing": [
+        "needs_confirmation",
+        "failed",
+        "cancelled"
+      ],
+      "needs_confirmation": [
+        "analyzing",
+        "queued",
+        "cancelled"
+      ],
+      "queued": [
+        "submitting",
+        "failed",
+        "cancelled"
+      ],
+      "submitting": [
+        "processing",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "processing": [
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "succeeded": [],
+      "failed": [
+        "queued"
+      ],
+      "cancelled": [
+        "queued"
+      ]
+    }
+  },
+  "source": {
+    "project": "shaozhuang-ai v2.3.14",
+    "file": "labs/ecommerce-video-studio/video-studio-contract.js",
+    "sha256": "255efdde8b06baee0e79a13d9b7e3234c1827771ae916a62dfbf4aa83e59fed3",
+    "extraction": "require() of UMD module (data-only export surface; 20 constant tables, all functions excluded)",
+    "dataKeyCount": 20,
+    "note": "copied with developer permission (user-confirmed 2026-12-22)"
+  }
+}

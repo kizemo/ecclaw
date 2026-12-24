@@ -1,0 +1,9 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "C52 stage 1: cross-chain inflight claim evidence (X1/X2) + B2 prompt sentence (X3a) + probe cleanup (X4)",
+    "status": "pending",
+    "deliverable": "docs/relay/stage-1-c52-inventory.md",
+    "acceptance": "X1 first-link claim of stage 1 succeeded (no stage_already_spawned / SPAWN_REFUSED); X2 inflight-check -Stage 2 returns exit 5 stage_already_spawned; X3a B2 self-close sentence present verbatim in next-relay-prompt.txt; X4 probe attempt closed and stage 2 = none before this link hands over"
+  }
+}

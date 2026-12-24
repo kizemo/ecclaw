@@ -1,4 +1,5 @@
 import { session, shell, type BrowserWindow, type Cookie, type WebContents } from 'electron'
+import path from 'node:path'
 import {
   BrowserHost,
   MAIN_WINDOW_KEY,
@@ -24,9 +25,25 @@ import {
   runPageAction,
   runPageExtract,
   runPageObserve,
+  runAutomationScriptById,
   startContinuousObserve,
   type ContinuousObserveHandle
 } from './platform-actions'
+import {
+  appendAutomationRunHistory,
+  buildAutomationRunHistoryEntry,
+  checkAutomationScriptDraft,
+  clearAutomationRunHistory,
+  deleteAutomationRunHistoryEntry,
+  deleteAutomationScriptFile,
+  findAutomationScript,
+  loadAutomationRunHistory,
+  loadAutomationScripts,
+  readAutomationScriptDraft,
+  saveAutomationScriptFile,
+  type AutomationRunHistoryEntry,
+  type AutomationRunResult
+} from './automation-scripts'
 import {
   exportHostEvents as exportHostEventsRaw,
   hostEventExportDir,
@@ -276,6 +293,211 @@ export async function hostRunAction(
     await h.open(target)
   }
   return runPageAction(runtime, capability.trim(), payload, h, source)
+}
+
+/** C62：自动化脚本搜索目录（用户目录优先于内置目录） */
+function automationScriptDirs(): string[] {
+  return [paths.localAutomationScriptsDir(), paths.bundledAutomationScriptsDir()]
+}
+
+/** C62：列出可用自动化脚本（只读；非法脚本进 issues，不抛错） */
+export function hostListAutomationScripts(): {
+  scripts: Array<{
+    id: string
+    name: string
+    description: string
+    platform: string
+    startUrl?: string
+    variables: Array<{
+      key: string
+      label: string
+      type: string
+      required: boolean
+      placeholder?: string
+      defaultValue?: string
+    }>
+    steps: number
+    stepList: Array<{ action: string; description: string }>
+    source: string
+    origin: 'local' | 'bundled'
+  }>
+  issues: Array<{ file: string; error: string }>
+} {
+  const { scripts, issues } = loadAutomationScripts(automationScriptDirs())
+  const localRoot = path.resolve(paths.localAutomationScriptsDir())
+  return {
+    scripts: scripts.map((item) => ({
+      id: item.script.id,
+      name: item.script.name,
+      description: item.script.description ?? '',
+      platform: item.script.platform ?? 'web',
+      startUrl: item.script.startUrl,
+      variables: item.script.variables.map((v) => ({
+        key: v.key,
+        label: v.label ?? v.key,
+        type: v.type ?? 'string',
+        required: v.required === true,
+        placeholder: v.placeholder,
+        defaultValue: v.default === undefined || v.default === null ? undefined : String(v.default)
+      })),
+      steps: item.script.steps.length,
+      // C64：步骤摘要（动作 + 描述）—— 界面要列出「这条脚本会做哪几步」
+      stepList: item.script.steps.map((s) => ({
+        action: s.action,
+        description: s.description ?? ''
+      })),
+      source: item.file,
+      // C64：来源判定（本地目录优先于内置目录，同 id 时本地覆盖内置）
+      origin: path.resolve(item.rootDir) === localRoot ? 'local' : 'bundled'
+    })),
+    issues: issues.map((issue) => ({ file: issue.file, error: issue.error }))
+  }
+}
+
+/** C65：校验脚本草稿（界面保存前用；只读，不落盘） */
+export function hostValidateAutomationDraft(draft: unknown): {
+  ok: boolean
+  errors: string[]
+  warnings: string[]
+} {
+  const check = checkAutomationScriptDraft(draft)
+  return { ok: check.ok, errors: check.errors, warnings: check.warnings }
+}
+
+/** C65：读脚本原文（编辑器回填用；内置脚本只读 ⇒ 编辑走「复制到本地」） */
+export function hostReadAutomationScript(scriptId: string): {
+  id: string
+  origin: 'local' | 'bundled'
+  file: string
+  script: Record<string, unknown>
+} {
+  const loaded = findAutomationScript(automationScriptDirs(), scriptId)
+  const localRoot = path.resolve(paths.localAutomationScriptsDir())
+  return {
+    id: loaded.script.id,
+    origin: path.resolve(loaded.rootDir) === localRoot ? 'local' : 'bundled',
+    file: loaded.file,
+    script: readAutomationScriptDraft(loaded.rootDir, loaded.file)
+  }
+}
+
+/** C65：把脚本草稿保存到本地脚本目录（界面里点「保存」用） */
+export function hostSaveAutomationScript(
+  draft: unknown,
+  targetFile?: string
+): {
+  ok: boolean
+  id?: string
+  file?: string
+  errors: string[]
+} {
+  const check = checkAutomationScriptDraft(draft)
+  if (!check.ok) return { ok: false, errors: check.errors }
+  try {
+    const saved = saveAutomationScriptFile(paths.localAutomationScriptsDir(), draft, targetFile)
+    return { ok: true, id: saved.id, file: saved.file, errors: [] }
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] }
+  }
+}
+
+/** C67：删除本地脚本目录里的一个脚本文件（内置脚本 / 越界路径 / 非 .json 一律拒绝） */
+export function hostDeleteAutomationScript(file: string): {
+  ok: boolean
+  file?: string
+  errors: string[]
+} {
+  try {
+    const removed = deleteAutomationScriptFile(paths.localAutomationScriptsDir(), file)
+    return { ok: true, file: removed.file, errors: [] }
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] }
+  }
+}
+
+/** C66：读最近的运行历史（最新在前；传 scriptId 只看该脚本） */
+export function hostListAutomationRuns(scriptId?: string): AutomationRunHistoryEntry[] {
+  const all = loadAutomationRunHistory(paths.automationRunsFile())
+  const id = typeof scriptId === 'string' ? scriptId.trim() : ''
+  return id ? all.filter((entry) => entry.scriptId === id) : all
+}
+
+/** C68：删除运行历史里的一条记录（只动 automation-runs.json，不动脚本与产物文件） */
+export function hostDeleteAutomationRun(id: string): {
+  ok: boolean
+  removed?: number
+  remaining?: number
+  errors: string[]
+} {
+  try {
+    const res = deleteAutomationRunHistoryEntry(paths.automationRunsFile(), id)
+    return { ok: true, removed: res.removed, remaining: res.remaining, errors: [] }
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] }
+  }
+}
+
+/** C68：清空全部运行历史（只动 automation-runs.json，不动脚本与产物文件） */
+export function hostClearAutomationRuns(): {
+  ok: boolean
+  removed?: number
+  remaining: number
+  errors: string[]
+} {
+  try {
+    const res = clearAutomationRunHistory(paths.automationRunsFile())
+    return { ok: true, removed: res.removed, remaining: 0, errors: [] }
+  } catch (err) {
+    return { ok: false, remaining: 0, errors: [err instanceof Error ? err.message : String(err)] }
+  }
+}
+
+/** C62：按 id 执行一条自动化脚本（agent 入口；写操作仍走写护栏） */
+export async function hostRunAutomationScript(
+  scriptId: string,
+  variables: Record<string, unknown> = {},
+  url?: string,
+  source: WriteSource = 'agent'
+): Promise<HostCommandResult> {
+  const h = requireHost()
+  const vars: Record<string, unknown> =
+    variables && typeof variables === 'object' && !Array.isArray(variables) ? { ...variables } : {}
+  const target = url?.trim() ?? ''
+  if (target && vars.url === undefined) vars.url = target
+  const id = scriptId.trim()
+  let scriptName = id
+  try {
+    scriptName = findAutomationScript(automationScriptDirs(), id).script.name || id
+  } catch {
+    /* 找不到脚本时沿用 id，运行本身照常返回错误 */
+  }
+  const res = await runAutomationScriptById(
+    id,
+    vars,
+    h,
+    automationScriptDirs(),
+    source,
+    target || undefined
+  )
+  // C66：每次运行都记一条历史（界面与 agent 触发都记）；历史写失败不影响本次运行结果
+  try {
+    const ok = res.ok === true
+    const result = ok ? (res.value as AutomationRunResult) : null
+    const entry = buildAutomationRunHistoryEntry({
+      scriptId: id,
+      name: result?.name || scriptName,
+      ok,
+      error: ok ? undefined : res.error,
+      durationMs: res.durationMs ?? 0,
+      source,
+      variables: vars,
+      result
+    })
+    appendAutomationRunHistory(paths.automationRunsFile(), entry)
+  } catch {
+    /* 历史落盘失败不影响本次运行结果 */
+  }
+  return res
 }
 
 /**

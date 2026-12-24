@@ -1,0 +1,59 @@
+{
+  "data": {
+    "rows": [
+      {
+        "rank": 1,
+        "keyword": "保温杯",
+        "itemId": "7101001",
+        "title": "316L保温杯 500ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7101001",
+        "itemPic": "https://img.alicdn.com/m1.jpg",
+        "shopName": "示范旗舰店",
+        "buyers": "1.5万+",
+        "shopType": "旗舰店",
+        "entryPrice": "¥59.9",
+        "sellingPoint": "24小时保温"
+      },
+      {
+        "rank": 2,
+        "keyword": "保温杯",
+        "itemId": "7101002",
+        "title": "真空焖烧杯 750ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7101002",
+        "itemPic": "https://img.alicdn.com/m2.jpg",
+        "shopName": "暖冬专营店",
+        "buyers": "8600",
+        "shopType": "专营店",
+        "entryPrice": "¥88",
+        "sellingPoint": "文火焖烧"
+      },
+      {
+        "rank": 3,
+        "keyword": "保温杯",
+        "itemId": "7101003",
+        "title": "便携咖啡保温杯 350ml",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7101003",
+        "itemPic": "https://img.alicdn.com/m3.jpg",
+        "shopName": "示范旗舰店",
+        "buyers": "3200",
+        "shopType": "旗舰店",
+        "entryPrice": "¥45",
+        "sellingPoint": "轻量便携"
+      },
+      {
+        "rank": 9,
+        "keyword": "保温杯",
+        "itemId": "7101009",
+        "title": "推广位保温杯",
+        "itemUrl": "https://item.taobao.com/item.htm?id=7101009",
+        "itemPic": "https://img.alicdn.com/m9.jpg",
+        "shopName": "推广店铺",
+        "buyers": "9999",
+        "shopType": "专营店",
+        "entryPrice": "¥99",
+        "sellingPoint": "推广展示",
+        "p4p": true
+      }
+    ]
+  }
+}

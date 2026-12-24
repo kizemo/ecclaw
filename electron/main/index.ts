@@ -21,6 +21,134 @@ import {
   testProvider,
   writeSettings
 } from './openclaw-config'
+import {
+  clearCollectJob,
+  collectorMeta,
+  createCollectJob,
+  createDerivedJob,
+  diagnoseCollectJob,
+  exportCollectJob,
+  listCollectJobs,
+  planDerivedCollect,
+  planNextCollectJob,
+  readCollectJob,
+  runCollectFromPage,
+  stopCollectJob,
+  submitCollectPage
+} from './ecommerce/collector-runner'
+import {
+  linkPlanConfirm,
+  linkPlanConfirmKeep,
+  linkPlanCorrectCategory,
+  linkPlanCreate,
+  linkPlanEstimate,
+  linkPlanExport,
+  linkPlanList,
+  linkPlanMeta,
+  linkPlanPageAction,
+  linkPlanPause,
+  linkPlanPreview,
+  linkPlanRead,
+  linkPlanReadTable,
+  linkPlanResume,
+  linkPlanRun,
+  linkPlanStart,
+  linkPlanTerminate
+} from './ecommerce/link-plan-panel'
+import {
+  creativeCreateDetail,
+  creativeCreateVisual,
+  creativeEditDetail,
+  creativeFactApprove,
+  creativeFactDraft,
+  creativeFactIdentify,
+  creativeFactReject,
+  creativeFactReplay,
+  creativeFactRequestApproval,
+  creativeListArchives,
+  creativeListJobs,
+  creativeLongPreview,
+  creativeMeta,
+  creativeOcrReference,
+  creativePauseDetail,
+  creativePauseVisual,
+  creativePlanShots,
+  creativeQualityCheck,
+  creativeResumeDetail,
+  creativeResumeVisual,
+  creativeRunDetail,
+  creativeRunVisual,
+  creativeSelectPlan,
+  creativeShortlist
+} from './ecommerce/creative-panel'
+import {
+  videokbMeta,
+  videokbValidateParams,
+  videokbCreateTask,
+  videokbListTasks,
+  videokbReadTask,
+  videokbTransitionTask,
+  videokbGenerateStoryboard,
+  videokbValidateStoryboard,
+  videokbSaveStoryboard,
+  videokbScanCompliance,
+  videokbListAssets,
+  videokbAddAsset,
+  videokbRemoveAsset,
+  videokbProviderStatus,
+  videokbKbDraft,
+  videokbKbValidate,
+  videokbKbImportSources,
+  videokbKbLoad,
+  videokbKbSave,
+  videokbKbInject,
+  videokbKbSetScopes,
+  videokbObsidianCheck,
+  videokbListArchives
+} from './ecommerce/video-knowledge-panel'
+import {
+  searchpushMeta,
+  searchpushLoad,
+  searchpushSwitchShop,
+  searchpushSaveBatch,
+  searchpushBatchPlan,
+  searchpushBatchControl,
+  searchpushRemoveBatch,
+  searchpushResolveReview,
+  searchpushOldGroupAction,
+  searchpushPruneScan,
+  searchpushPruneConfirm,
+  searchpushPruneDelete,
+  searchpushPruneReadback,
+  searchpushDiagnose,
+  searchpushExportLogs,
+  searchpushClearHistory
+} from './ecommerce/searchpush-panel'
+import { installSearchpushWriteGate, searchpushIssueTicket } from './ecommerce/searchpush-write'
+import {
+  reportsMeta,
+  reportsList,
+  reportsRead,
+  reportsReadTable,
+  reportsPreviewMapping,
+  reportsGenerate,
+  reportsRemap,
+  reportsCheck,
+  reportsExport
+} from './ecommerce/reports/report-panel'
+import {
+  workflowMeta,
+  workflowList,
+  workflowRead,
+  workflowReplay,
+  workflowCreate,
+  workflowRun,
+  workflowAdvance,
+  workflowPause,
+  workflowResume,
+  workflowTerminate,
+  workflowConfirm
+} from './ecommerce/workflows/workflow-panel'
 import { listPackages } from './platform-packages'
 import { fetchRepoIndex, installRemotePackage, localRolloutInfo } from './package-repository'
 import { loadAllCapabilities } from './platform-runtime'
@@ -91,6 +219,17 @@ import {
 } from './host-service'
 import { initHostEventLog, listHostEvents, setHostEventEmitter } from './host-events'
 import { hostAccounts, hostExtractContent, hostOpenAccountTab, hostSavePageMarkdown } from './host-service'
+import {
+  hostClearAutomationRuns,
+  hostDeleteAutomationRun,
+  hostDeleteAutomationScript,
+  hostListAutomationRuns,
+  hostListAutomationScripts,
+  hostRunAutomationScript,
+  hostReadAutomationScript,
+  hostSaveAutomationScript,
+  hostValidateAutomationDraft
+} from './host-service'
 import { syncPackageSkills } from './package-skills'
 import { hostBridgeStatus, startHostBridge } from './host-bridge'
 import { ensureMcpServer } from './mcp-bridge'
@@ -108,6 +247,7 @@ import { setRuntimeGroupCache } from './browser-host'
 import type {
   AllowRule,
   ApprovalScope,
+  AutomationRunResultInfo,
   BrowserPanelGroupInfo,
   HostViewportBounds,
   WriteGuardMode
@@ -116,6 +256,7 @@ import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, dele
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
 import { registerCanvasIpc } from './canvas'
 import { installCanvasSkill } from './canvas/skill'
+import { installBuiltinSkills } from './builtin-skills'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -569,6 +710,251 @@ function registerIpc(): void {
     hostRunObserve(packageId, pageId, url)
   )
 
+  /* ----- C64：自动化脚本（界面：浏览脚本 → 填变量 → 运行 → 看结果） ----- */
+  ipcMain.handle('automation:list', () => {
+    const list = hostListAutomationScripts()
+    return {
+      scripts: list.scripts,
+      issues: list.issues,
+      localDir: paths.localAutomationScriptsDir(),
+      bundledDir: paths.bundledAutomationScriptsDir()
+    }
+  })
+  // 界面里点「运行」= 用户自己在界面发起的动作 ⇒ source='ui'（写操作直接执行，不弹确认卡）
+  ipcMain.handle(
+    'automation:run',
+    async (_e, scriptId: string, variables: Record<string, string>) => {
+      const res = await hostRunAutomationScript(String(scriptId ?? ''), variables ?? {}, undefined, 'ui')
+      return {
+        ok: res.ok === true,
+        error: res.ok ? undefined : res.error,
+        durationMs: res.durationMs ?? 0,
+        result: res.ok ? (res.value as AutomationRunResultInfo) : undefined
+      }
+    }
+  )
+  // 把本地脚本目录在系统文件管理器里打开（用户往里放 .json 即新增脚本）
+  ipcMain.handle('automation:reveal-local-dir', () => {
+    const dir = paths.localAutomationScriptsDir()
+    void shell.openPath(dir)
+    return true
+  })
+
+  /* ----- C65：界面里新建 / 编辑脚本（校验 → 落盘到本地目录） ----- */
+  ipcMain.handle('automation:validate', (_e, draft: unknown) => hostValidateAutomationDraft(draft))
+  ipcMain.handle('automation:read', (_e, scriptId: string) =>
+    hostReadAutomationScript(String(scriptId ?? ''))
+  )
+  ipcMain.handle('automation:save', (_e, draft: unknown, targetFile?: string) =>
+    hostSaveAutomationScript(draft, targetFile)
+  )
+  // C67：删除本地脚本文件（只认本地目录里的 .json；内置脚本拒绝；删前界面二次确认）
+  ipcMain.handle('automation:delete', (_e, file: string) =>
+    hostDeleteAutomationScript(String(file ?? ''))
+  )
+  // C66：运行历史（读最近 50 条；传 scriptId 只看该脚本）
+  ipcMain.handle('automation:runs', (_e, scriptId?: string) =>
+    hostListAutomationRuns(typeof scriptId === 'string' ? scriptId : undefined)
+  )
+  // C68：运行历史删除 / 清空（只动本机 automation-runs.json；不进 MCP 工具面）
+  ipcMain.handle('automation:runs-delete', (_e, id: string) =>
+    hostDeleteAutomationRun(String(id ?? ''))
+  )
+  ipcMain.handle('automation:runs-clear', () => hostClearAutomationRuns())
+
+  /* ----- E6a：电商工具箱 · 数据采集面板（内部 IPC，不进 MCP 工具面） ----- */
+  ipcMain.handle('ecommerce:collector-meta', () => collectorMeta())
+  ipcMain.handle('ecommerce:collector-list', () => listCollectJobs())
+  ipcMain.handle('ecommerce:collector-read', (_e, jobId: string) => readCollectJob(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:collector-create', (_e, input) => createCollectJob(input))
+  ipcMain.handle('ecommerce:collector-submit-page', (_e, jobId: string, input) =>
+    submitCollectPage(String(jobId ?? ''), input)
+  )
+  ipcMain.handle('ecommerce:collector-plan-next', (_e, jobId: string) => planNextCollectJob(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:collector-run', (_e, jobId: string, url?: string, word?: string) =>
+    runCollectFromPage(
+      String(jobId ?? ''),
+      { url, word },
+      {
+        runAction: (capability: string, payloadJson: string, targetUrl?: string) =>
+          hostRunAction('taobao', capability, payloadJson, targetUrl)
+      }
+    )
+  )
+  ipcMain.handle('ecommerce:collector-stop', (_e, jobId: string, reason?: string) =>
+    stopCollectJob(String(jobId ?? ''), typeof reason === 'string' ? reason : undefined)
+  )
+  ipcMain.handle('ecommerce:collector-clear', (_e, jobId: string) => clearCollectJob(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:collector-diagnose', (_e, jobId: string) => diagnoseCollectJob(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:collector-export', (_e, jobId: string, format?: string) =>
+    exportCollectJob(String(jobId ?? ''), format)
+  )
+  ipcMain.handle('ecommerce:collector-derived-plan', (_e, input) => planDerivedCollect(input))
+  ipcMain.handle('ecommerce:collector-derived-create', (_e, input) => createDerivedJob(input))
+
+  /* ----- E6b：电商工具箱 · 词根/链接企划面板（内部 IPC，不进 MCP 工具面） ----- */
+  ipcMain.handle('ecommerce:linkplan-meta', () => linkPlanMeta())
+  ipcMain.handle('ecommerce:linkplan-list', () => linkPlanList())
+  ipcMain.handle('ecommerce:linkplan-read', (_e, jobId: string) => linkPlanRead(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-read-table', (_e, input) => linkPlanReadTable(input))
+  ipcMain.handle('ecommerce:linkplan-create', (_e, input) => linkPlanCreate(input))
+  ipcMain.handle('ecommerce:linkplan-estimate', (_e, jobId: string) => linkPlanEstimate(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-confirm', (_e, jobId: string, confirmation: Record<string, unknown>) =>
+    linkPlanConfirm(String(jobId ?? ''), confirmation)
+  )
+  ipcMain.handle('ecommerce:linkplan-start', (_e, jobId: string) => linkPlanStart(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-run', (_e, jobId: string) => linkPlanRun(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-pause', (_e, jobId: string) => linkPlanPause(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-resume', (_e, jobId: string) => linkPlanResume(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-terminate', (_e, jobId: string, reason?: string) =>
+    linkPlanTerminate(String(jobId ?? ''), typeof reason === 'string' ? reason : undefined)
+  )
+  ipcMain.handle('ecommerce:linkplan-preview', (_e, jobId: string, page?: number) =>
+    linkPlanPreview(String(jobId ?? ''), typeof page === 'number' ? page : undefined)
+  )
+  ipcMain.handle('ecommerce:linkplan-correct-category', (_e, jobId: string, category: string) =>
+    linkPlanCorrectCategory(String(jobId ?? ''), String(category ?? ''))
+  )
+  ipcMain.handle('ecommerce:linkplan-page-action', (_e, jobId: string, action: string, pageId: string) =>
+    linkPlanPageAction(String(jobId ?? ''), String(action ?? ''), String(pageId ?? ''))
+  )
+  ipcMain.handle('ecommerce:linkplan-confirm-keep', (_e, jobId: string) => linkPlanConfirmKeep(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:linkplan-export', (_e, jobId: string, format?: string) =>
+    linkPlanExport(String(jobId ?? ''), format)
+  )
+
+  /* ----- E6c：电商工具箱 · 图像/详情工作台（内部 IPC，不进 MCP 工具面） ----- */
+  ipcMain.handle('ecommerce:creative-meta', () => creativeMeta())
+  ipcMain.handle('ecommerce:creative-list-jobs', () => creativeListJobs())
+  ipcMain.handle('ecommerce:creative-create-visual', (_e, input) => creativeCreateVisual(input))
+  ipcMain.handle('ecommerce:creative-shortlist', (_e, jobId: string) => creativeShortlist(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:creative-select-plan', (_e, jobId: string, planId: string) =>
+    creativeSelectPlan(String(jobId ?? ''), String(planId ?? ''))
+  )
+  ipcMain.handle('ecommerce:creative-plan-shots', (_e, jobId: string, count: number) =>
+    creativePlanShots(String(jobId ?? ''), Number(count) || 0)
+  )
+  ipcMain.handle('ecommerce:creative-run-visual', (_e, jobId: string) => creativeRunVisual(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:creative-pause-visual', (_e, jobId: string) => creativePauseVisual(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:creative-resume-visual', (_e, jobId: string) => creativeResumeVisual(String(jobId ?? '')))
+  ipcMain.handle('ecommerce:creative-create-detail', (_e, input) => creativeCreateDetail(input))
+  ipcMain.handle('ecommerce:creative-edit-detail', (_e, planId: string, action: string, payload) =>
+    creativeEditDetail(String(planId ?? ''), String(action ?? ''), payload)
+  )
+  ipcMain.handle('ecommerce:creative-run-detail', (_e, planId: string) => creativeRunDetail(String(planId ?? '')))
+  ipcMain.handle('ecommerce:creative-pause-detail', (_e, planId: string) =>
+    creativePauseDetail(String(planId ?? ''))
+  )
+  ipcMain.handle('ecommerce:creative-resume-detail', (_e, planId: string) =>
+    creativeResumeDetail(String(planId ?? ''))
+  )
+  ipcMain.handle('ecommerce:creative-long-preview', (_e, planId: string) =>
+    creativeLongPreview(String(planId ?? ''))
+  )
+  ipcMain.handle('ecommerce:creative-fact-draft', (_e, input) => creativeFactDraft(input))
+  ipcMain.handle('ecommerce:creative-fact-identify', (_e, draftId: string, input) =>
+    creativeFactIdentify(String(draftId ?? ''), input)
+  )
+  ipcMain.handle('ecommerce:creative-fact-request-approval', (_e, draftId: string) =>
+    creativeFactRequestApproval(String(draftId ?? ''))
+  )
+  ipcMain.handle('ecommerce:creative-fact-approve', (_e, draftId: string, payload) =>
+    creativeFactApprove(String(draftId ?? ''), payload)
+  )
+  ipcMain.handle('ecommerce:creative-fact-reject', (_e, draftId: string, payload) =>
+    creativeFactReject(String(draftId ?? ''), payload)
+  )
+  ipcMain.handle('ecommerce:creative-fact-replay', () => creativeFactReplay())
+  ipcMain.handle('ecommerce:creative-quality-check', (_e, text: string) => creativeQualityCheck(String(text ?? '')))
+  ipcMain.handle('ecommerce:creative-list-archives', () => creativeListArchives())
+  ipcMain.handle('ecommerce:creative-ocr-reference', (_e, input) => creativeOcrReference(input))
+
+  /* ----- E6d：电商工具箱 · 视频工坊 + 知识库（内部 IPC，不进 MCP 工具面） ----- */
+  ipcMain.handle('ecommerce:videokb-meta', () => videokbMeta())
+  ipcMain.handle('ecommerce:videokb-validate-params', (_e, params) => videokbValidateParams(params))
+  ipcMain.handle('ecommerce:videokb-create-task', (_e, input) => videokbCreateTask(input))
+  ipcMain.handle('ecommerce:videokb-list-tasks', () => videokbListTasks())
+  ipcMain.handle('ecommerce:videokb-read-task', (_e, taskId: string) => videokbReadTask(String(taskId ?? '')))
+  ipcMain.handle('ecommerce:videokb-transition-task', (_e, taskId: string, to: string) =>
+    videokbTransitionTask(String(taskId ?? ''), String(to ?? ''))
+  )
+  ipcMain.handle('ecommerce:videokb-generate-storyboard', (_e, taskId: string) =>
+    videokbGenerateStoryboard(String(taskId ?? ''))
+  )
+  ipcMain.handle('ecommerce:videokb-validate-storyboard', (_e, taskId: string, storyboard) =>
+    videokbValidateStoryboard(String(taskId ?? ''), storyboard)
+  )
+  ipcMain.handle('ecommerce:videokb-save-storyboard', (_e, taskId: string, storyboard) =>
+    videokbSaveStoryboard(String(taskId ?? ''), storyboard)
+  )
+  ipcMain.handle('ecommerce:videokb-scan-compliance', (_e, text: string) => videokbScanCompliance(String(text ?? '')))
+  ipcMain.handle('ecommerce:videokb-list-assets', () => videokbListAssets())
+  ipcMain.handle('ecommerce:videokb-add-asset', (_e, input) => videokbAddAsset(input))
+  ipcMain.handle('ecommerce:videokb-remove-asset', (_e, assetId: string) => videokbRemoveAsset(String(assetId ?? '')))
+  ipcMain.handle('ecommerce:videokb-provider-status', () => videokbProviderStatus())
+  ipcMain.handle('ecommerce:videokb-kb-draft', (_e, answers) => videokbKbDraft(answers))
+  ipcMain.handle('ecommerce:videokb-kb-validate', (_e, kb) => videokbKbValidate(kb))
+  ipcMain.handle('ecommerce:videokb-kb-import-sources', (_e, input) => videokbKbImportSources(input))
+  ipcMain.handle('ecommerce:videokb-kb-load', () => videokbKbLoad())
+  ipcMain.handle('ecommerce:videokb-kb-save', (_e, kb) => videokbKbSave(kb))
+  ipcMain.handle('ecommerce:videokb-kb-inject', (_e, input) => videokbKbInject(input))
+  ipcMain.handle('ecommerce:videokb-kb-set-scopes', (_e, input) => videokbKbSetScopes(input))
+  ipcMain.handle('ecommerce:videokb-obsidian-check', (_e, url?: string) => videokbObsidianCheck(url))
+  ipcMain.handle('ecommerce:videokb-list-archives', () => videokbListArchives())
+
+  /* ----- E6e：电商工具箱 · 搜推发布/清理 + 支持诊断（内部 IPC，不进 MCP 工具面） ----- */
+  ipcMain.handle('ecommerce:searchpush-meta', () => searchpushMeta())
+  ipcMain.handle('ecommerce:searchpush-load', () => searchpushLoad())
+  ipcMain.handle('ecommerce:searchpush-switch-shop', (_e, shopRef: string) => searchpushSwitchShop(String(shopRef ?? '')))
+  ipcMain.handle('ecommerce:searchpush-save-batch', (_e, input) => searchpushSaveBatch(input))
+  ipcMain.handle('ecommerce:searchpush-batch-plan', (_e, batchId: string) => searchpushBatchPlan(String(batchId ?? '')))
+  ipcMain.handle('ecommerce:searchpush-batch-control', (_e, batchId: string, action: string) =>
+    searchpushBatchControl(String(batchId ?? ''), String(action ?? ''))
+  )
+  ipcMain.handle('ecommerce:searchpush-remove-batch', (_e, batchId: string) =>
+    searchpushRemoveBatch(String(batchId ?? ''))
+  )
+  ipcMain.handle('ecommerce:searchpush-resolve-review', (_e, input) => searchpushResolveReview(input))
+  ipcMain.handle('ecommerce:searchpush-oldgroup-action', (_e, input) => searchpushOldGroupAction(input))
+  ipcMain.handle('ecommerce:searchpush-prune-scan', (_e, input) => searchpushPruneScan(input))
+  ipcMain.handle('ecommerce:searchpush-prune-confirm', (_e, input) => searchpushPruneConfirm(input))
+  ipcMain.handle('ecommerce:searchpush-prune-delete', (_e, input) => searchpushPruneDelete(input))
+  ipcMain.handle('ecommerce:searchpush-prune-readback', (_e, input) => searchpushPruneReadback(input))
+  ipcMain.handle('ecommerce:searchpush-diagnose', (_e, input) => searchpushDiagnose(input))
+  ipcMain.handle('ecommerce:searchpush-export-logs', () => searchpushExportLogs())
+  ipcMain.handle('ecommerce:searchpush-clear-history', () => searchpushClearHistory())
+  ipcMain.handle('ecommerce:searchpush-issue-ticket', (_e, input) => searchpushIssueTicket(input))
+
+  /* ----- E9：经营报告工作台（纯本地计算，读用户本机导出文件；不联网、不调模型） ----- */
+  ipcMain.handle('ecommerce:reports-meta', () => reportsMeta())
+  ipcMain.handle('ecommerce:reports-list', () => reportsList())
+  ipcMain.handle('ecommerce:reports-read', (_e, reportId: string) => reportsRead(String(reportId ?? '')))
+  ipcMain.handle('ecommerce:reports-read-table', (_e, input) => reportsReadTable(input))
+  ipcMain.handle('ecommerce:reports-preview-mapping', (_e, input) => reportsPreviewMapping(input))
+  ipcMain.handle('ecommerce:reports-generate', (_e, input) => reportsGenerate(input))
+  ipcMain.handle('ecommerce:reports-remap', (_e, reportId: string, input) => reportsRemap(String(reportId ?? ''), input))
+  ipcMain.handle('ecommerce:reports-check', (_e, reportId: string) => reportsCheck(String(reportId ?? '')))
+  ipcMain.handle('ecommerce:reports-export', (_e, reportId: string, format?: string) =>
+    reportsExport(String(reportId ?? ''), format === undefined ? undefined : String(format))
+  )
+
+  /* ----- E10：电商联动工作流（采集 → 链接企划 → 发布队列；三道人工确认门，未确认不写） ----- */
+  ipcMain.handle('ecommerce:workflow-meta', () => workflowMeta())
+  ipcMain.handle('ecommerce:workflow-list', () => workflowList())
+  ipcMain.handle('ecommerce:workflow-read', (_e, id: string) => workflowRead(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-replay', (_e, id: string) => workflowReplay(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-create', (_e, input) => workflowCreate(input))
+  ipcMain.handle('ecommerce:workflow-run', (_e, id: string) => workflowRun(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-advance', (_e, id: string) => workflowAdvance(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-pause', (_e, id: string) => workflowPause(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-resume', (_e, id: string) => workflowResume(String(id ?? '')))
+  ipcMain.handle('ecommerce:workflow-terminate', (_e, id: string, reason?: string) =>
+    workflowTerminate(String(id ?? ''), reason === undefined ? undefined : String(reason))
+  )
+  ipcMain.handle('ecommerce:workflow-confirm', (_e, id: string, kind: string, confirmation) =>
+    workflowConfirm(String(id ?? ''), String(kind ?? ''), confirmation)
+  )
+
   ipcMain.handle('host:open', (_e, url: string) => hostOpen(url))
   ipcMain.handle('host:read-dom', (_e, url: string) => hostReadDom(url))
   ipcMain.handle('host:set-viewport', (_e, bounds: HostViewportBounds | null, target?: string) =>
@@ -837,6 +1223,8 @@ function registerIpc(): void {
 app.whenReady().then(() => {
   ensureDirs()
   initHostEventLog()
+  // E7：安装搜推写护栏门（票据消费 + 主机白名单 + 写审批 + host 事件）
+  installSearchpushWriteGate()
   registerIpc()
   // 第一百五十三阶段 · C8：证书错误总闸 —— 默认 fail-closed，只有宿主标签页 + 已放行 host 才允许
   app.on('certificate-error', (event, wc, certUrl, _error, _certificate, callback) => {
@@ -866,6 +1254,16 @@ app.whenReady().then(() => {
     process.stderr.write(`[ecclaw] 内置画布能力安装失败：${canvasSkill.error ?? '未知原因'}\n`)
   } else {
     process.stdout.write(`[ecclaw] 内置画布能力已就绪：${canvasSkill.skillPath}\n`)
+  }
+  // E2：电商工具箱内置技能 —— 把 resources/skills/ecommerce-* 渲染到托管技能目录，供 listSkills() 发现。
+  // 仍不注册 MCP 服务器、不动宿主 MCP 工具面。
+  const builtinSkills = installBuiltinSkills()
+  if (!builtinSkills.installed) {
+    process.stderr.write(`[ecclaw] 内置技能安装失败：${builtinSkills.error ?? '未知原因'}\n`)
+  } else {
+    process.stdout.write(
+      `[ecclaw] 内置技能已就绪：${builtinSkills.skills.map((s) => s.name).join(', ')}\n`
+    )
   }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -3,6 +3,7 @@ import {
   api,
   type AllowRule,
   type ApprovalScope,
+  type AutomationScriptInfo,
   type CanvasDocumentMeta,
   type ChatMessage,
   type DocumentOutlineNode,
@@ -25,6 +26,8 @@ import {
   type WriteGuardMode
 } from './api'
 import Chat from './views/Chat'
+import AutomationScripts from './views/AutomationScripts'
+import Ecommerce from './views/Ecommerce'
 import CanvasView from './views/Canvas'
 import Models from './views/Models'
 import HostEvents from './views/HostEvents'
@@ -45,9 +48,11 @@ import {
   type UiPrefs
 } from './ui-prefs'
 import {
+  IconAutomation,
   IconCanvas,
   IconChat,
   IconDesktop,
+  IconEcommerce,
   IconFiles,
   IconHelp,
   IconHost,
@@ -66,6 +71,8 @@ type View =
   | 'models'
   | 'skills'
   | 'packages'
+  | 'automation'
+  | 'ecommerce'
   | 'files'
   | 'host'
   | 'canvas'
@@ -120,6 +127,8 @@ const NAV: NavEntry[] = [
   { key: 'models', label: '大模型', Icon: IconModels },
   { key: 'skills', label: '技能', Icon: IconSkills },
   { key: 'packages', label: '平台包', Icon: IconPackages },
+  { key: 'automation', label: '脚本', Icon: IconAutomation },
+  { key: 'ecommerce', label: '电商', Icon: IconEcommerce },
   { key: 'files', label: '文件库', Icon: IconFiles },
   { key: 'host', label: '宿主事件', Icon: IconHost },
   { key: 'canvas', label: '画布', Icon: IconCanvas },
@@ -133,6 +142,8 @@ const SIDE_META: Record<View, { title: string; filter: string }> = {
   models: { title: '大模型', filter: '筛选服务商…' },
   skills: { title: '技能', filter: '筛选技能…' },
   packages: { title: '平台包', filter: '筛选平台包…' },
+  automation: { title: '自动化脚本', filter: '筛选脚本…' },
+  ecommerce: { title: '电商工具箱', filter: '筛选采集任务…' },
   files: { title: '文件库', filter: '筛选文件…' },
   host: { title: '宿主事件', filter: '筛选事件…' },
   canvas: { title: '画布', filter: '' },
@@ -206,6 +217,8 @@ function isBusinessView(key: string): key is View {
     key === 'models' ||
     key === 'skills' ||
     key === 'packages' ||
+    key === 'automation' ||
+    key === 'ecommerce' ||
     key === 'files' ||
     key === 'host' ||
     key === 'canvas'
@@ -256,6 +269,8 @@ export default function App(): JSX.Element {
   const [canvasDocId, setCanvasDocId] = useState<string | null>(null)
   /** 画布文档清单（侧栏显示） */
   const [canvasDocs, setCanvasDocs] = useState<CanvasDocumentMeta[]>([])
+  /** 自动化脚本清单（C64；侧栏显示） */
+  const [autoScripts, setAutoScripts] = useState<AutomationScriptInfo[]>([])
 
   const refreshGateway = useCallback(async () => {
     setGateway(await api.gateway.status())
@@ -313,6 +328,15 @@ export default function App(): JSX.Element {
       .listDocuments()
       .then(setCanvasDocs)
       .catch(() => setCanvasDocs([]))
+  }, [view])
+
+  // C64：进自动化脚本视图时拉一次脚本清单（侧栏显示）
+  useEffect(() => {
+    if (view !== 'automation') return
+    void api.automation
+      .list()
+      .then((l) => setAutoScripts(l.scripts))
+      .catch(() => setAutoScripts([]))
   }, [view])
 
   // 主题写进 <html data-theme>：CSS token 整块切换
@@ -474,6 +498,16 @@ export default function App(): JSX.Element {
             }))
           }
         ]
+      case 'automation':
+        return [
+          {
+            head: '脚本',
+            items: autoScripts.map((s) => ({
+              label: s.name,
+              sub: `${s.origin === 'local' ? '本地 · ' : ''}${s.steps} 步`
+            }))
+          }
+        ]
       case 'files':
         return [
           {
@@ -507,7 +541,7 @@ export default function App(): JSX.Element {
       default:
         return []
     }
-  }, [view, messages, providers, skills, packages, files, hostEvents])
+  }, [view, messages, providers, skills, packages, files, hostEvents, autoScripts])
 
   /** 侧栏列表按筛选词过滤 */
   const shownGroups = useMemo<SideGroup[]>(() => {
@@ -646,6 +680,8 @@ export default function App(): JSX.Element {
             {view === 'packages' && (
               <PackagesView packages={packages} onChange={setPackages} guardEpoch={guardEpoch} />
             )}
+            {view === 'automation' && <AutomationScripts />}
+            {view === 'ecommerce' && <Ecommerce />}
             {view === 'files' && <FilesView files={files} onChange={setFiles} />}
             {view === 'host' && <HostEvents />}
             {view === 'help' && <Help />}
