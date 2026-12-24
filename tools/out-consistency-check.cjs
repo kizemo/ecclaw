@@ -59,14 +59,25 @@ const TARGETS = [
 // 构建指纹清单目录（仓库根，.gitignore 已忽略；不入库、不进安装包）
 const MANIFEST_DIR = '.ecclaw-fingerprint';
 
-// 遍历时跳过的目录名
+// E21：resources/ 一致性 —— 独立资源清单（.ecclaw-fingerprint/resources.json）。
+// 为什么独立、不进 SOURCE_INPUTS：resources/ 不参与 electron-vite 构建（由 electron-builder.yml
+// 直接拷进安装包）⇒ 塞进源码指纹会造「改资源即报未重建、但重建也不变」的假漂移源。
+// 独立清单只证明一件事：本次构建时刻登记的 resources/ 树 == 出包时刻的 resources/ 树。
+const RESOURCE_INPUTS = ['resources'];
+const RESOURCE_MANIFEST_NAME = 'resources';
+
+// 遍历时跳过的目录名（源码/产物指纹用）
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'release', 'out', MANIFEST_DIR]);
+// E21：resources/ 扫描不能跳过 node_modules —— resources/ecommerce/vendor/ocr/node/node_modules/**
+// 是 tesseract.js 运行时，electron-builder.yml 显式 include、要随包发布；跳了就是真实漏检。
+// 只排除版本库元数据目录，其余一律纳入清单。
+const RESOURCE_SKIP_DIRS = new Set(['.git']);
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
 
-function walkTree(abs, rel, out) {
+function walkTree(abs, rel, out, skipDirs = SKIP_DIRS) {
   let st;
   try {
     st = fs.statSync(abs);
@@ -85,8 +96,8 @@ function walkTree(abs, rel, out) {
       const childAbs = path.join(abs, e.name);
       const childRel = `${rel}/${e.name}`;
       if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name)) continue;
-        walkTree(childAbs, childRel, out);
+        if (skipDirs.has(e.name)) continue;
+        walkTree(childAbs, childRel, out, skipDirs);
       } else if (e.isFile()) {
         let size = 0;
         try {
@@ -107,9 +118,9 @@ function sha256File(abs) {
 }
 
 // 树指纹 = 对「相对路径\0字节数\0内容 sha256」逐行排序后再哈希（与文件顺序、遍历顺序无关）
-function computeTreeFingerprint(rootAbs, relItems) {
+function computeTreeFingerprint(rootAbs, relItems, skipDirs = SKIP_DIRS) {
   const collected = [];
-  for (const rel of relItems) walkTree(path.join(rootAbs, rel), rel, collected);
+  for (const rel of relItems) walkTree(path.join(rootAbs, rel), rel, collected, skipDirs);
   collected.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const files = collected.map((f) => ({ path: f.path, bytes: f.bytes, sha256: sha256File(f.abs) }));
   const digest = crypto
@@ -131,6 +142,38 @@ function readManifest(rootAbs, targetName) {
   } catch {
     return null;
   }
+}
+
+// E21：读资源清单（缺失 / 坏 JSON / 结构不对一律返回 null ⇒ 出包检查当违规）
+function readResourcesManifest(rootAbs) {
+  try {
+    const obj = JSON.parse(fs.readFileSync(manifestPath(rootAbs, RESOURCE_MANIFEST_NAME), 'utf8'));
+    if (!obj || typeof obj !== 'object' || obj.kind !== 'resources' || !obj.resources) return null;
+    if (typeof obj.resources.fingerprint !== 'string' || !Array.isArray(obj.resources.files)) return null;
+    return obj;
+  } catch {
+    return null;
+  }
+}
+
+// E21：写资源清单（构建插件在 main 构建结束时调用；记录「当时的 resources/ 树」）
+function writeResourcesManifest(rootAbs, { quiet = true } = {}) {
+  const resources = computeTreeFingerprint(rootAbs, RESOURCE_INPUTS, RESOURCE_SKIP_DIRS);
+  const manifest = {
+    kind: 'resources',
+    writtenAt: new Date().toISOString(),
+    tool: 'tools/out-consistency-check.cjs',
+    resources,
+  };
+  const p = manifestPath(rootAbs, RESOURCE_MANIFEST_NAME);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  if (!quiet) {
+    console.log(
+      `已写资源一致性清单：${toPosix(path.relative(rootAbs, p))}（resources=${resources.fingerprint.slice(0, 16)}… ${resources.files.length} 个文件）`
+    );
+  }
+  return { ok: true, path: p, resources };
 }
 
 // 写清单：构建插件在 target 构建结束后调用（写的是「刚刚构建出来的 out/」+「当时的源码」）
@@ -257,6 +300,50 @@ function formatProblems(problems) {
     .join('\n');
 }
 
+// ---------------- E21：resources/ 一致性 ----------------
+
+// 资源一致性主入口：返回 { ok, problems, details }，不退出进程（由调用方决定怎么拦）。
+function runResourceConsistencyCheck({ root = repoRoot, quiet = false } = {}) {
+  const problems = [];
+  const current = computeTreeFingerprint(root, RESOURCE_INPUTS, RESOURCE_SKIP_DIRS);
+  const manifest = readResourcesManifest(root);
+  if (!manifest) {
+    problems.push({
+      kind: 'resources-manifest-missing',
+      target: RESOURCE_MANIFEST_NAME,
+      message: `缺少资源一致性清单（${MANIFEST_DIR}/${RESOURCE_MANIFEST_NAME}.json）—— resources/ 未经当前构建流程登记`,
+      changed: [],
+      added: [],
+      removed: [],
+    });
+  } else {
+    const diff = diffFileLists(manifest.resources.files, current.files);
+    if (manifest.resources.fingerprint !== current.fingerprint) {
+      problems.push({
+        kind: 'resources-drift',
+        target: RESOURCE_MANIFEST_NAME,
+        message: `resources/ 与资源清单不符（清单=${manifest.resources.fingerprint.slice(0, 16)}… 当前=${current.fingerprint.slice(0, 16)}…）`,
+        changed: diff.changed,
+        added: diff.added,
+        removed: diff.removed,
+      });
+    }
+  }
+  const ok = problems.length === 0;
+  if (!quiet) {
+    console.log(`=== resources/ 与资源清单一致性检查 · root=${root} ===`);
+    console.log(`资源指纹：${current.fingerprint.slice(0, 16)}…（${current.files.length} 个资源文件）`);
+    console.log(formatProblems(problems));
+  }
+  return {
+    ok,
+    problems,
+    details: { resourcesOk: ok, files: current.files.length, fingerprint: current.fingerprint },
+    fingerprint: current.fingerprint,
+    files: current.files.length,
+  };
+}
+
 // ---------------- CLI 模式 ----------------
 
 function runCli(argv) {
@@ -270,6 +357,15 @@ function runCli(argv) {
   if (argv.includes('--write')) {
     const targetArg = argv.find((a) => a.startsWith('--target='));
     const targetName = targetArg ? targetArg.slice('--target='.length) : '';
+    if (targetName === RESOURCE_MANIFEST_NAME) {
+      try {
+        writeResourcesManifest(root, { quiet: false });
+      } catch (e) {
+        console.error(`写资源清单失败：${e && e.message ? e.message : e}`);
+        process.exit(2);
+      }
+      process.exit(0);
+    }
     const r = writeManifest(root, targetName, { quiet: false });
     if (!r.ok) {
       console.error(r.error);
@@ -278,15 +374,17 @@ function runCli(argv) {
     process.exit(0);
   }
 
-  const result = runOutConsistencyCheck({ root });
-  if (!result.ok) {
+  const outResult = runOutConsistencyCheck({ root });
+  const resResult = runResourceConsistencyCheck({ root });
+  if (!outResult.ok || !resResult.ok) {
+    const problems = [...outResult.problems, ...resResult.problems];
     console.error(
-      `\nout/ 与工作树不一致：发现 ${result.problems.length} 项问题。\n${formatProblems(result.problems)}\n` +
-        '处理办法：重新构建（pnpm build）刷新构建指纹后再打包；产物被手改过则先删掉 out/ 重建。'
+      `\nout/ 或 resources/ 与工作树不一致：发现 ${problems.length} 项问题。\n${formatProblems(problems)}\n` +
+        '处理办法：重新构建（pnpm build）刷新构建指纹后再打包；产物或资源被手改过则先还原，或确认改动后重建。'
     );
     process.exit(1);
   }
-  console.log('\nOK：out/ 与当前工作树一致（构建指纹逐文件核对通过）。');
+  console.log('\nOK：out/ 与当前工作树一致（构建指纹逐文件核对通过；resources/ 资源清单亦一致）。');
   process.exit(0);
 }
 
@@ -334,6 +432,9 @@ function selftest() {
     'out/main/index.js': 'console.log("main");\n',
     'out/preload/browser-tab.js': 'console.log("preload");\n',
     'out/renderer/index.html': '<html></html>\n',
+    'resources/icon.ico': 'ICON',
+    'resources/mcp/host-server.mjs': 'export const host = 1;\n',
+    'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json': '{"name":"tesseract.js","version":"1.0.0"}\n',
   };
 
   fs.rmSync(base, { recursive: true, force: true });
@@ -434,6 +535,7 @@ function selftest() {
     const scriptPath = path.join(__dirname, 'out-consistency-check.cjs');
     const cleanRoot = makeTree('clean-repo', FIXTURE_FILES);
     for (const t of TARGETS) writeManifest(cleanRoot, t.name);
+    writeResourcesManifest(cleanRoot);
     const cleanRun = spawnSync(process.execPath, [scriptPath, '--root=' + cleanRoot], { encoding: 'utf8' });
     ok(cleanRun.status === 0, 'cli.clean_exit_0', 'status=' + cleanRun.status + ' stderr=' + String(cleanRun.stderr || '').slice(0, 200));
     ok(/OK/.test(String(cleanRun.stdout || '')), 'cli.clean_message', String(cleanRun.stdout || '').slice(0, 200));
@@ -460,6 +562,99 @@ function selftest() {
       encoding: 'utf8',
     });
     ok(writeBad.status === 2, 'cli.write_unknown_target_exit_2', 'status=' + writeBad.status);
+
+    // 15) E21：resources/ 独立清单（不塞进 SOURCE_INPUTS）
+    ok(RESOURCE_INPUTS.length === 1 && RESOURCE_INPUTS[0] === 'resources', 'resources.inputs_defined', JSON.stringify(RESOURCE_INPUTS));
+    ok(!SOURCE_INPUTS.includes('resources'), 'resources.not_in_source_inputs', JSON.stringify(SOURCE_INPUTS));
+
+    const resRoot = makeTree('res-repo', FIXTURE_FILES);
+    const rw = writeResourcesManifest(resRoot);
+    ok(rw.ok, 'resources.write_ok', '');
+    ok(fs.existsSync(manifestPath(resRoot, 'resources')), 'resources.manifest_exists', '');
+    const rm = readResourcesManifest(resRoot);
+    ok(!!rm && rm.kind === 'resources', 'resources.manifest_parsed', '');
+    ok(!!rm && /^[0-9a-f]{64}$/.test(rm.resources.fingerprint), 'resources.manifest_fingerprint', '');
+    ok(!!rm && Array.isArray(rm.resources.files) && rm.resources.files.length > 0, 'resources.manifest_files', '');
+    ok(
+      !!rm && rm.resources.files.some((f) => f.path === 'resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json'),
+      'resources.node_modules_included',
+      rm ? JSON.stringify(rm.resources.files.map((f) => f.path)) : ''
+    );
+    const rclean = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    ok(rclean.ok && rclean.problems.length === 0, 'resources.clean_ok', JSON.stringify(rclean.problems.map((p) => p.kind)));
+
+    fs.writeFileSync(path.join(resRoot, 'resources', 'mcp', 'host-server.mjs'), 'export const host = 2;\n', 'utf8');
+    const rdrift = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    ok(!rdrift.ok, 'resources.drift_not_ok', '');
+    const rdriftP = rdrift.problems.find((p) => p.kind === 'resources-drift' && p.target === 'resources');
+    ok(!!rdriftP, 'resources.drift_kind', JSON.stringify(rdrift.problems.map((p) => p.kind)));
+    ok(!!rdriftP && rdriftP.changed.includes('resources/mcp/host-server.mjs'), 'resources.drift_names_changed', rdriftP ? JSON.stringify(rdriftP.changed) : '');
+    fs.writeFileSync(
+      path.join(resRoot, 'resources', 'ecommerce', 'vendor', 'ocr', 'node', 'node_modules', 'tesseract.js', 'package.json'),
+      '{"name":"tesseract.js","version":"2.0.0"}\n',
+      'utf8'
+    );
+    const rnm = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    const rnmP = rnm.problems.find((p) => p.kind === 'resources-drift');
+    ok(
+      !!rnmP && rnmP.changed.includes('resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json'),
+      'resources.node_modules_drift_detected',
+      rnmP ? JSON.stringify(rnmP.changed) : ''
+    );
+    fs.writeFileSync(
+      path.join(resRoot, 'resources', 'ecommerce', 'vendor', 'ocr', 'node', 'node_modules', 'tesseract.js', 'package.json'),
+      FIXTURE_FILES['resources/ecommerce/vendor/ocr/node/node_modules/tesseract.js/package.json'],
+      'utf8'
+    );
+    fs.writeFileSync(path.join(resRoot, 'resources', 'mcp', 'host-server.mjs'), FIXTURE_FILES['resources/mcp/host-server.mjs'], 'utf8');
+
+    fs.writeFileSync(path.join(resRoot, 'resources', 'extra-probe.txt'), 'probe\n', 'utf8');
+    const radded = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    const raddedP = radded.problems.find((p) => p.kind === 'resources-drift');
+    ok(!!raddedP && raddedP.added.includes('resources/extra-probe.txt'), 'resources.drift_names_added', raddedP ? JSON.stringify(raddedP.added) : '');
+    fs.rmSync(path.join(resRoot, 'resources', 'extra-probe.txt'), { force: true });
+
+    fs.rmSync(path.join(resRoot, 'resources', 'icon.ico'), { force: true });
+    const rremoved = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    const rremovedP = rremoved.problems.find((p) => p.kind === 'resources-drift');
+    ok(!!rremovedP && rremovedP.removed.includes('resources/icon.ico'), 'resources.drift_names_removed', rremovedP ? JSON.stringify(rremovedP.removed) : '');
+    fs.writeFileSync(path.join(resRoot, 'resources', 'icon.ico'), FIXTURE_FILES['resources/icon.ico'], 'utf8');
+
+    fs.rmSync(manifestPath(resRoot, 'resources'), { force: true });
+    const rmissing = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    ok(
+      !!rmissing.problems.find((p) => p.kind === 'resources-manifest-missing' && p.target === 'resources'),
+      'resources.manifest_missing_kind',
+      JSON.stringify(rmissing.problems.map((p) => p.kind))
+    );
+    fs.writeFileSync(manifestPath(resRoot, 'resources'), '{ broken json', 'utf8');
+    const rbroken = runResourceConsistencyCheck({ root: resRoot, quiet: true });
+    ok(
+      !!rbroken.problems.find((p) => p.kind === 'resources-manifest-missing'),
+      'resources.broken_treated_as_missing',
+      JSON.stringify(rbroken.problems.map((p) => p.kind))
+    );
+
+    // CLI：--write --target=resources + 默认检查覆盖 resources
+    const rWriteCli = spawnSync(process.execPath, [scriptPath, '--root=' + resRoot, '--write', '--target=resources'], {
+      encoding: 'utf8',
+    });
+    ok(
+      rWriteCli.status === 0,
+      'resources.cli_write_exit_0',
+      'status=' + rWriteCli.status + ' stderr=' + String(rWriteCli.stderr || '').slice(0, 200)
+    );
+    for (const t of TARGETS) writeManifest(resRoot, t.name);
+    const rCliClean = spawnSync(process.execPath, [scriptPath, '--root=' + resRoot], { encoding: 'utf8' });
+    ok(
+      rCliClean.status === 0,
+      'resources.cli_clean_exit_0',
+      'status=' + rCliClean.status + ' stderr=' + String(rCliClean.stderr || '').slice(0, 200)
+    );
+    fs.writeFileSync(path.join(resRoot, 'resources', 'mcp', 'host-server.mjs'), 'export const host = 3;\n', 'utf8');
+    const rCliDirty = spawnSync(process.execPath, [scriptPath, '--root=' + resRoot], { encoding: 'utf8' });
+    ok(rCliDirty.status === 1, 'resources.cli_drift_exit_1', 'status=' + rCliDirty.status);
+    ok(/resources-drift/.test(String(rCliDirty.stderr || '')), 'resources.cli_drift_named', String(rCliDirty.stderr || '').slice(0, 200));
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
@@ -474,12 +669,17 @@ module.exports = {
   SOURCE_INPUTS,
   TARGETS,
   MANIFEST_DIR,
+  RESOURCE_INPUTS,
+  RESOURCE_MANIFEST_NAME,
   computeTreeFingerprint,
   writeManifest,
   readManifest,
+  writeResourcesManifest,
+  readResourcesManifest,
   manifestPath,
   diffFileLists,
   runOutConsistencyCheck,
+  runResourceConsistencyCheck,
   formatProblems,
 };
 

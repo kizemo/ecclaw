@@ -1528,3 +1528,21 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 实弹证据（靶子全为自造夹具 / 临时改动，逐个还原并用 sha256 验证）：① 改 `src/ui-prefs.ts` ⇒ **exit 1**、三 target 全 `source-drift` 并点名该文件、还原后 sha256 回到 `5D9023910940…`；② 改 `out/main/index.js` ⇒ **exit 1**、`artifact-drift` 点名该文件、还原后 sha256 一致；③ 把 `.ecclaw-fingerprint/main.json` 改名移开 ⇒ **exit 1**、`manifest-missing`、改名回来后复原确认；④ 全部复位后复检 ⇒ **exit 0**；⑤ 出包实弹（改 `out/main/index.js` 后跑 `node tools/build-win-package.cjs`）⇒ **exit 1** + `[artifact-drift] main` 点名 + **staging 未被触碰**（前后同 **45,391 文件** / 最新 mtime 同为 `2026-12-24T04:31:57.3954026Z`）⇒ 拦在 staging 重建之前、零副作用。
 - 口径备注：`resources/` **不进**源码指纹（它由 `electron-builder.yml` 直接打包、不参与产物生成 ⇒ 进指纹会造「改资源即报未重建但重建也不变」的假漂移源）；该缺口在本轮报告 §八 第 ③ 条与 §九 第 1 条已登记为下一棒候选。
 
+## 五十、E21 resources/ 一致性接管：独立资源清单 + 出包 fail-closed 拦截（2026-12-24，普通会话）
+
+> 写集：`tools/out-consistency-check.cjs`（资源清单 API + CLI 扩展 + 自测 34 → 55）· `electron.vite.config.ts`（main target `closeBundle` 追加写 resources 清单）· `tools/build-win-package.cjs`（第 0.6 步 fail-closed 拦截）· `tools/ecommerce-selftest.cjs`（E21 断言块 13 条 + 自测阈值 55）· 本文件（§五十）· `docs/ecommerce-integration/ec-21-resources-consistency-guard.md`（**新增**）· `README.md`（§5.234 + L269 索引行）· `task.md`（第二百四十二阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**。
+
+| 自测 / 门禁 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `node tools/ecommerce-selftest.cjs` | 1507 / 0（WARN 3） | **1520 / 0**（WARN 3） | **+13** | E21 resources 一致性接管。13 条断言 = 工具存在 + 资源清单 API（`runResourceConsistencyCheck` / `writeResourcesManifest`）+ `RESOURCE_INPUTS` 定义 + `resources` 不在 `SOURCE_INPUTS`（防假漂移源）+ 新工具自测 exit 0 + 自测摘要可解析 + 自测 `FAIL=0` + 自测断言数 ≥ 55 + 出包脚本存在 + **出包脚本调用 `runResourceConsistencyCheck({ root: repoRoot })`**（接线防拆）+ **出包脚本含 `if (!resCheck.ok)` … `process.exit(1)` fail-closed**（接线防拆）+ 构建配置存在 + **main 的 `closeBundle` 写 `resources` 清单**（接线防拆） |
+| `node tools/out-consistency-check.cjs --selftest`（E20 新工具，本轮扩展） | 34 / 0 | **55 / 0** | **+21** | 资源清单写入/读回/结构/指纹/文件清单 · node_modules 纳入 · 一致⇒过 · 改 `mcp/host-server.mjs`⇒`resources-drift` 点名 · 改 vendored `node_modules/.../package.json`⇒点名 · 加探针⇒点名新增 · 删 `icon.ico`⇒点名少了 · 清单缺失⇒`resources-manifest-missing` · 坏 JSON⇒当缺失 · CLI `--write --target=resources` exit 0 · 默认检查含 resources（干净 exit 0 / 漂移 exit 1 且点名） |
+| `node tools/run-gui-suites-selftest.cjs` | 219 / 0 | **219 / 0** | 0 | 本环未改跑批器与任何 GUI 套件 |
+| 宿主 MCP 工具数 | 27 | **27** | 0 | 零 IPC / 零契约改动（本环实测 `resources/mcp/host-server.mjs` 工具声明计数 = 27，该文件一字未动） |
+| C46 §一 全表其余项（capture / ps-decode / fixture-guard / regress-diff / relay-chain-guard / relay-wiring-check / typecheck / build / 9223 / 台账 doctor） | 见 §一 | 恒等 | 0 | 本环未触及这些文件与端口 |
+
+- 新增断言计数来源：`node tools/out-consistency-check.cjs --selftest` 实测 **55 / 0**；`node tools/ecommerce-selftest.cjs` 实测 **1520 / 0**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）。
+- 本环**未新增 GUI 套件** ⇒ L1 套件数基线（112）不变；**未跑全量 L1**（未改任何 GUI 套件，未改共享契约 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts` ⇒ 未达 L1 触发条件）。
+- **刻意不做「实仓一致性」断言**：干净克隆里无 `out/` 也无 `.ecclaw-fingerprint/`，直接断言会假红 ⇒ 由「工具自测 55 条」+「出包实弹拦截」覆盖，不写进电商族门禁。
+- 实弹证据（靶子为自造探针 `resources/__e21_probe.txt`，已回收站删除并复检 exit 0）：① 探针存在 ⇒ `node tools/out-consistency-check.cjs` **exit 1**、`[resources-drift] resources` 点名「新增文件：resources/__e21_probe.txt」（343 文件）；② 改名移开 `.ecclaw-fingerprint/resources.json` ⇒ **exit 1**、`resources-manifest-missing`，改名回来后复原；③ 探针存在态跑 `node tools/build-win-package.cjs` ⇒ **exit 1** + 「出包前资源一致性检查未通过：发现 1 项问题，已中止打包。」+ `[resources-drift] resources`，**staging 未被触碰**（前后同 **45,391 文件** / 最新 mtime 同为 `2026-12-24T04:32:56.3899067Z`）⇒ 拦在 staging 重建之前、零副作用。
+- 口径备注：`resources/` 走**独立资源清单** `.ecclaw-fingerprint/resources.json`（73,605 B；资源指纹 `9eddbe0533d8c891…`，**342 文件** / 47.5 MB）——不进 `SOURCE_INPUTS`（避免假漂移源）· 只由构建插件在 main `closeBundle` 追加写入（无手动刷新模式；缺失/坏 JSON 一律当违规）· 插件 fail-open / 出包检查 fail-closed（第 0.6 步）。**本轮自捉漏检**：初版复用共用 `SKIP_DIRS` 把 `node_modules` 跳掉，清单只收到 **146 / 342** 文件（漏掉 `resources/ecommerce/vendor/ocr/node/node_modules/**` = tesseract.js 运行时，而 `electron-builder.yml` 显式 include 且出包验收 `mustHave` 逐项核对）⇒ 改为 `RESOURCE_SKIP_DIRS = new Set(['.git'])`（`walkTree` / `computeTreeFingerprint` 增加可选 `skipDirs` 参数，源码/产物指纹行为不变）并补 2 条回归断言（node_modules 纳入 + 漂移点名）⇒ 自测 53 → 55，实仓清单收到 342 文件。
+

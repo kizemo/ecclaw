@@ -20,14 +20,19 @@ function buildFingerprintPlugin() {
     },
     closeBundle() {
       const tool = resolve(repoDir, 'tools', 'out-consistency-check.cjs')
-      const r = spawnSync(process.execPath, [tool, '--write', `--target=${target}`], {
-        cwd: repoDir,
-        encoding: 'utf8',
-      })
-      if (r.status !== 0) {
-        console.warn(
-          `[ecclaw-build-fingerprint] 写构建指纹清单失败（不影响本次构建）：${String(r.stderr || r.stdout || '').slice(0, 300)}`
-        )
+      // E21：main 构建结束时顺带写一份独立的 resources/ 清单（资源不参与构建、由 electron-builder 直接打包；
+      // 独立清单避免把资源塞进源码指纹成假漂移源）。
+      const targets = target === 'main' ? [target, 'resources'] : [target]
+      for (const t of targets) {
+        const r = spawnSync(process.execPath, [tool, '--write', `--target=${t}`], {
+          cwd: repoDir,
+          encoding: 'utf8',
+        })
+        if (r.status !== 0) {
+          console.warn(
+            `[ecclaw-build-fingerprint] 写指纹清单失败（${t}，不影响本次构建）：${String(r.stderr || r.stdout || '').slice(0, 300)}`
+          )
+        }
       }
     }
   }

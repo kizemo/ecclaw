@@ -23,7 +23,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runPrePackageCheck } = require('./pre-package-check.cjs');
-const { runOutConsistencyCheck } = require('./out-consistency-check.cjs');
+const { runOutConsistencyCheck, runResourceConsistencyCheck } = require('./out-consistency-check.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
 const packRoot = process.env.ECCLAW_PACK_ROOT || path.join(repoRoot, 'release');
@@ -107,6 +107,19 @@ if (!outCheck.ok) {
     `\n出包前一致性检查未通过：发现 ${outCheck.problems.length} 项问题，已中止打包。\n` +
       outCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
       '\n处理办法：重新构建（pnpm build）刷新构建指纹后再打包；产物被手改过则先删掉 out/ 重建。'
+  );
+  process.exit(1);
+}
+
+// 0.6) E21：resources/ 一致性 —— 资源不参与构建，由 electron-builder 直接打进安装包；
+//      构建时指纹插件另写独立资源清单 .ecclaw-fingerprint/resources.json，这里逐文件核对，
+//      不一致即拦下（拦在 staging 重建之前，零副作用）。
+const resCheck = runResourceConsistencyCheck({ root: repoRoot });
+if (!resCheck.ok) {
+  console.error(
+    `\n出包前资源一致性检查未通过：发现 ${resCheck.problems.length} 项问题，已中止打包。\n` +
+      resCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
+      '\n处理办法：重新构建（pnpm build）刷新资源清单后再打包；资源被手改过则先还原，或确认改动后重建。'
   );
   process.exit(1);
 }

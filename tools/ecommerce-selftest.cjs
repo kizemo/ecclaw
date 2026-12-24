@@ -1542,6 +1542,62 @@ for (const [dst, srcRel] of Object.entries({
     }
   };
 
+  // ---------- E21：resources/ 一致性接管（独立资源清单 + 出包 fail-closed） ----------
+  // 背景：resources/ 由 electron-builder.yml 直接打包、不参与 electron-vite 构建 ⇒ E20 的 out/ 闸门
+  // 管不到它。E21 给 resources/ 立独立清单 .ecclaw-fingerprint/resources.json（不塞进 SOURCE_INPUTS，
+  // 避免「改资源即报未重建但重建也不变」的假漂移源），出包前逐文件核对，不一致即拦。
+  const runE21 = () => {
+    const e21Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    ok(fs.existsSync(e21Script), 'e21.script.exists', e21Script);
+    let e21Mod = null;
+    try {
+      e21Mod = require(e21Script);
+    } catch (e) {
+      e21Mod = null;
+    }
+    ok(
+      !!e21Mod && typeof e21Mod.runResourceConsistencyCheck === 'function' && typeof e21Mod.writeResourcesManifest === 'function',
+      'e21.resources_api',
+      '缺少资源清单 API（runResourceConsistencyCheck / writeResourcesManifest）'
+    );
+    ok(
+      !!e21Mod && Array.isArray(e21Mod.RESOURCE_INPUTS) && e21Mod.RESOURCE_INPUTS.length === 1 && e21Mod.RESOURCE_INPUTS[0] === 'resources',
+      'e21.resource_inputs_defined',
+      JSON.stringify(e21Mod ? e21Mod.RESOURCE_INPUTS : null)
+    );
+    ok(
+      !!e21Mod && Array.isArray(e21Mod.SOURCE_INPUTS) && !e21Mod.SOURCE_INPUTS.includes('resources'),
+      'e21.resources_not_in_source_inputs',
+      'resources 不得塞进 SOURCE_INPUTS（假漂移源）'
+    );
+    const e21Self = spawnSync(process.execPath, [e21Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(e21Self.status === 0, 'e21.selftest.exit_0', 'status=' + e21Self.status + ' stderr=' + String(e21Self.stderr || '').slice(0, 300));
+    const e21Out = String(e21Self.stdout || '');
+    const e21M = e21Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e21M, 'e21.selftest.summary', e21Out.slice(-200));
+    if (e21M) {
+      ok(Number(e21M[2]) === 0, 'e21.selftest.failed_0', 'FAIL=' + e21M[2]);
+      ok(Number(e21M[1]) >= 55, 'e21.selftest.checks', 'PASS=' + e21M[1]);
+    }
+    const e21Pack = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e21Pack), 'e21.pack_script.exists', e21Pack)) {
+      const e21Src = fs.readFileSync(e21Pack, 'utf8');
+      ok(/runResourceConsistencyCheck\(\{ root: repoRoot \}\)/.test(e21Src), 'e21.pack_uses_resource_check', '出包脚本未调用 runResourceConsistencyCheck');
+      ok(/if \(!resCheck\.ok\)[\s\S]{0,400}?process\.exit\(1\)/.test(e21Src), 'e21.pack_fail_closed', '出包脚本未见资源一致性 fail-closed 拦截');
+    }
+    const e21Vite = path.join(ROOT, 'electron.vite.config.ts');
+    if (ok(fs.existsSync(e21Vite), 'e21.vite_config.exists', e21Vite)) {
+      const e21ViteSrc = fs.readFileSync(e21Vite, 'utf8');
+      ok(/closeBundle[\s\S]{0,900}?['"]resources['"]/.test(e21ViteSrc), 'e21.vite_writes_resources_manifest', '构建插件未写 resources 独立清单');
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1550,7 +1606,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(runE21).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });
