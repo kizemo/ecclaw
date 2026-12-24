@@ -1463,6 +1463,39 @@ for (const [dst, srcRel] of Object.entries({
     ok(e10Hits === 0, 'e10.no_forbidden_names', String(e10Hits));
   };
 
+  // ---------- E19：出包前自检（残留检查工具 + 出包接线） ----------
+  // 背景：E18 取证坐实 `electron/shared/*.js`（tsc side-emit 残留）曾被主仓构建当真源吃进去
+  // （out/main/index.js 比干净克隆多 4,007 B）⇒ E19 装上机器闸门：出包前有残留就拦下。
+  const runE19 = () => {
+    const e19Script = path.join(ROOT, 'tools', 'pre-package-check.cjs');
+    ok(fs.existsSync(e19Script), 'e19.script.exists', e19Script);
+    const e19Self = spawnSync(process.execPath, [e19Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(e19Self.status === 0, 'e19.selftest.exit_0', 'status=' + e19Self.status + ' stderr=' + String(e19Self.stderr || '').slice(0, 300));
+    const e19Out = String(e19Self.stdout || '');
+    const e19M = e19Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e19M, 'e19.selftest.summary', e19Out.slice(-200));
+    if (e19M) {
+      ok(Number(e19M[2]) === 0, 'e19.selftest.failed_0', 'FAIL=' + e19M[2]);
+      ok(Number(e19M[1]) >= 21, 'e19.selftest.checks', 'PASS=' + e19M[1]);
+    }
+    // 实检当前仓库：源码目录必须零残留（E18 事故已清，此断言是防复发闸门）
+    const e19Repo = spawnSync(process.execPath, [e19Script], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+    ok(e19Repo.status === 0, 'e19.repo_check_exit_0', 'status=' + e19Repo.status + ' stdout=' + String(e19Repo.stdout || '').slice(0, 300));
+    // 出包接线：build-win-package.cjs 必须调用本自检并 fail-closed 拦下打包
+    const e19Pack = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e19Pack), 'e19.pack_script.exists', e19Pack)) {
+      const e19Src = fs.readFileSync(e19Pack, 'utf8');
+      ok(/require\('\.\/pre-package-check\.cjs'\)/.test(e19Src), 'e19.pack_wired_require', 'build-win-package.cjs 未 require pre-package-check.cjs');
+      ok(/if \(!prePack\.ok\)[\s\S]{0,400}?process\.exit\(1\)/.test(e19Src), 'e19.pack_fail_closed', '出包脚本未见 fail-closed 拦截');
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1471,7 +1504,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });

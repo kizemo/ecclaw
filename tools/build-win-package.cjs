@@ -22,6 +22,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { runPrePackageCheck } = require('./pre-package-check.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
 const packRoot = process.env.ECCLAW_PACK_ROOT || path.join(repoRoot, 'release');
@@ -80,6 +81,18 @@ function resolveLocalElectron() {
   const dist = path.join(repoRoot, 'node_modules', 'electron', 'dist');
   if (fs.existsSync(path.join(dist, 'electron.exe'))) return dist;
   return null;
+}
+
+// 0) E19：出包前自检 —— 源码目录若有 side-emit 残留（.js 遮蔽 .ts），一律拦下不许打包。
+//    背景：E18 取证坐实 `electron/shared/*.js` 残留曾被主仓构建当真源吃进去
+//    （out/main/index.js 比干净克隆多 4,007 B）⇒ 「出包前确认无残留」必须由机器拦，不能只靠纪律。
+const prePack = runPrePackageCheck({ root: repoRoot });
+if (!prePack.ok) {
+  console.error(
+    `\n出包前自检未通过：源码目录存在 ${prePack.violations.length} 个残留文件，已中止打包。\n` +
+      '处理办法：确认确属编译残留后删除（可由同名 .ts 逐字节再生），再重跑 `pnpm dist`。'
+  );
+  process.exit(1);
 }
 
 // 1) 前置：构建产物必须是最新的

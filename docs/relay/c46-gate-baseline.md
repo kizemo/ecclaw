@@ -1493,3 +1493,19 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 ### 入库回执（E14 · 2026-12-24）
 
 **已入库（`b7ad43f`）/ 未 push**：用户点名「**5 个文件入库，暂不推送**」后已提交 commit **`b7ad43f`**（`b7ad43fc2fa539098076277cda26a437b629b23a`），message `feat(ecommerce): E14 机器级安装分支闭合（NSIS 向导「为所有用户安装」真点击取证）`，**5 files changed, 505 insertions(+), 1 deletion(-)**（新增 2 文件：`docs/ecommerce-integration/ec-14-report.md` · `docs/ecommerce-integration/ec-14-commit-manifest.md`）；入库用 `git add -- <5 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 5 个文件全 **i/lf**；**`origin/main` ahead 6 / behind 0 ⇒ 未 push**（用户点名「暂不推送」）。⇒ 上文「待入库面」为**入库前**状态，以本回执为准；`ec-14-commit-manifest.md` 的字节 / sha 指纹对应**工作区盘上文件**（`README.md` 工作区 CRLF、入库后索引内 LF ⇒ blob 字节与清单不同，核对以 `git show --stat` 为准）。 **（本回执 commit 提交后 `origin/main` = ahead 7 / behind 0，仍未 push。）**
+
+## 四十八、E19 出包前自检闸门：源码目录 side-emit 残留 fail-closed 拦截（2026-12-24，普通会话）
+
+> 写集：`tools/pre-package-check.cjs`（**新增**）· `tools/build-win-package.cjs`（第 0 步 fail-closed 拦截）· `tools/ecommerce-selftest.cjs`（E19 断言块 9 条 + 收尾链接入）· `package.json`（新增 script `check:prepackage`）· 本文件 · `docs/ecommerce-integration/ec-19-pre-package-residue-guard.md`（**新增**）· `README.md`（§5.232）· `task.md`（第二百四十阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**。
+
+| 自测 / 门禁 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `node tools/ecommerce-selftest.cjs` | 1486 / 0（WARN 3） | **1495 / 0**（WARN 3） | **+9** | E19 出包前自检闸门。9 条断言 = 工具存在 + 自测 exit 0 + 自测摘要可解析 + 自测 `FAIL=0` + 自测断言数 ≥ 21 + **实检本仓库零残留** + 出包脚本存在 + **出包脚本已 require 自检模块**（接线防拆）+ **出包脚本含 `if (!prePack.ok)` … `process.exit(1)` 形态的 fail-closed**（接线防拆） |
+| `node tools/pre-package-check.cjs --selftest`（**新工具**） | —— | **21 / 0** | **+21** | E19 新增自测：干净树零违规 · E18 两个残留名逐一命中 · 规则 A（共享契约目录）独立生效（无同名 `.ts` 也算违规）· 规则 B（`src/` shadowing）命中 · 不误报普通 `.js` 与 `.mjs` · 证据字段齐（bytes / sha256 / mtime）· 扫描确定性 · CLI 脏树 exit 1 / 干净 exit 0 / **根目录不存在 exit 2**（不是 0，避免漏检被当通过） |
+| `node tools/run-gui-suites-selftest.cjs` | 219 / 0 | **219 / 0** | 0 | 本环未改跑批器与任何 GUI 套件 |
+| 宿主 MCP 工具数 | 27 | **27** | 0 | 零 IPC / 零契约改动（本环实测 `resources/mcp/host-server.mjs` 工具声明计数 = 27） |
+| C46 §一 全表其余项（capture / ps-decode / fixture-guard / regress-diff / relay-chain-guard / relay-wiring-check / typecheck / build / 9223 / 台账 doctor） | 见 §一 | 恒等 | 0 | 本环未触及这些文件与端口 |
+
+- 新增断言计数来源：`node tools/pre-package-check.cjs --selftest` 实测 **21 / 0**；`node tools/ecommerce-selftest.cjs` 实测 **1495 / 0**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）。
+- 本环**未新增 GUI 套件** ⇒ L1 套件数基线（112）不变；**未跑全量 L1**（未改任何 GUI 套件，未改共享契约 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts` ⇒ 未达 L1 触发条件）。
+- 实弹证据：自造夹具 `electron/shared/__e19_probe_residue.js`（42 B / sha256 `0a2fbc50ca6a5693…`）⇒ `node tools/build-win-package.cjs` **exit 1** + 残留点名 + 中止提示（拦在第 0 步，零副作用）；夹具已可恢复删除，仓内 `electron/shared` `--ignored -uall` 0 行。
