@@ -266,7 +266,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（截至 §5.227） | §5.x 各小节，§5.227 为最新（E14：机器级安装分支闭合 —— NSIS 向导「为所有用户安装」真点击取证，落点 `C:\Program Files\ecclaw` + HKLM `/allusers` + 全用户开始菜单与公共桌面快捷方式，装后功能与用户级逐项等值）；§5.226 为 E13（干净克隆 → 自足构建 → 全新安装，闭合「入库后干净克隆 → 全新安装」缺口）；§5.225 为 E12（装机链路闭环 —— 安装件跑电商族套件 + 静默卸载 + 交互式安装 + 重装复验）；§5.224 为 E11（安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
+| 逐阶段交付流水（截至 §5.228） | §5.x 各小节，§5.228 为最新（E15：`.gitattributes` 收敛（`* text=auto eol=lf`）影响面报告 —— 先出统计再决定、不动配置；双克隆对照实测首次全新检出 1,394 个文件字节变、净减 256,669 B，索引零 blob 变化，活断言零破（会陈旧的 20 条指纹全在文档台账、无门禁读取）；）；§5.227 为 E14（机器级安装分支闭合 —— NSIS 向导「为所有用户安装」真点击取证，落点 `C:\Program Files\ecclaw` + HKLM `/allusers` + 全用户开始菜单与公共桌面快捷方式，装后功能与用户级逐项等值）；§5.226 为 E13（干净克隆 → 自足构建 → 全新安装，闭合「入库后干净克隆 → 全新安装」缺口）；§5.225 为 E12（装机链路闭环 —— 安装件跑电商族套件 + 静默卸载 + 交互式安装 + 重装复验）；§5.224 为 E11（安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -7267,6 +7267,21 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **诚实清单**：① 界面验收仍是 **DOM 断言**，未做逐像素肉眼观感验收；② **L1 全量 122 套未在安装件上重跑**（本轮只对齐电商族 8 套）；③ **NSIS 出包字节不可复现**（复用 E13 包，本轮未重新出包）；④ **「从 `origin` 克隆」仍未验证**（push 未获授权）；⑤ **开 UAC 的机器上的机器级安装体验未验**（本机 `EnableLUA=0`，没有提权弹窗这条路径）；⑥ **多用户共用场景未验**（本轮只验证「所有用户」的落点与登记项，不验证第二个账号的运行期行为）；⑦ **旧报告「D 盘落点」记载未改正文**（只在本节与新报告更正）；⑧ **未入库 / 未 push**；⑨ 本轮**零源码改动** —— `src/**` / `electron/**` / `resources/**` / `tools/**` / `package.json` / `pnpm-lock.yaml` / `electron-builder.yml` 全未动，宿主 MCP 工具数恒 **27**。
 - **交付物**：`docs/ecommerce-integration/ec-14-report.md` · `docs/ecommerce-integration/ec-14-commit-manifest.md` · `README.md`（本节） · `docs/relay/c46-gate-baseline.md` §四十七 · `task.md` 第二百三十五阶段；交接 `handoff-ecclaw-ecommerce-e14-2026-12-24.md`（仓库根，gitignored 不入库）。
 - **入库回执（2026-12-24）**：用户点名「**5 个文件入库，暂不推送**」后已提交 commit **`b7ad43f`**（`b7ad43fc2fa539098076277cda26a437b629b23a`），message `feat(ecommerce): E14 机器级安装分支闭合（NSIS 向导「为所有用户安装」真点击取证）`，**5 files changed, 505 insertions(+), 1 deletion(-)**（新增 2 文件：`docs/ecommerce-integration/ec-14-report.md` · `docs/ecommerce-integration/ec-14-commit-manifest.md`）；入库用 `git add -- <5 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 5 个文件全 **i/lf**；**`origin/main` ahead 6 / behind 0 ⇒ 未 push**（push 未获授权）。清单的字节 / sha 指纹对应**工作区盘上文件**（`README.md` 工作区 CRLF、入库后索引内 LF），核对以 `git show --stat` 为准。 **（本回执 commit 提交后 `origin/main` = ahead 7 / behind 0，仍未 push。）**
+
+## 5.228 电商工具箱 E15：`.gitattributes` 收敛影响面报告（只出统计，不动配置）（2026-12-24）
+
+> 本轮是**顺延批次 E15**：**不新增产品功能**（`src/**` / `electron/**` / `resources/**` / `tools/**` / `package.json` / `pnpm-lock.yaml` / `electron-builder.yml` 零改动、零新增 npm 依赖、宿主 MCP 工具数恒 **27**），只把 E13 登记的「克隆字节 ≠ 仓内字节」那条（根因：系统级 `core.autocrlf=true` + 仓库 `.gitattributes` 只钉 `*.ps1`）**算清楚**：双克隆对照实测影响面，**不动任何配置文件**，交用户裁决。探针只写 `C:\Temp\ecclaw-verify\`、**未入库 / 未 push**（未获授权）。
+
+- **结论一（索引不动）**：索引里 `i/crlf=0`、`i/mixed=0`（`git ls-files --eol`）⇒ 收敛**不改任何已入库的 blob**，不改历史、不产生假 diff（两个对照克隆的 `git status` 都是 0 行）。
+- **结论二（活断言零破）**：全仓 **721** 个硬编码 64-hex 指纹逐个映射回「它所指的文件」后 —— **53** 个在两种检出下同字节、**267** 个是 **LF 基**（与主仓工作区**当前逐字节相符**）、**20** 个是 **CRLF 基**（收敛后会陈旧）。这 **20 条全部落在文档台账与第三方来源登记表**（16 个 relay 台账历史指纹 + 4 个 OCR 第三方件指纹），`tools/` 对 `PROVENANCE` / `ledger-moved` **零引用** ⇒ **没有任何门禁读它们** ⇒ 不阻断。
+- **结论三（顺手修掉一个今天就有的隐患）**：那 267 条 LF 基声明在主仓是绿的，但**今天新建的克隆里是红的**（新克隆按系统 `autocrlf=true` 检出成 CRLF，字节与声明不符）—— 这正是 E13 那条「克隆 ≠ 仓内」的可复算成因；收敛后克隆与工作区逐字节一致 ⇒ 隐患消失。
+- **代价**：主仓工作区自身 **83** 个文件（77 CRLF + 6 mixed）需重新检出，CR 字节合计 **27,090 B**；全仓首次全新检出 **1,394** 个文件字节变、**净减 256,669 B**。
+- **敏感面已核**：受控 `.cmd` / `.bat` / `.sh` / `.node` / `.exe` / `.dll` **各 0 个**；`.ps1` **11 个且已全部是 LF**（受现有规则保护，收敛不碰）；`tools/` 对行尾策略 **零依赖**（`gitattributes` / `autocrlf` / `eol=lf` / `core.eol` / `ls-files --eol` 全零命中）；构建产物 `out/` 与行尾基本无关；`after-pack-trim` 会裁掉那 4 个第三方件里的 3 个 ⇒ 其变化**不影响安装包**。
+- **推荐（交用户裁决，本轮不执行）**：① 批准收敛（`.gitattributes` 加 `* text=auto eol=lf`）；② 批准 `.npmrc` 入库（仓内无 `.npmrc`、用户级仅设 registry、`package.json` 无 `packageManager` ⇒ 干净克隆装依赖不再依赖用户机器配置）；③ 两项**分两次提交**，回滚互不牵连；④ 20 条陈旧指纹按「追改」或「记为历史批次记录」二选一。
+- **四项待裁决的事实依据已备齐**（详见 `docs/ecommerce-integration/ec-15-gitattributes-impact-report.md` §六）：push（`origin/main` **ahead 7 / behind 0**，用户上轮点名暂不推送）· 收敛与 `.npmrc`（技术上低风险，代价见上）· E11/E12/E13 旧报告「D 盘落点」勘误（精确行号已定位，E14 实测落点为 `C:\Program Files\ecclaw`）· 开 UAC（系统级变更且需重启，会污染 E14 取证基线 ⇒ 不建议）。
+- **诚实清单**：① 本轮**未改任何配置文件**，只出统计；② **未跑任何门禁套件**（零源码改动，不触发 L1 全量）；③ **未重新出包**（收敛后产物字节会变这一条未实测，NSIS 出包本含时间戳不可复现）；④ **「收敛后新克隆里 `ecommerce-selftest` 会绿」是比对推出来的、不是实跑出来的**，执行时应实跑确认；⑤ `docs/relay/c46-gate-baseline.md` **本轮未加节**（零新增断言 / 零新增套件 ⇒ 按铁律 23 无登记义务）；⑥ **未读别的项目的交接卡**，结论只写进本仓库 `docs/`。
+- **交付物**：`docs/ecommerce-integration/ec-15-gitattributes-impact-report.md` · `README.md`（本节 + 索引行）· `task.md` 第二百三十六阶段；交接 `handoff-ecclaw-ecommerce-e15-2026-12-24.md`（仓库根，gitignored 不入库）；接力 prompt 会话内直出，不落盘。
+
 
 ## 6. 技能与文件库
 
