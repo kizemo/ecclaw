@@ -1427,6 +1427,6 @@ E11 §十一第 2 项 / E12 §九① 的最后一个真实缺口 —— **「入
 
 ### 入库回执（E13 · 2026-12-24）
 
-**当前状态：未入库 / 未 push。** 待用户按 `docs/ecommerce-integration/ec-13-commit-manifest.md` 的**逐文件精确路径**点名后，再执行 `git add -- <精确路径>` + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0）→ commit。**禁 `git add -A` / `git add .`**。**待入库面 = 5 个文件 / 5 条路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`）；`handoff-*.md` gitignored 不入库。
+**已入库（`a4c938e`）/ 未 push**：用户点名「**5 个全部入库，暂不推送**」后已提交 commit **`a4c938e`**（`a4c938e55ad2327bd081f3e75019cb4be93acb47`），message `feat(ecommerce): E13 入站链路闭合（干净克隆 → 自足构建 → 全新安装）`，**5 files changed, 644 insertions(+), 1 deletion(-)**（新增 2 文件：`docs/ecommerce-integration/ec-13-report.md` · `docs/ecommerce-integration/ec-13-commit-manifest.md`）；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 5 个文件全 **i/lf**；**`origin/main` ahead 4 / behind 0 ⇒ 未 push**（push 未获授权）。入库用 `git add -- <5 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名。**待入库面 = 5 个文件 / 5 条路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`）**已全部入库**；`handoff-*.md` gitignored 不入库。⇒ 上文「未入库 / 未 push」为**入库前**状态，以本回执为准；`ec-13-commit-manifest.md` 的字节 / sha 指纹对应本 commit 的内容（回执仅追加文档段落，清单不改），核对以 `git show --stat` 为准。 **（本回执 commit 提交后 `origin/main` = ahead 5 / behind 0，仍未 push。）**
 
-`origin/main` 仍 **ahead 3 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1`），**push 未获授权**。
+`origin/main` 仍 **ahead 4 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1` · **E13 `a4c938e`**），**push 未获授权**（用户点名「暂不推送」）。 **（本回执 commit 提交后 `origin/main` = ahead 5 / behind 0，仍未 push。）**
