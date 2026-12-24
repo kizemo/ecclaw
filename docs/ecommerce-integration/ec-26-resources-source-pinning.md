@@ -187,7 +187,7 @@ OK：resources/ 顶层 8 个条目全部被 electron-builder files 显式裁决�
 
 交接 `handoff-ecclaw-ecommerce-e26-2026-12-25.md`（仓库根，gitignored **不入库**）；接力 prompt 会话内直出，**不落盘**。
 
-**入库回执**：（待回填）
+**入库回执**：本轮 3 个 commit —— `0291cd6` 配置 / 工具 / 报告入库（5 文件：`electron-builder.yml` · `tools/out-consistency-check.cjs` · `tools/build-win-package.cjs` · `tools/ecommerce-selftest.cjs` · 本报告）· `713cd1b` 台账（3 文件：`README.md` · `docs/relay/c46-gate-baseline.md` · `task.md`）· 本回执（hash 回填，3 文件）；`origin/main` **ahead 44 / behind 0，仍未 push**。
 
 ---
 
