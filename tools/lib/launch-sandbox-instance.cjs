@@ -217,6 +217,10 @@ function launchSandboxInstance(opts) {
   // 不传 opts.env 时 env 为 undefined ⇒ 子进程继承父环境（行为与从前逐字不变）。
   const envOverride = opts.env && typeof opts.env === 'object' ? { ...process.env, ...opts.env } : undefined
 
+  // E12：可选的「外部 app exe」（opts.exePath 或环境变量 ECCLAW_APP_EXE）
+  // —— 让同一套仓内 GUI 套件改跑在**安装件**上（装好的机器 vs 仓库侧 两条证据对齐）。
+  // 不传 ⇒ 参数列表与从前逐字一致（仍起仓内 electron.exe），默认行为零变化。
+  const exePath = opts.exePath || process.env.ECCLAW_APP_EXE || ''
   const args = [
     '-ExecutionPolicy',
     'Bypass',
@@ -227,6 +231,7 @@ function launchSandboxInstance(opts) {
     downloadsDir,
     userDataDir
   ]
+  if (exePath) args.push(exePath)
   // 端口上可能有上一轮没杀干净的实例 → 先按端口清掉（只杀带这个调试端口的进程树）
   const preclean = stopSandboxPort(port)
   // C56 · 环 2：**预清失败不许静默**。

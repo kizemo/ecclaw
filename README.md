@@ -266,7 +266,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（截至 §5.224） | §5.x 各小节，§5.224 为最新（E11：安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
+| 逐阶段交付流水（截至 §5.225） | §5.x 各小节，§5.225 为最新（E12：装机链路闭环 —— 安装件跑电商族套件 + 静默卸载 + 交互式安装 + 重装复验）；§5.224 为 E11（安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -7218,6 +7218,20 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **入库清单（①）**：`docs/ecommerce-integration/ec-11-commit-manifest.md` 已落盘 —— `git status --porcelain -uall -z`（零通配符）逐行列出**每个**待入库文件（状态 / 路径 / 字节 / sha256 前 16 位），分 **7 批**。执行口径：按清单**精确路径**逐个 `git add -- <路径…>`，**禁** `git add -A` / `git add .` / 目录级点名；**push 需另行授权**。
 - **诚实清单**：① **静默安装未建开始菜单 / 桌面快捷方式**（NSIS 结束页在 `/S` 下跳过）—— 交互式安装才是完整形态；② 界面验收是 **DOM 断言**，未做逐像素肉眼观感验收；③ 未用安装件跑 L1 全量套件；⑤ 瘦身的 4 个文件仍在仓库，将来启用渲染层 OCR 必须改回 include 并重打包（护栏会主动让打包失败）；⑥ ffmpeg.wasm 仍未落盘（E8 已批准、待真实视频合成路径触发）；⑦ 未 commit / 未 push；⑧ 本轮我自己写错的探针期望（把并不存在的 `ecommerce-creative` 技能包列进必备清单）已更正 —— 仓库 / 免安装目录 / 安装树三处一致地只有 **7** 个 `ecommerce-*` 技能包；⑨ `/S` 静默安装会提权，UAC 开启的机器上需人工批准。
 - **交付物**：`docs/ecommerce-integration/ec-11-report.md` · `docs/ecommerce-integration/ec-11-commit-manifest.md` · `electron-builder.yml` · `tools/build-win-package.cjs` · `README.md`（本节） · `docs/relay/c46-gate-baseline.md` §四十四 · `task.md` 第二百三十二阶段；交接 `handoff-ecclaw-ecommerce-e11-2026-12-24.md`（gitignored 不入库）。
+
+## 5.225 电商工具箱 E12：装机链路闭环（安装件跑套件 + 静默卸载 + 交互式安装 + 重装复验）（2026-12-24）
+
+> 本轮是**顺延批次 E12**：**不新增产品功能**（`src/**` / `electron/**` / `resources/**` 零改动），只把 E11 报告 §八「未验证」里剩下的 4 项装机链路缺口逐项闭合。零新增 npm 依赖、零新增 MCP server（宿主 MCP 工具数仍 **27**）、GUI 全程在**私有虚拟桌面**跑（不抢前台）、探针只写 `C:\Temp\ecclaw-verify\`、**未 commit / 未 push**（待逐文件点名）。
+
+- **工具改动（2 个文件 / 共 16 行新增）**：`tools/start-sandbox-electron.ps1` 5,857 B `6DC75F1DE38C88AD`（新增**可选第 5 参** `$exeOverride` 外部 app exe：给了就用它启动并把 cwd 切到该 exe 所在目录，**不给 ⇒ 行为与从前逐字不变**）；`tools/lib/launch-sandbox-instance.cjs` 21,901 B `E46C562A8A66B523`（新增 `opts.exePath || process.env.ECCLAW_APP_EXE`，非空时追加为 PS1 第 5 参）。**套件源码一行未动** ⇒ 仓库侧 / 安装件侧跑的是同一份套件代码，两条证据可比。
+- **证据一（安装件跑电商族 GUI 套件）**：同一批 8 套（phase193–200）连跑两轮，**只差一个环境变量**（RUN A 仓内不设 `ECCLAW_APP_EXE` / RUN B 设 `D:\Program Files\ecclaw\ecclaw.exe`）⇒ **两轮各 329 PASS / 0 FAIL / 0 SKIP**，逐套数字**完全相同**（44 / 34 / 56 / 57 / 63 / 21 / 34 / 20）；健康度两轮全 0（零断言 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0）⇒ 0 个套件有红；跑批器终值 **`EC12_GUI_DONE repo=0 installed=0`**。
+- **证据二（静默卸载）**：安装树 **26,378 文件 / 794,003,153 B → 0 文件 / 0 字节 / 目录不存在**；HKLM 卸载项 `792bbb91-13be-5072-9302-8df1c073129b`（`ecclaw 0.2.0`）**被移除**（HKLM / HKCU 两侧都无）；**`%APPDATA%\ecclaw` 46,073 文件 / 5,425,631,218 B 卸载前后逐项相同 ⇒ 用户数据未被误删**。
+- **证据三（交互式安装）**：私有虚拟桌面驱动真实 MUI 向导（**不带 `/S`**）⇒ `SETUP_EXIT=0` · 驱动 `DRIVER_EXIT=0`（104.3 s，clicks=3 / ticks=1）；结束页「安装完成」/「安装程序已成功地运行完成。」/「ecclaw 已安装在你的系统。」+「完成(&F)」按钮**被取证**；落 `C:\Users\Duanyi\AppData\Local\Programs\ecclaw`（**用户级**）= 26,378 文件 / 794,003,153 B；**开始菜单快捷方式**（2,319 B）与**桌面快捷方式 `D:\Users\Duanyi\Desktop\ecclaw.lnk`**（2,223 B）**两处都建出来了**；卸载登记项转 **HKCU**（`/currentuser`）。⇒ **E11「静默安装未建快捷方式」的口径更正为「`/S` 跳过 MUI 结束页，不是安装器缺陷」**。
+- **证据四（重装后二次证据）**：安装树校验 **`ok:true`**（`missing: []` · `leaked: []` · 7 个 `ecommerce-*` 技能包齐）+ **安装件引擎实跑 OCR 识别「空调密封圈」`exact:true` / conf 61**（与 E5 仓库侧、E8 包内、E11 机器级**四方一致**）+ **7 页签 CDP 冒烟 23/23 全绿**（`distinct=7/7`）。
+- **门禁**：`node tools/ecommerce-selftest.cjs` ⇒ **PASS=1486 FAIL=0 WARN=3**（WARN 3 为 E1 既有 `prompts:*reconstructed_diff`）· `node tools/run-gui-suites-selftest.cjs` ⇒ **PASS 219 / FAIL 0** ⇒ 与 E8–E11 基线**逐项等值**。本轮零 TS / 零 `src/` / 零 `electron/` 改动，故未重跑 `tsc` / build / L1 全量（沿用 E8 收官基线）。
+- **入库清单**：`docs/ecommerce-integration/ec-12-commit-manifest.md` 已落盘（逐行 状态⇥路径⇥字节⇥sha256 前 16 位 + **Δ vs E11** 差分）。**待入库面 = 6 个文件**（`tools/` 2 + `docs/` 2 + `README.md` + `task.md`），**完整入库面 = 7 条路径 = 这 6 条 + 清单文件自身** —— **E11 其实已 commit**（`d1d25b2`，482 文件 / 7 批），只是**未 push**（`origin/main` ahead 1），故「几百个文件待点名」的旧口径**已过期**。执行口径：按清单**精确路径**逐个 `git add -- <路径…>`，**禁** `git add -A` / `git add .` / 目录级点名；**push 需另行授权**。
+- **诚实清单**：① **「干净克隆 → 全新安装」链路本轮做不了**（前提是入库）；② 界面验收仍是 **DOM 断言**，未做逐像素肉眼观感验收；③ 交互式安装本轮走**用户级**分支，「为所有用户安装」的机器级行为未取证（两条路径载荷已证逐字节一致）；④ searchpush 面板长度由 E11 的 854 变 720（其余 6 个逐项相同，23 项断言仍全绿）；⑤ L1 全量 122 套未重跑，本轮只对齐电商族 8 套；⑥ `tools/start-sandbox-electron.ps1` 既有 BOM + 既有中文注释（历史遗留），本轮新增行是纯 ASCII；⑦ **未 commit / 未 push**；⑧ 清 `ECCLAW_APP_EXE` 要**置空字符串**，不要用 `Remove-Item Env:`（被本机硬安全策略拦截）。
+- **交付物**：`docs/ecommerce-integration/ec-12-report.md` · `docs/ecommerce-integration/ec-12-commit-manifest.md` · `tools/start-sandbox-electron.ps1` · `tools/lib/launch-sandbox-instance.cjs` · `README.md`（本节） · `docs/relay/c46-gate-baseline.md` §四十五 · `task.md` 第二百三十三阶段；交接 `handoff-ecclaw-ecommerce-e12-2026-12-24.md`（gitignored 不入库）。
 
 ## 6. 技能与文件库
 

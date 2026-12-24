@@ -28,8 +28,19 @@ if ($dlDir) { $env:ECCLAW_DOWNLOADS_DIR = $dlDir }
 $env:ECCLAW_SANDBOX = if ($env:ECCLAW_SANDBOX) { $env:ECCLAW_SANDBOX } else { '1' }
 # optional 4th arg: isolated --user-data-dir (probe runs; avoids touching the real profile)
 $userData = if ($args.Count -ge 4) { $args[3] } else { '' }
+# E12: optional 5th arg = external app exe (e.g. the INSTALLED build under Program Files).
+# When given, launch that exe instead of the repo electron; cwd = the exe's own folder.
+# Purpose: run the repo GUI suites against the installed package, so the
+# "installed machine" evidence and the "repo side" evidence can be compared.
+# Not given => behaviour is byte-identical to before (repo electron.exe).
+$exeOverride = if ($args.Count -ge 5) { $args[4] } else { '' }
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'node_modules\electron\dist\electron.exe'
+if ($exeOverride) {
+  if (-not (Test-Path -LiteralPath $exeOverride)) { throw "exe override not found: $exeOverride" }
+  $exe = $exeOverride
+  $root = Split-Path -Parent $exeOverride
+}
 if (-not (Test-Path $exe)) { throw "找不到 electron.exe：$exe（先 npm install）" }
 
 $src = @'
