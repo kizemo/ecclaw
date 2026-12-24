@@ -266,7 +266,7 @@ pnpm typecheck    # tsc 类型检查
 | 内核是怎么被拉起来的 | [§7 内核接缝](#7-内核接缝) |
 | 项目做到哪一步了 | [§8 当前状态与第二阶段候选](#8-当前状态与第二阶段候选) |
 | 完整技术架构与目录 | [§1 架构](#1-架构) / [§2 目录结构](#2-目录结构) |
-| 逐阶段交付流水（截至 §5.228） | §5.x 各小节，§5.228 为最新（E15：`.gitattributes` 收敛（`* text=auto eol=lf`）影响面报告 —— 先出统计再决定、不动配置；双克隆对照实测首次全新检出 1,394 个文件字节变、净减 256,669 B，索引零 blob 变化，活断言零破（会陈旧的 20 条指纹全在文档台账、无门禁读取）；）；§5.227 为 E14（机器级安装分支闭合 —— NSIS 向导「为所有用户安装」真点击取证，落点 `C:\Program Files\ecclaw` + HKLM `/allusers` + 全用户开始菜单与公共桌面快捷方式，装后功能与用户级逐项等值）；§5.226 为 E13（干净克隆 → 自足构建 → 全新安装，闭合「入库后干净克隆 → 全新安装」缺口）；§5.225 为 E12（装机链路闭环 —— 安装件跑电商族套件 + 静默卸载 + 交互式安装 + 重装复验）；§5.224 为 E11（安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
+| 逐阶段交付流水（截至 §5.229） | §5.x 各小节，§5.229 为最新（E16：`.gitattributes` 收敛为仓级 LF 单一规范 —— 收敛后 `w/crlf` / `w/mixed` 归零、1,735 个受跟踪文件在干净克隆里与主仓逐字节一致（E13「克隆字节 ≠ 仓内字节」修掉）、索引零 blob 变化；`.npmrc` 入库；20 条 CRLF 基指纹保留登记不追改；E11/E12/E13 旧报告「D 盘落点」勘误；）；§5.228 为 E15（`.gitattributes` 收敛（`* text=auto eol=lf`）影响面报告 —— 先出统计再决定、不动配置；双克隆对照实测首次全新检出 1,394 个文件字节变、净减 256,669 B，索引零 blob 变化，活断言零破（会陈旧的 20 条指纹全在文档台账、无门禁读取）；）；§5.227 为 E14（机器级安装分支闭合 —— NSIS 向导「为所有用户安装」真点击取证，落点 `C:\Program Files\ecclaw` + HKLM `/allusers` + 全用户开始菜单与公共桌面快捷方式，装后功能与用户级逐项等值）；§5.226 为 E13（干净克隆 → 自足构建 → 全新安装，闭合「入库后干净克隆 → 全新安装」缺口）；§5.225 为 E12（装机链路闭环 —— 安装件跑电商族套件 + 静默卸载 + 交互式安装 + 重装复验）；§5.224 为 E11（安装包瘦身 + 真机装机验收 + 逐文件入库清单）；§5.223 为 E5–E10 交付汇总索引 + E8 收官；§5.222 为电商工具箱 E5 创作工作流；§5.217 为电商整合计划（E0–E8）并入记录 |
 
 ### 0.9 打包与发布说明（给要自己出包的人）
 
@@ -7281,6 +7281,23 @@ MCP 恒 27、零新依赖、未跑真站 phase3s/phase3q（红线：不碰淘宝
 - **四项待裁决的事实依据已备齐**（详见 `docs/ecommerce-integration/ec-15-gitattributes-impact-report.md` §六）：push（`origin/main` **ahead 7 / behind 0**，用户上轮点名暂不推送）· 收敛与 `.npmrc`（技术上低风险，代价见上）· E11/E12/E13 旧报告「D 盘落点」勘误（精确行号已定位，E14 实测落点为 `C:\Program Files\ecclaw`）· 开 UAC（系统级变更且需重启，会污染 E14 取证基线 ⇒ 不建议）。
 - **诚实清单**：① 本轮**未改任何配置文件**，只出统计；② **未跑任何门禁套件**（零源码改动，不触发 L1 全量）；③ **未重新出包**（收敛后产物字节会变这一条未实测，NSIS 出包本含时间戳不可复现）；④ **「收敛后新克隆里 `ecommerce-selftest` 会绿」是比对推出来的、不是实跑出来的**，执行时应实跑确认；⑤ `docs/relay/c46-gate-baseline.md` **本轮未加节**（零新增断言 / 零新增套件 ⇒ 按铁律 23 无登记义务）；⑥ **未读别的项目的交接卡**，结论只写进本仓库 `docs/`。
 - **交付物**：`docs/ecommerce-integration/ec-15-gitattributes-impact-report.md` · `README.md`（本节 + 索引行）· `task.md` 第二百三十六阶段；交接 `handoff-ecclaw-ecommerce-e15-2026-12-24.md`（仓库根，gitignored 不入库）；接力 prompt 会话内直出，不落盘。
+
+## 5.229 电商工具箱 E16：`.gitattributes` 收敛为仓级 LF 单一规范 + `.npmrc` 入库 + 20 条指纹保留登记 + 旧报告勘误（2026-12-24）
+
+> 本轮是**顺延批次 E16**：执行 E15 §六/§七的推荐方案。**不新增产品功能**（`src/**` / `electron/**` / `tools/**` / `package.json` / `pnpm-lock.yaml` / `electron-builder.yml` 零改动、零新增 npm 依赖、宿主 MCP 工具数恒 **27**），只动**配置面与文档面**。
+
+- **结论一（行尾收敛已执行）**：`.gitattributes` 收敛为两条规则（**顺序即语义**）—— `* text=auto eol=lf` 在前 · `*.ps1 text eol=lf` 在后（gitattributes 同一属性**最后匹配者胜**，故 `.ps1` 保持显式 `text eol=lf`；**这与 E15 §七第 2 步原文方向相反，本轮按实际语义纠正并已在 E16 报告 §3.1 登记**）。收敛后主仓 `git ls-files --eol` = `lf/lf 1,421` · `-text/-text 262` · `none/none 52`，**`w/crlf = 0`、`w/mixed = 0`**（收敛前 `w/lf 1,335` / `w/crlf 77` / `w/mixed 6`）；受跟踪文件 **1,735** 个、总字节 **68,055,923 B**。
+- **结论二（克隆 = 仓内，字节级）**：干净克隆 `C:\Temp\ecclaw-verify\e16-clone` 的 `status` **0 行**、`ls-files --eol` 同上分布；**全部 1,735 个受跟踪文件逐文件 sha256 比对：missing 0 · mismatched 0 · 字节差 0**（含 13 个 CJK 文件名，须 `git -c core.quotepath=false ls-files` 才取得到真实路径）⇒ **E13 记的「克隆字节 ≠ 仓内字节」被真正修掉**。
+- **结论三（索引零 blob 变化）**：收敛前后 `i/crlf = 0`、`i/mixed = 0` 不变，收敛后 staged diff **0 行** ⇒ **提交历史里的 blob 一字未改**，不产生 rebase 噪音、不改历史。
+- **结论四（E15 预估 vs 实收对清）**：预估 **83** 文件 / CR **27,090 B**；**实收 82 文件 / CR 19,141 B**；差额 **7,949 B** = `README.md`（它在 E15 收尾改 §5.228 时已被整体改写为 LF）。
+- **结论五（20 条 CRLF 基指纹：保留登记、不追改）**：**16 条** relay 台账历史指纹 → 新建 `docs/relay/e16-eol-normalization-note.md`（16 条逐条清单 + 复算口径 + 边界声明）；**4 条** OCR 第三方件指纹 → `PROVENANCE.json` 追加顶层 `eolNormalization` 块（`files[]` 原值 / `fileCount=206` / `totalBytes=46,341,166` **保持上游口径不变**）+ `resources/ecommerce/ATTRIBUTION.md` §4.1 加一行指向；**未改写任何一处指纹原值**。上游真值已用 `npm pack wasm-feature-detect@1.2.11` tarball 逐字节核验 —— **上游本身就是 CRLF**（`LICENSE` 上游 11,542 B → 仓内 LF 11,341 B / −201；`README.md` −87；`README.md.ejs` −79；`package.json` −35）⇒ 追改等于伪造「未篡改上游」凭证。
+- **结论六（活断言零破）**：`tools/ecommerce-selftest.cjs` 的 `e5.vendor.sha256` 只钉 5 个 OCR 文件，**不含**这 4 个；`tools/` 对 `PROVENANCE` / `ledger-moved` **零引用** ⇒ 收敛不会让门禁变红。
+- **结论七（旧报告勘误：每份加一行、原正文一字未改）**：`ec-11-report.md`（L66 / L72 / L158 / L166 / L181 / L197 六处断言落点；L82 / L102 为原始日志摘录，保留不改）· `ec-12-report.md`（L80 / L165 / L282 / L301）· `ec-13-report.md`（L481）。勘误依据 = E14 实测 `ProgramFiles` / `ProgramFilesDir` / `ProgramW6432` 全指向 `C:\Program Files`，且 `C:\Program Files` 与 `D:\Program Files` 均为真实目录**非 junction** ⇒ 真实机器级落点 = **`C:\Program Files\ecclaw`**。
+- **结论八（`.npmrc` 入库）**：新增 `.npmrc`（`registry=https://registry.npmmirror.com`）⇒ 干净克隆装依赖不再依赖用户机器配置（E13 实测克隆 `reused 0 / downloaded 439` 即依赖 registry 可达）。
+- **门禁全绿**：`npx electron-vite build` **exit 0**（`out/` main 1,032,269 B · preload 26,153 B · renderer index.html 718 B，18:27:23 重建）· `npm run typecheck` **exit 0** · `node tools/ecommerce-selftest.cjs` **PASS=1486 / FAIL=0 / WARN=3**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）· `node tools/run-gui-suites-selftest.cjs` **PASS 219 / FAIL 0** · **L1 全量 122 套 __E16_L1__**（本轮属「自愿加跑」，非铁律强制触发条件）。
+- **入库**：本轮已提交 **4 个** commit —— `5380c41`（E15 文档入库）· `ff1e844`（`.npmrc` 入库）· `99a118e`（`.gitattributes` 收敛）· `a9560e1`（指纹注记 + 旧报告勘误）；本节 + E16 报告 + task.md 为第 5 个（docs）commit，hash 回执见 `task.md` 第二百三十七阶段。
+- **诚实清单**：① **未 push** —— `origin/main` 仍 **ahead 11 / behind 0**（push 属「对外发布」类不可逆动作，无授权不做）；② 收敛后**未重新出包、未做真机安装验收**（NSIS 出包含时间戳不可复现）；③ **开 UAC 机器上的机器级安装体验仍未验**（本机 `EnableLUA=0`；系统级变更 + 需重启 + 会污染 E14 取证基线 ⇒ 不动）；④ `eolNormalization` 是 `PROVENANCE.json` **新增的顶层字段**（schema 名仍是 `ECCLAW_VENDOR_OCR_PROVENANCE_V1`），当前**无门禁读取该文件**故不破坏断言，将来若引入严格 schema 校验器需纳入 schema 变更流程；⑤ 收敛实现**不能用 `git checkout-index -f`**（新属性下 git 判定 CRLF≡LF 而跳过重写，且 stat 缓存陈旧会误报 82 个 ` M`），实际用「就地 CRLF→LF 归一 + `git add` 刷新 stat 缓存」；⑥ `docs/relay/c46-gate-baseline.md` **本轮未加节**（零新增断言 / 零新增套件 ⇒ 按铁律 23 无登记义务）；⑦ **未读别的项目的交接卡**，结论只写进本仓库 `docs/`。
+- **交付物**：`docs/ecommerce-integration/ec-16-gitattributes-convergence-report.md` · `docs/relay/e16-eol-normalization-note.md` · `.gitattributes` · `.npmrc` · `resources/ecommerce/vendor/ocr/PROVENANCE.json` · `resources/ecommerce/ATTRIBUTION.md` · `docs/ecommerce-integration/ec-11-report.md` · `ec-12-report.md` · `ec-13-report.md` · `README.md`（本节 + 索引行）· `task.md` 第二百三十七阶段；交接 `handoff-ecclaw-ecommerce-e16-2026-12-24.md`（仓库根，gitignored 不入库）；接力 prompt 会话内直出，不落盘。
 
 
 ## 6. 技能与文件库
