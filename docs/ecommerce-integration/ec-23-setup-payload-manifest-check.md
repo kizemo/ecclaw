@@ -126,7 +126,7 @@ E22 的 `runPackConsistencyCheck` 核对的是 `release/dist/win-unpacked/resour
 
 交接 `handoff-ecclaw-ecommerce-e23-2026-12-25.md`（仓库根，gitignored **不入库**）；接力 prompt 会话内直出，**不落盘**。
 
-**入库回执**：@@RECEIPT@@
+**入库回执**：本轮 3 个 commit —— `ab39fe4` 闸门与报告入库（5 文件）· `b70020d` 台账（2 文件）· 本回执（hash 回填，3 文件）；`origin/main` **ahead 35 / behind 0，仍未 push**。
 
 ---
 
