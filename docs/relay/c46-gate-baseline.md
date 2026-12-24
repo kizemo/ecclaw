@@ -1430,3 +1430,62 @@ E11 §十一第 2 项 / E12 §九① 的最后一个真实缺口 —— **「入
 **已入库（`a4c938e`）/ 未 push**：用户点名「**5 个全部入库，暂不推送**」后已提交 commit **`a4c938e`**（`a4c938e55ad2327bd081f3e75019cb4be93acb47`），message `feat(ecommerce): E13 入站链路闭合（干净克隆 → 自足构建 → 全新安装）`，**5 files changed, 644 insertions(+), 1 deletion(-)**（新增 2 文件：`docs/ecommerce-integration/ec-13-report.md` · `docs/ecommerce-integration/ec-13-commit-manifest.md`）；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 5 个文件全 **i/lf**；**`origin/main` ahead 4 / behind 0 ⇒ 未 push**（push 未获授权）。入库用 `git add -- <5 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名。**待入库面 = 5 个文件 / 5 条路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`）**已全部入库**；`handoff-*.md` gitignored 不入库。⇒ 上文「未入库 / 未 push」为**入库前**状态，以本回执为准；`ec-13-commit-manifest.md` 的字节 / sha 指纹对应本 commit 的内容（回执仅追加文档段落，清单不改），核对以 `git show --stat` 为准。 **（本回执 commit 提交后 `origin/main` = ahead 5 / behind 0，仍未 push。）**
 
 `origin/main` 仍 **ahead 4 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1` · **E13 `a4c938e`**），**push 未获授权**（用户点名「暂不推送」）。 **（本回执 commit 提交后 `origin/main` = ahead 5 / behind 0，仍未 push。）**
+
+---
+
+## 四十七、E14 顺延批次：机器级安装分支闭合（NSIS 向导「为所有用户安装」）（2026-12-24，普通会话）
+
+### 结论
+
+E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一个真实装机缺口 —— **机器级安装分支（NSIS 向导「为所有用户安装」）** —— 本批次以可复算的证据链闭合。**零产品代码改动**（`src/**` / `electron/**` / `resources/**` / `tools/**` / `package.json` / `pnpm-lock.yaml` / `electron-builder.yml` 全未动）、零新增 npm 依赖、宿主 MCP 工具数恒 **27**。GUI 全程在**私有虚拟桌面**跑（不抢用户前台），探针只写 `C:\Temp\ecclaw-verify\`。**未入库 / 未 push**。
+
+### 数字基线（盘上回读）
+
+| 项 | 值 |
+|---|---|
+| 根因 | NSIS 安装选项页两颗 radio：`id=1201`「为使用这台电脑的任何人安装（所有用户）」/ `id=1202`「仅为我安装」，`type=9`（`BS_AUTORADIOBUTTON` 真值） |
+| 旧驱动缺陷 | E12 驱动把该常量误写为 `5` 且只按 style 位匹配 ⇒ radio 永不被选中 ⇒ E11 / E12 / E13 一直默认装成「仅为我」 |
+| 新驱动口径 | 按「页 + 控件类型 + ID」识别 + `BM_CLICK` 真点击 + `BM_GETCHECK` 回读 |
+| radio 硬证据 | `MODE_CLICK all-users id=1201 before=0 after=1 cur_before=1 cur_after=0` · `MODE_SELECTED=all-users` |
+| 安装链 | `CHAIN_EXIT=0` · `INSTALL_CHAIN_ELAPSED=128s` · `DRIVER_EXIT=0` elapsed 121.6s · clicks 3 / ticks 1 / modeClicks 1 / modeSelected True |
+| 结束页取证 | 「正在完成 ecclaw 安装向导」·「ecclaw 已安装在你的系统。单击 [完成(F)] 关闭此向导。」·「完成(&F)」· 复选框「运行 ecclaw(&R)」默认勾选 |
+| 机器级落点 | `C:\Program Files\ecclaw` = **26,378 文件 / 794,035,375 B** · `ecclaw.exe` 249,788,928 B · `Uninstall ecclaw.exe` 177,980 B |
+| HKLM 卸载项 | `HKLM:\…\Uninstall\792bbb91-13be-5072-9302-8df1c073129b` · `UninstallString "C:\Program Files\ecclaw\Uninstall ecclaw.exe" /allusers` |
+| HKCU / HKLM32 卸载项 | 均无（用户级登记项消失） |
+| 全用户快捷方式 | `C:\ProgramData\…\Start Menu\Programs\ecclaw.lnk` = True（1,873 B）· `C:\Users\Public\Desktop\ecclaw.lnk` = True（1,861 B） |
+| 用户级两处快捷方式 | 均 False |
+| 装后校验 | `ok:true` · `missing: []` · `leaked: []` · ecommerce 252 / 39,032,556 B · ocrVendor 194 / 38,306,417 B · ocrRuntime 187 / 36,513,134 B · 7 个 `ecommerce-*` 技能包齐 |
+| OCR 六方一致 | 「空调密封圈」`exact:true` conf 61（E5 仓库 / E8 包内 / E11 机器级 / E12 用户级 / E13 克隆装后 / **E14 机器级装后**） |
+| GUI 冒烟 | **25/25**（23 项 UI 断言 + 2 项环境断言）· `distinct=7/7` · 面板长 `[514,434,695,862,720,492,296]` |
+| 电商族 8 套（机器级安装件） | **329 PASS / 0 FAIL / 0 SKIP**（44/34/56/**57**/63/21/34/20；phase196 首跑直出 57/0，无 flake） |
+| 门禁 | ecommerce-selftest **1486/0**（WARN 3 = E1 既有）· gui-selftest **219/0** |
+| 用户环境复原 | `RESTORE exit=0` · 机器级树 ABSENT · HKLM / HKLM32 空 · HKCU `/currentuser` 恢复 · 用户级树 26,378 文件 / 794,035,375 B · 复原后 `ok:true` + OCR conf 61 |
+| 旧报告记载更正 | 实测落点为 `C:\Program Files\ecclaw` —— **不是** E11 / E12 / E13 写的 `D:\Program Files\ecclaw` |
+
+### 关键裁决
+
+1. **不复用 E12 旧驱动，另写 E14 专用驱动**：根因已坐实（`BS_AUTORADIOBUTTON` 真值 9 被误定义为 5 + 只按 style 位匹配），属**测试装置缺陷**必须修。
+2. **用 `BM_CLICK` 真点击，不用 `BM_SETCHECK`**：只有真点击才触发 NSIS 的选中切换与兄弟单选钮互斥；`BM_GETCHECK` 回读前后值作硬证据。
+3. **提权证据不自己造**：本轮会话令牌已是 High（`whoami /groups` ⇒ `Mandatory Label\High Mandatory Level Label S-1-16-12288`）且系统级 `EnableLUA=0` ⇒ 不弹 UAC；驱动自己写的 `SETUP_INTEGRITY` / `SESSION_INTEGRITY` 被编码搞坏（落盘成 U+1D53 / U+2D31…）⇒ **该两字段不作数**，改用 `whoami` + HKLM 写入 + `C:\Program Files` 落点三条硬证据。
+4. **先卸载用户级再装机器级，且卸载 / 安装严格串行**：否则两套安装树与两套登记项并存，机器级分支无法干净取证（E13 首轮并发已让安装器停在「正在安装」页 6 分钟零推进）。
+5. **按「页 + 控件类型 + ID」识别控件**：NSIS 各页复用控件 ID（安装选项页 1201 / 1202 是 radio，结束页 1201 / 1202 是 Static 文本）。
+6. **结束页「运行 ecclaw」默认勾选** ⇒ 装完自起 **5 个**进程（路径全为 `C:\Program Files\ecclaw\ecclaw.exe`）⇒ 验证前必须先全部收掉，否则单实例锁干扰冒烟 / 跑批。
+7. **旧报告的「D 盘落点」记载不改正文**：只在本批次新报告 §五更正并登记，避免无授权地改历史批次记录。
+8. **复用 E13 出包、不重新出包**：避免把「NSIS 出包字节不可复现」这条未验证项搅进本轮。
+9. **收尾必须复原用户环境**：机器级装完即卸、装回用户级并复核（机器级树 ABSENT / HKLM 空 / HKCU `/currentuser` 恢复 / 用户级两处快捷方式恢复 / 用户数据 46,075 文件 5,421,757,128 B 未被误删 / 复原后 `ok:true` + OCR conf 61）。
+
+### 本轮工具坑（新增）
+
+1. **`Start-Process -ArgumentList` 不给含空格路径加引号 ⇒ 参数被切开** —— `C:\Program Files\ecclaw` 被切成 `C:\Program` ⇒ 16 个关键文件「全缺」假红；`ec11-*.mjs` 本身无 bug，**坏在调用方**（须手工嵌 `"`：`'"' + $path + '"'`）。
+2. **C# 返回的 UTF-16 字符串在 PS 写出时被双重编码** —— `SETUP_INTEGRITY` / `SESSION_INTEGRITY` 落盘成 U+1D53 / U+2D31… 不可读 ⇒ 提权证据不要自己造，改用 `whoami /groups`。
+3. **NSIS 各页复用控件 ID** —— 只按 ID 匹配会误伤结束页的 Static 文本（1201 / 1202）⇒ 必须叠「页 + 控件类型」。
+4. **安装器结束页「运行 ecclaw」默认勾选** ⇒ 装完自起 5 进程，须先全部收掉再验证。
+5. **`Set-Location` 后写文件被本机硬安全策略拦** ⇒ 跑仓内脚本一律用 `Start-Process -WorkingDirectory`。
+
+### 本轮交付物
+
+`docs/ecommerce-integration/ec-14-report.md`（**新**）· `docs/ecommerce-integration/ec-14-commit-manifest.md`（**新**）· `README.md`（§5.227 + L269 索引行）· `docs/relay/c46-gate-baseline.md`（§四十七）· `task.md`（第二百三十五阶段）；交接 `handoff-ecclaw-ecommerce-e14-2026-12-24.md`（仓库根，gitignored 不入库）。**本轮未入库 / 未 push**（未获授权）。
+
+### 待入库面（E14 · 2026-12-24）
+
+**5 个文件 / 5 条精确路径**（报告 · 清单自身 · `docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`），逐行指纹见 `docs/ecommerce-integration/ec-14-commit-manifest.md`。执行口径：按清单**精确路径**逐个 `git add -- <路径…>`，**禁** `git add -A` / `git add .` / 目录级点名；**commit 须用户逐文件点名，push 需另行授权**。`origin/main` 仍 **ahead 5 / behind 0**（E11 `d1d25b2` · E12 `31275fe` · E12 回执 `63555d1` · E13 `a4c938e` · E13 回执 `57c49e5`）⇒ **未 push**。
