@@ -16,7 +16,8 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "dist": "electron-vite build && node tools/build-win-package.cjs",
-    "check:prepackage": "node tools/pre-package-check.cjs"
+    "check:prepackage": "node tools/pre-package-check.cjs",
+    "check:outconsistency": "node tools/out-consistency-check.cjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

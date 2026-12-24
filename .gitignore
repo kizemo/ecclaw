@@ -7,6 +7,9 @@ dist/
 release/
 *.tsbuildinfo
 
+# E20：构建指纹清单（源码指纹 + 产物指纹，随 out/ 一起刷新；不入库）
+.ecclaw-fingerprint/
+
 # 日志与临时文件
 *.log
 npm-debug.log*

@@ -23,6 +23,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runPrePackageCheck } = require('./pre-package-check.cjs');
+const { runOutConsistencyCheck } = require('./out-consistency-check.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
 const packRoot = process.env.ECCLAW_PACK_ROOT || path.join(repoRoot, 'release');
@@ -95,6 +96,20 @@ if (!prePack.ok) {
   process.exit(1);
 }
 
+// 0.5) E20：out/ 与工作树一致性 —— 产物必须由当前源码构建出来，否则拦下不许打包。
+//      背景：E18 结论的「后一半」—— 过去只断言 out/ 里那几个文件存在，不校验新鲜度，
+//      于是「源码改了却没重新构建」会把陈旧产物静默打进安装包。
+//      构建指纹清单（源码指纹 + 产物指纹）由 electron.vite.config.ts 的指纹插件在每个 target
+//      构建结束时写入 .ecclaw-fingerprint/；这里逐文件核对，不一致即 fail-closed。
+const outCheck = runOutConsistencyCheck({ root: repoRoot });
+if (!outCheck.ok) {
+  console.error(
+    `\n出包前一致性检查未通过：发现 ${outCheck.problems.length} 项问题，已中止打包。\n` +
+      outCheck.problems.map((p) => `  - [${p.kind}] ${p.target}：${p.message}`).join('\n') +
+      '\n处理办法：重新构建（pnpm build）刷新构建指纹后再打包；产物被手改过则先删掉 out/ 重建。'
+  );
+  process.exit(1);
+}
 // 1) 前置：构建产物必须是最新的
 assertFile(path.join(repoRoot, 'out', 'main', 'index.js'), '先跑 `pnpm build`（或 `pnpm dist`）');
 assertFile(path.join(repoRoot, 'out', 'renderer', 'cert-warning.html'));

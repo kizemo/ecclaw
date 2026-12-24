@@ -1,0 +1,494 @@
+#!/usr/bin/env node
+// out/ 与工作树一致性检查（E20 新增）。
+//
+// 为什么要有它（E18 结论的「后一半」）：
+//   E19 拦住了「源码目录有 side-emit 残留」；剩下的一半是「出包用的 out/ 是不是当前源码构建出来的」。
+//   `tools/build-win-package.cjs` 过去只断言 out/ 里那几个文件**存在**，不校验**新鲜度**
+//   ⇒ 工作树改了源码却没重新构建时，打出来的包是旧产物，机器却看不出来。
+//   E18 用「主仓重建 vs 干净克隆重建」证明过产物确实会不同（out/main/index.js 多 4,007 B），
+//   但那是人工取证流程；本轮把它变成**机器闸门**。
+//
+// 机制（fail-closed）：
+//   构建期：electron.vite.config.ts 里的指纹插件在每个 target 构建结束后跑本脚本 `--write --target=<name>`，
+//           落盘 `.ecclaw-fingerprint/<target>.json`：
+//             source   —— 构建输入（src/ electron/ + 构建配置）的逐文件 sha256 与总指纹
+//             artifact —— 该 target 产物目录（out/main 等）的逐文件 sha256 与总指纹
+//   出包期：本脚本把「当前工作树」与「清单」逐文件比对：
+//             源码变了没重建 ⇒ source 指纹不符   ⇒ 拦
+//             产物被手改/被换 ⇒ artifact 指纹不符 ⇒ 拦
+//             清单缺失（out/ 不是当前构建流程产出）⇒ 拦
+//   指纹算法与本文件自身都进 source 指纹 ⇒ 改了算法必须重建，不存在「新旧算法混用」的假绿。
+//
+// 成本（实测，见 docs/ecommerce-integration/ec-20-out-consistency-guard.md）：
+//   src 42ms + electron 40ms + out 28ms ≈ 0.11 s/次（对比「干净克隆 + 全量重建」= 分钟级）。
+//
+// 用法：
+//   node tools/out-consistency-check.cjs                          # 检查当前仓库；不一致即 exit 1
+//   node tools/out-consistency-check.cjs --root=<dir>             # 检查任意目录
+//   node tools/out-consistency-check.cjs --write --target=main    # 构建插件调用：写清单
+//   node tools/out-consistency-check.cjs --selftest               # 自测（夹具在 C:/Temp/ecclaw-verify）
+//
+// 退出码：0 = 一致；1 = 不一致（有拦截项）；2 = 查不了（目录不存在 / 未知 target）——
+//         「查不了」绝不记 0，避免漏检被当成通过。
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const repoRoot = path.resolve(__dirname, '..');
+
+// 构建输入：源码目录 + 构建配置 + 本工具自身。改其中任何一个都必须重新构建。
+const SOURCE_INPUTS = [
+  'src',
+  'electron',
+  'package.json',
+  'electron.vite.config.ts',
+  'tsconfig.json',
+  'tsconfig.node.json',
+  'tsconfig.web.json',
+  'tools/out-consistency-check.cjs',
+];
+
+// 构建产物分区（与 electron-vite 的 main / preload / renderer 三个 target 一一对应）
+const TARGETS = [
+  { name: 'main', dir: 'out/main' },
+  { name: 'preload', dir: 'out/preload' },
+  { name: 'renderer', dir: 'out/renderer' },
+];
+
+// 构建指纹清单目录（仓库根，.gitignore 已忽略；不入库、不进安装包）
+const MANIFEST_DIR = '.ecclaw-fingerprint';
+
+// 遍历时跳过的目录名
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'release', 'out', MANIFEST_DIR]);
+
+function toPosix(p) {
+  return p.split(path.sep).join('/');
+}
+
+function walkTree(abs, rel, out) {
+  let st;
+  try {
+    st = fs.statSync(abs);
+  } catch {
+    return;
+  }
+  if (st.isDirectory()) {
+    let entries;
+    try {
+      entries = fs.readdirSync(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      const childAbs = path.join(abs, e.name);
+      const childRel = `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        if (SKIP_DIRS.has(e.name)) continue;
+        walkTree(childAbs, childRel, out);
+      } else if (e.isFile()) {
+        let size = 0;
+        try {
+          size = fs.statSync(childAbs).size;
+        } catch {
+          continue;
+        }
+        out.push({ path: childRel, abs: childAbs, bytes: size });
+      }
+    }
+  } else if (st.isFile()) {
+    out.push({ path: rel, abs, bytes: st.size });
+  }
+}
+
+function sha256File(abs) {
+  return crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+}
+
+// 树指纹 = 对「相对路径\0字节数\0内容 sha256」逐行排序后再哈希（与文件顺序、遍历顺序无关）
+function computeTreeFingerprint(rootAbs, relItems) {
+  const collected = [];
+  for (const rel of relItems) walkTree(path.join(rootAbs, rel), rel, collected);
+  collected.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const files = collected.map((f) => ({ path: f.path, bytes: f.bytes, sha256: sha256File(f.abs) }));
+  const digest = crypto
+    .createHash('sha256')
+    .update(files.map((f) => `${f.path}\0${f.bytes}\0${f.sha256}`).join('\n'))
+    .digest('hex');
+  return { fingerprint: digest, files };
+}
+
+function manifestPath(rootAbs, targetName) {
+  return path.join(rootAbs, MANIFEST_DIR, `${targetName}.json`);
+}
+
+function readManifest(rootAbs, targetName) {
+  try {
+    const obj = JSON.parse(fs.readFileSync(manifestPath(rootAbs, targetName), 'utf8'));
+    if (!obj || typeof obj !== 'object' || !obj.source || !obj.artifact) return null;
+    return obj;
+  } catch {
+    return null;
+  }
+}
+
+// 写清单：构建插件在 target 构建结束后调用（写的是「刚刚构建出来的 out/」+「当时的源码」）
+function writeManifest(rootAbs, targetName, { quiet = true } = {}) {
+  const target = TARGETS.find((t) => t.name === targetName);
+  if (!target) {
+    return {
+      ok: false,
+      error: `未知 target：${targetName}（可选：${TARGETS.map((t) => t.name).join(' / ')}）`,
+    };
+  }
+  const source = computeTreeFingerprint(rootAbs, SOURCE_INPUTS);
+  const artifact = computeTreeFingerprint(rootAbs, [target.dir]);
+  const manifest = {
+    target: target.name,
+    artifactDir: target.dir,
+    writtenAt: new Date().toISOString(),
+    tool: 'tools/out-consistency-check.cjs',
+    source,
+    artifact,
+  };
+  const p = manifestPath(rootAbs, target.name);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  if (!quiet) {
+    console.log(
+      `已写构建指纹清单：${toPosix(path.relative(rootAbs, p))}（source=${source.fingerprint.slice(0, 16)}… artifact=${artifact.fingerprint.slice(0, 16)}…）`
+    );
+  }
+  return { ok: true, path: p, source, artifact };
+}
+
+function diffFileLists(oldFiles, newFiles) {
+  const oldMap = new Map((oldFiles || []).map((f) => [f.path, f]));
+  const newMap = new Map((newFiles || []).map((f) => [f.path, f]));
+  const changed = [];
+  const added = [];
+  const removed = [];
+  for (const [p, f] of newMap) {
+    const prev = oldMap.get(p);
+    if (!prev) added.push(p);
+    else if (prev.sha256 !== f.sha256) changed.push(p);
+  }
+  for (const p of oldMap.keys()) if (!newMap.has(p)) removed.push(p);
+  changed.sort();
+  added.sort();
+  removed.sort();
+  return { changed, added, removed };
+}
+
+// ---------------- 对外接口 ----------------
+
+// 出包前一致性主入口：返回 { ok, problems }，不退出进程（由调用方决定怎么拦）。
+function runOutConsistencyCheck({ root = repoRoot, quiet = false } = {}) {
+  const problems = [];
+  const details = [];
+  const source = computeTreeFingerprint(root, SOURCE_INPUTS);
+
+  for (const target of TARGETS) {
+    const manifest = readManifest(root, target.name);
+    if (!manifest) {
+      problems.push({
+        kind: 'manifest-missing',
+        target: target.name,
+        message: `缺少构建指纹清单（${MANIFEST_DIR}/${target.name}.json）—— ${target.dir} 未经当前构建流程产出`,
+        changed: [],
+        added: [],
+        removed: [],
+      });
+      continue;
+    }
+    const srcDiff = diffFileLists(manifest.source.files, source.files);
+    const sourceOk = manifest.source.fingerprint === source.fingerprint;
+    if (!sourceOk) {
+      problems.push({
+        kind: 'source-drift',
+        target: target.name,
+        message: `构建输入已变更但产物未重建（清单 source=${manifest.source.fingerprint.slice(0, 16)}… 当前=${source.fingerprint.slice(0, 16)}…）`,
+        changed: srcDiff.changed,
+        added: srcDiff.added,
+        removed: srcDiff.removed,
+      });
+    }
+    const artifact = computeTreeFingerprint(root, [target.dir]);
+    const artDiff = diffFileLists(manifest.artifact.files, artifact.files);
+    const artifactOk = manifest.artifact.fingerprint === artifact.fingerprint;
+    if (!artifactOk) {
+      problems.push({
+        kind: 'artifact-drift',
+        target: target.name,
+        message: `产物与清单不符（清单 artifact=${manifest.artifact.fingerprint.slice(0, 16)}… 当前=${artifact.fingerprint.slice(0, 16)}…）`,
+        changed: artDiff.changed,
+        added: artDiff.added,
+        removed: artDiff.removed,
+      });
+    }
+    details.push({ target: target.name, sourceOk, artifactOk, files: artifact.files.length });
+  }
+
+  const ok = problems.length === 0;
+  if (!quiet) {
+    console.log(`=== out/ 与工作树一致性检查 · root=${root} ===`);
+    console.log(`源码指纹：${source.fingerprint.slice(0, 16)}…（${source.files.length} 个构建输入文件）`);
+    for (const d of details) {
+      console.log(
+        `  ${d.target}: 源码${d.sourceOk ? '一致' : '不一致'} · 产物${d.artifactOk ? '一致' : '不一致'}（${d.files} 个产物文件）`
+      );
+    }
+    console.log(formatProblems(problems));
+  }
+  return { ok, problems, details, source };
+}
+
+function formatProblems(problems) {
+  if (!problems.length) return '（无）';
+  return problems
+    .map((p) => {
+      const lines = [`  - [${p.kind}] ${p.target}：${p.message}`];
+      if (p.changed.length) lines.push(`      内容已变：${p.changed.join(', ')}`);
+      if (p.added.length) lines.push(`      新增文件：${p.added.join(', ')}`);
+      if (p.removed.length) lines.push(`      少了文件：${p.removed.join(', ')}`);
+      return lines.join('\n');
+    })
+    .join('\n');
+}
+
+// ---------------- CLI 模式 ----------------
+
+function runCli(argv) {
+  const rootArg = argv.find((a) => a.startsWith('--root='));
+  const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : repoRoot;
+  if (!fs.existsSync(root)) {
+    console.error(`检查目录不存在：${root}`);
+    process.exit(2);
+  }
+
+  if (argv.includes('--write')) {
+    const targetArg = argv.find((a) => a.startsWith('--target='));
+    const targetName = targetArg ? targetArg.slice('--target='.length) : '';
+    const r = writeManifest(root, targetName, { quiet: false });
+    if (!r.ok) {
+      console.error(r.error);
+      process.exit(2);
+    }
+    process.exit(0);
+  }
+
+  const result = runOutConsistencyCheck({ root });
+  if (!result.ok) {
+    console.error(
+      `\nout/ 与工作树不一致：发现 ${result.problems.length} 项问题。\n${formatProblems(result.problems)}\n` +
+        '处理办法：重新构建（pnpm build）刷新构建指纹后再打包；产物被手改过则先删掉 out/ 重建。'
+    );
+    process.exit(1);
+  }
+  console.log('\nOK：out/ 与当前工作树一致（构建指纹逐文件核对通过）。');
+  process.exit(0);
+}
+
+// ---------------- 自测模式 ----------------
+
+function selftest() {
+  const verifyRoot = process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify';
+  const base = path.join(verifyRoot, `e20-outconsistency-selftest-${process.pid}`);
+  let pass = 0;
+  let fail = 0;
+  const failures = [];
+
+  function ok(cond, label, detail) {
+    if (cond) {
+      pass++;
+      return true;
+    }
+    fail++;
+    failures.push(label + (detail ? ' :: ' + detail : ''));
+    return false;
+  }
+
+  function makeTree(name, files) {
+    const dir = path.join(base, name);
+    for (const [rel, content] of Object.entries(files)) {
+      const abs = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, content, 'utf8');
+    }
+    return dir;
+  }
+
+  // 假仓库：源码 + 三个 target 的产物
+  const FIXTURE_FILES = {
+    'src/App.tsx': 'export const App = () => null;\n',
+    'src/index.html': '<html><body></body></html>\n',
+    'electron/main/index.ts': 'export const main = 1;\n',
+    'electron/preload/index.ts': 'export const preload = 1;\n',
+    'electron/shared/types.ts': 'export type T = number;\n',
+    'package.json': '{"name":"fixture"}\n',
+    'electron.vite.config.ts': 'export default {};\n',
+    'tsconfig.json': '{}\n',
+    'tsconfig.node.json': '{}\n',
+    'tsconfig.web.json': '{}\n',
+    'out/main/index.js': 'console.log("main");\n',
+    'out/preload/browser-tab.js': 'console.log("preload");\n',
+    'out/renderer/index.html': '<html></html>\n',
+  };
+
+  fs.rmSync(base, { recursive: true, force: true });
+  fs.mkdirSync(base, { recursive: true });
+
+  try {
+    const root = makeTree('repo', FIXTURE_FILES);
+
+    // 1) 写清单（三 target）
+    for (const t of TARGETS) {
+      const w = writeManifest(root, t.name);
+      ok(w.ok, 'write.ok:' + t.name, w.error || '');
+    }
+    ok(fs.existsSync(manifestPath(root, 'main')), 'write.manifest_exists', manifestPath(root, 'main'));
+
+    // 2) 清单内容结构
+    const m = readManifest(root, 'main');
+    ok(!!m, 'read.manifest_parsed', '');
+    ok(!!m && m.target === 'main', 'read.manifest_target', m ? m.target : 'no-manifest');
+    ok(!!m && !!m.source && /^[0-9a-f]{64}$/.test(m.source.fingerprint), 'read.source_fingerprint', m ? m.source.fingerprint : '');
+    ok(!!m && !!m.artifact && /^[0-9a-f]{64}$/.test(m.artifact.fingerprint), 'read.artifact_fingerprint', m ? m.artifact.fingerprint : '');
+    ok(!!m && Array.isArray(m.source.files) && m.source.files.length > 0, 'read.source_files', '');
+    ok(!!m && !Number.isNaN(Date.parse(m.writtenAt)), 'read.written_at', m ? m.writtenAt : '');
+
+    // 3) 一致的树 ⇒ 通过
+    const clean = runOutConsistencyCheck({ root, quiet: true });
+    ok(clean.ok, 'clean.ok', JSON.stringify(clean.problems.map((p) => p.kind)));
+    ok(clean.problems.length === 0, 'clean.no_problems', JSON.stringify(clean.problems.map((p) => p.kind)));
+
+    // 4) 源码改了没重建 ⇒ source-drift，且点名改动的文件
+    fs.writeFileSync(path.join(root, 'src', 'App.tsx'), 'export const App = () => 1;\n', 'utf8');
+    const drifted = runOutConsistencyCheck({ root, quiet: true });
+    ok(!drifted.ok, 'drift.not_ok', '');
+    const srcDrift = drifted.problems.find((p) => p.kind === 'source-drift');
+    ok(!!srcDrift, 'drift.source_drift_kind', JSON.stringify(drifted.problems.map((p) => p.kind)));
+    ok(!!srcDrift && srcDrift.changed.includes('src/App.tsx'), 'drift.names_changed_file', srcDrift ? JSON.stringify(srcDrift.changed) : '');
+    ok(
+      !!srcDrift && drifted.problems.filter((p) => p.kind === 'source-drift').length === TARGETS.length,
+      'drift.all_targets_flagged',
+      String(drifted.problems.filter((p) => p.kind === 'source-drift').length)
+    );
+
+    // 5) 产物被改 ⇒ artifact-drift，且点名被改的产物文件
+    fs.writeFileSync(path.join(root, 'src', 'App.tsx'), FIXTURE_FILES['src/App.tsx'], 'utf8');
+    fs.writeFileSync(path.join(root, 'out', 'main', 'index.js'), 'console.log("tampered");\n', 'utf8');
+    const tampered = runOutConsistencyCheck({ root, quiet: true });
+    ok(!tampered.ok, 'tamper.not_ok', '');
+    const artDrift = tampered.problems.find((p) => p.kind === 'artifact-drift' && p.target === 'main');
+    ok(!!artDrift, 'tamper.artifact_drift_kind', JSON.stringify(tampered.problems.map((p) => p.kind)));
+    ok(
+      !!artDrift && artDrift.changed.includes('out/main/index.js'),
+      'tamper.names_changed_artifact',
+      artDrift ? JSON.stringify(artDrift.changed) : ''
+    );
+
+    // 6) 产物少了文件 ⇒ 报「少了文件」
+    fs.rmSync(path.join(root, 'out', 'main', 'index.js'), { force: true });
+    const removed = runOutConsistencyCheck({ root, quiet: true });
+    const removedProblem = removed.problems.find((p) => p.kind === 'artifact-drift' && p.target === 'main');
+    ok(
+      !!removedProblem && removedProblem.removed.includes('out/main/index.js'),
+      'removed.lists_missing_file',
+      removedProblem ? JSON.stringify(removedProblem.removed) : ''
+    );
+
+    // 7) 清单缺失 ⇒ manifest-missing（不是「查过了所以通过」）
+    fs.rmSync(manifestPath(root, 'renderer'), { force: true });
+    const missing = runOutConsistencyCheck({ root, quiet: true });
+    ok(!missing.ok, 'missing.not_ok', '');
+    const missingProblem = missing.problems.find((p) => p.kind === 'manifest-missing');
+    ok(!!missingProblem && missingProblem.target === 'renderer', 'missing.manifest_missing_kind', JSON.stringify(missing.problems.map((p) => p.kind)));
+
+    // 8) 清单被改坏（不是合法 JSON）⇒ 也当缺失，不许静默通过
+    fs.writeFileSync(manifestPath(root, 'renderer'), '{ broken json', 'utf8');
+    const broken = runOutConsistencyCheck({ root, quiet: true });
+    ok(
+      !!broken.problems.find((p) => p.kind === 'manifest-missing' && p.target === 'renderer'),
+      'broken.manifest_treated_as_missing',
+      JSON.stringify(broken.problems.map((p) => p.kind))
+    );
+
+    // 9) 确定性：同一棵树两次检查结果一致
+    const det1 = runOutConsistencyCheck({ root, quiet: true });
+    const det2 = runOutConsistencyCheck({ root, quiet: true });
+    ok(JSON.stringify(det1.problems) === JSON.stringify(det2.problems), 'deterministic.same_result', '');
+
+    // 10) 指纹稳定：同一份内容两次计算同值
+    const fp1 = computeTreeFingerprint(root, ['src']).fingerprint;
+    const fp2 = computeTreeFingerprint(root, ['src']).fingerprint;
+    ok(fp1 === fp2, 'fingerprint.stable', fp1 + ' vs ' + fp2);
+
+    // 11) 未知 target ⇒ 不写清单（返回错误，不静默）
+    const badTarget = writeManifest(root, 'nope');
+    ok(!badTarget.ok, 'write.unknown_target_rejected', JSON.stringify(badTarget.error || ''));
+
+    // 12) CLI 退出码：0 一致 / 1 不一致 / 2 查不了
+    const { spawnSync } = require('node:child_process');
+    const scriptPath = path.join(__dirname, 'out-consistency-check.cjs');
+    const cleanRoot = makeTree('clean-repo', FIXTURE_FILES);
+    for (const t of TARGETS) writeManifest(cleanRoot, t.name);
+    const cleanRun = spawnSync(process.execPath, [scriptPath, '--root=' + cleanRoot], { encoding: 'utf8' });
+    ok(cleanRun.status === 0, 'cli.clean_exit_0', 'status=' + cleanRun.status + ' stderr=' + String(cleanRun.stderr || '').slice(0, 200));
+    ok(/OK/.test(String(cleanRun.stdout || '')), 'cli.clean_message', String(cleanRun.stdout || '').slice(0, 200));
+
+    fs.writeFileSync(path.join(cleanRoot, 'out', 'renderer', 'index.html'), '<html>tampered</html>\n', 'utf8');
+    const dirtyRun = spawnSync(process.execPath, [scriptPath, '--root=' + cleanRoot], { encoding: 'utf8' });
+    ok(dirtyRun.status === 1, 'cli.dirty_exit_1', 'status=' + dirtyRun.status);
+    ok(/不一致/.test(String(dirtyRun.stderr || '')), 'cli.dirty_message', String(dirtyRun.stderr || '').slice(0, 200));
+
+    const missingRun = spawnSync(process.execPath, [scriptPath, '--root=' + path.join(base, 'no-such-dir')], {
+      encoding: 'utf8',
+    });
+    ok(missingRun.status === 2, 'cli.missing_root_exit_2', 'status=' + missingRun.status);
+
+    // 13) CLI --write 走通（构建插件的调用形态）
+    const writeRun = spawnSync(process.execPath, [scriptPath, '--root=' + cleanRoot, '--write', '--target=main'], {
+      encoding: 'utf8',
+    });
+    ok(writeRun.status === 0, 'cli.write_exit_0', 'status=' + writeRun.status + ' stderr=' + String(writeRun.stderr || '').slice(0, 200));
+    ok(fs.existsSync(manifestPath(cleanRoot, 'main')), 'cli.write_manifest_created', '');
+
+    // 14) CLI --write 未知 target ⇒ exit 2
+    const writeBad = spawnSync(process.execPath, [scriptPath, '--root=' + cleanRoot, '--write', '--target=nope'], {
+      encoding: 'utf8',
+    });
+    ok(writeBad.status === 2, 'cli.write_unknown_target_exit_2', 'status=' + writeBad.status);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+
+  console.log('--- out-consistency-check selftest ---');
+  for (const f of failures) console.log('[FAIL] ' + f);
+  console.log('PASS=' + pass + ' FAIL=' + fail);
+  process.exit(fail > 0 ? 1 : 0);
+}
+
+module.exports = {
+  SOURCE_INPUTS,
+  TARGETS,
+  MANIFEST_DIR,
+  computeTreeFingerprint,
+  writeManifest,
+  readManifest,
+  manifestPath,
+  diffFileLists,
+  runOutConsistencyCheck,
+  formatProblems,
+};
+
+// 只有被直接执行时才跑 CLI（被 require 时只导出函数，否则会在导入方进程里直接退出）。
+if (require.main === module) {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--selftest')) {
+    selftest();
+  } else {
+    runCli(argv);
+  }
+}

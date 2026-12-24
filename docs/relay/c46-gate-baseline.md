@@ -1509,3 +1509,22 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 新增断言计数来源：`node tools/pre-package-check.cjs --selftest` 实测 **21 / 0**；`node tools/ecommerce-selftest.cjs` 实测 **1495 / 0**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）。
 - 本环**未新增 GUI 套件** ⇒ L1 套件数基线（112）不变；**未跑全量 L1**（未改任何 GUI 套件，未改共享契约 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts` ⇒ 未达 L1 触发条件）。
 - 实弹证据：自造夹具 `electron/shared/__e19_probe_residue.js`（42 B / sha256 `0a2fbc50ca6a5693…`）⇒ `node tools/build-win-package.cjs` **exit 1** + 残留点名 + 中止提示（拦在第 0 步，零副作用）；夹具已可恢复删除，仓内 `electron/shared` `--ignored -uall` 0 行。
+
+## 四十九、E20 out/ 与工作树一致性闸门：构建指纹清单 fail-closed 拦截（2026-12-24，普通会话）
+
+> 写集：`tools/out-consistency-check.cjs`（**新增**）· `electron.vite.config.ts`（指纹插件）· `tools/build-win-package.cjs`（第 0.5 步 fail-closed 拦截）· `tools/ecommerce-selftest.cjs`（E20 断言块 12 条 + 收尾链接入）· `package.json`（新增 script `check:outconsistency`）· `.gitignore`（新增 `.ecclaw-fingerprint/`）· 本文件 · `docs/ecommerce-integration/ec-20-out-consistency-fingerprint-guard.md`（**新增**）· `README.md`（§5.233）· `task.md`（第二百四十一阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**。
+
+| 自测 / 门禁 | 原基线 | 新基线 | 增量 | 增量理由 |
+|---|---|---|---|---|
+| `node tools/ecommerce-selftest.cjs` | 1495 / 0（WARN 3） | **1507 / 0**（WARN 3） | **+12** | E20 out/ 与工作树一致性闸门。12 条断言 = 工具存在 + 自测 exit 0 + 自测摘要可解析 + 自测 `FAIL=0` + 自测断言数 ≥ 34 + 出包脚本存在 + **出包脚本已 require 一致性模块**（接线防拆）+ **出包脚本含 `if (!outCheck.ok)` … `process.exit(1)` 形态的 fail-closed**（接线防拆）+ 构建配置存在 + **指纹插件存在** + **插件在 `closeBundle` 里写清单** + **插件挂载到 ≥3 个 target**（接线防拆） |
+| `node tools/out-consistency-check.cjs --selftest`（**新工具**） | —— | **34 / 0** | **+34** | E20 新增自测：写清单×3 · 清单结构完整 · 一致⇒过 · 源码改动⇒`source-drift` 且点名 · 产物被改⇒`artifact-drift` 且点名 · 产物缺文件⇒列出 · 清单缺失⇒`manifest-missing` · 清单坏 JSON⇒当缺失 · 扫描确定性 · 指纹稳定 · 未知 target 拒绝 · CLI 退出码 0/1/2 · `--write` 形态 |
+| `node tools/run-gui-suites-selftest.cjs` | 219 / 0 | **219 / 0** | 0 | 本环未改跑批器与任何 GUI 套件 |
+| 宿主 MCP 工具数 | 27 | **27** | 0 | 零 IPC 改动（本环实测 `resources/mcp/host-server.mjs` 的 `name: 'ecclaw_*'` 工具声明计数 = **27**） |
+| C46 §一 全表其余项（capture / ps-decode / fixture-guard / regress-diff / relay-chain-guard / relay-wiring-check / typecheck / build / 9223 / 台账 doctor） | 见 §一 | 恒等 | 0 | 本环未触及这些文件与端口 |
+
+- 新增断言计数来源：`node tools/out-consistency-check.cjs --selftest` 实测 **34 / 0**；`node tools/ecommerce-selftest.cjs` 实测 **1507 / 0**（WARN 3 = E1 既有 `prompts:*reconstructed_diff`）。
+- 本环**未新增 GUI 套件** ⇒ L1 套件数基线（112）不变；**未跑全量 L1**（未改任何 GUI 套件，未改共享契约 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts` ⇒ 未达 L1 触发条件）。
+- **刻意不做「实仓一致性」断言**：干净克隆里既无 `out/` 也无 `.ecclaw-fingerprint/`，直接断言会假红 ⇒ 一致性由「新工具自测 34 条」+「出包脚本实弹拦截」覆盖，不写进电商族门禁。
+- 实弹证据（靶子全为自造夹具 / 临时改动，逐个还原并用 sha256 验证）：① 改 `src/ui-prefs.ts` ⇒ **exit 1**、三 target 全 `source-drift` 并点名该文件、还原后 sha256 回到 `5D9023910940…`；② 改 `out/main/index.js` ⇒ **exit 1**、`artifact-drift` 点名该文件、还原后 sha256 一致；③ 把 `.ecclaw-fingerprint/main.json` 改名移开 ⇒ **exit 1**、`manifest-missing`、改名回来后复原确认；④ 全部复位后复检 ⇒ **exit 0**；⑤ 出包实弹（改 `out/main/index.js` 后跑 `node tools/build-win-package.cjs`）⇒ **exit 1** + `[artifact-drift] main` 点名 + **staging 未被触碰**（前后同 **45,391 文件** / 最新 mtime 同为 `2026-12-24T04:31:57.3954026Z`）⇒ 拦在 staging 重建之前、零副作用。
+- 口径备注：`resources/` **不进**源码指纹（它由 `electron-builder.yml` 直接打包、不参与产物生成 ⇒ 进指纹会造「改资源即报未重建但重建也不变」的假漂移源）；该缺口在本轮报告 §八 第 ③ 条与 §九 第 1 条已登记为下一棒候选。
+

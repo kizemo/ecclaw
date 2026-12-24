@@ -1496,6 +1496,52 @@ for (const [dst, srcRel] of Object.entries({
     }
   };
 
+  // ---------- E20：out/ 与工作树一致性（构建指纹清单 + 出包 fail-closed） ----------
+  // 背景：E18 结论的「后一半」—— 过去只断言 out/ 里那几个文件存在，不校验新鲜度，
+  // 于是「源码改了却没重新构建」会把陈旧产物静默打进安装包。
+  // E20 装上「构建指纹清单」：构建时落盘「源码指纹 + 产物指纹」，出包前逐文件核对，不一致即拦。
+  // 注意：不做「实仓一致性」断言 —— 干净克隆没有 out/ 也没有清单，会假红；
+  //       一致性由 tools/out-consistency-check.cjs --selftest 覆盖，出包脚本实弹另证。
+  const runE20 = () => {
+    const e20Script = path.join(ROOT, 'tools', 'out-consistency-check.cjs');
+    ok(fs.existsSync(e20Script), 'e20.script.exists', e20Script);
+    const e20Self = spawnSync(process.execPath, [e20Script, '--selftest'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { ECCLAW_VERIFY_DIR: process.env.ECCLAW_VERIFY_DIR || 'C:/Temp/ecclaw-verify' }),
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    ok(e20Self.status === 0, 'e20.selftest.exit_0', 'status=' + e20Self.status + ' stderr=' + String(e20Self.stderr || '').slice(0, 300));
+    const e20Out = String(e20Self.stdout || '');
+    const e20M = e20Out.match(/PASS=(\d+)\s+FAIL=(\d+)/);
+    ok(!!e20M, 'e20.selftest.summary', e20Out.slice(-200));
+    if (e20M) {
+      ok(Number(e20M[2]) === 0, 'e20.selftest.failed_0', 'FAIL=' + e20M[2]);
+      ok(Number(e20M[1]) >= 34, 'e20.selftest.checks', 'PASS=' + e20M[1]);
+    }
+    // 出包接线：build-win-package.cjs 必须调用一致性检查并 fail-closed 拦下打包
+    const e20Pack = path.join(ROOT, 'tools', 'build-win-package.cjs');
+    if (ok(fs.existsSync(e20Pack), 'e20.pack_script.exists', e20Pack)) {
+      const e20Src = fs.readFileSync(e20Pack, 'utf8');
+      ok(/require\('\.\/out-consistency-check\.cjs'\)/.test(e20Src), 'e20.pack_wired_require', 'build-win-package.cjs 未 require out-consistency-check.cjs');
+      ok(/if \(!outCheck\.ok\)[\s\S]{0,400}?process\.exit\(1\)/.test(e20Src), 'e20.pack_fail_closed', '出包脚本未见 fail-closed 拦截');
+    }
+    // 构建接线：electron.vite.config.ts 必须挂指纹插件，构建结束即写清单
+    const e20Vite = path.join(ROOT, 'electron.vite.config.ts');
+    if (ok(fs.existsSync(e20Vite), 'e20.vite_config.exists', e20Vite)) {
+      const e20ViteSrc = fs.readFileSync(e20Vite, 'utf8');
+      ok(/buildFingerprintPlugin/.test(e20ViteSrc), 'e20.plugin_present', 'electron.vite.config.ts 未见 buildFingerprintPlugin');
+      ok(
+        /closeBundle[\s\S]{0,600}?out-consistency-check\.cjs[\s\S]{0,300}?--write/.test(e20ViteSrc),
+        'e20.plugin_writes_manifest',
+        '指纹插件未在构建结束时写清单'
+      );
+      const mounted = (e20ViteSrc.match(/buildFingerprintPlugin\(\)/g) || []).length;
+      ok(mounted >= 3, 'e20.plugin_mounted_all_targets', '指纹插件挂载数=' + mounted + '（应 ≥3：main/preload/renderer）');
+    }
+  };
+
   // ---------- 输出 ----------
   const finish = () => {
     console.log('--- ecommerce-selftest ---');
@@ -1504,7 +1550,7 @@ for (const [dst, srcRel] of Object.entries({
     console.log('PASS=' + pass + ' FAIL=' + fail + ' WARN=' + warns.length);
     process.exit(fail > 0 ? 1 : 0);
   };
-  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(finish).catch((e) => {
+  runE3Runtime().then(runE4).then(runE5).then(runE7).then(runE9).then(runE10).then(runE19).then(runE20).then(finish).catch((e) => {
     ok(false, 'e3.runtime_throw', String((e && e.message) || e));
     finish();
   });
