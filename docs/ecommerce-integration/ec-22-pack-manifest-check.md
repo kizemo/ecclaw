@@ -2,7 +2,7 @@
 
 > 批次：**E22（顺延批次）** · 日期：**2026-12-24** · 性质：纯机器闸门，**零产品功能新增**
 > 承接：E21 交接卡 `handoff-ecclaw-ecommerce-e21-2026-12-24.md` §七 第 1 条「**出包链加「安装包 ↔ 清单」比对**」（E20 §七 第 2 条 + E21 §九 第 1 条两棒同指），同时完成 §七 第 2 条「`pnpm dist` 端到端实跑」。
-> 本轮状态：**实现完成 + 真实出包实测通过（最终代码端到端复跑见 §五）+ 待逐文件点名入库；未 push**（push 需另行授权）。
+> 本轮状态：**实现完成 + 真实出包实测通过 + 已入库（3 个 commit：`0d6118a` + `36290d8` + 回执，见 §七）；未 push**（push 需另行授权）。
 
 ---
 
@@ -142,11 +142,13 @@ E20 立了 `out/` 构建指纹清单（`.ecclaw-fingerprint/{main,preload,render
 
 交接 `handoff-ecclaw-ecommerce-e22-2026-12-24.md`（仓库根，gitignored **不入库**）；接力 prompt 会话内直出，**不落盘**。
 
+**入库回执**：本轮 3 个 commit —— `0d6118a` 闸门与报告入库（5 文件）· `36290d8` 台账（README + task.md，2 文件）· 本回执 hash 回填（3 文件）；`origin/main` **ahead 32 / behind 0，仍未 push**。
+
 ---
 
 ## §八 诚实清单
 
-1. **未 push**：按用户纪律 commit 须逐文件点名授权、push 需另行授权。
+1. **已入库 / 未 push**：本轮按用户逐文件点名授权入库（3 个 commit：`0d6118a` + `36290d8` + 回执 hash 回填）；`origin/main` 仍 **ahead 32 / behind 0**（push 属对外发布类不可逆动作，无授权不做）。
 2. **真实出包的副作用（已在盘上核实）**：`pnpm dist` 重建了 `release/staging`（`fs.rmSync` 后重新 `pnpm install --prod`）并把 `release/dist` 里 E12 期历史包覆盖为本轮新包（最终 `ecclaw-0.2.0-setup.exe` 323,666,758 B / sha256 `79BBAD41…` 等）；两目录均在 `.gitignore`，不入库。
 3. **闸门核对的是 `win-unpacked/resources/app`**（NSIS 安装包载荷的直接源目录）；**未解包 `setup.exe` 内部再对一遍**——`nsis.useZip` 直接把 win-unpacked 打入 zip 载荷，本轮未对 exe 内载荷做二次解包取证。
 4. **未做装机验收**（未在本机静默装包 / 未跑装后 OCR / 未做 CDP 冒烟）——沿用 E17 / E21 的诚实口径。
