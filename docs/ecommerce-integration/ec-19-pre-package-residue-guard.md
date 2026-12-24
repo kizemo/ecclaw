@@ -88,7 +88,7 @@ E18 已坐实的事故链（此处只列结论，取证过程见 E18 报告 §�
 | 5 | 电商族门禁 | `node tools/ecommerce-selftest.cjs` ⇒ **PASS=1495 / FAIL=0 / WARN=3**（exit 0；WARN 3 = E1 既有 `prompts:*reconstructed_diff`）⇒ 1486 → 1495 = **+9**，与 §4.3 设计的 9 条一一对应 |
 | 6 | GUI 跑批器自测 | `node tools/run-gui-suites-selftest.cjs` ⇒ **PASS 219 / FAIL 0**（exit 0）⇒ 与 E8 – E18 基线**恒等** |
 | 7 | MCP 工具数 | `resources/mcp/host-server.mjs` 工具声明计数实测 **27** ⇒ 恒 27（本轮零改动 `electron/**` / `resources/**`） |
-| 8 | git | HEAD `6875f64`；工作树 **8 项**待入库（`M README.md` · `M docs/relay/c46-gate-baseline.md` · `M package.json` · `M task.md` · `M tools/build-win-package.cjs` · `M tools/ecommerce-selftest.cjs` · `?? docs/ecommerce-integration/ec-19-pre-package-residue-guard.md` · `?? tools/pre-package-check.cjs`）；`origin/main` **ahead 20 / behind 0**（**未 push**） |
+| 8 | git | 入库前 HEAD `6875f64`；本轮 8 个文件已按用户**逐文件点名**授权入库（`0fc2fc8` 闸门与报告入库 · `20511ff` 台账 · 本回执 hash 回填），工作树已清空；`origin/main` 本轮 3 个 commit 后 = **ahead 23 / behind 0**（**未 push**） |
 
 ---
 
@@ -102,8 +102,8 @@ E18 已坐实的事故链（此处只列结论，取证过程见 E18 报告 §�
 
 ## 七、诚实清单
 
-1. **未 push** —— `origin/main` **ahead 20 / behind 0**；push 属「对外发布」类不可逆动作，**无授权不做**。
-2. **未 commit** —— 本轮 8 个文件待入库（见 §九），**commit 须用户逐文件点名**（铁律 8 + 用户纪律）。
+1. **未 push** —— `origin/main` 本轮 3 个 commit 后 = **ahead 23 / behind 0**；push 属「对外发布」类不可逆动作，**无授权不做**。
+2. **已入库** —— 本轮 8 个文件已按用户**逐文件点名**授权入库（见 §九）：`0fc2fc8` 闸门与报告入库 · `20511ff` 台账 · 本回执 hash 回填。
 3. **闸门只覆盖「源码目录残留」这一类** —— 它**不能**判定「`out/` 是否与工作树一致」「安装包是否与 HEAD 一致」；这两类仍靠 E13 / E17 的「干净克隆出包」路线保证。
 4. **口径限定 `electron/**` 与 `src/**`** —— **不检查** `resources/**` 与 `tools/**`（side-emit 会落在这两处的源码目录；其它目录的同名 `.js` 属正常产物或不存在此风险）。
 5. **机器级（UAC）安装体验仍未验** —— 本机 `EnableLUA=0`，系统级变更 + 需重启 + 会污染 E14 取证基线 ⇒ **建议继续不动**。
@@ -127,7 +127,7 @@ E18 已坐实的事故链（此处只列结论，取证过程见 E18 报告 §�
 
 ## 九、交付物与证据路径
 
-**本轮新增 / 改动的仓库文件（8 个待入库）**：
+**本轮新增 / 改动的仓库文件（8 个，全部已入库）**：
 
 | 文件 | 动作 | 字节 / sha256 前 16 位 |
 |---|---|---|
@@ -141,6 +141,8 @@ E18 已坐实的事故链（此处只列结论，取证过程见 E18 报告 §�
 | `task.md` | 改（第二百四十阶段） | — |
 
 交接：`handoff-ecclaw-ecommerce-e19-2026-12-24.md`（仓库根，**gitignored 不入库**）；接力 prompt 会话内直出，不落盘。
+
+**入库回执**：本轮 3 个 commit —— `0fc2fc8` 闸门与报告入库 · `20511ff` 台账 · 本回执（hash 回填）；`origin/main` 本轮 3 个 commit 后 = **ahead 23 / behind 0，仍未 push**。
 
 **未改动**：`src/**` · `electron/**` · `resources/**` · `pnpm-lock.yaml` · `electron-builder.yml` · `.gitignore` · `out/**`（本轮未重建产物）。
 
