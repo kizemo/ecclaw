@@ -2,7 +2,7 @@
 
 > 本轮是**顺延批次 E12**：不新增任何产品功能，只把 E11 §八「未验证」里剩下的 4 项装机链路缺口逐项闭合 ——
 > ① 用**安装件**跑仓内电商族 GUI 套件（装好的机器 vs 仓库侧两条证据对齐）② **静默卸载**实测 ③ **交互式安装**（快捷方式 / 结束页）④ **重装后二次证据**。
-> 红线：不接 shaozhuangai.com 任何接口 / 账号 / 计费、零新增 npm 依赖、宿主 MCP 工具数恒 **27**、零新增 MCP server、GUI 全程在**私有虚拟桌面**跑（铁律 15 不抢前台）、探针只写 `C:\Temp\ecclaw-verify\`、打包产物留项目内 `release/`、禁 `git add -A` / `git add .`、**本轮未 commit / 未 push**。
+> 红线：不接 shaozhuangai.com 任何接口 / 账号 / 计费、零新增 npm 依赖、宿主 MCP 工具数恒 **27**、零新增 MCP server、GUI 全程在**私有虚拟桌面**跑（铁律 15 不抢前台）、探针只写 `C:\Temp\ecclaw-verify\`、打包产物留项目内 `release/`、禁 `git add -A` / `git add .`、**本轮已入库**（`31275fe`，见 §十四 回执）**/ 未 push**（push 未获授权）。
 > 编制时间：2026-12-24。
 
 ---
@@ -245,7 +245,7 @@ WARN 3 条仍是 E1 既有 `prompts:*reconstructed_diff`，非本轮引入。
 ④ **面板长度有一处差异**：searchpush 页签面板由 E11 的 **854** 变 **720**（其余 6 个逐项相同），23 项断言仍全绿。推断与该面板渲染的本地状态有关，**未单独归因**。
 ⑤ **L1 全量 122 套未重跑**（沿用 E8 收官基线），本轮只重跑了电商族 8 套 × 2 轮。
 ⑥ **`tools/start-sandbox-electron.ps1` 既有 BOM + 既有中文注释**（历史遗留，非本轮引入）；本轮新增的 11 行是**纯 ASCII**，未改动文件既有编码。
-⑦ **未 commit / 未 push** —— 本轮 6 个文件的待入库清单已备好（**完整入库面 = 7 条路径 = 这 6 条 + 清单文件自身**），等用户**逐文件点名**；**push 需另行授权**。
+⑦ **已入库**（`31275fe`，**7 files changed, 605 insertions(+), 6 deletions(-)**）/ **未 push**（未获授权）—— 逐文件清单见 `docs/ecommerce-integration/ec-12-commit-manifest.md`，**入库回执见 §十四**。
 ⑧ **`ECCLAW_APP_EXE` 是进程级环境变量**：用 `Remove-Item Env:` 清理会被本机硬安全策略拦截，需**置空字符串**复位（E11 已记录）。
 ⑨ **界面逐像素观感 / 安装器向导的视觉确认仍未做** —— 驱动是「按 control id 盲操作」，不看截图。
 
@@ -316,3 +316,17 @@ WARN 3 条仍是 E1 既有 `prompts:*reconstructed_diff`，非本轮引入。
 3. **授权 push**（当前 `origin/main` ahead 1）：把 E11 + E12 两批一起推到远端。
 4. 可选：把交互式安装的「为所有用户」分支也驱动一次，补齐机器级交互式行为的取证。
 5. 可选：用安装件跑 **L1 全量 122 套**（而非只电商族 8 套），把「装好的机器」的覆盖面拉到与仓库侧同宽。
+
+---
+
+## 十四、入库回执（2026-12-24）
+
+用户点名「**全部 7 个入库，暂不 push**」后已提交：
+
+- commit **`31275fe`**（`31275fe5bf85652b9707579f69d7413f2064bfbc`），message `feat(ecommerce): E12 装机链路闭环（安装件跑电商族套件 / 静默卸载 / 交互式安装 / 重装复验）`
+- **7 files changed, 605 insertions(+), 6 deletions(-)**（新增 2 文件：`docs/ecommerce-integration/ec-12-report.md` · `docs/ecommerce-integration/ec-12-commit-manifest.md`）；入库后 `git status --porcelain -uall` = **0 行**
+- `git ls-files --eol` 7 个文件全 **i/lf**（工作区 w/lf）；**`origin/main` ahead 2 / behind 0 ⇒ 未 push**（push 未获授权；E11 的 `d1d25b2` 同样未 push）
+- 入库口径：`git add -- <7 条精确路径>` 一次点名 → `git diff --cached --name-only` 与清单**逐条核对（缺 0 / 多 0）** → commit；**未用** `git add -A` / `git add .` / 目录级点名
+
+⇒ §八「待入库面 = 6 个文件 / 完整入库面 = 7 条路径」的**待办状态已消解**；§十一 第 1 项已完成，**第 3 项（授权 push）仍未做**。
+`ec-12-commit-manifest.md` 的字节 / sha 指纹对应 **commit `31275fe`** 的内容；本回执只追加文档段落，清单**不改**（它是入库前的待点名快照），核对以 `git show --stat` 为准。

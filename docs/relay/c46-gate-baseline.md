@@ -1352,7 +1352,7 @@ E11 §四十四末节的「待用户逐文件点名」口径**已过期**：E11 
 
 ### 诚实清单（E12）
 
-① **「干净克隆 → 全新安装」链路本轮做不了**（前提是入库；未入库则克隆出来不含电商整合）—— 只能做「同机卸载 → 重装」；② 界面验收仍是 **DOM 断言**，未做逐像素肉眼观感验收；③ 交互式安装本轮走**用户级**分支 ⇒ **「为所有用户安装」勾选后的机器级行为未取证**（两条路径载荷已证逐字节一致）；④ searchpush 面板长度由 E11 的 **854** 变 **720**（其余 6 个逐项相同，23 项断言仍全绿），推断与本地状态有关，未单独归因；⑤ L1 全量 122 套未重跑，本轮只对齐电商族 8 套；⑥ `tools/start-sandbox-electron.ps1` **既有 BOM + 既有中文注释**（历史遗留），本轮新增 11 行为纯 ASCII，未改既有编码；⑦ **未 commit / 未 push**；⑧ `ECCLAW_APP_EXE` 复位用**置空字符串**，不要用 `Remove-Item Env:`（被本机硬安全策略拦截）；⑨ 驱动是「按 control id 盲操作」，**不看截图**，向导的视觉确认仍未做。
+① **「干净克隆 → 全新安装」链路本轮做不了**（前提是入库；未入库则克隆出来不含电商整合）—— 只能做「同机卸载 → 重装」；② 界面验收仍是 **DOM 断言**，未做逐像素肉眼观感验收；③ 交互式安装本轮走**用户级**分支 ⇒ **「为所有用户安装」勾选后的机器级行为未取证**（两条路径载荷已证逐字节一致）；④ searchpush 面板长度由 E11 的 **854** 变 **720**（其余 6 个逐项相同，23 项断言仍全绿），推断与本地状态有关，未单独归因；⑤ L1 全量 122 套未重跑，本轮只对齐电商族 8 套；⑥ `tools/start-sandbox-electron.ps1` **既有 BOM + 既有中文注释**（历史遗留），本轮新增 11 行为纯 ASCII，未改既有编码；⑦ **已入库**（`31275fe`，7 文件 / +605 / −6，见本节末「入库回执」）/ **未 push**（未获授权）；⑧ `ECCLAW_APP_EXE` 复位用**置空字符串**，不要用 `Remove-Item Env:`（被本机硬安全策略拦截）；⑨ 驱动是「按 control id 盲操作」，**不看截图**，向导的视觉确认仍未做。
 
 ### 本轮工具坑（留给下一棒）
 
@@ -1365,4 +1365,10 @@ E11 §四十四末节的「待用户逐文件点名」口径**已过期**：E11 
 
 ### 本轮交付物
 
-`docs/ecommerce-integration/ec-12-report.md`（**新**）· `docs/ecommerce-integration/ec-12-commit-manifest.md`（**新**）· `tools/start-sandbox-electron.ps1`（改）· `tools/lib/launch-sandbox-instance.cjs`（改）· `README.md`（§5.225 + L269 索引行）· `docs/relay/c46-gate-baseline.md`（§四十五）· `task.md`（第二百三十三阶段）；交接 `handoff-ecclaw-ecommerce-e12-2026-12-24.md`（仓库根，gitignored 不入库）。**本轮未 commit / 未 push**。
+`docs/ecommerce-integration/ec-12-report.md`（**新**）· `docs/ecommerce-integration/ec-12-commit-manifest.md`（**新**）· `tools/start-sandbox-electron.ps1`（改）· `tools/lib/launch-sandbox-instance.cjs`（改）· `README.md`（§5.225 + L269 索引行）· `docs/relay/c46-gate-baseline.md`（§四十五）· `task.md`（第二百三十三阶段）；交接 `handoff-ecclaw-ecommerce-e12-2026-12-24.md`（仓库根，gitignored 不入库）。**本轮已入库**（`31275fe`）/ **未 push**（未获授权）。
+
+### 入库回执（E12 · 2026-12-24）
+
+用户点名「**全部 7 个入库，暂不 push**」后已提交 commit **`31275fe`**（`31275fe5bf85652b9707579f69d7413f2064bfbc`），message `feat(ecommerce): E12 装机链路闭环（安装件跑电商族套件 / 静默卸载 / 交互式安装 / 重装复验）`，**7 files changed, 605 insertions(+), 6 deletions(-)**（新增 2 文件）；入库后 `git status --porcelain -uall` = **0 行**；`git ls-files --eol` 7 个文件全 **i/lf**（工作区 w/lf）；**`origin/main` ahead 2 / behind 0 ⇒ 未 push**（push 未获授权；E11 的 `d1d25b2` 同样未 push）。入库用 `git add -- <7 条精确路径>` 一次点名 + `git diff --cached --name-only` 逐条核对（缺 0 / 多 0），**未用** `git add -A` / `git add .` / 目录级点名。
+
+⇒ 上文「未 commit / 未 push」为**入库前**状态，以本回执为准；`ec-12-commit-manifest.md` 的字节 / sha 指纹对应 commit `31275fe` 的内容（本回执仅追加文档段落，清单不改），核对以 `git show --stat` 为准。
