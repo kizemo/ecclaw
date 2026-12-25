@@ -40,6 +40,16 @@ const {
   resetIsolatedDir
 } = require('./e35-data-fixture.cjs')
 const { EXPECTED_SHOTS, PAGES, runPageShots } = require('./e35-data-pageshots.cjs')
+/* E37：交互态取证（--interaction 档）—— 只调用，不改 E35 任何文件 */
+const {
+  INTERACTION_EXCUSED_CLEAN,
+  INTERACTION_REQUIRED_CLEAN,
+  INTERACTION_REQUIRED_DATA,
+  INTERACTION_STATES,
+  interactionProblems,
+  judgeInteractionShots,
+  runInteractionShots
+} = require('./e37-interaction-shots.cjs')
 
 /** 收口门禁（基线值只用于「对照列」，不用于判失败 ⇒ 基线演进不会让工具变砖） */
 const GATES = [
@@ -65,6 +75,23 @@ const LAYOUT = {
     desktop: 'ecclaw-e36-audit-data',
     port: 9415,
     primePort: 9414
+  },
+  /* E37 交互态：干净态 / 有数据态各一套隔离布局（端口与上面四个互不相同） */
+  interactionClean: {
+    outDir: 'e37-audit-interaction-clean-shots',
+    userDataDir: 'e37-audit-interaction-clean-userdata',
+    downloadsDir: 'e37-audit-interaction-clean-downloads',
+    desktop: 'ecclaw-e37-audit-interaction-clean',
+    port: 9435,
+    primePort: 9434
+  },
+  interactionData: {
+    outDir: 'e37-audit-interaction-data-shots',
+    userDataDir: 'e37-audit-interaction-data-userdata',
+    downloadsDir: 'e37-audit-interaction-data-downloads',
+    desktop: 'ecclaw-e37-audit-interaction-data',
+    port: 9405,
+    primePort: 9404
   }
 }
 
@@ -300,7 +327,45 @@ function renderMarkdown(report) {
   L.push('- **输出目录**：`' + (d.outDir || '') + '`')
   L.push('- **夹具条目数**：' + (d.fixture ? d.fixture.itemCount : '-'))
   L.push('')
-  L.push('## 四、逐张 sha256 对照')
+  L.push('## 四、交互态取证（--interaction）')
+  L.push('')
+  const ix = r.interaction
+  if (!ix) {
+    L.push('- 本轮**未启用**交互态取证（加 `--interaction` 开启）。')
+    L.push('')
+  } else {
+    const ixRow = (label, rep) => {
+      const j = (rep && rep.judge) || { count: 0, required: 0, ok: false, excused: [], bestEffort: [] }
+      L.push('- **' + label + '**：`ok = ' + yesNo(j.ok) + '`（' + j.count + ' 张 · 必过 ' + j.required + ' 张）')
+      L.push('  - 输出目录：`' + (rep ? rep.outDir : '') + '`')
+      if (j.excused && j.excused.length) {
+        L.push('  - 豁免项（环境缺口，不是产品缺陷）：' + j.excused.join(' · '))
+      }
+      for (const b of j.bestEffort || []) {
+        L.push('  - 尽力而为项 `' + b.key + '`：' + (b.problems.length ? b.problems.join('；') : '通过'))
+      }
+    }
+    ixRow('干净态', ix.clean)
+    ixRow('有数据态', ix.data)
+    L.push('')
+    L.push('| 交互态 | 视图 | 类型 | 干净态 | 有数据态 | U+FFFD |')
+    L.push('|---|---|---|---|---|---|')
+    const ixClean = {}
+    for (const s of (ix.clean && ix.clean.shots) || []) ixClean[s.key] = s
+    const ixRows = (ix.data && ix.data.shots) || (ix.clean && ix.clean.shots) || []
+    for (const s of ixRows) {
+      const cs = ixClean[s.key]
+      const one = (x) => {
+        if (!x) return '-'
+        if (x.skipped) return '跳过'
+        return x.appeared ? x.bytes + ' B' : '未出现'
+      }
+      L.push('| ' + s.key + ' | ' + s.view + ' | ' + s.kind + ' | ' + one(cs) + ' | ' + one(s) +
+        ' | ' + s.replacementChars + ' |')
+    }
+    L.push('')
+  }
+  L.push('## 五、逐张 sha256 对照')
   L.push('')
   L.push('- **干净态 vs 有数据态**：`' + (r.compareCleanVsData ? r.compareCleanVsData.a : '') + '` ⇄ `' + (r.compareCleanVsData ? r.compareCleanVsData.b : '') + '` ⇒ ' + cmp(r.compareCleanVsData))
   if (r.compareCleanVsData && r.compareCleanVsData.diff.length) L.push('  - diff：' + r.compareCleanVsData.diff.join(' · '))
@@ -315,13 +380,13 @@ function renderMarkdown(report) {
     if (r.compareCleanVsRef.onlyA.length) L.push('  - 仅本轮有：' + r.compareCleanVsRef.onlyA.join(' · '))
   }
   L.push('')
-  L.push('## 五、问题清单')
+  L.push('## 六、问题清单')
   L.push('')
   const problems = r.problems || []
   if (!problems.length) L.push('- 无')
   else for (const p of problems) L.push('- ' + p)
   L.push('')
-  L.push('## 六、页签明细')
+  L.push('## 七、页签明细')
   L.push('')
   L.push('| 页 | 干净态字节 | 干净态 U+FFFD | 有数据态字节 | 有数据态 U+FFFD |')
   L.push('|---|---|---|---|---|')
@@ -338,7 +403,11 @@ function renderMarkdown(report) {
     }
   }
   L.push('')
-  L.push('## 七、诚实口径')
+  L.push('## 八、诚实口径')
+  L.push('')
+  L.push('- 交互态（`--interaction`）：**必过项** = 触发成功 ∧ 目标出现 ∧ 字节 > 1000 ∧ U+FFFD = 0；')
+  L.push('  **豁免项** = 干净态磁盘无数据（环境缺口，不是产品缺陷）⇒ 不判失败但也不算通过；')
+  L.push('  **尽力而为项**（键盘快捷键驱动的浮层）⇒ 不判失败，但**必须记账**（报告里逐条列出）。')
   L.push('')
   L.push('- 机器判据（字节 / U+FFFD / 导航点中 / 视图激活）**不等于**肉眼观感验收；肉眼判据仍是「中文无豆腐块 / 无乱码 / 无黑图 / 无布局塌陷 / 无控件重叠或截断」。')
   L.push('- 干净态的宿主事件补拍 3 张在无事件数据时可能被豁免 ⇒ 豁免项只进报告、**不判失败**，但也**不算通过**。')
@@ -455,6 +524,30 @@ async function captureDataState(o) {
 }
 
 /**
+ * 交互态取证（E37）：单独一套隔离实例 → 逐个交互态触发 → 截图 → 机器判据。
+ *
+ * @param {object} o
+ * @param {boolean} o.withData 是否写 13 项夹具（有数据态）
+ * @returns {Promise<object>}
+ */
+async function captureInteractionState(o) {
+  fs.mkdirSync(path.resolve(o.outDir), { recursive: true })
+  const stale = cleanShotDir(path.resolve(o.outDir))
+  const report = await runInteractionShots({
+    port: o.port,
+    primePort: o.primePort,
+    outDir: path.resolve(o.outDir),
+    userDataDir: path.resolve(o.userDataDir),
+    downloadsDir: path.resolve(o.downloadsDir),
+    desktopName: o.desktop,
+    exePath: o.exePath || '',
+    withData: Boolean(o.withData)
+  })
+  report.staleShotsRemoved = stale
+  return report
+}
+
+/**
  * 跑一整轮全量界面取证。
  *
  * @param {object} [opts]
@@ -475,6 +568,7 @@ async function runVisualAudit(opts) {
     gates: [],
     clean: null,
     data: null,
+    interaction: null,
     compareCleanVsData: null,
     compareDataVsRef: null,
     compareCleanVsRef: null,
@@ -544,6 +638,55 @@ async function runVisualAudit(opts) {
       if (report.data.error) report.problems.push('有数据态 · ' + report.data.error)
     }
 
+    /* ---- ③' 交互态（--interaction 档 · E37） ---- */
+    if (o.interaction) {
+      report.interaction = { clean: null, data: null }
+
+      const LC = LAYOUT.interactionClean
+      const rc = await captureInteractionState({
+        outDir: path.join(outDir, LC.outDir),
+        userDataDir: path.join(TMP, LC.userDataDir),
+        downloadsDir: path.join(TMP, LC.downloadsDir),
+        desktop: LC.desktop,
+        port: LC.port,
+        primePort: LC.primePort,
+        exePath: o.exePath,
+        withData: false
+      })
+      const jc = judgeInteractionShots(rc.shots, {
+        required: INTERACTION_REQUIRED_CLEAN,
+        excused: INTERACTION_EXCUSED_CLEAN,
+        expectedTotal: INTERACTION_STATES.length
+      })
+      rc.judge = jc
+      rc.ok = jc.ok && !rc.error
+      report.interaction.clean = rc
+      for (const p of jc.problems) report.problems.push('交互态·干净 · ' + p)
+      if (rc.error) report.problems.push('交互态·干净 · ' + rc.error)
+
+      const LD = LAYOUT.interactionData
+      const rd = await captureInteractionState({
+        outDir: path.join(outDir, LD.outDir),
+        userDataDir: path.join(TMP, LD.userDataDir),
+        downloadsDir: path.join(TMP, LD.downloadsDir),
+        desktop: LD.desktop,
+        port: LD.port,
+        primePort: LD.primePort,
+        exePath: o.exePath,
+        withData: true
+      })
+      const jd = judgeInteractionShots(rd.shots, {
+        required: INTERACTION_REQUIRED_DATA,
+        excused: [],
+        expectedTotal: INTERACTION_STATES.length
+      })
+      rd.judge = jd
+      rd.ok = jd.ok && !rd.error
+      report.interaction.data = rd
+      for (const p of jd.problems) report.problems.push('交互态·有数据 · ' + p)
+      if (rd.error) report.problems.push('交互态·有数据 · ' + rd.error)
+    }
+
     /* ---- ④ 对照 ---- */
     if (report.clean && report.data) {
       report.compareCleanVsData = compareDirs(
@@ -596,6 +739,7 @@ function usage() {
     '用法：',
     '  node tools/e36-visual-audit.cjs [--exe <安装件 exe>] [--out <目录>]',
     '                                 [--skip-gates] [--skip-clean] [--skip-data]',
+    '                                 [--interaction]',
     '                                 [--compare <参考图目录>] [--clean-ref <干净态参考目录>]',
     '                                 [--strict-baseline]',
     '',
@@ -605,6 +749,7 @@ function usage() {
     '  --skip-gates       跳过三项收口门禁',
     '  --skip-clean       跳过干净态取证',
     '  --skip-data        跳过有数据态取证',
+    '  --interaction      追加「交互态」取证（E37：抽屉 / 对话框 / 弹层 / 校验错误态）',
     '  --compare <dir>    有数据态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e35-shots）',
     '  --clean-ref <dir>  干净态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e33-shots）',
     '  --strict-baseline  门禁计数与基线不一致即判失败（默认只记录不判失败）',
@@ -624,6 +769,7 @@ async function main() {
     skipGates: Boolean(args['skip-gates']),
     skipClean: Boolean(args['skip-clean']),
     skipData: Boolean(args['skip-data']),
+    interaction: Boolean(args.interaction),
     compareDir: args.compare,
     cleanRefDir: args['clean-ref'],
     strictBaseline: Boolean(args['strict-baseline'])
@@ -640,6 +786,24 @@ async function main() {
       : null,
     data: report.data
       ? { ok: report.data.ok, shotCount: report.data.judge ? report.data.judge.count : 0, fixture: report.data.fixture ? report.data.fixture.itemCount : null }
+      : null,
+    interaction: report.interaction
+      ? {
+          clean: report.interaction.clean && report.interaction.clean.judge
+            ? {
+                ok: report.interaction.clean.judge.ok,
+                shotCount: report.interaction.clean.judge.count,
+                excused: report.interaction.clean.judge.excused
+              }
+            : null,
+          data: report.interaction.data && report.interaction.data.judge
+            ? {
+                ok: report.interaction.data.judge.ok,
+                shotCount: report.interaction.data.judge.count,
+                excused: report.interaction.data.judge.excused
+              }
+            : null
+        }
       : null,
     compareCleanVsData: report.compareCleanVsData
       ? { same: report.compareCleanVsData.same.length, diff: report.compareCleanVsData.diff.length, onlyA: report.compareCleanVsData.onlyA.length, onlyB: report.compareCleanVsData.onlyB.length }
@@ -672,8 +836,14 @@ module.exports = {
   HOST_EXTRA_KEYS,
   PAGES,
   EXPECTED_SHOTS,
+  INTERACTION_STATES,
+  INTERACTION_REQUIRED_CLEAN,
+  INTERACTION_EXCUSED_CLEAN,
+  INTERACTION_REQUIRED_DATA,
   cleanShotDir,
   compareDirs,
+  interactionProblems,
+  judgeInteractionShots,
   judgeShots,
   parseGateCounts,
   renderMarkdown,

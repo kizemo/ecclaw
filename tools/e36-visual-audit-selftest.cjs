@@ -175,9 +175,10 @@ function eq(name, actual, expected) {
   ok('render:含收口门禁节', md.indexOf('## 一、收口门禁') >= 0)
   ok('render:含干净态节', md.indexOf('## 二、干净态逐页截图') >= 0)
   ok('render:含有数据态节', md.indexOf('## 三、有数据态逐页截图') >= 0)
-  ok('render:含 sha256 对照节', md.indexOf('## 四、逐张 sha256 对照') >= 0)
-  ok('render:含问题清单节', md.indexOf('## 五、问题清单') >= 0)
-  ok('render:含诚实口径节', md.indexOf('## 七、诚实口径') >= 0)
+  ok('render:含 sha256 对照节', md.indexOf('## 五、逐张 sha256 对照') >= 0)
+  ok('render:含交互态节', md.indexOf('## 四、交互态取证') >= 0)
+  ok('render:含问题清单节', md.indexOf('## 六、问题清单') >= 0)
+  ok('render:含诚实口径节', md.indexOf('## 八、诚实口径') >= 0)
   ok('render:诚实口径写明肉眼判据', md.indexOf('豆腐块') >= 0)
   ok('render:问题清单为空时写「无」', md.indexOf('- 无') >= 0)
   ok('render:门禁行渲染出基线', md.indexOf('99/0') >= 0)
@@ -217,7 +218,8 @@ function eq(name, actual, expected) {
   for (const L of Object.values(audit.LAYOUT)) {
     ports.push(L.port, L.primePort)
   }
-  eq('合规:四个端口互不相同', new Set(ports).size, ports.length)
+  eq('合规:八个端口互不相同', new Set(ports).size, ports.length)
+  eq('合规:端口总数 8', ports.length, 8)
   eq('合规:主页面 11 个', audit.MAIN_KEYS.length, 11)
   eq('合规:补拍 3 张', audit.HOST_EXTRA_KEYS.length, 3)
   eq('合规:期望总张数 14', audit.EXPECTED_SHOTS, 14)
@@ -235,6 +237,130 @@ function eq(name, actual, expected) {
     }
     ok('E35 未被改动：' + rel, got === want, '盘上 ' + got + ' 台账 ' + want)
   }
+}
+
+/* ================= 7. 交互态契约（E37 · --interaction 档） ================= */
+{
+  const S = audit.INTERACTION_STATES
+  const keys = S.map((s) => s.key)
+  ok('interaction:状态清单非空', S.length >= 6, '实际 ' + S.length)
+  eq('interaction:key 唯一', new Set(keys).size, keys.length)
+  ok(
+    'interaction:每态字段齐全',
+    S.every((s) => s && s.key && s.view && s.kind && s.expect && Array.isArray(s.actions) && s.actions.length >= 1)
+  )
+  ok(
+    'interaction:required 档都有触发动作与收尾口径',
+    S.filter((s) => s.tier === 'required').every((s) => s.actions.length >= 1 && s.expect)
+  )
+  ok(
+    'interaction:尽力而为档不混进必过清单',
+    S.filter((s) => s.tier === 'best-effort').every((s) => !audit.INTERACTION_REQUIRED_CLEAN.includes(s.key))
+  )
+  eq(
+    'interaction:干净态豁免清单 = 需要数据的状态',
+    audit.INTERACTION_EXCUSED_CLEAN.slice().sort(),
+    S.filter((s) => s.requiresData).map((s) => s.key).sort()
+  )
+  ok(
+    'interaction:干净态必过清单与豁免清单不相交',
+    audit.INTERACTION_REQUIRED_CLEAN.every((k) => !audit.INTERACTION_EXCUSED_CLEAN.includes(k))
+  )
+  eq(
+    'interaction:有数据态必过 = 全部 required 档',
+    audit.INTERACTION_REQUIRED_DATA.slice().sort(),
+    S.filter((s) => s.tier === 'required').map((s) => s.key).sort()
+  )
+
+  const J = audit.judgeInteractionShots
+  const good = (key) => ({
+    key,
+    triggered: true,
+    appeared: true,
+    bytes: 5000,
+    replacementChars: 0,
+    tier: 'required'
+  })
+  const allGood = S.map((s) => Object.assign(good(s.key), { tier: s.tier }))
+
+  const r1 = J(allGood, { required: audit.INTERACTION_REQUIRED_DATA, excused: [], expectedTotal: S.length })
+  ok('judge:交互态全过 ⇒ ok', r1.ok === true, JSON.stringify(r1.problems))
+  eq('judge:交互态计数', r1.count, S.length)
+
+  const r2 = J(allGood.slice(1), { required: audit.INTERACTION_REQUIRED_DATA, excused: [], expectedTotal: S.length })
+  ok('judge:交互态缺态 ⇒ 判失败', r2.ok === false)
+  ok('judge:交互态缺失信息含「缺失」', r2.problems.some((p) => p.indexOf('缺失') >= 0))
+
+  const r3 = J(allGood.map((s) => Object.assign({}, s, { appeared: false })), {
+    required: audit.INTERACTION_REQUIRED_DATA,
+    excused: [],
+    expectedTotal: S.length
+  })
+  ok('judge:交互态目标未出现 ⇒ 判失败', r3.ok === false)
+
+  const r4 = J(allGood.map((s) => Object.assign({}, s, { bytes: 100 })), {
+    required: audit.INTERACTION_REQUIRED_DATA,
+    excused: [],
+    expectedTotal: S.length
+  })
+  ok('judge:交互态字节 ≤ 1000 ⇒ 判失败', r4.ok === false)
+
+  const r5 = J(allGood.map((s) => Object.assign({}, s, { replacementChars: 1 })), {
+    required: audit.INTERACTION_REQUIRED_DATA,
+    excused: [],
+    expectedTotal: S.length
+  })
+  ok('judge:交互态 U+FFFD ⇒ 判失败', r5.ok === false)
+
+  const r6 = J(allGood.map((s) => Object.assign({}, s, { triggered: false })), {
+    required: audit.INTERACTION_REQUIRED_DATA,
+    excused: [],
+    expectedTotal: S.length
+  })
+  ok('judge:交互态触发未成功 ⇒ 判失败', r6.ok === false)
+
+  const excusedShot = Object.assign(good(audit.INTERACTION_EXCUSED_CLEAN[0]), {
+    skipped: true,
+    reason: '干净态磁盘无数据（环境缺口，不是产品缺陷）',
+    appeared: false,
+    bytes: 0
+  })
+  const r7 = J(allGood.map((s) => (s.key === excusedShot.key ? excusedShot : s)), {
+    required: audit.INTERACTION_REQUIRED_CLEAN,
+    excused: audit.INTERACTION_EXCUSED_CLEAN,
+    expectedTotal: S.length
+  })
+  ok('judge:交互态跳过项（干净态无数据）不判失败', r7.ok === true, JSON.stringify(r7.problems))
+  ok('judge:交互态跳过项仍被记账', r7.excused.some((x) => x.indexOf(excusedShot.key) >= 0))
+
+  const r8 = J(
+    allGood.map((s) => (s.key === excusedShot.key ? Object.assign({}, s, { appeared: false, bytes: 0 }) : s)),
+    { required: audit.INTERACTION_REQUIRED_DATA, excused: [], expectedTotal: S.length }
+  )
+  ok('judge:交互态豁免项失败仍判失败（有数据态不许豁免）', r8.ok === false)
+
+  const bestEffortKey = S.filter((s) => s.tier === 'best-effort').map((s) => s.key)[0]
+  const r9 = J(
+    allGood.map((s) => (s.key === bestEffortKey ? Object.assign({}, s, { appeared: false, bytes: 0 }) : s)),
+    { required: audit.INTERACTION_REQUIRED_CLEAN, excused: audit.INTERACTION_EXCUSED_CLEAN, expectedTotal: S.length }
+  )
+  ok('judge:交互态尽力而为项失败不判失败', r9.ok === true, JSON.stringify(r9.problems))
+  ok('judge:交互态尽力而为项仍被记账', r9.bestEffort.some((b) => b.key === bestEffortKey))
+
+  const r10 = J(allGood, { required: audit.INTERACTION_REQUIRED_DATA, excused: [], expectedTotal: S.length + 1 })
+  ok('judge:交互态张数不符 ⇒ 判失败', r10.ok === false)
+
+  /* ---- 自身合规 ---- */
+  const modPath = path.join(REPO_ROOT, 'tools', 'e37-interaction-shots.cjs')
+  ok('合规:交互态模块存在', fs.existsSync(modPath))
+  const modSrc = fs.existsSync(modPath) ? fs.readFileSync(modPath, 'utf8') : ''
+  const psCall2 =
+    /(?:spawnSync|spawn|execSync|execFileSync|execFile|exec)\s*\(\s*['"`]powershell|(?:spawnSync|spawn|execSync|execFileSync|execFile|exec)\s*\(\s*['"`]pwsh/i
+  ok('合规:交互态模块零字面量 PS 子进程调用', !psCall2.test(modSrc))
+  const psLiteral2 = /['"`]powershell(?:\.exe)?['"`]|['"`]pwsh(?:\.exe)?['"`]/i
+  ok('合规:交互态模块零字面量 PS 字符串', !psLiteral2.test(modSrc))
+  ok('合规:交互态模块文件名不含 -e2e.cjs', !/-e2e\.cjs$/i.test(path.basename(modPath)))
+  ok('合规:交互态模块不含硬编码用户目录', !/C:\\Users\\/i.test(modSrc))
 }
 
 console.log(failures.length ? failures.map((f) => 'FAIL ' + f).join('\n') : '')
