@@ -58,6 +58,9 @@ whoami /groups | Select-String 'Mandatory Label'
 
 > 中英对照：`Mandatory Label` 为 **Medium** = 标准用户会话；`High` = 已提权 ⇒ 后面不会出现提权框。
 
+> **E32 增补（2026-12-25）**：上面这段已落地为**独立只读脚本** `C:\Temp\ecclaw-verify\e32-uac-precheck.ps1` ⇒ 目标机上直接跑它即可拿到机器可读判据：逐条 `CHECK_* = PASS/FAIL (实测值)` 行 + `PRECHECK_VERDICT=READY|NOT_READY`（**退出码 0 = READY / 3 = NOT_READY / 4 = 探针自身失败**），同时输出令牌完整性等级、内存 / 磁盘余量、虚拟机可用性、安装现状与安装包 SHA256。
+> ⚠ **中文系统坑**：中文 Windows 上 `whoami /groups` 打印的是本地化标签（`强制标签\…` 而非 `Mandatory Label`）⇒ 直接 `Select-String 'Mandatory Label'` **会匹配不到**。脚本改用**与语言无关的 SID** 判定：`S-1-16-8192` = Medium · `S-1-16-12288` = High · `S-1-16-16384` = System。
+
 ---
 
 ## 四、执行步骤
@@ -97,6 +100,7 @@ foreach ($root in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
 - **坑**：只按控件 ID 匹配会误伤结束页的同名静态文本（各页复用 1201/1202）⇒ 必须叠「页 + 控件类型」；`BM_SETCHECK` 不会触发 NSIS 的兄弟单选钮互斥 ⇒ **必须 `BM_CLICK`**。
 - **驱动脚本现状（2026-12-25 盘上回读）**：E14 当轮用的驱动脚本**已不在 `C:\Temp\ecclaw-verify\`**（该目录下无 `e14-*` 驱动文件），仓内也**没有**等价的 radio 点击实现（`BM_CLICK` / `BM_GETCHECK` / `BS_AUTORADIOBUTTON` 全仓无命中）⇒ 复现者需按本节口径**自写驱动**；本页已把定位三要素（页 + 控件类型 + ID）、真值（`type=9`）、点击方式（`BM_CLICK`）与回读方式（`BM_GETCHECK`）写全，E14 的原始硬证据形态见 `docs/relay/c46-gate-baseline.md` §四十七。
   - 若**不写驱动**：人工用鼠标点中该 radio + 截图存证，也可满足 §五 第 2 项的「选中态有证据」；但 §五 第 2 项若要求 `before/after` 数值形态，就必须走驱动。
+  - **E32 增补（2026-12-25）**：**本仓已把该驱动写出来并用自制夹具自测通过** ⇒ 复现者**不必再自写**。脚本 `C:\Temp\ecclaw-verify\e32-radio-driver.ps1`：`-SelfTest` 走**自制 Win32 夹具**（两颗 `BS_AUTORADIOBUTTON`，ID 1201 / 1202，窗口开在屏外且 `SW_SHOWNOACTIVATE` ⇒ 不抢前台）；默认模式对**活的 NSIS 安装器窗口**执行「**按 ID + 控件类型定位 → `BM_CLICK` → `BM_GETCHECK` 回读**」，**只点那颗 radio，绝不点「下一步」**（不能推进向导）。实测自测输出 `C:\Temp\ecclaw-verify\e32-radio-selftest.out`：`MODE_CLICK all-users id=1201 before=0 after=1 cur_before=1 cur_after=0` · `MODE_SELECTED=all-users` · 判定 **PASS**（组互斥与 E14 同形态）。配套只读前置自检脚本见 §三 增补。
 
 ### Step 3 · 提权弹框（**本单的核心取证点**）
 
@@ -114,6 +118,8 @@ foreach ($root in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
 > ① **虚拟机控制台截图**（VMware / VirtualBox 控制台画面含安全桌面）—— 推荐；
 > ② **外部拍照**（手机拍屏幕）。
 > 抓不到弹框画面 ≠ 弹框没弹；**是否弹框**用另一条独立证据交叉判定（见 Step 3 的「双证据」）。
+
+> **E32 增补（2026-12-25 · 本机实测 `PromptOnSecureDesktop=0`）**：`PromptOnSecureDesktop`（`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`）**= 1** 时对话框画在**安全桌面**（普通截图抓不到）；**= 0** 时画在**普通交互桌面**，**普通截图即可抓到**。本机实测 `PromptOnSecureDesktop=0`，但 `EnableLUA=0` 使 UAC 整体关闭 ⇒ 本机**无论策略如何都不会弹框**。目标机若 `PromptOnSecureDesktop=0`，取证难度显著下降（可直接截图，无需虚拟机控制台）；但**修改该策略属安全策略变更且需重启目标机 ⇒ 由目标机所有者决定，本仓不代改**（见 §八 第 4 条）。
 
 **双证据判定（避免「看不见」被误判成「没弹」）**
 
