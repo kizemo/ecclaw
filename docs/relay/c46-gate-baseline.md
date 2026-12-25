@@ -1681,3 +1681,21 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：T1 隔离守卫（含 **5 条负例**：相对路径 / 仓库内 / 真实 profile / `%APPDATA%` 内 / TMP 之外）· T2 落盘与条目总数 **13** · T3 Provider 契约 · T4 平台包契约（能力 id 点分三段 · `automationActions ⊆ actions` · docs 指针存在）· T5 自动化脚本契约 · T6 画布契约 · T7 宿主事件契约（12 条 · seq 1→12）· T8 技能契约 · T9 三个新工具文件**零字面量 PS 捕获点** · T10 代码里**无写死盘符路径字面量**。
 - 端到端配套脚本实测：`node tools/e35-data-pageshots.cjs --exe "<用户级安装件 ecclaw.exe>"` ⇒ **`ok: true`** · 14 张 PNG（11 个主应用页面 + 文件库点开条目 + 宿主事件「回放」「汇总」「汇总区块滚动补拍」）全部 `clicked: true` ∧ `active: true` ∧ 字节 > 1000 ∧ `replacementChars = 0`；与 E34 逐张 sha256 对照 **same=10 / diff=4**，4 张 DIFF 已逐张人工过目通过。
 - 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增自测与端到端脚本**均不参与** `run-gui-suites.cjs` 跑批（只扫 `tools/suites/*-e2e.cjs`）⇒ GUI 套件数 **122 恒等**；③ 新增自测为**离线**（零 GUI / 零 Electron / 零安装件依赖）⇒ 秒级可跑；④ 新增文件**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组对 `tools/**` 的 **8 处**普查基线，且三个新文件不在其登记清单内 ⇒ **无需改该文件**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）；⑨ 跨机复现**仅在本机验证过**（其它 OS / 机器级装 / 免安装形态未跑过）。
+
+## 五十八、E36 装机后全量界面取证一条命令（新增自测基线登记）（2026-12-25，普通会话）
+
+> 本节**登记 E36 新增自测的实测基线**，**既有断言基线数值一个不改**（E36 零断言变更 ⇒ 三项收口门禁与 E35 终值恒等：out 自测 99/0 · GUI 219/0 · ecommerce 1574/0/3）。写集：`tools/e36-visual-audit.cjs`（**新增**）· `tools/e36-visual-audit-selftest.cjs`（**新增**）· `docs/ecommerce-integration/ec-36-report.md`（**新增**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（**新增**）· 本文件（§五十八）· `README.md`（§5.249 + L269 索引行）· `task.md`（第二百五十七阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` / `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**（套件数 122 恒等）· **零字面量 PowerShell 捕获**（不撞 `ps-decode-selftest` 的 8 处普查基线）· 未出包 · 未跑真站套件。
+
+| 项 | 本轮（E36，2026-12-25） | 上轮基线（E35，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs`（**新增自测**） | **62 / 0** | 无此项（E35 无此自测） | **+62** | 新增离线契约自检（铁律 23：新增套件必须登记「基线值 + 变更来源」） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（`tools/**` 只新增 2 个非 GUI 套件文件） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动，盘上回读） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs`（**新增端到端编排脚本**） | **`ok: true`**（干净态 14 + 有数据态 14 = 28 张全过机器判据） | 无此项 | 新增 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：① **门禁输出解析**（三种真实形态 + 「自测结果」权威行 + 负例串 `RC_FAIL=1` 不得误读成 `FAIL=1` + 分项 `PASS Txx ·` 行不冒充汇总行）；② **判据分层**（主页面必过 / 补拍豁免 / 缺失 / 字节 ≤ 1000 / U+FFFD / 未点中 / 未激活 / 张数不符）；③ **逐张 sha256 对照**（同 / 异 / 仅单方有 / 非 png 不参与 / 目录不存在不抛异常）；④ **报告渲染**（七节齐全 + 诚实口径在位 + 缺字段不抛异常）；⑤ **本文件自身合规**（零字面量 PS 捕获 · 文件名不含 `-e2e.cjs` · 隔离目录不落仓库 · 四个端口互不相同）；⑥ **E35 三文件 sha256 与台账登记值逐字一致**（防「E36 碰 E35」退化）。
+- 端到端配套脚本实测：`node tools/e36-visual-audit.cjs --exe "<用户级安装件 ecclaw.exe>"` ⇒ **`ok: true`** · `problems: []` · 干净态 **14/14**（豁免清单为空）· 有数据态 **14/14**（夹具 `itemCount = 13`）· 逐张 sha256 对照：干净态 ↔ E33 **same=8 / diff=3 / 独有 3**、有数据态 ↔ E35 **same=11 / diff=3**、干净态 ↔ 有数据态 **same=0 / diff=14**；**9 张**本轮有独立像素的图（干净态 `automation`·`desktop`·`packages` + 干净态宿主补拍 `host-replay`·`host-summary`·`host-summary-block` + 有数据态 `automation`·`desktop`·`packages`）**已逐张人工过目通过**（中文无豆腐块 / 无乱码 / 无黑图 / 无布局塌陷 / 控件无重叠或截断，**0 处红点**）；其余 **19 张**与 E33 / E35 参考目录**字节级完全相同**（sha256 一致 ⇒ 画面逐像素相同）⇒ 沿用 E33 / E35 阶段过目记录 ⇒ **本轮不存在未过目的图**。
+- 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增自测与端到端脚本**均不参与** `run-gui-suites.cjs` 跑批（只扫 `tools/suites/*-e2e.cjs`）⇒ GUI 套件数 **122 恒等**；③ 新增自测为**离线**（零 GUI / 零 Electron / 零安装件依赖）⇒ 秒级可跑；④ 新增文件**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组对 `tools/**` 的 **8 处**普查基线，且两个新文件不在其登记清单内 ⇒ **无需改该文件**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）；⑨ 跨机复现**仅在本机验证过**（其它 OS / 机器级装 / 免安装形态未跑过）。
