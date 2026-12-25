@@ -232,7 +232,7 @@ E27 那轮的安装树快照已不存在，且当时也没单独记录 `Uninstal
 | `C:\Temp\ecclaw-verify\e30-attr1\{u26,u28,z26,z28}\` | **§三 22 B 归因**取证（两包的 `Uninstall ecclaw.exe` 177,980 / 178,002 B + 两包载荷 `app-64.zip` 各 323,275,451 B） |
 | `C:\Temp\ecclaw-verify\e30-base-out.out` · `e30-base-gui.out` · `e30-base-ecom.out` | 收口门禁三项（99/0 · 219/0 · 1574/0/3） |
 
-- **入库回执**：本轮 3 个 commit —— `{{C1}}` 报告入库（1 文件）· `{{C2}}` 台账（2 文件）· 本回执（hash 回填，3 文件）；`origin/main` **ahead {{AHEAD}} / behind 0，仍未 push**（push 属对外发布类不可逆动作，无授权不做）。
+- **入库回执**：本轮 3 个 commit —— `6ee7def` 报告入库（1 文件）· `42a0682` 台账（2 文件）· 本回执（hash 回填，3 文件）；`origin/main` **ahead 59 / behind 0，仍未 push**（push 属对外发布类不可逆动作，无授权不做）。
 **权威台账**：`task.md` 第二百五十一阶段 · `README.md` §5.243 · 本报告。
 
 ### 下一棒建议（按优先级）
