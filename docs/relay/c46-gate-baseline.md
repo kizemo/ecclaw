@@ -1643,3 +1643,23 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 定向单跑复核 `node tools/run-gui-suites.cjs agent-guard phase4u phase58` ⇒ **ALL 69 PASS / 0 FAIL / 0 SKIP（0 个套件有红）**，`RERUN_EXIT=0`（日志 `C:\Temp\ecclaw-verify\e31-rerun3.log`，跑批目录 `runs\2026-12-25T04-25-18-035Z-555244`）⇒ 三套恢复到基线数值 **7 / 43 / 19**。
 - 红点根因（排除法，非直接证明）：① `agent-guard` —— `[sqlite/transaction] slow SQLite transaction … openclaw.sqlite operation=config.health.patch elapsedMs=4727`（基线轮同一条告警 `elapsedMs=1119`，agent 正常 `exitCode=0`）⇒ 本轮顶到子进程超时（`agentTimeout:true` / `exitCode=TIMEOUT` / `cardSeen=null`）⇒ 5 条连带 FAIL；② `phase4u` / `phase58` —— 日志末尾停在「断言合计 27 PASS / 0 FAIL / 0 SKIP」「6 PASS / 0 FAIL / 0 SKIP」且无 Error/FATAL ⇒ 中途 rc=1 中止、断言未跑完；③ 全量日志另有「端口 9231 预清失败（异常）· 已用 4672 ms」「REAL 实例 @9238 已掉线 → 重启」两条环境事件。
 - 口径备注：① 本轮全量**不是全绿**，诚实终值 = 3935 PASS / 5 FAIL / 5 SKIP / 2 RC_FAIL（3 套有红）；扣除环境抖动后的等价零改动基线 = **3969 PASS / 0 FAIL**；② 归因基于「同环境症状 + 定向单跑恢复」的排除法，**不能证明**其它机器也必然抖动；③ 本轮未跑真站套件（`phase3s` / `phase3q`）。
+
+## 五十六、E32 UAC 复现作业单转可执行脚本 + 环境缺口精确化（2026-12-25，普通会话）
+
+> 本节**只登记 E32 实测基线与脚本化交付**，**不涉及任何断言基线变更**（E32 零源码改动 ⇒ 三项收口门禁与 E31 终值恒等：out 自测 99/0 · GUI 219/0 · ecommerce 1574/0/3 ⇒ 按铁律 23 **门禁基线不加节**）。写集：`docs/ecommerce-integration/ec-32-report.md`（**新增**）· `docs/ecommerce-integration/ec-31-uac-elevation-repro-worksheet.md`（改：§三 / §四 三处增补）· 本文件（§五十六）· `README.md`（§5.245 + L269 索引行）· `task.md`（第二百五十三阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` / `tools/**` / `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**（套件数 122 恒等）· 未出包 · 未跑真站套件。
+
+| 项 | 本轮（E32，2026-12-25） | 上轮基线（E31，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（`tools/**` 一字未动） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / WARN 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+
+- 本环新增的可执行交付（**全在 `C:\Temp\ecclaw-verify\`，按铁律 5 不入库**）：① `e32-uac-precheck.ps1`（**12,315 B** / sha256 前 16 位 `FDC806C1E43E262F`）—— 只读预检：输出 `KEY = value` 机器可读行 + 逐条 `CHECK_*` + `PRECHECK_VERDICT=READY|NOT_READY`，退出码 0 / 3 / 4；本机实跑 ⇒ **NOT_READY**（阻断项 `C1_EnableLUA,C3_IntegrityMedium,C4_NotAdminAccount,C7_CleanInstallState`，`A1_VirtualMachine` 仅告警）；② `e32-radio-driver.ps1`（**14,592 B** / `EAEA618F2B27A279`）—— NSIS MUI radio 真点击驱动（页 + 类型 `9` + ID `1201` 三要素定位 → `BM_CLICK 0x00F5` → `BM_GETCHECK 0x00F0` 回读 + 兄弟钮 1202 回读），`-SelfTest` 打**自制屏外夹具** ⇒ `SELFTEST_VERDICT=PASS`（输出形态与 E14 同形）；③ `e32-hyperv-probe.ps1`（**2,085 B** / `F5AA49D29DEBBA89`）—— Hyper-V / 令牌完整性只读取证。
+- 关键实测更正（**更正 E30 / E31 旧记载**）：「本机无 Hyper-V」⇒ **「Hyper-V 宿主在位且服务运行中（`vmms` Running/Automatic、`vmcompute` Running/Manual），但 `Get-VM` = 0 ⇒ 没有任何 VM 实例」**；VirtualBox / VMware / docker 实测均无；`Get-WindowsOptionalFeature -Online` 在非提权会话报「没有注册类」⇒ **Hyper-V 特性启用状态未从脚本侧确认**（只有服务与模块在位证据）。
+- 不弹框机理已坐实（非推测）：本机 `EnableLUA=0` ⇒ UAC 整体关闭 ⇒ 进程自带**完整管理员令牌**（实测完整性等级 **High / `S-1-16-12288`**、`IsAdminRole=True`）⇒ 任何提权请求都不会产生确认框；且无标准用户账户、用户级装在位（26,378 文件 / 793,996,215 B）⇒ `PRECHECK_VERDICT=NOT_READY`。
+- 判据口径订正（中文系统）：E31 作业单 §三 的 `whoami /groups | Select-String 'Mandatory Label'` 是英文字面匹配，中文 Windows 上有匹配不到的风险 ⇒ 改用**与语言无关的 SID**（`S-1-16-8192` Medium / `S-1-16-12288` High / `S-1-16-16384` System）+ `whoami /groups` 回退；另记 `.NET WindowsIdentity.Groups`（本机 14 组）**不含** `S-1-16-*` 强制标签组 ⇒ 完整性等级**必须**走 `whoami /groups`。作业单已同步增补。
+- 附带发现：本机 `PromptOnSecureDesktop=0` ⇒ UAC 对话框画在**普通桌面** ⇒ 普通截图即可抓（目标机同值则取证难度大降）；该策略属安全策略变更，**本仓不代改**。
+- 收口证据：`e32-uac-precheck.out`（13:41:26）· `e32-radio-selftest.out` · `e32-hyperv-probe.out` · `e32-gate-out.out` / `e32-gate-gui.out` / `e32-gate-ecom.out`（三项 exit 0）· 安装包只读比对 `release\dist\ecclaw-0.2.0-setup.exe` **323,666,756 B** / `1EEC6D7C…DBC` ⇒ 与期望值一致。
+- 诚实口径：① **UAC 提权弹窗本体仍未验**（环境不具备 ⇒ 延后，**非产品缺陷**）；② 驱动脚本**只在自制夹具上验过**，未在真实 NSIS 安装器窗口上验过；③ 本轮**未出包**（复用 E29 / E30 两个包，两包 22 B 差仍以 E30 结论为准）；④ **未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑤ 未跑真站套件（`phase3s` / `phase3q`）；⑥ 脚本与证据在 `C:\Temp\ecclaw-verify\` ⇒ **不在版本库**，跨机复现需按作业单重新落盘；⑦ 机器级装的多用户并存真实登录仍未验（建账户 = 权限类，延后）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）。
