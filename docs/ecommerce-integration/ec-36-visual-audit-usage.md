@@ -1,0 +1,169 @@
+# E36 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
+
+> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36 · 日期：2026-12-25
+> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md)
+
+---
+
+## 一、这东西解决什么问题
+
+E24 / E30 / E33 / E34 / E35 各自造了一台取证机器：有人跑空态截图、有人跑有数据态截图、有人只跑门禁。
+每台机器的入口、目录、端口、判据都不一样，换一台机器复现就得重新读代码。
+
+E36 把它们合成**一条命令**：
+
+```
+门禁 → 干净态截图 → 有数据态截图 → 机器判据 → 逐张 sha256 对照 → JSON + Markdown 双份报告
+```
+
+命令跑完，产物里既有「机器能判的结论」，也有「机器判不了的诚实口径」。
+
+---
+
+## 二、前置条件
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| Node | ≥ 18（本机实测 22.x） | 仓库已有依赖即可，**零新增 npm 依赖** |
+| 被测物 | 已安装的 `ecclaw.exe`（用户级安装目录） | 不给 `--exe` 时走共享库默认（仓内 electron 或 `ECCLAW_APP_EXE`） |
+| 端口 | 9424 / 9425（干净态）、9414 / 9415（有数据态） | 四个端口互不相同；被占用时脚本报「端口被占」并退出 |
+| 桌面 | Windows + 私有虚拟桌面能力 | 脚本会自建私有桌面，**不抢用户前台** |
+| 真站凭据 | **不需要** | 本套件不碰 `phase3s` / `phase3q` 真站套件 |
+
+**不需要管理员权限**；不写真实用户 profile；不写 `%APPDATA%`；不写仓库目录。
+
+---
+
+## 三、一条命令
+
+```powershell
+cd <仓库根>
+node tools/e36-visual-audit.cjs --exe "C:\Users\<用户名>\AppData\Local\Programs\ecclaw\ecclaw.exe"
+```
+
+第一次建议先跑离线自检（秒级、零 GUI）：
+
+```powershell
+node tools/e36-visual-audit-selftest.cjs
+```
+
+### 参数
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--exe <path>` | 共享库默认 | 被测安装件 exe 绝对路径 |
+| `--out <dir>` | `<TMP>\e36-audit` | 报告与截图输出根目录 |
+| `--skip-gates` | 否 | 跳过三项收口门禁（只想重拍截图时用） |
+| `--skip-clean` | 否 | 跳过干净态取证 |
+| `--skip-data` | 否 | 跳过有数据态取证 |
+| `--compare <dir>` | `<TMP>\e35-shots` | 有数据态图与该目录逐张 sha256 对照 |
+| `--clean-ref <dir>` | `<TMP>\e33-shots` | 干净态图与该目录逐张 sha256 对照 |
+| `--strict-baseline` | 否 | 门禁计数与基线不一致**也**判失败（默认只记录不判失败） |
+
+### 子命令式组合（常见场景）
+
+```powershell
+# 只重拍两组截图，不重跑门禁
+node tools/e36-visual-audit.cjs --exe "<exe>" --skip-gates
+
+# 只跑门禁，零 GUI
+node tools/e36-visual-audit.cjs --skip-clean --skip-data
+
+# 与别的机器的产物对拍
+node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots" --clean-ref "D:\某目录\e33-shots"
+```
+
+---
+
+## 四、产物清单
+
+`<TMP>` = `C:\Temp\ecclaw-verify`（可用环境变量 `ECCLAW_VERIFY_DIR` 覆盖）。
+
+```
+<TMP>\e36-audit\
+├─ e36-visual-audit.json          ← 机器可读全量报告
+├─ e36-visual-audit.md            ← 人可读报告
+├─ e36-audit-clean-shots\         ← 干净态截图（page-*.png）
+└─ e36-audit-data-shots\          ← 有数据态截图（page-*.png）
+```
+
+隔离目录（每次重跑自动重建，不污染真实 profile）：
+
+```
+<TMP>\e36-audit-clean-userdata\   <TMP>\e36-audit-clean-downloads\
+<TMP>\e36-audit-data-userdata\    <TMP>\e36-audit-data-downloads\
+```
+
+私有虚拟桌面名：`ecclaw-e36-audit-clean` / `ecclaw-e36-audit-data`（预热用 `-prime` 后缀）。
+
+---
+
+## 五、判据口径（分层，别混淆）
+
+| 图组 | 张数 | 干净态 | 有数据态 | 判据 |
+|---|---|---|---|---|
+| 主应用页面 | 11 | 必过 | 必过 | 导航点中 ∧ 视图激活 ∧ 字节 > 1000 ∧ U+FFFD = 0 |
+| 宿主事件补拍 | 3 | **豁免** | 必过 | 同上 |
+
+11 个主页面：`desktop` `chat` `models` `skills` `packages` `automation` `files` `host` `canvas` `help` `settings`。
+
+3 张补拍：`host-replay` `host-summary` `host-summary-block`。
+
+**为什么干净态豁免补拍**：干净态磁盘上没有事件数据，「回放 / 汇总」可能点不中、汇总区块可能根本不存在。
+这是**环境缺口**，不是产品缺陷 ⇒ 豁免项只进报告的 `excused` 清单，**不判失败**，但也**不算通过**。
+
+**门禁基线只是对照列**：`out` / `gui` / `ecom` 三项的基线值写在报告里供人比对；
+除非显式加 `--strict-baseline`，否则基线演进**不会**让本工具变砖。
+
+---
+
+## 六、跨机复现
+
+1. **装同版本**。被测 exe 必须是同一版本；界面像素级差异会体现在 sha256 对照的 `diff` 列表里。
+2. **装 Node ≥ 18**，把仓库拉到同一分支。
+3. **跑离线自检**（秒级）：
+   ```powershell
+   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=57 FAIL=0，退出码 0
+   ```
+4. **跑一条命令**：
+   ```powershell
+   node tools/e36-visual-audit.cjs --exe "<本机安装件 ecclaw.exe 绝对路径>"
+   ```
+5. **对拍**：把本机 `<TMP>\e36-audit\` 整目录拷到另一台机，用 `--compare` / `--clean-ref` 指过去重跑，
+   或直接用 `Get-FileHash` 逐张比：
+   ```powershell
+   Get-ChildItem <TMP>\e36-audit\e36-audit-data-shots\*.png | ForEach-Object {
+     $n = $_.Name
+     $p = "<对方目录>\$n"
+     $a = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+     if (Test-Path $p) {
+       $b = (Get-FileHash $p -Algorithm SHA256).Hash
+       if ($a -eq $b) { "SAME $n" } else { "DIFF $n" }
+     } else { "ONLY-LOCAL $n" }
+   }
+   ```
+6. **异机差异的正常来源**（不是缺陷）：字体渲染、窗口尺寸、系统主题、时钟（汇总区块里带时间戳）。
+
+---
+
+## 七、已知边界（如实记账）
+
+- **肉眼判据不能被机器替代**。脚本只判「字节 / U+FFFD / 导航点中 / 视图激活」；
+  「中文无豆腐块 / 无乱码 / 无黑图 / 无布局塌陷 / 无控件重叠或截断」仍然要**逐张打开 PNG 用眼睛过**。
+- **对话页恒为空态**：`openclaw` CLI 不在 PATH ⇒ 无内核产生消息；`api.chat.history` 仅内存 Map 不落盘 ⇒ 属环境缺口。
+- **宿主事件「增量事件流」首屏恒空**：只读内存环形缓冲、启动时不由磁盘回填 ⇒ 有数据的只有「历史回放」「事件汇总」「落盘概况」三块。
+- **不跑真站套件**：`phase3s` / `phase3q` 需要真实店铺凭据，本套件不涉及。
+- **不改 E35 任何文件**：E35 台账里登记了三个文件的 sha256，E36 只能**复用**它们，
+  自检里有一条断言专门盯这件事（哈希对不上 ⇒ 自检失败）。
+
+---
+
+## 八、退出码
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 全部通过（`ok: true`） |
+| 1 | 有问题（`problems` 非空）—— 看报告第五节 |
+| 2 | 起步失败（例如 exe 不存在） |
+
+报告第三节以后是给人看的；机器请直接读 `e36-visual-audit.json`。
