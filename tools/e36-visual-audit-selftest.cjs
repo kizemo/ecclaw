@@ -445,6 +445,72 @@ function eq(name, actual, expected) {
   ok('e38:交互态模块导出 pngDimensions', typeof require('./e37-interaction-shots.cjs').pngDimensions === 'function')
 }
 
+/* ================= 10. E40 交互态像素基线（跨轮 sha256 对照） ================= */
+{
+  const { TMP } = require('./lib/suite-paths.cjs')
+  const tmp = path.join(TMP, 'e40-selftest-compare')
+  fs.rmSync(tmp, { recursive: true, force: true })
+  const base = path.join(tmp, 'out')
+  const cleanDir = path.join(base, audit.LAYOUT.interactionClean.outDir)
+  const dataDir = path.join(base, audit.LAYOUT.interactionData.outDir)
+  const refData = path.join(tmp, 'ref-data')
+  const refClean = path.join(tmp, 'ref-clean')
+  for (const d of [cleanDir, dataDir, refData, refClean]) fs.mkdirSync(d, { recursive: true })
+  fs.writeFileSync(path.join(cleanDir, 'page-a.png'), 'same')
+  fs.writeFileSync(path.join(dataDir, 'page-a.png'), 'same')
+  fs.writeFileSync(path.join(refData, 'page-a.png'), 'same')
+  fs.writeFileSync(path.join(refClean, 'page-a.png'), 'same')
+  fs.writeFileSync(path.join(cleanDir, 'page-b.png'), 'clean-b')
+  fs.writeFileSync(path.join(dataDir, 'page-b.png'), 'data-b')
+  fs.writeFileSync(path.join(refData, 'page-b.png'), 'ref-b')
+  fs.writeFileSync(path.join(dataDir, 'page-data-only.png'), 'd')
+  fs.writeFileSync(path.join(refData, 'page-ref-only.png'), 'r')
+  fs.writeFileSync(path.join(refClean, 'page-clean-only.png'), 'c')
+
+  const r = audit.compareInteractionDirs(base, { hasClean: true, hasData: true, dataRefDir: refData, cleanRefDir: refClean })
+  ok('e40:交互态干净 vs 有数据 有结果', !!r.cleanVsData)
+  eq('e40:交互态干净 vs 有数据 same', r.cleanVsData.same, ['page-a.png'])
+  eq('e40:交互态干净 vs 有数据 diff', r.cleanVsData.diff, ['page-b.png'])
+  eq('e40:交互态干净 vs 有数据 仅数据态有', r.cleanVsData.onlyB, ['page-data-only.png'])
+  ok('e40:交互态有数据 vs 参考 有结果', !!r.dataVsRef)
+  eq('e40:交互态有数据 vs 参考 diff', r.dataVsRef.diff, ['page-b.png'])
+  eq('e40:交互态有数据 vs 参考 仅参考有', r.dataVsRef.onlyB, ['page-ref-only.png'])
+  ok('e40:交互态干净 vs 参考 有结果', !!r.cleanVsRef)
+  eq('e40:交互态干净 vs 参考 仅本轮有', r.cleanVsRef.onlyA, ['page-b.png'])
+  eq('e40:交互态干净 vs 参考 仅参考有', r.cleanVsRef.onlyB, ['page-clean-only.png'])
+
+  const rNoClean = audit.compareInteractionDirs(base, { hasClean: false, hasData: true, dataRefDir: refData, cleanRefDir: refClean })
+  ok('e40:缺干净态 ⇒ 不产出 cleanVsData / cleanVsRef', rNoClean.cleanVsData === null && rNoClean.cleanVsRef === null)
+  ok('e40:有数据态仍在 ⇒ 仍产出 dataVsRef', !!rNoClean.dataVsRef)
+
+  const rNoRef = audit.compareInteractionDirs(base, { hasClean: true, hasData: true, dataRefDir: path.join(tmp, 'nope'), cleanRefDir: path.join(tmp, 'nope') })
+  ok('e40:参考目录不存在 ⇒ 参考对照为 null（不冒充全 diff）', rNoRef.dataVsRef === null && rNoRef.cleanVsRef === null)
+  ok('e40:参考目录不存在时 cleanVsData 不受影响', !!rNoRef.cleanVsData && rNoRef.cleanVsData.same.length === 1)
+
+  eq('e40:默认参考目录（有数据）落在 TMP 下', audit.INTERACTION_REFS.data, path.join(TMP, 'e39-audit', 'e37-audit-interaction-data-shots'))
+  eq('e40:默认参考目录（干净）落在 TMP 下', audit.INTERACTION_REFS.clean, path.join(TMP, 'e39-audit', 'e37-audit-interaction-clean-shots'))
+
+  const mdIx = audit.renderMarkdown({
+    ok: true, gates: [], problems: [],
+    compareInteractionCleanVsData: { a: 'A', b: 'B', same: ['page-a.png'], diff: ['page-b.png'], onlyA: [], onlyB: [] },
+    compareInteractionDataVsRef: { a: 'A', b: 'REF-DATA', same: [], diff: ['page-b.png'], onlyA: [], onlyB: ['page-ref-only.png'] },
+    compareInteractionCleanVsRef: { a: 'A', b: 'REF-CLEAN', same: [], diff: [], onlyA: ['page-clean-only.png'], onlyB: [] }
+  })
+  ok('e40:报告含交互态干净 vs 有数据行', mdIx.indexOf('交互态 · 干净态 vs 有数据态') >= 0)
+  ok('e40:报告含交互态有数据 vs 参考行', mdIx.indexOf('交互态 · 有数据态 vs 参考目录') >= 0)
+  ok('e40:报告含交互态干净 vs 参考行', mdIx.indexOf('交互态 · 干净态 vs 参考目录') >= 0)
+  ok('e40:报告渲染出交互态参考目录名', mdIx.indexOf('REF-DATA') >= 0 && mdIx.indexOf('REF-CLEAN') >= 0)
+  ok('e40:报告列出交互态 diff 文件名', mdIx.indexOf('page-b.png') >= 0)
+
+  const auditSrc4 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e36-visual-audit.cjs'), 'utf8')
+  ok('e40:编排器接入 compareInteractionDirs 调用', auditSrc4.indexOf('const ic = compareInteractionDirs(') >= 0)
+  ok('e40:编排器 CLI 提供 --interaction-data-ref', auditSrc4.indexOf("args['interaction-data-ref']") >= 0)
+  ok('e40:编排器 CLI 提供 --interaction-clean-ref', auditSrc4.indexOf("args['interaction-clean-ref']") >= 0)
+  ok('e40:stdout 摘要含交互态对照字段', auditSrc4.indexOf('compareInteractionDataVsRef: report.compareInteractionDataVsRef') >= 0)
+
+  fs.rmSync(tmp, { recursive: true, force: true })
+}
+
 console.log(failures.length ? failures.map((f) => 'FAIL ' + f).join('\n') : '')
 console.log('PASS=' + pass + ' FAIL=' + fail)
 process.exit(fail ? 1 : 0)

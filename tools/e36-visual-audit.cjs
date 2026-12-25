@@ -96,6 +96,15 @@ const LAYOUT = {
   }
 }
 
+/**
+ * 交互态跨轮像素基线默认参考目录（E40 · 铁律 5 落在 TMP 下）。
+ * 取 E39 实跑产物：干净 8 张 / 有数据 13 张。
+ */
+const INTERACTION_REFS = {
+  clean: path.join(TMP, 'e39-audit', 'e37-audit-interaction-clean-shots'),
+  data: path.join(TMP, 'e39-audit', 'e37-audit-interaction-data-shots')
+}
+
 /** 11 个主应用页面（必过） */
 const MAIN_KEYS = PAGES.map((p) => p.key)
 /** 宿主事件页补拍 3 张（有数据态必过 / 干净态豁免） */
@@ -254,6 +263,31 @@ function compareDirs(dirA, dirB) {
     else out.diff.push(name)
   }
   for (const name of listB) if (!setA.has(name)) out.onlyB.push(name)
+  return out
+}
+
+/**
+ * 交互态逐张 sha256 对照（E40）：把「本次干净态 ⇄ 本次有数据态」「本次有数据态 ⇄ 参考目录」
+ * 「本次干净态 ⇄ 参考目录」三份对照一次算齐。
+ *
+ * 参考目录不存在时对应项为 null（不拿缺目录去冒充「全 diff」）；目录名固定取自 LAYOUT
+ * 的 interactionClean / interactionData 子目录。
+ *
+ * @param {string} baseDir 本轮审计输出根目录
+ * @param {{hasClean?:boolean,hasData?:boolean,dataRefDir?:string,cleanRefDir?:string}} [opts]
+ * @returns {{cleanVsData:object|null,dataVsRef:object|null,cleanVsRef:object|null}}
+ */
+function compareInteractionDirs(baseDir, opts) {
+  const o = opts || {}
+  const base = path.resolve(String(baseDir || ''))
+  const cleanDir = path.join(base, LAYOUT.interactionClean.outDir)
+  const dataDir = path.join(base, LAYOUT.interactionData.outDir)
+  const dataRef = o.dataRefDir ? path.resolve(String(o.dataRefDir)) : INTERACTION_REFS.data
+  const cleanRef = o.cleanRefDir ? path.resolve(String(o.cleanRefDir)) : INTERACTION_REFS.clean
+  const out = { cleanVsData: null, dataVsRef: null, cleanVsRef: null }
+  if (o.hasClean && o.hasData) out.cleanVsData = compareDirs(cleanDir, dataDir)
+  if (o.hasData && fs.existsSync(dataRef)) out.dataVsRef = compareDirs(dataDir, dataRef)
+  if (o.hasClean && fs.existsSync(cleanRef)) out.cleanVsRef = compareDirs(cleanDir, cleanRef)
   return out
 }
 
@@ -434,6 +468,20 @@ function renderMarkdown(report) {
     L.push('- **干净态 vs 参考目录**（`' + r.compareCleanVsRef.b + '`）⇒ ' + cmp(r.compareCleanVsRef))
     if (r.compareCleanVsRef.diff.length) L.push('  - diff：' + r.compareCleanVsRef.diff.join(' · '))
     if (r.compareCleanVsRef.onlyA.length) L.push('  - 仅本轮有：' + r.compareCleanVsRef.onlyA.join(' · '))
+  }
+  if (r.compareInteractionCleanVsData) {
+    L.push('- **交互态 · 干净态 vs 有数据态**：`' + r.compareInteractionCleanVsData.a + '` ⇄ `' + r.compareInteractionCleanVsData.b + '` ⇒ ' + cmp(r.compareInteractionCleanVsData))
+    if (r.compareInteractionCleanVsData.diff.length) L.push('  - diff：' + r.compareInteractionCleanVsData.diff.join(' · '))
+  }
+  if (r.compareInteractionDataVsRef) {
+    L.push('- **交互态 · 有数据态 vs 参考目录**（`' + r.compareInteractionDataVsRef.b + '`）⇒ ' + cmp(r.compareInteractionDataVsRef))
+    if (r.compareInteractionDataVsRef.diff.length) L.push('  - diff：' + r.compareInteractionDataVsRef.diff.join(' · '))
+    if (r.compareInteractionDataVsRef.onlyB.length) L.push('  - 仅参考目录有：' + r.compareInteractionDataVsRef.onlyB.join(' · '))
+  }
+  if (r.compareInteractionCleanVsRef) {
+    L.push('- **交互态 · 干净态 vs 参考目录**（`' + r.compareInteractionCleanVsRef.b + '`）⇒ ' + cmp(r.compareInteractionCleanVsRef))
+    if (r.compareInteractionCleanVsRef.diff.length) L.push('  - diff：' + r.compareInteractionCleanVsRef.diff.join(' · '))
+    if (r.compareInteractionCleanVsRef.onlyA.length) L.push('  - 仅本轮有：' + r.compareInteractionCleanVsRef.onlyA.join(' · '))
   }
   const geos = Array.isArray(r.geometries) ? r.geometries : []
   L.push('- **图像像素尺寸**（PNG 头 IHDR 实测）：' + (geos.length ? geos.map((g) => g.size + ' × ' + g.count + ' 张').join(' · ') : '-'))
@@ -633,6 +681,9 @@ async function runVisualAudit(opts) {
     compareCleanVsData: null,
     compareDataVsRef: null,
     compareCleanVsRef: null,
+    compareInteractionCleanVsData: null,
+    compareInteractionDataVsRef: null,
+    compareInteractionCleanVsRef: null,
     problems: [],
     error: ''
   }
@@ -767,6 +818,18 @@ async function runVisualAudit(opts) {
     if (report.clean && fs.existsSync(cleanRef)) {
       report.compareCleanVsRef = compareDirs(path.join(outDir, LAYOUT.clean.outDir), cleanRef)
     }
+    /* E40：交互态跨轮像素基线（干净 ⇄ 有数据 / 有数据 ⇄ 参考 / 干净 ⇄ 参考） */
+    if (report.interaction) {
+      const ic = compareInteractionDirs(outDir, {
+        hasClean: Boolean(report.interaction.clean),
+        hasData: Boolean(report.interaction.data),
+        dataRefDir: o.interactionDataRefDir,
+        cleanRefDir: o.interactionCleanRefDir
+      })
+      report.compareInteractionCleanVsData = ic.cleanVsData
+      report.compareInteractionDataVsRef = ic.dataVsRef
+      report.compareInteractionCleanVsRef = ic.cleanVsRef
+    }
   } catch (e) {
     report.error = String((e && e.stack) || e)
     report.problems.push('审计阶段异常：' + String((e && e.message) || e))
@@ -805,7 +868,8 @@ function usage() {
     '用法：',
     '  node tools/e36-visual-audit.cjs [--exe <安装件 exe>] [--out <目录>]',
     '                                 [--skip-gates] [--skip-clean] [--skip-data]',
-    '                                 [--interaction]',
+    '                                 [--interaction] [--interaction-data-ref <交互态有数据参考目录>]',
+    '                                 [--interaction-clean-ref <交互态干净参考目录>]',
     '                                 [--compare <参考图目录>] [--clean-ref <干净态参考目录>]',
     '                                 [--strict-baseline]',
     '',
@@ -816,6 +880,8 @@ function usage() {
     '  --skip-clean       跳过干净态取证',
     '  --skip-data        跳过有数据态取证',
     '  --interaction      追加「交互态」取证（E37：抽屉 / 对话框 / 弹层 / 校验错误态）',
+    '  --interaction-data-ref <dir>   交互态有数据态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e39-audit\\e37-audit-interaction-data-shots）',
+    '  --interaction-clean-ref <dir>  交互态干净态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e39-audit\\e37-audit-interaction-clean-shots）',
     '  --compare <dir>    有数据态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e35-shots）',
     '  --clean-ref <dir>  干净态图与该参考目录逐张 sha256 对照（默认 <TMP>\\e33-shots）',
     '  --strict-baseline  门禁计数与基线不一致即判失败（默认只记录不判失败）',
@@ -838,6 +904,8 @@ async function main() {
     interaction: Boolean(args.interaction),
     compareDir: args.compare,
     cleanRefDir: args['clean-ref'],
+    interactionDataRefDir: args['interaction-data-ref'],
+    interactionCleanRefDir: args['interaction-clean-ref'],
     strictBaseline: Boolean(args['strict-baseline'])
   })
   const jsonFile = path.join(report.outDir, 'e36-visual-audit.json')
@@ -880,6 +948,15 @@ async function main() {
     compareCleanVsRef: report.compareCleanVsRef
       ? { ref: report.compareCleanVsRef.b, same: report.compareCleanVsRef.same.length, diff: report.compareCleanVsRef.diff.length, onlyA: report.compareCleanVsRef.onlyA.length, onlyB: report.compareCleanVsRef.onlyB.length }
       : null,
+    compareInteractionCleanVsData: report.compareInteractionCleanVsData
+      ? { same: report.compareInteractionCleanVsData.same.length, diff: report.compareInteractionCleanVsData.diff.length, onlyA: report.compareInteractionCleanVsData.onlyA.length, onlyB: report.compareInteractionCleanVsData.onlyB.length }
+      : null,
+    compareInteractionDataVsRef: report.compareInteractionDataVsRef
+      ? { ref: report.compareInteractionDataVsRef.b, same: report.compareInteractionDataVsRef.same.length, diff: report.compareInteractionDataVsRef.diff.length, onlyA: report.compareInteractionDataVsRef.onlyA.length, onlyB: report.compareInteractionDataVsRef.onlyB.length }
+      : null,
+    compareInteractionCleanVsRef: report.compareInteractionCleanVsRef
+      ? { ref: report.compareInteractionCleanVsRef.b, same: report.compareInteractionCleanVsRef.same.length, diff: report.compareInteractionCleanVsRef.diff.length, onlyA: report.compareInteractionCleanVsRef.onlyA.length, onlyB: report.compareInteractionCleanVsRef.onlyB.length }
+      : null,
     problems: report.problems,
     error: report.error
   }, null, 2))
@@ -906,10 +983,12 @@ module.exports = {
   INTERACTION_REQUIRED_CLEAN,
   INTERACTION_EXCUSED_CLEAN,
   INTERACTION_REQUIRED_DATA,
+  INTERACTION_REFS,
   augmentShotDimensions,
   cleanShotDir,
   collectGeometries,
   compareDirs,
+  compareInteractionDirs,
   interactionProblems,
   judgeInteractionShots,
   judgeShots,

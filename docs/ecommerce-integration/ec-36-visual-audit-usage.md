@@ -1,7 +1,7 @@
-# E36 / E37 / E38 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
+# E36 / E37 / E38 / E39 / E40 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
 
-> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档）/ E38（交互态第二批 7→11 态 + 像素尺寸记账）/ E39（交互态第三批 11→13 态 + 文本判据） · 日期：2026-12-25
-> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md) · [ec-38-report.md](./ec-38-report.md) · [ec-39-report.md](./ec-39-report.md)
+> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档）/ E38（交互态第二批 7→11 态 + 像素尺寸记账）/ E39（交互态第三批 11→13 态 + 文本判据）/ E40（交互态跨轮像素基线：干净 ⇄ 有数据、有数据 ⇄ 参考目录、干净 ⇄ 参考目录） · 日期：2026-12-25
+> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md) · [ec-38-report.md](./ec-38-report.md) · [ec-39-report.md](./ec-39-report.md) · [ec-40-report.md](./ec-40-report.md)
 
 ---
 
@@ -29,6 +29,11 @@ E38 在同一档上把交互态清单从 **7 态扩到 11 态**（新增帮助�
 
 E39 再把交互态清单从 **11 态扩到 13 态**（新增平台包「探测能力」后的能力明细展开 · 宿主事件「回放」后的历史明细清单），
 并给交互态判据补一条**文本判据**（`expectText`：产品侧没有 testid 的纯文本明细，按「可见元素文本包含 needle」判目标出现，仍零产品代码改动）。
+
+E40 给交互态补上**跨轮像素基线**（此前只有页面态有）：编排器在报告里新增三份交互态逐张 sha256 对照 ——
+「干净态 ⇄ 有数据态」「有数据态 ⇄ 参考目录」「干净态 ⇄ 参考目录」；参考目录默认取 E39 实跑产物
+`<TMP>\e39-audit\e37-audit-interaction-{clean,data}-shots`（可用 `--interaction-clean-ref` /
+`--interaction-data-ref` 覆盖）；参考目录不存在时对应项为 `null`（不拿缺目录冒充「全 diff」）。
 
 命令跑完，产物里既有「机器能判的结论」，也有「机器判不了的诚实口径」。
 
@@ -80,6 +85,8 @@ node tools/e36-visual-audit-selftest.cjs
 | `--interaction` | **否（默认不跑）** | 追加「交互态」取证档（E37：抽屉 / 对话框 / 弹层 / 校验错误态） |
 | `--compare <dir>` | `<TMP>\e35-shots` | 有数据态图与该目录逐张 sha256 对照 |
 | `--clean-ref <dir>` | `<TMP>\e33-shots` | 干净态图与该目录逐张 sha256 对照 |
+| `--interaction-data-ref <dir>` | `<TMP>\e39-audit\e37-audit-interaction-data-shots` | 交互态有数据态图与该目录逐张 sha256 对照（E40） |
+| `--interaction-clean-ref <dir>` | `<TMP>\e39-audit\e37-audit-interaction-clean-shots` | 交互态干净态图与该目录逐张 sha256 对照（E40） |
 | `--strict-baseline` | 否 | 门禁计数与基线不一致**也**判失败（默认只记录不判失败） |
 
 ### 子命令式组合（常见场景）
@@ -171,6 +178,20 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **尽力而为（best-effort）**：`history-clear-data` 靠 CDP 键盘（Ctrl+H）打开历史面板，键盘投递在某些桌面环境下不稳
   ⇒ **不判失败**，但**必须记账**（进报告 `bestEffort` 段，记触发成功与否、失败原因）。
 
+### 5.3 交互态跨轮像素基线（E40）
+
+报告第五节「逐张 sha256 对照」在原有页面态三行之外，新增交互态三行（JSON 字段）：
+
+| 报告行 | JSON 字段 | 对照对象 |
+|---|---|---|
+| 交互态 · 干净态 vs 有数据态 | `compareInteractionCleanVsData` | 本次干净态目录 ⇄ 本次有数据态目录 |
+| 交互态 · 有数据态 vs 参考目录 | `compareInteractionDataVsRef` | 本次有数据态目录 ⇄ `--interaction-data-ref`（默认 E39 产物） |
+| 交互态 · 干净态 vs 参考目录 | `compareInteractionCleanVsRef` | 本次干净态目录 ⇄ `--interaction-clean-ref`（默认 E39 产物） |
+
+- 同名 PNG 配对比对 sha256（与页面态同一套 `compareDirs`）；`same` / `diff` / `onlyA` / `onlyB` 四个清单进 JSON 与 Markdown。
+- **参考目录不存在 ⇒ 对应字段为 `null`**（不是空对照、不是「全 diff」）；缺干净态时干净侧两项为 `null`。
+- diff 的判读口径不变：先看报告第五节「图像像素尺寸」行 —— 尺寸变了 ⇒ 字节级必然全不同，属几何变化而非内容回归。
+
 **门禁基线只是对照列**：`out` / `gui` / `ecom` 三项的基线值写在报告里供人比对；
 除非显式加 `--strict-baseline`，否则基线演进**不会**让本工具变砖。
 
@@ -182,7 +203,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 2. **装 Node ≥ 18**，把仓库拉到同一分支。
 3. **跑离线自检**（秒级）：
    ```powershell
-   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=130 FAIL=0，退出码 0
+   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=155 FAIL=0，退出码 0
    ```
 4. **跑一条命令**：
    ```powershell
