@@ -1621,3 +1621,25 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 裁决语义（`evaluateResourcesSourcePinning`）：`resources/**`、`resources/**/*`、`resources/*` 等宽泛正包含 ⇒ `resources-broad-include`；`!resources/**` 等宽泛负包含 ⇒ `resources-broad-exclude`（会误伤图标）；`resources/` 顶层存在但未被任何正包含模式覆盖、且未被顶层整条排除 `!resources/<name>/**` 裁决 ⇒ `resources-top-level-uncovered`；运行期必需图标 `resources/icon.ico` / `resources/icon.png` 缺正包含 ⇒ `resources-required-include-missing`。目录需 `segs.length >= 2`，文件需精确 `resources/<name>`。
 - 实弹证据（盘上回读）：① 实仓 `checkResourcesSourcePinning({root: repo})` ⇒ **exit 0**（顶层 8 条目全被显式裁决，9 条资源正包含模式 = 6 目录 + 2 图标 + E8 `resources/ecommerce/vendor/ocr/node/node_modules/**/*`，`excludedWholeTop = []`；`e26-pin-check.out`）；② `pnpm dist` 端到端重跑 **exit 0**（01:02:12 → 01:15:17，约 13 分 5 秒；第 0/0.5/0.6/0.7 步依次通过，第 0.7 步静默放行；产出 `ecclaw-0.2.0-setup.exe` 323,666,717 B 与 `win-unpacked`；日志 `e26-dist.out`）；③ 新包两处靶子复核 **exit 0**：`--pack-app=release\dist\win-unpacked\resources\app` ⇒ out 14/14 · resources 329/329（`e26-pack-app.out`）· `--setup-exe=release\dist\ecclaw-0.2.0-setup.exe` ⇒ out 14/14 · resources 329/329（`e26-setup.out`）；④ 新 `resources\app\resources` 顶层恰为 8 条目（6 目录 + `icon.ico` + `icon.png`）。
 - 口径备注：① 负例（resources 根下新增探针不进包）由评估器单测 / 模拟覆盖，未做「带探针真实出包」实弹；真实 `pnpm dist` 只证明收窄后包仍完整；② 与 E24 包体对照 setup.exe -40 B 未逐字节归因（`resources/app` 26,355 文件 / 469,624,999 B 同值，清单口径 343 文件逐文件一致）。
+
+## 五十五、E31 L1 全量实测基线登记（122 套 · 3935 PASS / 5 FAIL / 5 SKIP / 2 RC_FAIL · 3 套有红 ⇒ 判为环境抖动）（2026-12-25，普通会话）
+
+> 本节**只登记 L1 全量实测基线**，不涉及任何断言基线变更（E31 零源码改动 ⇒ 三项收口门禁与 E26 终值恒等：out 自测 99/0 · GUI 219/0 · ecommerce 1574/0/3 ⇒ 按铁律 23 **门禁基线不加节**）。写集：`docs/ecommerce-integration/ec-31-uac-elevation-repro-worksheet.md`（**新增**）· `docs/ecommerce-integration/ec-31-report.md`（**新增**）· 本文件（§五十五）· `README.md`（§5.244 + L269 索引行）· `task.md`（第二百五十二阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` / `tools/**` / `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**（套件数 122 恒等）。
+
+| 项 | 本轮（E31，2026-12-25） | 上轮基线（2026-12-24） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| L1 全量套件数 | **122** | 122 | 0 | 零新增 / 零下线 GUI 套件（差分器「套件数 122（上轮 122）」；范围探测 `picked=[] / selected=122 / ran=122`） |
+| L1 全量 PASS | **3935** | 3969 | **−34** | 三个环境型红点造成的断言缺口 5 + 16 + 13 = 34（算术闭合，无不明缺口） |
+| L1 全量 FAIL | **5** | 0 | **+5** | 全部来自 `agent-guard-e2e.cjs`（本轮 2/5） |
+| L1 全量 SKIP | **5** | 5 | 0 | 条件断言 SKIP，套件未变 |
+| L1 全量 RC_FAIL | **2** | 0 | **+2** | `phase4u-e2e.cjs` / `phase58-e2e.cjs` 中途 rc=1 中止（断言未跑完） |
+| 有红套件数 | **3** | 0 | **+3** | 同上三套 ⇒ 定向单跑复核 3 项**全部转绿**（ALL 69/0/0）⇒ 判为跑批环境抖动，**非代码回归** |
+| 零断言 / 缺段 / 豁免 / SKIP_HEAVY | **0 / 0 / 0 / 0** | 0 / 0 / 0 / 0 | 0 | 本环未改任何 GUI 套件 |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| 三项收口门禁 | 99/0 · 219/0 · 1574/0/3 | 99/0 · 219/0 · 1574/0/3 | 0 | 零断言变更 ⇒ 按铁律 23 门禁基线不加节 |
+
+- L1 全量实测证据：`node tools/run-gui-suites.cjs`（全量）⇒ 11:15 起 12:22 收尾，`L1_EXIT=1`；跑批目录 `C:\Temp\ecclaw-verify\runs\2026-12-25T03-14-57-529Z-419572`（`gui-summary.txt` 126 行 + 122 份 `gui-*.log` + `gui-run-scope.json`）；跑批日志 `C:\Temp\ecclaw-verify\l1-e31-r2.log`；**首次起跑（11:03）因未带显式超时被后台 1 小时运行上限强杀而作废**（权威轮 = 第二轮）。
+- 差分器 `node tools/regress-diff.cjs` ⇒ **DIFF_RC=0**（套件数 122→122 · 原始 PASS 3969→3935 · FAIL 0→5 · 新增红点 1 项（`agent-guard` 7/0 → 2/5）· 待单跑复核清单 3 项 · 红点自愈 0 项 · PASS 减少但 FAIL 未增 2 项（`phase4u` 43/0 → 27/0、`phase58` 19/0 → 6/0）· 扣除新增红点后 PASS=3940 FAIL=0）；基线 `C:\Temp\ecclaw-verify\runs\2026-12-24T10-28-05-584Z-781992\gui-summary.txt`；输出 `C:\Temp\ecclaw-verify\e31-post.out`。
+- 定向单跑复核 `node tools/run-gui-suites.cjs agent-guard phase4u phase58` ⇒ **ALL 69 PASS / 0 FAIL / 0 SKIP（0 个套件有红）**，`RERUN_EXIT=0`（日志 `C:\Temp\ecclaw-verify\e31-rerun3.log`，跑批目录 `runs\2026-12-25T04-25-18-035Z-555244`）⇒ 三套恢复到基线数值 **7 / 43 / 19**。
+- 红点根因（排除法，非直接证明）：① `agent-guard` —— `[sqlite/transaction] slow SQLite transaction … openclaw.sqlite operation=config.health.patch elapsedMs=4727`（基线轮同一条告警 `elapsedMs=1119`，agent 正常 `exitCode=0`）⇒ 本轮顶到子进程超时（`agentTimeout:true` / `exitCode=TIMEOUT` / `cardSeen=null`）⇒ 5 条连带 FAIL；② `phase4u` / `phase58` —— 日志末尾停在「断言合计 27 PASS / 0 FAIL / 0 SKIP」「6 PASS / 0 FAIL / 0 SKIP」且无 Error/FATAL ⇒ 中途 rc=1 中止、断言未跑完；③ 全量日志另有「端口 9231 预清失败（异常）· 已用 4672 ms」「REAL 实例 @9238 已掉线 → 重启」两条环境事件。
+- 口径备注：① 本轮全量**不是全绿**，诚实终值 = 3935 PASS / 5 FAIL / 5 SKIP / 2 RC_FAIL（3 套有红）；扣除环境抖动后的等价零改动基线 = **3969 PASS / 0 FAIL**；② 归因基于「同环境症状 + 定向单跑恢复」的排除法，**不能证明**其它机器也必然抖动；③ 本轮未跑真站套件（`phase3s` / `phase3q`）。
