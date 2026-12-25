@@ -1663,3 +1663,21 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 附带发现：本机 `PromptOnSecureDesktop=0` ⇒ UAC 对话框画在**普通桌面** ⇒ 普通截图即可抓（目标机同值则取证难度大降）；该策略属安全策略变更，**本仓不代改**。
 - 收口证据：`e32-uac-precheck.out`（13:41:26）· `e32-radio-selftest.out` · `e32-hyperv-probe.out` · `e32-gate-out.out` / `e32-gate-gui.out` / `e32-gate-ecom.out`（三项 exit 0）· 安装包只读比对 `release\dist\ecclaw-0.2.0-setup.exe` **323,666,756 B** / `1EEC6D7C…DBC` ⇒ 与期望值一致。
 - 诚实口径：① **UAC 提权弹窗本体仍未验**（环境不具备 ⇒ 延后，**非产品缺陷**）；② 驱动脚本**只在自制夹具上验过**，未在真实 NSIS 安装器窗口上验过；③ 本轮**未出包**（复用 E29 / E30 两个包，两包 22 B 差仍以 E30 结论为准）；④ **未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑤ 未跑真站套件（`phase3s` / `phase3q`）；⑥ 脚本与证据在 `C:\Temp\ecclaw-verify\` ⇒ **不在版本库**，跨机复现需按作业单重新落盘；⑦ 机器级装的多用户并存真实登录仍未验（建账户 = 权限类，延后）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）。
+
+## 五十七、E35 有数据态取证仓内化套件（新增自测基线登记）（2026-12-25，普通会话）
+
+> 本节**登记 E35 新增自测的实测基线**，**既有断言基线数值一个不改**（E35 零断言变更 ⇒ 三项收口门禁与 E34 终值恒等：out 自测 99/0 · GUI 219/0 · ecommerce 1574/0/3）。写集：`tools/e35-data-fixture.cjs`（**新增**）· `tools/e35-data-pageshots.cjs`（**新增**）· `tools/e35-data-selftest.cjs`（**新增**）· `docs/ecommerce-integration/ec-35-report.md`（**新增**）· `docs/ecommerce-integration/ec-35-data-fixture-repro.md`（**新增**）· 本文件（§五十七）· `README.md`（§5.248 + L269 索引行）· `task.md`（第二百五十六阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` / `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**（套件数 122 恒等）· **零字面量 PowerShell 捕获**（不撞 `ps-decode-selftest` 的 8 处普查基线）· 未出包 · 未跑真站套件。
+
+| 项 | 本轮（E35，2026-12-25） | 上轮基线（E34，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs`（**新增自测**） | **95 / 0** | 无此项（E34 无此自测） | **+95** | 新增离线契约自检（铁律 23：新增套件必须登记「基线值 + 变更来源」） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（`tools/**` 只新增 3 个非 GUI 套件文件） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动，盘上回读） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e35-data-pageshots.cjs`（**新增端到端取证脚本**） | **`ok: true`**（14 张 PNG 全通过机器判据） | 无此项 | 新增 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：T1 隔离守卫（含 **5 条负例**：相对路径 / 仓库内 / 真实 profile / `%APPDATA%` 内 / TMP 之外）· T2 落盘与条目总数 **13** · T3 Provider 契约 · T4 平台包契约（能力 id 点分三段 · `automationActions ⊆ actions` · docs 指针存在）· T5 自动化脚本契约 · T6 画布契约 · T7 宿主事件契约（12 条 · seq 1→12）· T8 技能契约 · T9 三个新工具文件**零字面量 PS 捕获点** · T10 代码里**无写死盘符路径字面量**。
+- 端到端配套脚本实测：`node tools/e35-data-pageshots.cjs --exe "<用户级安装件 ecclaw.exe>"` ⇒ **`ok: true`** · 14 张 PNG（11 个主应用页面 + 文件库点开条目 + 宿主事件「回放」「汇总」「汇总区块滚动补拍」）全部 `clicked: true` ∧ `active: true` ∧ 字节 > 1000 ∧ `replacementChars = 0`；与 E34 逐张 sha256 对照 **same=10 / diff=4**，4 张 DIFF 已逐张人工过目通过。
+- 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增自测与端到端脚本**均不参与** `run-gui-suites.cjs` 跑批（只扫 `tools/suites/*-e2e.cjs`）⇒ GUI 套件数 **122 恒等**；③ 新增自测为**离线**（零 GUI / 零 Electron / 零安装件依赖）⇒ 秒级可跑；④ 新增文件**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组对 `tools/**` 的 **8 处**普查基线，且三个新文件不在其登记清单内 ⇒ **无需改该文件**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）；⑨ 跨机复现**仅在本机验证过**（其它 OS / 机器级装 / 免安装形态未跑过）。
