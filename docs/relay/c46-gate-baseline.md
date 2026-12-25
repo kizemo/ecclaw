@@ -1718,3 +1718,37 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 端到端配套脚本实测：`node tools/e36-visual-audit.cjs --exe "<用户级安装件 ecclaw.exe>" --interaction` ⇒ **`ok: true`** · `problems: []` · 实跑窗口 `2026-12-25T12:38:17.512Z → 12:43:26.296Z`；门禁 out **99/0**（exit 0 · 2,568 ms）· GUI **219/0**（exit 0 · 17,273 ms）· ecom **1574/0/3**（exit 0 · 20,883 ms），三项 `baselineMatch` 全 `true`；页面态 **28/28**（干净 14 + 有数据 14）全部字节 > 1000 ∧ U+FFFD = 0；**交互态 11 张全过**（干净态 **3 必过 + 3 豁免 + 1 尽力而为**、有数据态 **6 必过 + 0 豁免 + 1 尽力而为**），交互态有数据实例夹具 `itemCount = 13`（复用 E35 的 `writeDataFixture`）。
 - 交互态清单（7 态）：`automation-editor`（弹层 · 模态脚本编辑器）· `automation-editor-invalid`（错误态 · 表单实时校验）· `automation-delete-confirm`（对话框 · 内联删除确认）· `chat-side`（二级抽屉 · 内嵌浏览器侧栏）· `files-doc-preview`（二级面板 · 文档预览）· `canvas-export-panel`（二级抽屉 · 导出面板）· `history-clear-data`（对话框 · 删除浏览数据，**尽力而为**）。
 - 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增模块与新自测**均不参与** `run-gui-suites.cjs` 跑批（只扫 `tools/suites/*-e2e.cjs`）⇒ GUI 套件数 **122 恒等**；③ 新增自测为**离线** ⇒ 秒级可跑；④ 新增文件**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组对 `tools/**` 的 **8 处**普查基线 ⇒ **无需改该文件**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 push**（push 属对外发布类不可逆动作，无授权不做）；⑨ 跨机复现**仅在本机验证过**（其它 OS / 机器级装 / 免安装形态未跑过）；⑩ **交互态没有上一轮的像素基线可比**（新增图组）⇒ 只做过目、无字节级对照；⑪ 页面态 sha256 对照 `same: 0 / diff: 14` 的原因是**窗口几何从 2520×1577 变成 2522×1518**（PNG 头 IHDR 实测），本轮布局代码路径与 E36 完全相同 ⇒ 属**当次运行时的显示工作区差异**，非内容回归（**推断**，两轮实测互证：run1 ↔ run2 页面态 28 张里 26 张字节级相同）；⑫ 首轮实跑暴露工具侧一处选择器 bug（「删除浏览数据」是 `div[data-testid="wb-history-rail-clear"]` 而非 `<button>`）⇒ 已修并在第二轮复跑坐实，**产品代码零改动**；⑬ **权限类实测延后**（UAC 提权弹框本体、机器级装多用户并存真实登录）⇒ 属**环境缺口，非产品缺陷**。
+
+## 六十、E38 交互态取证第二批（7→11 态）+ 像素尺寸记账（新增自测基线登记）（2026-12-25，普通会话）
+
+> 本节**登记 E38 新增自测的实测基线**，**既有断言基线数值一个不改**（E38 零断言变更 ⇒ 三项收口门禁与 E37 终值恒等：out 自测 99/0 · GUI 219/0 · ecommerce 1574/0/3）。写集：`tools/e37-interaction-shots.cjs`（**改**，4 个新态 + `scrollIntoView` + `pngDimensions`）· `tools/e36-visual-audit.cjs`（**改**，像素尺寸入报告）· `tools/e36-visual-audit-selftest.cjs`（**改**，第 8 组断言）· `docs/ecommerce-integration/ec-38-report.md`（**新增**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（**改**）· 本文件（§六十）· `README.md`（§5.251 + L269 索引行）· `task.md`（第二百五十九阶段）。零产品代码改动（`src/**` / `electron/**` / `resources/**` / `electron-builder.yml` / `package.json` / `electron.vite.config.ts` 一字未动）· 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · **零新增 GUI 套件**（套件数 122 恒等）· **零字面量 PowerShell 捕获** · **不改 E35 任何文件** · 未出包 · 未跑真站套件。
+
+| 项 | 本轮（E38，2026-12-25） | 上轮基线（E37，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | **117 / 0** | 97 / 0 | **+20** | 新增第 8 组「E38 交互态第二批 + PNG 尺寸记账」离线断言（铁律 23：新增断言必须登记「基线值 + 变更来源」） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动，盘上回读） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（页面态 28 + 交互态 18 = **46 张全过机器判据**） | `ok: true`（39 张） | **+7 张** | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：第 8 组 **+20** 条 —— 4 个新 key 存在、交互态总数 **11**、新态分层（`help-search` / `settings-search` / `wb-menu` 干净态必过；`canvas-export-svg-panel` 干净态豁免 + 有数据态必过）、`pngDimensions` 三例（合成 PNG 头 2522×1518 / 非 PNG / 短缓冲）、`collectGeometries` 去重计数、报告渲染 4 条（「图像像素尺寸」行 / 尺寸值 / 页签明细尺寸列 / 交互态表尺寸列）、交互态模块含 `scrollIntoView` 且导出 `pngDimensions`。
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "<用户级安装件 ecclaw.exe>" --interaction --out C:\Temp\ecclaw-verify\e38-audit` ⇒ **`ok: true`** / `problems: []`；实跑窗口 `2026-12-25T13:44:08.393Z → 13:49:49.773Z`；门禁 out **99/0**（2,166 ms）· GUI **219/0**（14,642 ms）· ecom **1574/0/3**（18,136 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态 **18 张 PNG**（干净 7 = 6 必过 + 4 豁免 + 1 尽力而为；有数据 11 = 10 必过 + 0 豁免 + 1 尽力而为）；全部 46 张尺寸 **2522×1518**（`geometries` 段）。首轮实跑暴露工具侧选择器错误（点的是 `wb-menu` 下拉容器而非 `wb-more` 按钮）⇒ 已修并第二轮复跑坐实（`wb-menu` 干净 179,323 B / 有数据 180,760 B）；`scrollIntoView` 修掉 E37 的「错误态看不到校验文案」（`automation-editor-invalid` 现可见红字「有 1 处要改 / 第 2 个变量没填名字」）。
+- 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组 8 处普查基线；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 commit / 未 push**（未获逐文件点名授权 ⇒ 收口时征询）；⑨ 跨机复现**仅在本机验证过**；⑩ 加载态未覆盖（瞬时中间帧无法确定性截停）；「平台包详情」「宿主事件明细展开」留作下一棒候选；⑪ 权限类实测仍延后（环境缺口，非产品缺陷）。
+
+## 六十一、E39 交互态取证第三批（11 → 13 态）+ 交互态文本判据（2026-12-25）
+
+| 项 | 本轮（E39，2026-12-25） | 上轮基线（E38，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | **130 / 0** | 117 / 0 | **+13** | 新增第 9 组「E39 交互态第三批 + 文本判据」离线断言（铁律 23：新增断言必须登记「基线值 + 变更来源」） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动，盘上回读） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（页面态 28 + 交互态 21 = **49 张全过机器判据**） | `ok: true`（46 张） | **+3 张** | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：第 9 组 **+13** 条 —— `packages-probe` / `host-replay-detail` 两个新 key 存在、交互态总数 **13**、新态分层（`packages-probe` 干净态必过；`host-replay-detail` 干净态豁免 + 有数据态必过 + `requiresData`）、`packages-probe` 用文本判据（无 `expect` 有 `expectText`）、三档计数（干净态豁免 5 / 干净态必过 7 / 有数据态必过 12）、交互态模块含 `visibleTextJs` 与 `scrollTextIntoViewJs`。另：原第 7 组两处「必须有 `s.expect`」断言放宽为「`s.expect || s.expectText`」（文本判据是 E39 新增的合法目标类型）；原第 8 组「交互态总数 11」的等值断言改为「≥ 11」（精确值 13 归第 9 组）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "<用户级安装件 ecclaw.exe>" --interaction --out C:\Temp\ecclaw-verify\e39-audit` ⇒ **`ok: true`** / `problems: []`；第二轮窗口 `2026-12-25T14:04:08.152Z → 14:09:30.775Z`；门禁 out **99/0**（1,831 ms）· GUI **219/0**（12,911 ms）· ecom **1574/0/3**（13,528 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态 **21 张 PNG**（干净 8 = 7 必过 + 5 豁免 + 1 尽力而为；有数据 13 = 12 必过 + 0 豁免 + 1 尽力而为）；全部 49 张尺寸 **2522×1518**（`geometries` 段）。新增态字节：`packages-probe` clean **327,069** / data **303,541**；`host-replay-detail` data **175,687**。首轮实跑暴露文本判据命中外层容器（`scrollIntoView` 等于没滚、截图看不到能力明细）⇒ 改为「面积最小的可见匹配元素」并第二轮复跑坐实。
+- 口径备注：① **既有断言基线数值一个未改** —— 本节只**新增登记**一行新自测基线；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获** ⇒ 不撞 `ps-decode-selftest` ⑹ 组 8 处普查基线；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件；上轮 E31 已跑 122 套并登记于 §五十五）；⑥ 本轮**未出包**（复用 E29 / E30 两个包）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ **未 commit / 未 push**（未获逐文件点名授权；E38 仍在工作区未提交）；⑨ 跨机复现**仅在本机验证过**；⑩ 加载态未覆盖（瞬时中间帧无法确定性截停）；自动化历史清空 / 问题脚本删除确认框需先给 E35 夹具补运行历史 / 问题脚本；⑪ 权限类实测仍延后（环境缺口，非产品缺陷）。
