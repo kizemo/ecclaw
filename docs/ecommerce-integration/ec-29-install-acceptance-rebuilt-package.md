@@ -243,6 +243,7 @@ E28 重出的包（`1EEC6D7C…`）此前**只有出包链路层证据**，没�
 | `C:\Temp\ecclaw-verify\e29-tree-reconcile-buggy-v1.json` | Step H **v1 缺陷版**输出（留作工具坑存证，结论无效） |
 | `C:\Temp\ecclaw-verify\e29-base-out.out` · `e29-base-gui.out` · `e29-base-ecom.out` | 收口门禁三项（99/0 · 219/0 · 1574/0/3） |
 
+- **入库回执**：本轮 3 个 commit —— `781f104` 报告入库（1 文件）· `617ef76` 台账（2 文件）· 本回执（hash 回填，3 文件）；`origin/main` **ahead 56 / behind 0，仍未 push**（push 属对外发布类不可逆动作，无授权不做）。
 **权威台账**：`task.md` 第二百五十阶段 · `README.md` §5.242 · 本报告。
 
 ---
