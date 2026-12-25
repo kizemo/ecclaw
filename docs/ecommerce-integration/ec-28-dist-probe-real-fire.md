@@ -165,7 +165,7 @@ E26 把 `resources/` 来源钉死做成机器闸门，但当时**只跑过模拟
 
 1. **已入库 / 未 push**：本轮按逐文件点名入库；`origin/main` 的 ahead 数见回执。push 属对外发布类不可逆动作，无授权不做。
 2. **本轮重出的包未做真机装机验收**：E28 的 `release\dist\ecclaw-0.2.0-setup.exe` 是重出包（哈希与 E27 验收过的 `ACC942B0…` 不同，**字节不同**）；E27 的装机验收结论对应的是 `ACC942B0…` 那个包（已留档）。两者**源码同源**（`out/main/index.js` 与基线同哈希、清单口径逐文件一致），但**未对新哈希再做一次装机回归**。
-3. **正例探针的「进包」证据止于清单口径**：`--pack-app` / `--setup-exe` 两处复核都是**对 `resources/app/{out,resources}`** 逐文件比对（清单口径 343 文件），未逐文件核对安装树全量 26,378 文件（其余为 Electron 运行时 / `node_modules`）。
+3. **正例探针的「进包」证据止于清单口径**：`--pack-app` / `--setup-exe` 两处复核都是**对 `resources/app/{out,resources}`** 逐文件比对（清单口径 343 文件），未逐文件核对安装树全量 26,377 文件（其余为 Electron 运行时 / `node_modules`）。
 4. **`e26.uncovered_simulated_detected` / `e26.excluded_whole_allowed` 两条断言对仓内实况敏感**：探针在位时它们会红（因为断言把「模拟未裁决集合」与实仓状态对照），移除探针后恢复 —— 这是断言设计使然，不是产品缺陷。
 5. **机器级（`/allusers` / UAC）安装未验**（本机 `EnableLUA=0`）；**交互式 MUI 向导**未走；**逐页肉眼观感**未做。
 6. **未跑 L1 全量回归**（零断言零套件变更 ⇒ 未达触发条件）；**未跑真站套件**（`phase3s` / `phase3q`）。
