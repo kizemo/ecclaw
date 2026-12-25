@@ -247,11 +247,11 @@ function eq(name, actual, expected) {
   eq('interaction:key 唯一', new Set(keys).size, keys.length)
   ok(
     'interaction:每态字段齐全',
-    S.every((s) => s && s.key && s.view && s.kind && s.expect && Array.isArray(s.actions) && s.actions.length >= 1)
+    S.every((s) => s && s.key && s.view && s.kind && (s.expect || s.expectText) && Array.isArray(s.actions) && s.actions.length >= 1)
   )
   ok(
     'interaction:required 档都有触发动作与收尾口径',
-    S.filter((s) => s.tier === 'required').every((s) => s.actions.length >= 1 && s.expect)
+    S.filter((s) => s.tier === 'required').every((s) => s.actions.length >= 1 && (s.expect || s.expectText))
   )
   ok(
     'interaction:尽力而为档不混进必过清单',
@@ -361,6 +361,88 @@ function eq(name, actual, expected) {
   ok('合规:交互态模块零字面量 PS 字符串', !psLiteral2.test(modSrc))
   ok('合规:交互态模块文件名不含 -e2e.cjs', !/-e2e\.cjs$/i.test(path.basename(modPath)))
   ok('合规:交互态模块不含硬编码用户目录', !/C:\\Users\\/i.test(modSrc))
+}
+
+/* ================= 9. E39 交互态第三批（平台包详情 + 宿主事件明细）+ 文本判据 ================= */
+{
+  const S = audit.INTERACTION_STATES
+  const keys = S.map((s) => s.key)
+  ok('e39:新交互态存在 packages-probe', keys.includes('packages-probe'))
+  ok('e39:新交互态存在 host-replay-detail', keys.includes('host-replay-detail'))
+  eq('e39:交互态总数 13', S.length, 13)
+  ok('e39:packages-probe 干净态必过', audit.INTERACTION_REQUIRED_CLEAN.includes('packages-probe'))
+  ok('e39:host-replay-detail 干净态豁免', audit.INTERACTION_EXCUSED_CLEAN.includes('host-replay-detail'))
+  ok('e39:host-replay-detail 有数据态必过', audit.INTERACTION_REQUIRED_DATA.includes('host-replay-detail'))
+  ok(
+    'e39:host-replay-detail 需要数据夹具',
+    S.some((s) => s.key === 'host-replay-detail' && s.requiresData === true)
+  )
+  ok(
+    'e39:packages-probe 用文本判据（产品侧无 testid）',
+    S.some((s) => s.key === 'packages-probe' && !s.expect && typeof s.expectText === 'string' && s.expectText.length > 0)
+  )
+  eq('e39:干净态豁免 5 项', audit.INTERACTION_EXCUSED_CLEAN.length, 5)
+  eq('e39:干净态必过 7 项', audit.INTERACTION_REQUIRED_CLEAN.length, 7)
+  eq('e39:有数据态必过 12 项', audit.INTERACTION_REQUIRED_DATA.length, 12)
+  const modSrc3 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e37-interaction-shots.cjs'), 'utf8')
+  ok('e39:交互态模块含文本判据 visibleTextJs', modSrc3.indexOf('visibleTextJs') >= 0)
+  ok('e39:交互态模块含文本滚动 scrollTextIntoViewJs', modSrc3.indexOf('scrollTextIntoViewJs') >= 0)
+}
+
+/* ================= 8. E38 交互态第二批 + PNG 尺寸记账 ================= */
+{
+  const S = audit.INTERACTION_STATES
+  const keys = S.map((s) => s.key)
+  for (const k of ['help-search', 'settings-search', 'wb-menu', 'canvas-export-svg-panel']) {
+    ok('e38:新交互态存在 ' + k, keys.includes(k))
+  }
+  ok('e38:交互态总数 ≥ 11（E39 起为 13，精确值见第 9 组）', S.length >= 11, '实际 ' + S.length)
+  ok('e38:help-search 干净态必过', audit.INTERACTION_REQUIRED_CLEAN.includes('help-search'))
+  ok('e38:settings-search 干净态必过', audit.INTERACTION_REQUIRED_CLEAN.includes('settings-search'))
+  ok('e38:wb-menu 干净态必过', audit.INTERACTION_REQUIRED_CLEAN.includes('wb-menu'))
+  ok('e38:canvas-export-svg-panel 干净态豁免', audit.INTERACTION_EXCUSED_CLEAN.includes('canvas-export-svg-panel'))
+  ok('e38:canvas-export-svg-panel 有数据态必过', audit.INTERACTION_REQUIRED_DATA.includes('canvas-export-svg-panel'))
+
+  /* PNG 尺寸解析（合成最小 PNG 头：8 字节签名 + 长度 + 'IHDR' + 宽 + 高） */
+  const mkPng = (w, h) => {
+    const b = Buffer.alloc(24)
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0)
+    b.writeUInt32BE(13, 8)
+    b.write('IHDR', 12, 'ascii')
+    b.writeUInt32BE(w, 16)
+    b.writeUInt32BE(h, 20)
+    return b
+  }
+  eq('e38:pngDimensions 读宽高', audit.pngDimensions(mkPng(2522, 1518)), { width: 2522, height: 1518 })
+  eq('e38:pngDimensions 非 PNG 返回 0', audit.pngDimensions(Buffer.from('not-a-png')), { width: 0, height: 0 })
+  eq('e38:pngDimensions 短缓冲返回 0', audit.pngDimensions(Buffer.from([1, 2, 3])), { width: 0, height: 0 })
+
+  /* 尺寸汇总（去重 + 计数；跳过 skipped 与无尺寸记录） */
+  const geo = audit.collectGeometries({
+    clean: { shots: [{ width: 2522, height: 1518 }, { skipped: true, width: 10, height: 10 }] },
+    data: { shots: [{ width: 2522, height: 1518 }, { width: 0, height: 0 }] }
+  })
+  eq('e38:collectGeometries 去重计数', geo, [{ size: '2522×1518', count: 2 }])
+
+  /* 报告渲染：尺寸入报告 */
+  const fakeIx = {
+    clean: {
+      outDir: 'x',
+      judge: { ok: true, count: 1, required: 1, excused: [], bestEffort: [] },
+      shots: [{ key: 'k', view: 'help', kind: 'x', appeared: true, bytes: 5000, width: 2522, height: 1518, replacementChars: 0 }]
+    },
+    data: null
+  }
+  const md = audit.renderMarkdown({ ok: true, gates: [], problems: [], interaction: fakeIx, geometries: [{ size: '2522×1518', count: 2 }] })
+  ok('e38:报告含图像像素尺寸行', md.indexOf('图像像素尺寸') >= 0)
+  ok('e38:报告尺寸值可见', md.indexOf('2522×1518') >= 0)
+  ok('e38:报告页签明细含尺寸列', md.indexOf('有数据态尺寸') >= 0)
+  ok('e38:报告交互态表含尺寸列', md.indexOf('| 尺寸 |') >= 0)
+
+  /* 交互态模块：截图前滚入视野 + 导出 pngDimensions */
+  const modSrc2 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e37-interaction-shots.cjs'), 'utf8')
+  ok('e38:交互态截图前调用 scrollIntoView', modSrc2.indexOf('scrollIntoView') >= 0)
+  ok('e38:交互态模块导出 pngDimensions', typeof require('./e37-interaction-shots.cjs').pngDimensions === 'function')
 }
 
 console.log(failures.length ? failures.map((f) => 'FAIL ' + f).join('\n') : '')

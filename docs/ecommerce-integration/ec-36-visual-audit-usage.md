@@ -1,7 +1,7 @@
-# E36 / E37 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
+# E36 / E37 / E38 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
 
-> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档） · 日期：2026-12-25
-> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md)
+> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档）/ E38（交互态第二批 7→11 态 + 像素尺寸记账）/ E39（交互态第三批 11→13 态 + 文本判据） · 日期：2026-12-25
+> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md) · [ec-38-report.md](./ec-38-report.md) · [ec-39-report.md](./ec-39-report.md)
 
 ---
 
@@ -20,8 +20,15 @@ E37 在同一条命令上**追加一档「交互态」**（显式开关 `--inter
 表单校验错误态，每态追加一张截图 + 一条机器判据（**零产品代码改动**）：
 
 ```
-… → 交互态截图（干净态 7 态 + 有数据态 7 态）→ 交互态机器判据 → 同一份 JSON + Markdown 报告
+… → 交互态截图（干净态 13 态 + 有数据态 13 态）→ 交互态机器判据 → 同一份 JSON + Markdown 报告
 ```
+
+E38 在同一档上把交互态清单从 **7 态扩到 11 态**（新增帮助页搜索命中 · 设置搜索命中 · 工作台更多菜单 · 画布导出 SVG 选项），
+并补两处取证记账：① 截图前把目标元素 `scrollIntoView`（E37 发现校验错误文案可能落在模态滚动区之外）；
+② 每张图记录 PNG 像素尺寸（`width` / `height` + 报告「图像像素尺寸」汇总行），让「sha256 diff 是尺寸导致还是内容导致」一眼可判。
+
+E39 再把交互态清单从 **11 态扩到 13 态**（新增平台包「探测能力」后的能力明细展开 · 宿主事件「回放」后的历史明细清单），
+并给交互态判据补一条**文本判据**（`expectText`：产品侧没有 testid 的纯文本明细，按「可见元素文本包含 needle」判目标出现，仍零产品代码改动）。
 
 命令跑完，产物里既有「机器能判的结论」，也有「机器判不了的诚实口径」。
 
@@ -103,8 +110,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 ├─ e36-visual-audit.md            ← 人可读报告（八节，含「四、交互态取证」）
 ├─ e36-audit-clean-shots\         ← 干净态截图（page-*.png）
 ├─ e36-audit-data-shots\          ← 有数据态截图（page-*.png）
-├─ e37-audit-interaction-clean-shots\  ← 交互态（干净态）截图，7 张
-└─ e37-audit-interaction-data-shots\   ← 交互态（有数据态）截图，7 张
+├─ e37-audit-interaction-clean-shots\  ← 交互态（干净态）截图，最多 13 张（豁免态无图）
+└─ e37-audit-interaction-data-shots\   ← 交互态（有数据态）截图，13 张
 ```
 
 隔离目录（每次重跑自动重建，不污染真实 profile）：
@@ -137,9 +144,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 **为什么干净态豁免补拍**：干净态磁盘上没有事件数据，「回放 / 汇总」可能点不中、汇总区块可能根本不存在。
 这是**环境缺口**，不是产品缺陷 ⇒ 豁免项只进报告的 `excused` 清单，**不判失败**，但也**不算通过**。
 
-### 5.2 交互态（E37，`--interaction`）
+### 5.2 交互态（E37 起 `--interaction`，E39 扩到 13 态）
 
-7 个交互态，分三档：
+13 个交互态，分三档：
 
 | 态 key | 形态 | 判据档 | 干净态 | 有数据态 |
 |---|---|---|---|---|
@@ -150,8 +157,15 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 | `files-doc-preview` | 二级面板 · 文档预览 | required | **豁免**（无文件） | 必过 |
 | `canvas-export-panel` | 二级抽屉 · 导出面板 | required | **豁免**（无文档） | 必过 |
 | `history-clear-data` | 对话框 · 删除浏览数据 | **best-effort** | 尽力而为 | 尽力而为 |
+| `help-search` | 二级结果 · 帮助页搜索命中 | required | 必过 | 必过 |
+| `settings-search` | 二级结果 · 设置搜索命中 | required | 必过 | 必过 |
+| `wb-menu` | 弹出菜单 · 浏览器更多菜单 | required | 必过 | 必过 |
+| `canvas-export-svg-panel` | 二级抽屉 · 导出 SVG 选项 | required | **豁免**（无文档） | 必过 |
+| `packages-probe` | 详情展开 · 平台包能力明细（点「探测能力」→ 卡片出现「能力 N 项 · 页面 M 个」） | required | 必过 | 必过 |
+| `host-replay-detail` | 明细展开 · 宿主事件历史回放（点「回放」→ `replay-kind-count` 命中 N 条） | required | **豁免**（无事件） | 必过 |
 
 - **必过（required）**：触发成功 ∧ 目标元素出现（可见且有文本）∧ 字节 > 1000 ∧ U+FFFD = 0。任一不满足即计入 `problems`。
+  *目标判据两种*：`expect`（testid，可见且 textContent 非空）或 `expectText`（E39 起；可见元素的文本包含该串，用于产品侧没有 testid 的纯文本明细）。
 - **豁免（excused）**：干净态磁盘上根本没有触发前提（无脚本 / 无文件 / 无文档）⇒ **环境缺口，不是产品缺陷**；
   只进报告的 `excused` 清单，**不判失败**，但也**不算通过**。
 - **尽力而为（best-effort）**：`history-clear-data` 靠 CDP 键盘（Ctrl+H）打开历史面板，键盘投递在某些桌面环境下不稳
@@ -168,7 +182,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 2. **装 Node ≥ 18**，把仓库拉到同一分支。
 3. **跑离线自检**（秒级）：
    ```powershell
-   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=97 FAIL=0，退出码 0
+   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=130 FAIL=0，退出码 0
    ```
 4. **跑一条命令**：
    ```powershell
@@ -204,6 +218,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   `automation-delete-confirm` 只点开确认框并**点「取消」**，不真删；`history-clear-data` 只打开弹窗并**点「取消」**，不真清数据。
 - **交互态的 best-effort 一档不参与成败判定**：键盘投递不稳时它只记账、不判失败；
   读报告时要看 `interaction.bestEffort` 段，别把它当成「测过了」。
+- **截图前滚入视野 ≠ 肉眼可见**：E38 起每态截图前会把目标元素 `scrollIntoView`，但排版遮挡 / 控件溢出仍只能逐张肉眼看。
+- **像素尺寸是字节级对照的前提**：每张图记录 `width` / `height`，报告第五节有「图像像素尺寸」汇总行；
+  跨轮 sha256 `same: 0` 时先比对这一行（窗口几何变 ⇒ 全部字节必然不同），别直接当内容回归。
 
 ---
 

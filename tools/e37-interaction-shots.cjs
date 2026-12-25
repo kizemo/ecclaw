@@ -66,6 +66,39 @@ const clickTestIdOrTextJs = (id, needle) =>
 const selectFirstCanvasDocJs =
   `(() => { const sel = document.querySelector('[data-testid="canvas-doc-select"]'); if (!sel) return false; const opt = sel.querySelector('option'); if (!opt) return false; sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`
 
+/**
+ * 给受控 input 写值并派发 input 事件（React 受控组件必须用原生 value setter，
+ * 直接 `el.value = x` 不会触发 onChange）。
+ */
+const setInputValueJs = (id, value) =>
+  `(() => { const el = document.querySelector('[data-testid="${id}"]'); if (!el) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`
+
+/**
+ * 截图前把目标元素滚进视野。
+ *
+ * E37 过目发现：`automation-editor-invalid` 的校验错误文案在 DOM 里（`auto-ed-error` 出现），
+ * 但落在模态滚动区之外，截图上根本看不到 ⇒ 截图前必须 `scrollIntoView`。
+ */
+const scrollIntoViewJs = (id) =>
+  `(() => { const el = document.querySelector('[data-testid="${id}"]'); if (!el) return false; el.scrollIntoView({ block: 'center', inline: 'nearest' }); return true; })()`
+
+/**
+ * 文本判据（E39）：有些交互结果是纯文本明细（如平台包「探测能力」后的
+ *「能力 N 项 · 页面 M 个」），产品侧没有 testid 也不允许为本轮改产品 ⇒
+ * 按「可见元素的文本包含 needle」判目标出现。
+ */
+const visibleTextJs = (text) =>
+  `(() => { const needle = ${JSON.stringify(text)}; const all = Array.from(document.querySelectorAll('body *')); let best = null; let bestArea = Infinity; for (const el of all) { if (!(el.textContent || '').includes(needle)) continue; const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) continue; const area = r.width * r.height; if (area < bestArea) { bestArea = area; best = el; } } return !!best; })()`
+
+/**
+ * 把包含指定文本的可见元素滚进视野。
+ *
+ * 必须选**面积最小的可见匹配元素**（最内层那个 `<p>`）——E39 首轮实跑踩坑：
+ * 先命中 `body`/`main` 这类外层容器时，`scrollIntoView` 等于没滚，截图里看不到明细。
+ */
+const scrollTextIntoViewJs = (text) =>
+  `(() => { const needle = ${JSON.stringify(text)}; const all = Array.from(document.querySelectorAll('body *')); let best = null; let bestArea = Infinity; for (const el of all) { if (!(el.textContent || '').includes(needle)) continue; const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) continue; const area = r.width * r.height; if (area < bestArea) { bestArea = area; best = el; } } if (!best) return false; best.scrollIntoView({ block: 'center', inline: 'nearest' }); return true; })()`
+
 /** 关闭「删除浏览数据」弹窗：先点「取消」，没有就点遮罩本身（mask 的 mousedown 自带关闭） */
 const closeClearDataJs =
   `(() => { const box = document.querySelector('[data-testid="wb-clear-data"]'); if (!box) return false; const b = Array.from(box.querySelectorAll('button')).find((x) => (x.textContent || '').trim() === '取消'); if (b) { b.click(); return true; } box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return true; })()`
@@ -157,6 +190,71 @@ const INTERACTION_STATES = [
       { name: 'click-clear-data', js: clickTestIdOrTextJs('wb-history-rail-clear', '删除浏览数据'), wait: 'wb-clear-data', sleep: 900 }
     ],
     cleanup: [{ js: closeClearDataJs, sleep: 700 }]
+  },
+  /* ---- E38：第 8~11 态 ---- */
+  {
+    key: 'help-search',
+    view: 'help',
+    kind: '二级结果 · 帮助页搜索命中',
+    tier: 'required',
+    requiresData: false,
+    expect: 'help-result-0',
+    actions: [{ name: 'set-help-query', js: setInputValueJs('help-search', '视图'), wait: 'help-result-0', sleep: 700 }],
+    cleanup: [{ js: setInputValueJs('help-search', ''), sleep: 500 }]
+  },
+  {
+    key: 'settings-search',
+    view: 'settings',
+    kind: '二级结果 · 设置搜索命中',
+    tier: 'required',
+    requiresData: false,
+    expect: 'set-hits-count',
+    actions: [{ name: 'set-settings-query', js: setInputValueJs('set-search', '主题'), wait: 'set-hits-count', sleep: 700 }],
+    cleanup: [{ js: setInputValueJs('set-search', ''), sleep: 500 }]
+  },
+  {
+    key: 'wb-menu',
+    view: 'desktop',
+    kind: '弹出菜单 · 浏览器更多菜单',
+    tier: 'required',
+    requiresData: false,
+    expect: 'wb-menu-clear-data',
+    actions: [{ name: 'click-wb-more', js: clickFirstTestIdJs('wb-more'), wait: 'wb-menu', sleep: 800 }],
+    cleanup: ['wb-more']
+  },
+  {
+    key: 'canvas-export-svg-panel',
+    view: 'canvas',
+    kind: '二级抽屉 · 导出 SVG 选项',
+    tier: 'required',
+    requiresData: true,
+    expect: 'canvas-export-svg-panel',
+    actions: [
+      { name: 'select-first-doc', js: selectFirstCanvasDocJs, sleep: 1500 },
+      { name: 'click-export-svg', js: clickFirstTestIdJs('canvas-export-svg'), wait: 'canvas-export-svg-panel', sleep: 900 }
+    ],
+    cleanup: ['canvas-export-svg-cancel']
+  },
+  /* ---- E39：第 12~13 态 ---- */
+  {
+    key: 'packages-probe',
+    view: 'packages',
+    kind: '详情展开 · 平台包能力明细',
+    tier: 'required',
+    requiresData: false,
+    expectText: '项 · 页面',
+    actions: [{ name: 'click-packages-probe', js: clickExactTextJs('packages', '探测能力'), sleep: 1500 }],
+    cleanup: []
+  },
+  {
+    key: 'host-replay-detail',
+    view: 'host',
+    kind: '明细展开 · 宿主事件历史回放',
+    tier: 'required',
+    requiresData: true,
+    expect: 'replay-kind-count',
+    actions: [{ name: 'click-host-replay', js: clickExactTextJs('host', '回放'), wait: 'replay-kind-count', sleep: 1000 }],
+    cleanup: []
   }
 ]
 
@@ -170,6 +268,25 @@ const INTERACTION_EXCUSED_CLEAN = INTERACTION_STATES.filter((s) => s.requiresDat
 const INTERACTION_REQUIRED_DATA = INTERACTION_STATES.filter((s) => s.tier === 'required').map((s) => s.key)
 
 /* ================= 纯函数（可离线单测） ================= */
+
+/**
+ * 读 PNG 头（IHDR）里的像素宽高（偏移 16 = 宽、20 = 高，大端）。
+ * 非 PNG / 缓冲过短 ⇒ 返回 { width: 0, height: 0 }（不抛异常）。
+ *
+ * @param {Buffer} buf
+ * @returns {{width:number,height:number}}
+ */
+function pngDimensions(buf) {
+  try {
+    if (!buf || buf.length < 24) return { width: 0, height: 0 }
+    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    for (let i = 0; i < 8; i++) if (buf[i] !== sig[i]) return { width: 0, height: 0 }
+    if (buf.toString('ascii', 12, 16) !== 'IHDR') return { width: 0, height: 0 }
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+  } catch {
+    return { width: 0, height: 0 }
+  }
+}
 
 /**
  * 单张交互态图的机器判据（返回问题串数组，空数组 = 通过）。
@@ -367,8 +484,10 @@ async function runInteractionShots(opts) {
       const data = r && r.result && r.result.data
       if (!data) return null
       const file = path.join(outDir, name + '.png')
-      fs.writeFileSync(file, Buffer.from(data, 'base64'))
-      return { file, bytes: fs.statSync(file).size }
+      const buf = Buffer.from(data, 'base64')
+      fs.writeFileSync(file, buf)
+      const dim = pngDimensions(buf)
+      return { file, bytes: fs.statSync(file).size, width: dim.width, height: dim.height }
     }
     const readText = async () => {
       const raw = await evaluate(
@@ -434,6 +553,8 @@ async function runInteractionShots(opts) {
           head: '',
           file: null,
           bytes: 0,
+          width: 0,
+          height: 0,
           steps: []
         })
         continue
@@ -470,8 +591,19 @@ async function runInteractionShots(opts) {
         }
       }
 
-      /* 等交互目标出现（可见 + 有内容） */
-      const appeared = (await waitDom(visibleTestIdJs(st.expect), 12000)) === true
+      /* 等交互目标出现（可见 + 有内容）：testid 判据优先，E39 起支持文本判据 */
+      const targetExpr = st.expect ? visibleTestIdJs(st.expect) : visibleTextJs(st.expectText)
+      const appeared = (await waitDom(targetExpr, 12000)) === true
+
+      /* 截图前把目标元素滚进视野（E37 过目发现校验错误文案可能落在滚动区之外） */
+      if (appeared) {
+        try {
+          await evaluate(st.expect ? scrollIntoViewJs(st.expect) : scrollTextIntoViewJs(st.expectText))
+        } catch {
+          /* 滚动失败不阻断截图 */
+        }
+        await sleep(300)
+      }
 
       const s = await snap('page-' + st.key)
       const info = await readText()
@@ -480,7 +612,7 @@ async function runInteractionShots(opts) {
         view: st.view,
         kind: st.kind,
         tier: st.tier,
-        expect: st.expect,
+        expect: st.expect || st.expectText,
         requiresData: Boolean(st.requiresData),
         skipped: false,
         triggered,
@@ -490,7 +622,9 @@ async function runInteractionShots(opts) {
         replacementChars: info.replacementChars,
         head: info.head,
         file: s ? s.file : null,
-        bytes: s ? s.bytes : 0
+        bytes: s ? s.bytes : 0,
+        width: s ? s.width : 0,
+        height: s ? s.height : 0
       })
 
       /* 收尾：把浮层关掉，避免遮罩挡住下一个状态的导航点击 */
@@ -529,5 +663,6 @@ module.exports = {
   INTERACTION_REQUIRED_DATA,
   interactionProblems,
   judgeInteractionShots,
+  pngDimensions,
   runInteractionShots
 }

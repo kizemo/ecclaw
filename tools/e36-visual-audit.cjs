@@ -48,6 +48,7 @@ const {
   INTERACTION_STATES,
   interactionProblems,
   judgeInteractionShots,
+  pngDimensions,
   runInteractionShots
 } = require('./e37-interaction-shots.cjs')
 
@@ -257,6 +258,60 @@ function compareDirs(dirA, dirB) {
 }
 
 /**
+ * 给截图记录补上 PNG 像素宽高（E38）。
+ *
+ * 背景：E37 实测页面态 sha256 对照 `same: 0 / diff: 14`，归因是**窗口几何变化**
+ * （2520×1577 → 2522×1518）而不是内容回归 ⇒ 尺寸必须进报告，让「diff 是尺寸导致
+ * 还是内容导致」一眼可判。已有 width/height 的记录不覆盖；文件读不到记 0（不抛异常）。
+ *
+ * @param {Array<object>} shots
+ * @returns {Array<object>}
+ */
+function augmentShotDimensions(shots) {
+  const list = Array.isArray(shots) ? shots : []
+  for (const s of list) {
+    if (!s || !s.file || typeof s.file !== 'string') continue
+    if (Number(s.width) > 0 && Number(s.height) > 0) continue
+    try {
+      const d = pngDimensions(fs.readFileSync(s.file))
+      s.width = d.width
+      s.height = d.height
+    } catch {
+      s.width = 0
+      s.height = 0
+    }
+  }
+  return list
+}
+
+/**
+ * 汇总整份报告里出现过的图像像素尺寸（去重 + 计数）。
+ *
+ * @param {object} report
+ * @returns {Array<{size:string,count:number}>}
+ */
+function collectGeometries(report) {
+  const r = report || {}
+  const sources = []
+  if (r.clean && r.clean.shots) sources.push(r.clean.shots)
+  if (r.data && r.data.shots) sources.push(r.data.shots)
+  if (r.interaction && r.interaction.clean && r.interaction.clean.shots) sources.push(r.interaction.clean.shots)
+  if (r.interaction && r.interaction.data && r.interaction.data.shots) sources.push(r.interaction.data.shots)
+  const map = new Map()
+  for (const shots of sources) {
+    for (const s of shots) {
+      if (!s || s.skipped) continue
+      const w = Number(s.width) || 0
+      const h = Number(s.height) || 0
+      if (!(w > 0 && h > 0)) continue
+      const key = w + '×' + h
+      map.set(key, (map.get(key) || 0) + 1)
+    }
+  }
+  return Array.from(map.entries()).map(([size, count]) => ({ size, count }))
+}
+
+/**
  * 清掉上一次遗留的截图（保证「一条命令」可重入：张数不被旧图污染）。
  *
  * @param {string} dir
@@ -348,8 +403,8 @@ function renderMarkdown(report) {
     ixRow('干净态', ix.clean)
     ixRow('有数据态', ix.data)
     L.push('')
-    L.push('| 交互态 | 视图 | 类型 | 干净态 | 有数据态 | U+FFFD |')
-    L.push('|---|---|---|---|---|---|')
+    L.push('| 交互态 | 视图 | 类型 | 干净态 | 有数据态 | 尺寸 | U+FFFD |')
+    L.push('|---|---|---|---|---|---|---|')
     const ixClean = {}
     for (const s of (ix.clean && ix.clean.shots) || []) ixClean[s.key] = s
     const ixRows = (ix.data && ix.data.shots) || (ix.clean && ix.clean.shots) || []
@@ -360,8 +415,9 @@ function renderMarkdown(report) {
         if (x.skipped) return '跳过'
         return x.appeared ? x.bytes + ' B' : '未出现'
       }
+      const dim = (x) => (x && Number(x.width) > 0 && Number(x.height) > 0 ? x.width + '×' + x.height : '-')
       L.push('| ' + s.key + ' | ' + s.view + ' | ' + s.kind + ' | ' + one(cs) + ' | ' + one(s) +
-        ' | ' + s.replacementChars + ' |')
+        ' | ' + dim(s.width > 0 ? s : cs) + ' | ' + s.replacementChars + ' |')
     }
     L.push('')
   }
@@ -379,6 +435,9 @@ function renderMarkdown(report) {
     if (r.compareCleanVsRef.diff.length) L.push('  - diff：' + r.compareCleanVsRef.diff.join(' · '))
     if (r.compareCleanVsRef.onlyA.length) L.push('  - 仅本轮有：' + r.compareCleanVsRef.onlyA.join(' · '))
   }
+  const geos = Array.isArray(r.geometries) ? r.geometries : []
+  L.push('- **图像像素尺寸**（PNG 头 IHDR 实测）：' + (geos.length ? geos.map((g) => g.size + ' × ' + g.count + ' 张').join(' · ') : '-'))
+  if (geos.length > 1) L.push('  - 存在多种尺寸 ⇒ 跨轮 sha256 出现 diff 时，先核对尺寸是否变化（尺寸变 ⇒ 字节级必然全不同）。')
   L.push('')
   L.push('## 六、问题清单')
   L.push('')
@@ -388,18 +447,19 @@ function renderMarkdown(report) {
   L.push('')
   L.push('## 七、页签明细')
   L.push('')
-  L.push('| 页 | 干净态字节 | 干净态 U+FFFD | 有数据态字节 | 有数据态 U+FFFD |')
-  L.push('|---|---|---|---|---|')
+  L.push('| 页 | 干净态字节 | 干净态 U+FFFD | 有数据态字节 | 有数据态 U+FFFD | 有数据态尺寸 |')
+  L.push('|---|---|---|---|---|---|')
   const cleanByKey = {}
   for (const s of c.shots || []) cleanByKey[s.key] = s
+  const pageDim = (x) => (x && Number(x.width) > 0 && Number(x.height) > 0 ? x.width + '×' + x.height : '-')
   for (const s of d.shots || []) {
     const cs = cleanByKey[s.key]
     L.push('| ' + s.key + ' | ' + (cs ? cs.bytes : '-') + ' | ' + (cs ? cs.replacementChars : '-') +
-      ' | ' + s.bytes + ' | ' + s.replacementChars + ' |')
+      ' | ' + s.bytes + ' | ' + s.replacementChars + ' | ' + pageDim(s.width > 0 ? s : cs) + ' |')
   }
   if (!d.shots || !d.shots.length) {
     for (const s of c.shots || []) {
-      L.push('| ' + s.key + ' | ' + s.bytes + ' | ' + s.replacementChars + ' | - | - |')
+      L.push('| ' + s.key + ' | ' + s.bytes + ' | ' + s.replacementChars + ' | - | - | ' + pageDim(s) + ' |')
     }
   }
   L.push('')
@@ -569,6 +629,7 @@ async function runVisualAudit(opts) {
     clean: null,
     data: null,
     interaction: null,
+    geometries: [],
     compareCleanVsData: null,
     compareDataVsRef: null,
     compareCleanVsRef: null,
@@ -607,6 +668,7 @@ async function runVisualAudit(opts) {
         excused: HOST_EXTRA_KEYS,
         expectedTotal: 0
       })
+      augmentShotDimensions(report.clean.shots)
       report.clean.judge = jc
       report.clean.rawOk = report.clean.ok
       report.clean.ok = jc.ok && !report.clean.error
@@ -631,6 +693,7 @@ async function runVisualAudit(opts) {
         excused: [],
         expectedTotal: EXPECTED_SHOTS
       })
+      augmentShotDimensions(report.data.shots)
       report.data.judge = jd
       report.data.rawOk = report.data.ok
       report.data.ok = jd.ok && !report.data.error
@@ -661,6 +724,7 @@ async function runVisualAudit(opts) {
       rc.judge = jc
       rc.ok = jc.ok && !rc.error
       report.interaction.clean = rc
+      if (Array.isArray(rc.shots)) augmentShotDimensions(rc.shots)
       for (const p of jc.problems) report.problems.push('交互态·干净 · ' + p)
       if (rc.error) report.problems.push('交互态·干净 · ' + rc.error)
 
@@ -683,6 +747,7 @@ async function runVisualAudit(opts) {
       rd.judge = jd
       rd.ok = jd.ok && !rd.error
       report.interaction.data = rd
+      if (Array.isArray(rd.shots)) augmentShotDimensions(rd.shots)
       for (const p of jd.problems) report.problems.push('交互态·有数据 · ' + p)
       if (rd.error) report.problems.push('交互态·有数据 · ' + rd.error)
     }
@@ -707,6 +772,7 @@ async function runVisualAudit(opts) {
     report.problems.push('审计阶段异常：' + String((e && e.message) || e))
   }
 
+  report.geometries = collectGeometries(report)
   report.finishedAt = new Date().toISOString()
   report.ok = !report.error && report.problems.length === 0
   return report
@@ -840,12 +906,15 @@ module.exports = {
   INTERACTION_REQUIRED_CLEAN,
   INTERACTION_EXCUSED_CLEAN,
   INTERACTION_REQUIRED_DATA,
+  augmentShotDimensions,
   cleanShotDir,
+  collectGeometries,
   compareDirs,
   interactionProblems,
   judgeInteractionShots,
   judgeShots,
   parseGateCounts,
+  pngDimensions,
   renderMarkdown,
   runGate,
   runVisualAudit,
