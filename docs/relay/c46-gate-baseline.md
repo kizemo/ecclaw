@@ -1768,3 +1768,554 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：第 10 组 **+25** 条 —— `compareInteractionDirs` 三份对照（干净 vs 有数据 same/diff/仅对方有；有数据 vs 参考 diff/仅参考有；干净 vs 参考 仅本方有/仅参考有）、缺干净态时干净侧为 `null` 而有数据侧仍产出、参考目录不存在 ⇒ 参考对照 `null` 且不影响 cleanVsData、默认参考目录两路径（`INTERACTION_REFS.data` / `.clean` 指向 `<TMP>\e39-audit\e37-audit-interaction-{data,clean}-shots`）、报告渲染 5 条（含三行对照标题 / 参考目录名 / diff 文件名）、编排器接线 4 条（`compareInteractionDirs(` 调用 / `--interaction-data-ref` / `--interaction-clean-ref` / stdout 摘要字段）。
 - 端到端实跑：`node tools/e36-visual-audit.cjs --exe "<用户级安装件 ecclaw.exe>" --interaction --out C:\Temp\ecclaw-verify\e40-audit` ⇒ **`ok: true`** / `problems: []`；窗口 `2026-12-25T14:17:31.686Z → 14:22:58.369Z`（约 5 分 27 秒）；门禁 out **99/0**（1,994 ms）· GUI **219/0**（14,237 ms）· ecom **1574/0/3**（15,751 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态 **21 张 PNG**（干净 8 = 7 必过 + 5 豁免 + 1 尽力而为；有数据 13 = 12 必过 + 0 豁免 + 1 尽力而为）；全部 49 张 **2522×1518**。交互态对照：干净 vs 有数据 same 1 / diff 7 / 仅对方 5；有数据 vs 参考目录（E39）same **12** / diff **1**；干净 vs 参考目录（E39）same **7** / diff **1**；唯一 diff = `page-wb-menu.png`（有数据 181,031 → 179,964 B；干净 179,134 → 178,490 B；文本长度与尺寸一致；肉眼对照差异仅工作台左上角时钟 22:09 → 22:22）。
 - 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节只**新增登记**一行新自测基线；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件）；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权）；⑨ 参考基线捕获于同机同安装件，跨机 / 跨版本 sha256 必然不同；⑩ 交互态基线含时间敏感元素（工作台时钟）⇒ `wb-menu` 两张预计每轮恒 diff，本轮未做白名单/冻结时钟；⑪ 加载态未覆盖；⑫ 权限类实测延后。写集：`tools/e36-visual-audit.cjs`（改，41,456 B / `0B452BFB…`）· `tools/e36-visual-audit-selftest.cjs`（改，27,186 B / `85EE62F8…`）· `docs/ecommerce-integration/ec-40-report.md`（新增）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，15,430 B / `EC05DA65…`）· 本文件（§六十二）· `README.md`（§5.253 + L269 索引行）· `task.md`（第二百六十一阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十三、E41 自动化确认框补态（E35 夹具 13 → 15 项 + 交互态 13 → 15 态）（2026-12-26）
+
+| 项 | 本轮（E41，2026-12-26） | 上轮基线（E40，2026-12-25） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 95 / 0（E35 初版登记，§五十七） | **+7** | 夹具补运行历史 + 损坏脚本（13 → 15 项）并新增七类校验（铁律 23 登记） |
+| `node tools/e36-visual-audit-selftest.cjs` | **180 / 0** | 155 / 0 | **+25** | 新增第 11 组「E41 自动化确认框补态」；第 9 组三档计数随功能调 15 / 豁免 7 / 必过 14；`E35_LOCKED` 三文件 sha256 同步（铁律 23） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动，盘上回读） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（页面态 28 + 交互态 23 = **51 张全过机器判据**） | `ok: true`（49 张） | **+2 张** | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E35 夹具 +7 条（运行历史可解析 / 每条必备字段 / scriptId 指向已登记脚本 / 默认选中脚本有历史 / 损坏脚本存在 / 故意不可解析 / 位于本地脚本目录内）与条目数 13 → 15；E36 第 11 组 **+25** 条（两新 key 存在 / 有数据必过 / 干净豁免 / `requiresData`+`tier` / 三档计数 eq 15・7・7・14 / `expect` 与 action testid 与 cleanup 只点取消共 6 / 夹具离线 `writeDataFixture` 校验 7 条含 `judgeInteractionShots` 15 态合成全过）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "C:\Users\Duanyi\AppData\Local\Programs\ecclaw\ecclaw.exe" --interaction --out C:\Temp\ecclaw-verify\e41-audit` ⇒ **`ok: true`** / `problems: []`；窗口 `2026-12-25T16:12:31.696Z → 16:18:04.458Z`（约 5 分 33 秒）；门禁 out **99/0**（1,806 ms）· GUI **219/0**（13,103 ms）· ecom **1574/0/3**（14,612 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态干净 **15 条记录**（7 必过全过 + 7 豁免 + 1 尽力而为 ⇒ 落图 **8 张**）· 有数据 **15 条记录**（14 必过全过 + 1 尽力而为 ⇒ 落图 **15 张**，含新 2 张）；合计 **51 张**，`geometries` = `2520×1577`（count 51）。新两态字节：`auto-history-clear-confirm` **305,446 B**（textLen 1882）· `auto-issue-delete-confirm` **299,865 B**（textLen 1824），`triggered/appeared` 均 true，逐张肉眼过目两张（确认框文案与「1 个脚本有问题」红框均可见）。报告 JSON 64,642 B / MD 8,643 B。
+- 对照实测：干净 vs 有数据 **same 1（`page-history-clear-data.png`）/ diff 7 / onlyB 7**；交互有数据 vs E39 参考 **same 0 / diff 13 / onlyA 2（新两态）/ onlyB 0**；交互干净 vs E39 参考 **same 0 / diff 8**；页面干净 vs 有数据 0/14；页面有数据 vs `e35-shots` **11 同 3 异**（`page-automation.png` 夹具新增预期 + `page-desktop.png` + `page-packages.png`）；页面干净 vs `e33-shots` 8 同 3 异 + onlyA 3。**跨轮几何漂移（既有现象）**：本轮 51 张全 **2520×1577**，E39 / E40 参考为 **2522×1518**（抽查 E40 `page-help-search.png` = 2522×1518），与 E39 已登记的「2522×1518 vs 2520×1577」几何差异同源 ⇒ 交互态跨轮全 diff 主因是几何，**非回归**；`e35-shots` 同几何（2520×1577）下 `page-automation.png` 281,003 → 297,445 B 属本轮夹具补项后的预期变化。
+- 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节只新增登记两行新自测基线（e35 95 → 102、e36 155 → 180）；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件）；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权）；⑨ 参考基线捕获于同机同安装件；⑩ 跨轮交互态对照含窗口几何漂移风险（本轮已暴露：2522×1518 → 2520×1577 ⇒ 全 diff），尚未做「几何不一致降级提示」；⑪ 加载态未覆盖；⑫ 权限类实测延后。写集：`tools/e35-data-fixture.cjs`（改，40,507 B / `EA172A72…`）· `tools/e35-data-selftest.cjs`（改，5,642 B / `5CB15836…`）· `tools/e37-interaction-shots.cjs`（改，27,272 B / `1C0A1501…`）· `tools/e36-visual-audit.cjs`（改，41,456 B / `25D19899…`）· `tools/e36-visual-audit-selftest.cjs`（改，31,372 B / `9B3A9234…`）· `docs/ecommerce-integration/ec-41-report.md`（新增）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改）· 本文件（§六十三）· `README.md`（§5.254 + L269 索引行）· `task.md`（第二百六十二阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十四、E42 几何漂移降级提示（2026-12-26）
+
+| 项 | 本轮（E42，2026-12-26） | 上轮基线（E41，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E41 登记） | 0 | 本轮未改 E35 夹具 / 自检 |
+| `node tools/e36-visual-audit-selftest.cjs` | **208 / 0** | 180 / 0 | **+28** | 新增第 12 组「E42 几何漂移降级提示」（铁律 23 登记） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（页面态 28 + 交互态 23 = **51 张全过机器判据**；几何 2522×1518；顶层 `geometryMismatch: true` 命中 2 条） | `ok: true`（51 张，2520×1577） | 0 张 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 12 组 **+28** 条（`geometryA` / `geometryB` 记账、`geometryMismatch` + `downgraded`、diff 按 `diffGeometryChanged` / `diffGeometrySame` 分类、同几何不降级、非 PNG 读不出尺寸不降级、`collectGeometryMismatches` 过滤·标签·计数·hint·空清单、Markdown 行尾提示 + 汇总块 + 同几何无提示、源码层导出·写入·stdout·未写进 `problems`）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "C:\Users\Duanyi\AppData\Local\Programs\ecclaw\ecclaw.exe" --interaction --out C:\Temp\ecclaw-verify\e42-audit` ⇒ **`ok: true`** / `problems: []`；窗口 `2026-12-26T01:16:30.556Z → 01:22:22.419Z`（约 5 分 52 秒）；门禁 out **99/0**（2,558 ms）· GUI **219/0**（15,986 ms）· ecom **1574/0/3**（23,163 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态干净 **15 条记录**（7 豁免 + 1 尽力而为 ⇒ 落图 **8 张**）· 有数据 **15 条记录**（15 张）；合计 **51 张**，`geometries` = `2522×1518`（count 51）。报告 JSON **69,117 B** / MD **9,321 B**。
+- 对照实测（E42 新字段）：顶层 `geometryMismatch: true` / `geometryMismatches` 2 条 —— `compareDataVsRef`（本轮 2522×1518 ×14 ⇄ `e35-shots` 2520×1577 ×14，diff 14 全 `diffGeometryChanged`）· `compareCleanVsRef`（本轮 2522×1518 ×14 ⇄ `e33-shots` 2520×1577 ×11，diff 11 全 `diffGeometryChanged`、onlyA 3）；同几何四条 `geometryMismatch: false`：`compareCleanVsData` 0/14、`compareInteractionCleanVsData` same 1 / diff 7 / onlyB 7、`compareInteractionDataVsRef` same 11 / diff 2 / onlyA 2（E41 新两态）、`compareInteractionCleanVsRef` same 7 / diff 1。同几何 diff 明细：`page-wb-menu.png`（时钟，已知）、`page-automation-delete-confirm.png`（303,865 → 296,107 B，推断 E41 夹具补项带来的内容变化、未逐像素）。**窗口几何跨轮漂移往返坐实**：E40 2522×1518 → E41 2520×1577 → E42 2522×1518 ⇒ 降级提示按轮自动生效，未改默认交互参考（仍 E39 13 态）。
+- 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节只新增登记一行新自测基线（e36 180 → 208）；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件）；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权；工作区另含 E41 未提交的 10 个文件）；⑨ 参考基线捕获于同机同安装件；⑩ 几何降级提示**只提示**、不写 `problems`、不改 `ok`；⑪ 默认交互参考仍为 E39 产物（13 态，**未改**）；⑫ 加载态未覆盖；权限类实测延后。写集：`tools/e36-visual-audit.cjs`（改，48,635 B / `F8898469…`）· `tools/e36-visual-audit-selftest.cjs`（改，37,220 B / `B03CDB79…`）· `docs/ecommerce-integration/ec-42-report.md`（新增）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改）· 本文件（§六十四）· `README.md`（§5.255 + L269 索引行）· `task.md`（第二百六十三阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十五、E43 时钟噪声登记白名单（2026-12-26）
+
+| 项 | 本轮（E43，2026-12-26） | 上轮基线（E42，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E41 登记） | 0 | 本轮未改 E35 夹具 / 自检 |
+| `node tools/e36-visual-audit-selftest.cjs` | **237 / 0** | 208 / 0 | **+29** | 新增第 13 组「E43 时钟噪声登记白名单」（铁律 23 登记） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（页面态 28 + 交互态 23 = **51 张全过机器判据**；几何 2522×1357；顶层 `knownNoiseHit: true` 命中 1 条） | `ok: true`（51 张，2522×1518） | 0 张 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 13 组 **+29** 条（`KNOWN_NOISE` 白名单内容、`knownNoiseReason` 命中 / 未命中、`compareDirs` 同几何 diff 再分 `diffKnownNoise` / `diffContent`、几何变化仍归 `diffGeometryChanged` 不被白名单遮蔽、`collectKnownNoiseHits` 过滤·计数·原因·hint·空清单、Markdown 行尾提示 + 汇总块 + 无命中无块 + 诚实口径、源码层导出·写入·stdout·usage·未写进 `problems`；临时目录 `TMP/e43-selftest-noise` 末尾清理）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "C:\Users\Duanyi\AppData\Local\Programs\ecclaw\ecclaw.exe" --interaction --out C:\Temp\ecclaw-verify\e43-audit` ⇒ **`ok: true`** / `problems: []` / `error: ""`；窗口 `2026-12-26T01:36:56.967Z → 01:42:34.990Z`（约 **5 分 38 秒**）；门禁 out **99/0**（2,162 ms）· GUI **219/0**（15,482 ms）· ecom **1574/0/3**（16,445 ms），`baselineMatch` 全 `true`；页面态 **28/28**；交互态干净 **15 条记录**（7 豁免 + 1 尽力而为 ⇒ 落图 **8 张**）· 有数据 **15 条记录**（15 张）；合计 **51 张**，`geometries` = `2522×1357`（count 51）。报告 JSON **73,052 B** / MD **11,402 B**。
+- 对照实测（E43 新字段）：顶层 `knownNoiseHit: true` / `knownNoiseHits` **1 条** —— `compareInteractionCleanVsData`（本轮干净 vs 本轮有数据，同几何 2522×1357）：`diffKnownNoise` = [`page-wb-menu.png`]（1 张，干净 177,625 B / 有数据 179,513 B，原因「工作台页时钟随真实时间变化，属时间驱动显示差异（每轮必变）」）· `diffContent` **6 张**（`page-automation-editor-invalid.png` / `page-automation-editor.png` / `page-chat-side.png` / `page-help-search.png` / `page-packages-probe.png` / `page-settings-search.png`）。另一条同几何对照 `compareCleanVsData` diff 14 全归 `diffContent`（页面态无白名单命中）。几何漂移：本轮窗口几何 **2522×1357**（新值，E40 2522×1518 → E41 2520×1577 → E42 2522×1518 → E43 2522×1357）⇒ 顶层 `geometryMismatch: true` / `geometryMismatches` **4 条** —— `compareDataVsRef`（vs `e35-shots` 2520×1577，diff 14 全 `diffGeometryChanged`）· `compareCleanVsRef`（vs `e33-shots` 2520×1577，diff 11 全 `diffGeometryChanged`、onlyA 3）· `compareInteractionDataVsRef`（vs E39 参考 2522×1518，diff 13 全 `diffGeometryChanged`、onlyA 2）· `compareInteractionCleanVsRef`（vs E39 参考 2522×1518，diff 8 全 `diffGeometryChanged`）；这四条 `diffKnownNoise` 均为 0（几何变化优先，白名单不遮蔽几何漂移）。**未改默认交互参考（仍 E39 13 态）。**
+- 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节只新增登记一行新自测基线（e36 208 → 237）；② 新增 / 改动的工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**（零源码 / 零套件改动 ⇒ 未达触发条件）；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权；工作区另含 E41 未提交的 10 个文件）；⑨ 参考基线捕获于同机同安装件；⑩ 时钟噪声白名单**只提示**、不写 `problems`、不改 `ok`；按文件名匹配（仅 `page-wb-menu.png`）、不做像素级判定；⑪ 默认交互参考仍为 E39 产物（13 态，**未改**）；⑫ 加载态未覆盖；权限类实测延后。写集：`tools/e36-visual-audit.cjs`（改，54,595 B / `0C1D2B65…`）· `tools/e36-visual-audit-selftest.cjs`（改，43,629 B / `E8FC48C2…`）· `docs/ecommerce-integration/ec-43-report.md`（新增）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改）· 本文件（§六十五）· `README.md`（§5.256 + L269 索引行）· `task.md`（第二百六十四阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十六、E44 窗口几何跨轮漂移根因取证（2026-12-26）
+
+| 项 | 本轮（E44，2026-12-26） | 上轮基线（E43，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E43 登记） | 0 | 未改夹具 / 自检；`e35-data-pageshots.cjs` 加只读探针后按铁律 23 同步锁值 |
+| `node tools/e36-visual-audit-selftest.cjs` | **269 / 0** | 237 / 0 | **+32** | 新增第 14 组「E44 窗口几何探针」（铁律 23 登记） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（51 张全过机器判据；几何 `2522×1357`×37 · `2520×1577`×5 · `2520×1355`×9；`geometryCause.consistent: false`） | `ok: true`（51 张，2522×1357） | 0 张 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 14 组 **+32** 条（`summarizeGeometryProbe` 真实探针公式 2522×1357 / 未夹窗口场景 2520×1577 / `pngMatch=false` / 无 `visualViewport` 回退 `ceil(inner×DPR)` / `widthClamped` / `heightClamped` / 说明文字 / `collectGeometryProbes` 分组收集·标签·缺探针跳过·空清单 / `summarizeGeometryCause` 合并·`consistent=false` / Markdown 几何成因汇总块·明细行·诚实口径·无探针无块 / 源码层导出·写入 `report.geometryProbes`+`geometryCause`·stdout·`usage()`·**不进 problems**·E35 / E37 采集）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 铁律 23 锁值登记：`tools/e35-data-pageshots.cjs`（**15,370 B**）由 `86F4C931404DC3F08F841E511F5014B82C07882E2B7BB0D646A253A89BC417D4` → **`EEC3A4CEB2537A6F9111056F16D267941B079F8331597D6504FCF2754D56BC71`**（因本轮在就绪后追加只读 `geometryProbe` 采集；`E35_LOCKED` 台账与注释同步，变更来源即本 §六十六）。
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "C:\Users\Duanyi\AppData\Local\Programs\ecclaw\ecclaw.exe" --interaction --out C:\Temp\ecclaw-verify\e44-audit` ⇒ **`ok: true`** / `problems: []` / `error: ""`；窗口 `2026-12-26T02:23:04.592Z → 02:28:56.394Z`（约 **5 分 52 秒**）；门禁 out **99/0** · GUI **219/0** · ecom **1574/0/3**（恒等）；页面态干净 **14/14** · 有数据 **14/14**；交互态干净 **15 条记录**（7 豁免 + 1 尽力而为 ⇒ 落图 **8 张**）· 有数据 **15 条记录**（15 张）；合计 **51 张**；报告 JSON **82,983 B** / `.md` **13,497 B**。
+- 对照实测（E44 新字段）：`geometryProbes` 四分组 —— 干净态 `1441×775 @ 屏 1463×823 / 区 1463×775 · DPR 1.75 ⇒ 期望 2522×1357=实测 ✓ · heightClamped:true`；有数据态 `1440×901 @ 屏 2195×1235 / 区 2195×1187 ⇒ 期望 2520×1577=实测 ✓ · 未夹`；交互态干净 / 有数据均 `1441×775 @ 1463×823 / 775 ⇒ 2522×1357 ✓ · heightClamped:true`。`geometryCause`: `available:true` / `pngMatch:true` / `consistent:false`。**根因直接观测**：同轮实跑中屏幕在 2560×1440（CSS 1463×823）与 3840×2160（CSS 2195×1235）之间切换过一次往返（页面态干净 10:24:36–10:25:01 → 有数据前 5 张 10:25:43–51 为 4K → 10:25:53 起回 2560×1440）；4K 时工作区高 1187 ≥ 900 不夹 ⇒ 2520×1577，回落后工作区高 775 < 900 被夹 ⇒ 2520×1355。旧字段未回归：`geometryMismatch:true` / 5 条；`knownNoiseHit:true` / 1 条（`page-wb-menu.png`）。
+- 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节登记新自测基线（e36 237 → 269）与 E35 锁值变更；② 新增 / 改动工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权；工作区另含 E41 未提交的 10 个文件）；⑨ 探针只取渲染侧值、每分组仅一次（就绪时），窗口组内变化只能事后由 PNG 尺寸看出；⑩ 几何探针与成因**只提示**、不写 `problems`、不改 `ok`、不改默认参考目录（E39 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）；⑪ 历史轮次屏幕状态不可回溯，历史 867 / 901 反推仍属推断；ToDesk / GameViewer 是否为切换触发者未经「关闭复跑」因果实验确认；⑫ 加载态未覆盖；权限类实测延后。写集：`tools/e35-data-pageshots.cjs`（改，15,370 B / `EEC3A4CE…`）· `tools/e37-interaction-shots.cjs`（改，28,317 B / `A25AD782…`）· `tools/e36-visual-audit.cjs`（改，63,809 B / `882C4A27…`）· `tools/e36-visual-audit-selftest.cjs`（改，50,837 B / `F21B9A1D…`）· `docs/ecommerce-integration/ec-44-report.md`（新增，15,872 B / `0E2734D8…`）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，28,429 B / `157A776A…`）· 本文件（§六十六）· `README.md`（§5.257 + L269 索引行）· `task.md`（第二百六十五阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十七、E45 组内双探针与几何/屏幕切换时序（2026-12-26）
+
+| 项 | 本轮（E45，2026-12-26） | 上轮基线（E44，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E44 登记） | 0 | 未改夹具 / 自检；`e35-data-pageshots.cjs` 改双探针后按铁律 23 同步锁值 |
+| `node tools/e36-visual-audit-selftest.cjs` | **308 / 0** | 269 / 0 | **+39** | 新增第 15 组「E45 组内双探针 + 屏幕/几何切换时序」（铁律 23 登记） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（51 张全过机器判据；几何 `2520×1577`×51；8 次探针全为屏幕 2195×1235 / 区 2195×1187 · `consistent: true` · `switches: []`） | `ok: true`（51 张，2522×1357 ×37 / 2520×1577 ×5 / 2520×1355 ×9） | 0 张 | 端到端脚本**不是断言套件**、**不参与**门禁计数（此处只登记实测结果） |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 15 组 **+39** 条（`geometrySig` / `geometryLastPng` / `uniqueScreenList` 导出与行为；双探针分组解析 `probes`/`before`/`after`/`changed`/`screenSet`；首点对首张、末点对末张 PNG；旧报告单 `geometryProbe` 退回单点；`summarizeGeometryCause` 的 `probeCount`/`groupCount`/`timeline`/`switches`（去程 + 回程 2 次）/`screens` 去重计数/`changedGroups`/`explanation`/空探针默认字段；Markdown 探测时序块·切换块·中途变化标记·单几何无切换块·诚实口径；源码层导出·stdout `changed`/`probeCount`/`geometryProbeCount`/`geometrySwitchCount`·`usage()`·E35/E37 两次 `probeGeometry('before'|'after')`·不进 `problems`·默认参考目录未改）。**既有基线数值（99 / 219 / 1574 / 27 / 122）一个未改。**
+- 铁律 23 锁值登记：`tools/e35-data-pageshots.cjs`（**16,481 B**）由 `EEC3A4CEB2537A6F9111056F16D267941B079F8331597D6504FCF2754D56BC71` → **`AF3DAB3C9D4D140A5B2308BD09A082106693881A34C521E9240F4888D23F1D72`**（因本轮改为组内双探针 `geometryProbes`；`E35_LOCKED` 台账与注释同步，变更来源即本 §六十七）。
+- 端到端实跑：`node tools/e36-visual-audit.cjs --exe "C:\Users\Duanyi\AppData\Local\Programs\ecclaw\ecclaw.exe" --interaction --out C:\Temp\ecclaw-verify\e45-audit` ⇒ **`ok: true`** / `problems: []` / `error: ""`；窗口 `2026-12-26T10:26:07.265Z → 10:31:38.535Z`（约 **5 分 31 秒**）；门禁 out **99/0** · GUI **219/0** · ecom **1574/0/3**（`baselineMatch` 全 `true`）；页面态干净 **14/14** · 有数据 **14/14**；交互态干净 **15 条记录**（7 豁免 ⇒ 落图 **8 张**）· 有数据 **15 条记录**（15 张）；合计 **51 张**；报告 JSON **118,423 B** / `.md` **12,910 B**。
+- 对照实测（E45 新字段）：`geometryProbes` 四分组各 `probeCount: 2`、`changed: false`、`pngMatch: true`（首张 = 末张 = 期望 2520×1577 ✓，未夹窗口）；`geometryCause`: `available:true` / `probeCount: 8` / `groupCount: 4` / `consistent: true` / `screens` 唯一组合 `2195×1235 / 工作区 2195×1187`（count 8）/ `switches: []` / `changedGroups: []`；时序 10:27:16Z → 10:31:38Z 共 8 点。环境观察：E45 全程屏幕 2195×1235（= 3840×2160 ÷ 1.75），与 E44 起点（2560×1440）不同 ⇒ 跨轮几何状态仍随外部屏幕派生；ToDesk 进程本轮未停、未做因果实验。旧字段未回归：`geometryMismatch:true` / 2 条（交互态两条 vs E39 参考 2522×1518，diff 13 / 8 全 `diffGeometryChanged`）；`knownNoiseHit:true` / 1 条（`compareInteractionCleanVsData`：`page-wb-menu.png` 1 张 · `diffContent` 6 张）。
+- 口径备注：① **既有断言基线数值（99 / 219 / 1574 / 27 / 122）一个未改** —— 本节登记新自测基线（e36 269 → 308）与 E35 锁值变更；② 新增 / 改动工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 工具文件仍**零字面量 PowerShell 捕获**；⑤ 本轮**未跑 L1 全量**；⑥ 本轮**未出包**；⑦ 未跑真站套件；⑧ **未 commit / 未 push**（未获逐文件点名授权；工作区另含 E41 未提交文件）；⑨ 组内双探针仅首张前 / 末张后两点，中段瞬时切换采样不到；本轮端到端 8 次探针全部相同，`changed: true` / `switches` 只在离线夹具中验证；⑩ 时序与切换只提示、不写 `problems`、不改 `ok`、不改默认参考目录（E39 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）；⑪ ToDesk / 虚拟显示触发者仍未做因果实验；⑫ 加载态未覆盖；权限类实测延后。写集：`tools/e35-data-pageshots.cjs`（改，16,481 B / `AF3DAB3C…`）· `tools/e37-interaction-shots.cjs`（改，29,428 B / `66C00AE0…`）· `tools/e36-visual-audit.cjs`（改，70,863 B / `622F9BA8…`）· `tools/e36-visual-audit-selftest.cjs`（改，60,916 B / `07CB5155…`）· `docs/ecommerce-integration/ec-45-report.md`（新增，10,867 B）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，32,385 B / `C78DE99B…`）· 本文件（§六十七）· `README.md`（§5.258 + L269 索引行）· `task.md`（第二百六十六阶段）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 六十八、E46 delete-confirm 同几何字节差逐像素核验（2026-12-26）
+
+| 项 | 本轮（E46，2026-12-26） | 上轮基线（E45，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E45 登记） | 0 | 零工具改动 |
+| `node tools/e36-visual-audit-selftest.cjs` | **308 / 0** | 308 / 0 | 0 | 零工具改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（只改文档） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **本轮未跑**（只读离线取证，零工具 / 零源码改动 ⇒ 未达触发条件） | `ok: true`（51 张，2520×1577 ×51） | — | 端到端脚本**不是断言套件**、**不参与**门禁计数 |
+
+- 口径备注：① 本轮为**只读取证**，写集仅文档：`docs/ecommerce-integration/ec-46-report.md`（新增，12,261 B / `937317AF…`）· `docs/relay/c46-gate-baseline.md`（本节）· `README.md`（§5.259 + L269 索引行）· `task.md`（第二百六十七阶段）；② 既有断言基线数值（99 / 219 / 1574 / 27 / 122）与上轮自测基线（e36 308 / e35 102）**一个未改**，`E35_LOCKED` 锁值未动；③ 新增 / 改动工具与自测：**无** ⇒ GUI 套件数 **122 恒等**；④ 本轮**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑤ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E45 未提交改动；HEAD `c6440b2`）；⑥ 运行期产物全部落 `C:\Temp\ecclaw-verify\e46\`（铁律 5）⇒ 不入库；⑦ 结论见 `docs/ecommerce-integration/ec-46-report.md`（同几何差对 E39/E40 ↔ E42，93.5% 差异归因 E41 夹具补项，外壳三区差异 0，确认框文案 dy=-1 残差 0 / 按钮 dy=0 残差 0 ⇒ 非产品缺陷；附带发现 `page-packages.png` 每轮动态端口噪声，未登记 `KNOWN_NOISE`）。
+
+## 六十九、E47 `page-packages.png` 动态端口噪声登记进 `KNOWN_NOISE`（2026-12-26）
+
+| 项 | 本轮（E47，2026-12-26） | 上轮基线（E46，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E46 登记） | 0 | 零工具改动（E35 三文件未动，`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **331 / 0** | 308 / 0 | **+23** | 第 16 组「E47 端口噪声白名单扩展」（`KNOWN_NOISE` 增 `page-packages.png` + 分类 / 汇总 / 渲染 / usage 断言） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **本轮未跑**（纯分类白名单改动，已用既有真实目录离线复核覆盖；`--interaction` 约 5 分半） | 本轮未跑 | — | 端到端脚本**不是断言套件**、**不参与**门禁计数 |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 16 组 **+23 条**（`KNOWN_NOISE` 恰好两项且原因写明端口与 E46 坐标 x622–662 / y402–414 / `knownNoiseReason` 命中与未命中 / `compareDirs` 同几何白名单都进 `diffKnownNoise` 而其余仍进 `diffContent` / `diff`·`diffGeometrySame`·`same` 原清单不变 / 几何变化仍归 `diffGeometryChanged` 且不进噪声 / 完全相同归 `same` / `collectKnownNoiseHits` 计数 2 / Markdown 对照行与汇总块 / 诚实口径「时间/环境驱动」且不写 `problems` 不改 `ok` / `usage` E47 与 E43 段 / 默认参考目录未改）。**既有基线数值（99 / 219 / 1574 / 27 / 122）与 E35 锁值一个未改。**
+- 真实目录离线复核（`C:\Temp\ecclaw-verify\e47\verify-classification.cjs` → `classification.json`）：同几何 4 对 `page-packages.png` 全归 `diffKnownNoise` —— e39⇄e42 干净（2522×1518）same 12 / diff 2 / content [`page-desktop.png`]；e39⇄e42 有数据 same 11 / diff 3 / content [`page-automation.png`, `page-desktop.png`]；e40⇄e42 有数据同上；e41⇄e45 有数据（2520×1577）same 12 / diff 2 / content [`page-desktop.png`]。异几何：e44⇄e45 干净（2522×1357⇄2520×1577）diff 14 全 `diffGeometryChanged`、known []；e44⇄e45 有数据（2520×1355×9+2520×1577×5⇄2520×1577）diff 11、9 张 `diffGeometryChanged`、known [`page-packages.png`]、content [`page-desktop.png`]。
+- 口径备注：① 本轮登记 e36 自测基线 **308 → 331（+23）**，其余基线数值一个未改；② 新增 / 改动工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 本轮**未跑端到端**、**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑤ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E46 未提交改动；HEAD `c6440b2`）；⑥ 白名单沿用 E43 口径：只按文件名匹配、只提示、不写 `problems`、不改 `ok`、不改默认参考目录（E39 交互 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）、几何变化仍优先归 `diffGeometryChanged`；⑦ 运行期产物全部落 `C:\Temp\ecclaw-verify\e47\`（铁律 5）⇒ 不入库；⑧ 附带观察 `page-desktop.png` 全部同几何对照都 diff 但未登记（白名单键是 `page-wb-menu.png`），留作下一棒候选。写集：`tools/e36-visual-audit.cjs`（改，71,561 B / `507A2FE7…`）· `tools/e36-visual-audit-selftest.cjs`（改，67,078 B / `ED2C6FA4…`）· `docs/ecommerce-integration/ec-47-report.md`（新增，8,590 B / `D3CD90C7…`）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，35,924 B / `F24DD52C…`）· 本文件（§六十九）· `README.md`（§5.260 + L269 索引行，1,245,431 B / `9D9D5B3C…`）· `task.md`（第二百六十八阶段，1,584,259 B / `8B7ED867…`）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十、E48 `page-desktop.png` 桌面首页时钟噪声登记进 `KNOWN_NOISE`（2026-12-26）
+
+| 项 | 本轮（E48，2026-12-26） | 上轮基线（E47，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E47 登记） | 0 | 零工具改动（E35 三文件未动，`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **354 / 0** | 331 / 0 | **+23** | 第 17 组「E48 桌面首页时钟噪声白名单扩展」（`KNOWN_NOISE` 增 `page-desktop.png` + 分类 / 汇总 / 渲染 / usage 断言）；E47 组「恰好两项」期望同步放宽为三项 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **本轮未跑**（纯分类白名单改动，已用既有真实目录离线复核覆盖；`--interaction` 约 5 分半） | 本轮未跑 | — | 端到端脚本**不是断言套件**、**不参与**门禁计数 |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 17 组 **+23 条**（`KNOWN_NOISE` 三项含 `page-desktop.png` 且原因写明三条带坐标与示例值 / `knownNoiseReason` 命中与未命中 / `compareDirs` 同几何白名单三张都进 `diffKnownNoise` 而其余仍进 `diffContent` / `diff`·`diffGeometrySame`·`same` 原清单不变 / 几何变化仍归 `diffGeometryChanged` 且不进噪声 / 完全相同归 `same` / `collectKnownNoiseHits` 计数 3 / Markdown 对照行与汇总块 / 诚实口径「已知时间噪声白名单（E43 / E47 / E48）」与「桌面首页时钟」且不写 `problems` 不改 `ok` / `usage` E48 与 E47·E43 段 / 默认参考目录未改）；E47 组 3 处断言同步（白名单三项 / Markdown 对照行仍只列两项（夹具 page-desktop 为 same）/ 诚实口径三项）。**既有基线数值（99 / 219 / 1574 / 27 / 122）与 E35 锁值一个未改。**
+- 逐像素核验（`C:\Temp\ecclaw-verify\e48\out\`，E46 `pixel-diff.cjs`，8 组同几何对）：2522×1518 窗口 e39clean⇄e42clean diffPx **2,657**（0.0694%，strong 2,635，maxΔ 204，3 带 1343·1017·297，bbox x137–292 / y282–468）· e39data⇄e42data **2,699**（0.0705%，3 带 1343·1059·297）· e40clean⇄e42clean **2,435**（0.0636%，3 带 1343·795·297）· e40data⇄e42data **2,140**（0.0559%，3 带 1343·500·297）· 同日 e39data⇄e40data **559**（0.0146%，1 带，只时钟分钟段）；2520×1577 窗口 e41clean⇄e45clean **2,429**（0.0611%，2 带 1467·962）· e41data⇄e45data **2,511**（0.0632%，2 带 1467·1044）· e44data⇄e45data **1,811**（0.0456%，2 带 1343·468）。3× 裁剪肉眼读图（e39clean ⇄ e42clean 三带 + diff-map）：带0「晚上好↔上午好」· 带1「22:05↔09:17」· 带2「12月25日 星期五↔12月26日 星期六」，整图只此一区红 ⇒ 100% 时间驱动显示、非产品缺陷。
+- 真实目录离线复核（`C:\Temp\ecclaw-verify\e48\verify-classification.cjs` → `classification.json`，10 对）：同几何 8 对（e39/e40/e42 交叉 clean·data、e41⇄e45 clean·data）`diffKnownNoise` = [`page-desktop.png`, `page-packages.png`]，`diffContent` 仅 e39/e40 data⇄e42 data 剩 [`page-automation.png`]；e44data⇄e45data 异几何 same 3 / diff 11 / known 2 / content []；e44clean⇄e45clean 异几何 diff 14 全 `diffGeometryChanged` / known [] / content []。
+- 口径备注：① 本轮登记 e36 自测基线 **331 → 354（+23）**，其余基线数值一个未改；② 新增 / 改动工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 本轮**未跑端到端**、**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑤ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E47 未提交改动；HEAD `c6440b2`）；⑥ 白名单沿用 E43 / E47 口径：只按文件名匹配、只提示、不写 `problems`、不改 `ok`、不改默认参考目录（E39 交互 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）、几何变化仍优先归 `diffGeometryChanged`；⑦ 运行期产物全部落 `C:\Temp\ecclaw-verify\e48\`（铁律 5）⇒ 不入库。写集（盘上回读）：`tools/e36-visual-audit.cjs`（改，72,497 B / `81E7A40B…`）· `tools/e36-visual-audit-selftest.cjs`（改，73,862 B / `53F7602E…`）· `docs/ecommerce-integration/ec-48-report.md`（新增，10,496 B / `2EB96554…`）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，40,075 B / `D6C1DF4E…`）· 本文件（§七十）· `README.md`（§5.261 + L269 索引行，1,249,357 B / `6E5B85B3…`）· `task.md`（第二百六十九阶段，1,589,750 B / `ACFAD2C2…`）· `handoff-ecclaw-ecommerce-e48-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十一、E49 端到端复跑验证（2026-12-26）
+
+| 项 | 本轮（E49，2026-12-26） | 上轮基线（E48，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E48 登记） | 0 | 零工具改动（`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **354 / 0** | 354 / 0 | 0 | 零断言变更（本轮零工具改动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（端到端内嵌门禁复跑确认 99/0） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件（端到端内嵌门禁复跑确认 219/0） |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（端到端内嵌门禁复跑确认 1574/0/3） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（`problems: []` / `error: ""`；`12:54:49Z → 13:00:19Z` 约 5 分 30 秒；51 张 PNG 全 `2522×1357`；几何 `inner 1441×775 · screen 1463×823 · 工作区 1463×775 · dpr 1.75` ⇒ 期望/实测 2522×1357 · `pngMatch: true` · `heightClamped: true`；8 探针 `consistent: true` · `switches: []`；`knownNoiseHit: true` / `knownNoiseHits: 2`：`compareCleanVsData` known [`page-desktop.png`, `page-packages.png`] content 12 · `compareInteractionCleanVsData` known [`page-wb-menu.png`] content 6；四条几何不一致对照 diff 全归 `diffGeometryChanged`、known 0） | 本轮未跑（E48） | — | 端到端脚本**不是断言套件**、**不参与**门禁计数；本轮即该端到端实跑结果登记 |
+| 端到端报告产物 | `e36-visual-audit.json` **121,859 B** / `45F8F2820BDB8396` · `e36-visual-audit.md` **14,668 B** / `5EA233B4D148BAD7` | — | — | 落 `C:\Temp\ecclaw-verify\e49-audit\`（铁律 5）⇒ 不入库 |
+
+- 口径备注：① 本轮**零断言变更**：e36 354 / e35 102 / out 99 / GUI 219 / ecom 1574 与 E48 完全一致；新增 / 改动工具：**无** ⇒ GUI 套件数 **122 恒等**；② 端到端为**真实实跑一次**（用已安装 `ecclaw.exe`），只证明当轮报告分类与 Markdown 渲染正确，不作为断言套件计数；③ 三项白名单真实命中：E43 `page-wb-menu.png`（交互）、E47 `page-packages.png` 与 E48 `page-desktop.png`（干净⇄有数据），与离线复核预期一致；④ 四条几何不一致对照（`compareDataVsRef` 14/14 · `compareCleanVsRef` 11/11 · `compareInteractionDataVsRef` 13/13 · `compareInteractionCleanVsRef` 8/8）diff 全归 `diffGeometryChanged`，白名单不遮蔽几何漂移；⑤ `diffContent` 12 + 6 张仍待人工判读，未逐张肉眼复验 51 张 PNG；⑥ 本轮**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E48 未提交改动；HEAD `c6440b2`）；⑧ 几何 2522×1357 为本轮外部屏幕状态（屏幕 1463×823 / 工作区 1463×775），不代表跨轮固定，ToDesk / 虚拟显示因果实验仍未做；⑨ 运行期产物全部落 `C:\Temp\ecclaw-verify\e49-audit\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-49-report.md`（新增，6,628 B / `2615FDDC…`）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，42,431 B / `4BB62CD4…`）· 本文件（§七十一）· `README.md`（§5.262 + L269 索引行，1,252,535 B / `DAC0C5BC…`）· `task.md`（第二百七十阶段，1,594,592 B / `EC269A88…`）· `handoff-ecclaw-ecommerce-e49-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十二、E50 51 张截图逐张复验（2026-12-26）
+
+| 项 | 本轮（E50，2026-12-26） | 上轮基线（E49，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0 | 0 | 零工具改动（`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **354 / 0** | 354 / 0 | 0 | 零断言变更（本轮零工具改动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **本轮未跑** | `ok: true`（E49 实跑） | — | 本轮只读复验 E49 留下的 51 张 PNG；端到端脚本**不是断言套件**、**不参与**门禁计数 |
+
+- 口径备注：① 本轮为**只读取证**，零工具 / 零断言 / 零源码改动，离线门禁数字沿用 E49 登记（无改动可重跑对象；写集只有文档）；② 复验结论（`C:\Temp\ecclaw-verify\e49-review\review.json`）：体检 **51/51**（全 `2522×1357` · 平均亮度 35.3–51.2 · 近黑 0% · 近白 ≤0.13% · 颜色数 257–2037）；22 对差异逐簇归因 —— 白名单 3（`page-desktop` 2,657 px = 时钟 226 + 状态条 2,431 · `page-packages` 18,193 px 9 簇含状态条 2,431、**无时钟** · `page-wb-menu` 2,691 px = 时钟 260 + 状态条 2,431）· 同图 1（`page-history-clear-data` 0 px）· 交互内容 6（路径串 2 张各 3,096 · 状态条 3 张各 2,431 · `page-packages-probe` 274,354）· 干净⇄有数据内容 12（状态条 2 张各 2,431；夹具内容 10 张，最大 `page-automation` 935,385 px / 27.332%）；统一状态条簇 bbox `y1330..1349 × x259..526`、时钟簇 `y402..425 × x198..214`、路径簇 `y124..144 × x1228..1546`；③ 发现 F1–F4 写入 E51 候选（本轮不改工具）：F1 白名单 Markdown 文案「已知时间噪声」与像素实情不符（约 90% 为底部状态条）；F2 5 个 `diffContent` 条目唯一差异为同 bbox 状态条；F3 `page-automation-editor` / `-invalid` 唯一差异为用户数据目录路径串；F4 状态条跨页常驻，宜列为已知噪声矩形；④ 本轮**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑤ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E49 未提交改动；HEAD `c6440b2`）；⑥ 像素 diff 为本方脚本口径（三通道最大差 >0），与工具文件名白名单无耦合、不进入门禁计数；⑦ 运行期产物全部落 `C:\Temp\ecclaw-verify\e49-review\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-50-report.md`（新增，**10,378 B / `0B385E84…`**）· 本文件（§七十二）· `README.md`（§5.263 + L269 索引行，**1,257,083 B / `4840DBCF…`**）· `task.md`（第二百七十一阶段，**1,600,164 B / `F1CF4003…`**）· `handoff-ecclaw-ecommerce-e50-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十三、E51 已知噪声文案修订 + 底部状态条噪声登记（2026-12-26）
+
+| 项 | 本轮（E51，2026-12-26） | 上轮基线（E50，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0（E50 登记） | 0 | 零工具改动（E35 三文件未动，`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **380 / 0** | 354 / 0 | **+26** | 第 18 组「E51 已知噪声文案修订 + 底部状态条噪声登记」（`KNOWN_NOISE` 3→8 + 文案 / 汇总 / 渲染 / usage 断言）；第 13 / 16 / 17 组断言同步新文案与八项键（条数不变） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（本轮重跑确认） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件（本轮重跑确认） |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（本轮重跑确认；WARN 3 = E1 既有 `prompts:*reconstructed_diff`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动（`resources/mcp/host-server.mjs` 一字未动） |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **本轮未跑**（新文案真实渲染留 E52 复跑确认） | 本轮未跑 | — | 端到端脚本不是断言套件、不参与门禁计数 |
+
+- 新增自检覆盖（**离线** · 零 GUI / 零 Electron / 零安装件依赖 · 秒级可跑）：E36 第 18 组 **+26 条**（五页状态条噪声登记与原因含底部状态条 / 2,431 px / `y1330–1349 × x259–526` · `KNOWN_NOISE` 键恰好八项 · `knownNoiseReason` · `KNOWN_NOISE_HINT` 改称 · 原三项原因补底部状态条 · `compareDirs` 同几何八张都进 `diffKnownNoise` 而普通内容仍进 `diffContent`、相同文件仍归 `same`、不降级 · 新白名单页几何变化仍归 `diffGeometryChanged` 且不进噪声 / 内容 · 完全相同归 `same` 不算噪声 · `collectKnownNoiseHits` 计数 8 / 原因清单 / hint · Markdown 对照行改称「已知噪声（时间 / 夹具状态）」、旧文案模板不再出现、汇总块改称「已知噪声白名单命中」并列出八张、诚实口径列八项并写明夹具状态 / 底部状态条、仍不写 `problems` 不改 `ok`、无命中不出现汇总块 · `usage` E51 段 · 状态条噪声不写进 `problems` · 默认参考目录未改）；第 13 / 16 / 17 组断言同步新文案与八项键（条数不变）。**既有基线数值（102 / 99 / 219 / 1574 / 27 / 122）与 E35 锁值一个未改。**
+- 真实目录离线复核（`C:\Temp\ecclaw-verify\e51\verify-classification.cjs` → `classification.json`，14 对）：`e49-clean_vs_e49-data`（2522×1357 同几何）same 0 / diff 14 / `diffKnownNoise` = [`page-chat.png`, `page-desktop.png`, `page-help.png`, `page-packages.png`]（**2 → 4**）/ `diffContent` 10 张（**12 → 10**）；`e49-iclean_vs_e49-idata` same 1 / diff 7 / `diffKnownNoise` = [`page-chat-side.png`, `page-help-search.png`, `page-settings-search.png`, `page-wb-menu.png`]（**1 → 4**）/ `diffContent` 3 张（**6 → 3**：`page-automation-editor-invalid.png` · `page-automation-editor.png` · `page-packages-probe.png`）；跨轮同几何 8 对（e39/e40/e42 交叉 clean·data、e41⇄e45 clean·data）分类与 E48 登记一致（known = `page-desktop.png` + `page-packages.png`，e39/e40 data⇄e42 data 余 `page-automation.png` 仍在 content）；异几何 4 对（e44⇄e45 clean·data、e39⇄e49 交互 clean·data）diff 全归 `diffGeometryChanged`、known 0 ⇒ 白名单不遮蔽几何漂移。
+- 口径备注：① 本轮登记 e36 自测基线 **354 → 380（+26）**，其余基线数值一个未改；② 新增 / 改动工具与自测**均不参与** `run-gui-suites.cjs` 跑批 ⇒ GUI 套件数 **122 恒等**；③ 自测为**离线** ⇒ 秒级可跑；④ 本轮**未跑端到端**、**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑤ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E50 未提交改动；HEAD `c6440b2`）；⑥ 白名单沿用 E43 / E47 / E48 口径：只按文件名匹配、只提示、不写 `problems`、不改 `ok`、不改默认参考目录（E39 交互 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）、几何变化仍优先归 `diffGeometryChanged`；E51 仅改 Markdown 文案（旧称「已知时间噪声」→「已知噪声（时间 / 夹具状态）」）并把 5 页底部状态条噪声补登记（键 3 → 8），F3 路径串噪声 / F4 状态条矩形未处理；⑦ 运行期产物全部落 `C:\Temp\ecclaw-verify\e51\`（铁律 5）⇒ 不入库。写集（盘上回读）：`tools/e36-visual-audit.cjs`（改，**74,768 B / `BFB1F593…`**）· `tools/e36-visual-audit-selftest.cjs`（改，**82,011 B / `29A3BFD9…`**）· `docs/ecommerce-integration/ec-51-report.md`（新增，**8,204 B / `433C3429…`**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，**45,658 B / `4B3FD081…`**）· 本文件（§七十三）· `README.md`（§5.264 + L269 索引行，**1,261,091 B / `317EB5D2…`**）· `task.md`（第二百七十二阶段，**1,605,164 B / `A30AE429…`**）· `handoff-ecclaw-ecommerce-e51-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十四、E52 端到端重跑验证 E51 新文案（2026-12-26）
+
+| 项 | 本轮（E52，2026-12-26） | 上轮基线（E51，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（未重跑，零工具改动） | 102 / 0 | 0 | 零工具改动（`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **380 / 0**（未重跑，零断言变更） | 380 / 0 | 0 | 零断言变更（本轮零工具改动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更（端到端内嵌门禁复跑确认 99/0） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件（端到端内嵌门禁复跑确认 219/0） |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / 3 | 0 | 零断言变更（端到端内嵌门禁复跑确认 1574/0/3） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| `node tools/e36-visual-audit.cjs --interaction`（端到端） | **`ok: true`**（`problems: []` / `error: ""`；`13:53:50Z → 13:59:39Z` 约 5 分 49 秒；退出码 0；51 张 PNG 全 `2522×1357`；几何 `inner 1441×775 · screen 1463×823 · 工作区 1463×775 · dpr 1.75` ⇒ 期望/实测 2522×1357 · `pngMatch: true` · `heightClamped: true`；`geometryProbeCount: 8` · `geometrySwitchCount: 0` · `changedGroups` 0；`knownNoiseHit: true` / `knownNoiseHits: 2`：`compareCleanVsData` known 4 [`page-chat.png`, `page-desktop.png`, `page-help.png`, `page-packages.png`] content 10 · `compareInteractionCleanVsData` known 4 [`page-chat-side.png`, `page-help-search.png`, `page-settings-search.png`, `page-wb-menu.png`] content 3；四条几何不一致对照 diff 全归 `diffGeometryChanged`、known 0 / content 0） | 本轮未跑（E51） | — | 端到端脚本**不是断言套件**、**不参与**门禁计数；本轮即该端到端实跑结果登记 |
+| 端到端报告产物 | `e36-visual-audit.json` **124,064 B** / `33AE3DA06C9080FC` · `e36-visual-audit.md` **15,154 B** / `43FA0A808794324B` | — | — | 落 `C:\Temp\ecclaw-verify\e52-audit\`（铁律 5）⇒ 不入库 |
+
+- 口径备注：① 本轮**零断言变更**：e36 380 / e35 102 / out 99 / GUI 219 / ecom 1574 与 E51 完全一致；新增 / 改动工具：**无** ⇒ GUI 套件数 **122 恒等**；② 端到端为**真实实跑一次**（用已安装 `ecclaw.exe`），只证明当轮报告分类与 Markdown 渲染正确，不作为断言套件计数；③ 内嵌门禁三项 `exitCode: 0`、`baselineMatch: true`（out 99/0/0 · gui 219/0/0 · ecom 1574/0/3）；④ E51 预期逐项命中：两类同几何对照 `diffKnownNoise` **4 / 4**（E51 前 2 / 1）、`diffContent` **10 / 3**（E51 前 12 / 6）；Markdown 对照行 / 明细行 / 汇总块 / 第八节诚实口径全部为「已知噪声（时间 / 夹具状态）」新文案，全文「已知时间噪声」出现 **0 次**；⑤ 四条几何不一致对照（`compareDataVsRef` 14/14 · `compareCleanVsRef` 11/11 · `compareInteractionDataVsRef` 13/13 · `compareInteractionCleanVsRef` 8/8）diff 全归 `diffGeometryChanged`，白名单不遮蔽几何漂移；⑥ `diffContent` 10 + 3 张仍待人工判读（E50 已逐簇归因），本轮未重做体检 / 拼图；⑦ 本轮**未跑 L1 全量**、**未跑真站套件**、**未出包**；⑧ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E51 未提交改动；HEAD `c6440b2`）；⑨ 几何 2522×1357 为本轮外部屏幕状态（屏幕 1463×823 / 工作区 1463×775），不代表跨轮固定；⑩ 运行期产物全部落 `C:\Temp\ecclaw-verify\e52-audit\` 与 `C:\Temp\ecclaw-verify\e52\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-52-report.md`（新增，**7,988 B / `63E7F574…`**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，**48,418 B / `6C87B274…`**）· 本文件（§七十四）· `README.md`（§5.265 + L269 索引行，**1,264,766 B / `3E5CEA87…`**）· `task.md`（第二百七十三阶段，**1,610,476 B / `B5E3FC38…`**）· `handoff-ecclaw-ecommerce-e52-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十五、E53 大跨度差异簇逐字细读（2026-12-26）
+
+| 项 | 本轮（E53，2026-12-26） | 上轮基线（E52，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（未重跑，零工具改动） | 102 / 0 | 0 | 零工具改动（`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **380 / 0**（未重跑，零断言变更） | 380 / 0 | 0 | 零断言变更（零工具改动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（未重跑） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（未重跑） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（未重跑） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | **无**（只读取证，零工具 / 零断言改动 ⇒ 无改动可重跑） | — | — | 离线门禁数字沿用 E52 登记 |
+
+- 口径备注：① 本轮为**只读取证**（对 E52 的 51 张 PNG 中 5 个大跨度页面逐字细读），零工具 / 零断言 / 零源码改动 ⇒ 离线门禁未重跑，数字沿用 E52（e36 380/0 · e35 102/0 · out 99/0 · GUI 219/0 · ecom 1574/0/3）；② 重聚簇（`C:\Temp\ecclaw-verify\e53\bands53.cjs` → `bands53.json`）与 E50 逐项一致：`page-skills` 228,557 px / 1 簇 `y182..1349 × x130..2516` · `page-automation` 935,385 px / 3 簇（6,262 + 4,444 + 924,679）· `page-canvas` 622,017 px / 12 簇（主簇 565,520）· `page-files` 915,435 px / 2 簇（913,004 + 状态条 2,431）· `page-host-summary-block` 368,880 px / 3 簇（103,735 + 18,822 + 246,323）；③ 读图（`crop53.cjs`）：5 张半尺寸总览 `ov-data-<page>.png`（1261×678）+ 3 张裁剪 `native-skills-cards45.png`（原尺寸 573×583）· `native-automation-warn.png`（原尺寸 1921×175）· `native-host-summary-top.png`（952×290）；④ 逐字细读结论：五页文本内容全部与夹具源（`tools/e35-data-fixture.cjs` · `resources/automation-scripts/*.json` · `resources/skills/*/SKILL.md`）吻合，**100% 属夹具状态差**（技能清单 / 自动化脚本含 1 个损坏脚本告警 / 画布看板 4 节点 1 分组 1 连线 / 文件库 2 份 CSV 数值算术自洽 / 宿主事件 12 条 observe 8 + approval 2 + page 2）；未见豆腐块 / 乱码 / 布局塌陷 / 控件重叠 / 错误数值；省略号截断与滚动视口底缘截断属正常设计；E50 诚实清单第 1 条已闭合；⑤ 干净态 22 张仍未逐张整页目检（E50 诚实清单第 2 条）；F3 路径串噪声 / F4 状态条矩形未处理；⑥ 本轮未跑端到端 / 未跑 L1 全量 / 未跑真站套件 / 未出包；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E52 未提交改动；HEAD `c6440b2`）；⑧ 像素簇为本方纯 JS 脚本口径，与工具文件名白名单无耦合、不进入门禁计数；⑨ 运行期产物全部落 `C:\Temp\ecclaw-verify\e53\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-53-report.md`（新增，**18,521 B / `30960CDE…`**）· 本文件（§七十五）· `README.md`（§5.266 + L269 索引行，**1,268,383 B / `CC3A4882…`**）· `task.md`（第二百七十四阶段，**1,617,073 B / `330A66EA…`**）· `handoff-ecclaw-ecommerce-e53-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十六、E54 干净态 22 张整页目检（2026-12-26）
+
+| 项 | 本轮（E54，2026-12-26） | 上轮基线（E53，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（未重跑，零工具改动） | 102 / 0 | 0 | 零工具改动（`E35_LOCKED` 仍 `AF3DAB3C…`） |
+| `node tools/e36-visual-audit-selftest.cjs` | **380 / 0**（未重跑，零断言变更） | 380 / 0 | 0 | 零断言变更（零工具改动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（未重跑） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（未重跑） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（未重跑） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | **无**（只读取证，零工具 / 零断言改动 ⇒ 无改动可重跑） | — | — | 离线门禁数字沿用 E52 登记 |
+
+- 口径备注：① 本轮为**只读取证**（E52 的 51 张 PNG 中干净态 22 张逐张整页目检），零工具 / 零断言 / 零源码改动 ⇒ 离线门禁未重跑，数字沿用 E52（e36 380/0 · e35 102/0 · out 99/0 · GUI 219/0 · ecom 1574/0/3）；② 脚本 `C:\Temp\ecclaw-verify\e54\sheets.cjs` → `health54.json` + `sheet-01..11.png`（11 张成对总览：2×2 盒式下采样 1261×678，两页竖排 1261×1362）；③ 机器体检 22/22：全 `2522×1357` · 平均亮度 35.3–51.2 · 近黑 0% · 近白最大 0.14% · 采样颜色数 257–1878；④ 目视（11 次读图）22 张逐张通过：14 张页面干净态（自动化 / 画布 / 对话 / 桌面 / 文件库 / 帮助 / 宿主事件回放·汇总·落盘概况 / 大模型 / 平台包 / 设置 / 技能）+ 8 张交互干净态（新建脚本表单与校验错误 / 对话侧栏 / 帮助搜索 / 删除浏览数据对话框 / 探针区平台包卡 / 设置搜索 / 工作台菜单）—— 未见豆腐块 / 乱码 / 黑图 / 白屏 / 空图 / 布局塌陷 / 控件重叠 / 截断；空态文案与设计一致；窄栏按钮逐字竖排换行与滚动视口底缘截断属正常设计；⑤ E50 诚实清单第 2 条已闭合（第 1 条已由 E53 闭合）；⑥ 附订正：E53 报告内置托管技能计数 9 → **8**（`resources/skills` 实际 8 个目录），ec-53-report 字节数不变（18,521 B）、sha 更新为 `30960CDE…`，并同步 README §5.266 / task.md 第二百七十四阶段 / §七十五 / handoff E53 的哈希引用（§七十五 内 README / task 哈希同步为订正态）；⑦ 干净态 22 张已目检；F3 路径串噪声 / F4 状态条矩形未处理；⑧ 本轮未跑端到端 / 未跑 L1 全量 / 未跑真站套件 / 未出包；⑨ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E53 未提交改动；HEAD `c6440b2`）；⑩ 机器体检每 3 像素采样、颜色数上限 60,000，统计不进入门禁计数；⑪ 运行期产物全部落 `C:\Temp\ecclaw-verify\e54\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-54-report.md`（新增，**16,119 B / `36238CB7…`**）· `docs/ecommerce-integration/ec-53-report.md`（订正 9→8，**18,521 B / `30960CDE…`**）· 本文件（§七十六 + §七十五哈希同步）· `README.md`（§5.267 + L269 索引行，**1,272,333 B / `F813781A…`**）· `task.md`（第二百七十五阶段，**1,623,228 B / `1AA0182A…`**）· `handoff-ecclaw-ecommerce-e54-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十七、E55 自动化编辑器路径串噪声登记（F3）（2026-12-26）
+
+| 项 | 本轮（E55，2026-12-26） | 上轮基线（E54，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **401 / 0**（已重跑） | 380 / 0 | **+21** | E55 新增第 19 组 21 条断言（第 16 / 17 / 18 组键与诚实口径断言同步） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction` | — | — | E55 工具 + 自测改动 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（F3 路径串噪声登记进 `KNOWN_NOISE`：键 8 → 10，新增 `page-automation-editor.png` / `page-automation-editor-invalid.png`，原因写明对话框「保存后会写到本地脚本目录」显示的用户数据目录路径串 + E50 坐标 y124–144 × x1228–1546 / 3,096 px）；零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）；② `node tools/e36-visual-audit-selftest.cjs` **401 / 0**（380 → +21，第 19 组）；`node tools/e35-data-selftest.cjs` **102 / 0**；③ 离线复核 `C:\Temp\ecclaw-verify\e55\verify.cjs`（1,823 B / `41BFCAAB0BBBAE7B`）→ `classification.json`（2,149 B / `667AF0231BE0413B`）：`e52-iclean_vs_e52-idata` known 4 → **6**、content 3 → **1**（仅 `page-packages-probe.png`）；`e52-clean_vs_e52-data` 4 / 10 不变；两对 `geometryMismatch: false`；④ 端到端实跑 `C:\Temp\ecclaw-verify\e55-audit\`（约 6 分钟，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2`；`compareCleanVsData` known 4 / content 10；`compareInteractionCleanVsData` known 6 / content 1；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true`）；51 张 PNG 2522×1357；`e36-visual-audit.json` 124,944 B / `EF24E0AF7FF816D2` · `.md` 15,412 B / `FD376F51460CF30D`；⑤ 边界：白名单只按文件名匹配（非像素级，真实内容回归也会归 `diffKnownNoise`）、几何变化仍优先归 `diffGeometryChanged`、只提示不写 `problems` 不改 `ok` 不改默认参考目录；⑥ F4 状态条矩形未处理；未跑 L1 全量 / 未跑真站套件 / 未出包；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E54 未提交改动；HEAD `c6440b2`）；⑧ 运行期产物全部落 `C:\Temp\ecclaw-verify\e55\` 与 `e55-audit\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-55-report.md`（新增，**8,928 B / `39A36E65…`**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，**51,538 B / `EA730C9C…`**）· `tools/e36-visual-audit.cjs`（改，**76,553 B / `7635B40B…`**）· `tools/e36-visual-audit-selftest.cjs`（改，**89,201 B / `49B0A583…`**）· 本文件（§七十七）· `README.md`（§5.268 + L269 索引行，**1,276,568 B / `DF3F4C29…`**）· `task.md`（第二百七十六阶段，**1,623,375 B / `EB5C3539…`**）· `handoff-ecclaw-ecommerce-e55-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+## 七十八、E56 平台包探针页夹具数据差噪声登记（2026-12-26）
+
+| 项 | 本轮（E56，2026-12-26） | 上轮基线（E55，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **423 / 0**（已重跑） | 401 / 0 | **+22** | E56 新增第 20 组 22 条断言（第 16 / 17 / 18 / 19 组键与诚实口径断言 10 → 11） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction` | — | — | E56 工具 + 自测改动 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（E55 后交互干净⇄有数据对照唯一剩余 `diffContent` = `page-packages-probe.png`；逐像素归因 274,354 px / 8.017% / 1,049 个 4 连通分量 → 63 簇：卡片网格 49 簇 255,288 px · 左侧栏 11 簇 13,967 px · 右缘滚动条 2 簇 2,668 px · 底部状态条 1 簇 2,431 px（同既有 bbox y1330–1349 × x259–526）；成因为数据态夹具安装 2 个本地演示平台包（演示 CRM 平台包 0.9.1 · 演示店铺平台包 1.2.0，`tools/e35-data-fixture.cjs`）⇒ 列表 6 → 8、卡片网格重排、演示卡「探测提示：runtime 未导出平台包对象」；`packages-probe` 的 `requiresData: false` ⇒ 100% 夹具数据状态差 ⇒ `KNOWN_NOISE` 追加该页，键 10 → 11）；零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）；② `node tools/e36-visual-audit-selftest.cjs` **423 / 0**（401 → +22，第 20 组）；`node tools/e35-data-selftest.cjs` **102 / 0**；③ 离线复核 `C:\Temp\ecclaw-verify\e56\verify.cjs`（1,819 B / `C4E947A33EC801D5`）→ `classification.json`（2,174 B / `51D53C594106DE3F`）：`e55-iclean_vs_e55-idata` known 6 → **7**、content 1 → **0**；`e55-clean_vs_e55-data` 4 / 10 不变；两对 `geometryMismatch: false`；④ 端到端实跑 `C:\Temp\ecclaw-verify\e56-audit\`（`15:16:05Z → 15:21:36Z` 约 5 分 31 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2`；`compareInteractionCleanVsData` known **7** / content **0** / same 1；`compareCleanVsData` known 4 / content 10；其余四条几何不一致对照全归 `diffGeometryChanged`（changed 14 / 11 / 13 / 8）；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true`）；51 张 PNG 2522×1357；`e36-visual-audit.json` 125,519 B / `DDDFE6835BD4CCA0` · `.md` 15,533 B / `2D3C72C7850F00D5`；⑤ 边界：**整页登记**（8.017%）为本白名单覆盖面最大一页 ⇒ 该页未来任何同几何变化（含真实内容回归）都会归 `diffKnownNoise`，仍需逐张肉眼过目；几何变化仍优先归 `diffGeometryChanged`；只提示不写 `problems` 不改 `ok` 不改默认参考目录；⑥ F4 状态条矩形未处理；未跑 L1 全量 / 未跑真站套件 / 未出包；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E55 未提交改动；HEAD `c6440b2`）；⑧ 运行期产物全部落 `C:\Temp\ecclaw-verify\e56\` 与 `e56-audit\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-56-report.md`（新增，**11,842 B / `5C93A4E9…`**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改，**52,324 B / `EA9A3633…`**）· `tools/e36-visual-audit.cjs`（改，**78,310 B / `8A3312F6…`**）· `tools/e36-visual-audit-selftest.cjs`（改，**95,722 B / `DC75FD80…`**）· 本文件（§七十八）· `README.md`（§5.269 + L269 索引行，**1,281,956 B / `B33BA81C…`**）· `task.md`（第二百七十七阶段，**1,633,116 B / `DA8234FB…`**）· `handoff-ecclaw-ecommerce-e56-2026-12-26.md`（仓库根，gitignored 不入库）。零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）。
+
+
+## 七十九、E57 F4 状态条矩形噪声治理（可选判定口径 `--status-bar-mask`）（2026-12-27）
+
+| 项 | 本轮（E57，2026-12-27） | 上轮基线（E56，2026-12-26） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **468 / 0**（已重跑） | 423 / 0 | **+45** | E57 新增第 21 组 45 条断言（纯 JS PNG 编码器夹具 + 掩膜口径全覆盖） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction --status-bar-mask` | — | — | E57 工具 + 自测改动 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（F4 状态条矩形自 E50 §六 / §七 遗留：状态条 bbox 固定 y1330–1349 × x259–526 / 2,431 px；本轮新增**可选判定口径** `--status-bar-mask`，默认关闭——仅在同几何 diff 页用纯 JS PNG 解码（内置 `node:zlib` + 反滤波 0–4，零新增依赖）按闭区间矩形掩膜统计剩余差异，`diffPixels > 0 && outsidePixels === 0` ⇒ 记入新分桶 `diffStatusBarNoise`（从 `diffContent` 移出），只提示、不写 `problems`、不改 `ok`、不改默认参考目录；解码失败记 `statusBarMask.skipped` 且留 `diffContent`；分桶顺序 几何变化 → 白名单 → 掩膜 → `diffContent`，**白名单优先** ⇒ 开 / 关掩膜都不改 E56 既有分桶；`KNOWN_NOISE` 11 键未动）；零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）；② `node tools/e36-visual-audit-selftest.cjs` **468 / 0**（423 → +45，第 21 组）；`node tools/e35-data-selftest.cjs` **102 / 0**；③ 离线复核 `C:\Temp\ecclaw-verify\e57\verify.cjs`（8,913 B / `BC87B316C8B34535`）→ `verify-result.json`（44,852 B / `963FC5D7AB90DFE6`），断言 **99 / 0**：E56 产物开 / 关掩膜逐项一致（干净 known 4 / content 10 / bar 0 / scanned 10（关 0）；交互 known 7 / content 0 / bar 0 / scanned 0；其余四条几何变化对照 scanned 0）；E55 旧产物交互 clean⇄data known 6 / content 1 → 现行 11 键重算 known 7 / content 0（`page-packages-probe.png` 为 E56 追加，非本轮回归）；纯矩形掩膜独立分类（绕过白名单）同几何 diff **21 张** → **5 张** within（`page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，各恰 2,431 px、outside 0），其余 16 张 outside > 0（`page-desktop` 295 · `page-packages` 15,670 · `page-wb-menu` 488 · 两张编辑器 3,096 全在矩形外 · `page-packages-probe` 271,923 · 其余夹具数据差页）⇒ 零误判；④ 端到端实跑 `C:\Temp\ecclaw-verify\e57-audit\`（`2026-12-26T16:18:46.003Z → 16:24:33.252Z` 约 5 分 47 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: true` / `statusBarMaskHit: false` / `statusBarMaskHits: []`；`compareCleanVsData` known 4 / content 10 / bar 0 / scanned 10 / skipped 0；`compareInteractionCleanVsData` same 1 / known 7 / content 0 / bar 0 / scanned 0；其余四条几何不一致对照全归 `diffGeometryChanged`（changed 14 / 11 / 13 / 8）；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；`e36-visual-audit.json` 129,489 B / `44170112A3983809` · `.md` 16,125 B / `47F5F0AE34B5327E`；⑤ 边界：掩膜**默认关闭**且只对「非白名单、同几何 diff」页生效 ⇒ 当前数据下命中 0（5 张纯状态条页已在白名单内），不夸大为「已消除噪声」；白名单瘦身（把这 5 张移出、让掩膜接管）属另一次裁决，本轮未做；解码仅支持 8-bit RGB/RGBA 非隔行 PNG；矩形闭区间，屏幕 / DPR 改变致状态条位移时需重核矩形；只提示、不写 `problems`、不改 `ok`、不改默认参考目录；⑥ 未跑 L1 全量 / 未跑真站套件 / 未出包；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E56 未提交改动 + 17 份未跟踪报告 ec-41…ec-57；HEAD `c6440b2`）；⑧ 运行期产物全部落 `C:\Temp\ecclaw-verify\e57\` 与 `e57-audit\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-57-report.md`（新增，**12,366 B / `1FB2B5ABD60D9275`**）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改：头部 + §十七 E56 追补 + §十八 E57，**57,404 B / `1A37AD7226228736`**）· `tools/e36-visual-audit.cjs`（改，**92,610 B / `91099666944B4AD2`**）· `tools/e36-visual-audit-selftest.cjs`（改，**111,680 B / `76AAF3F576F37064`**）· `README.md`（§5.270 + L269 索引行，**1,286,872 B / `474CA43DE1D8F36D`**）· `task.md`（第二百七十八阶段，**1,639,286 B / `C40D87AFAD9517A1`**）· `docs/relay/c46-gate-baseline.md`（本节）。
+
+## 八十、E58 F4 后续：白名单瘦身 + 状态条矩形掩膜默认接管（2026-12-27）
+
+| 项 | 本轮（E58，2026-12-27） | 上轮基线（E57，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **480 / 0**（已重跑） | 468 / 0 | **+12** | E58 第 18 组重写 + 第 21 组夹具适配 + 21.8 真实 PNG 夹具 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码 / 零套件改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（不带掩膜开关） | — | — | E58 工具 + 自测改动 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（F4 后续裁决：`KNOWN_NOISE` 键 11 → **6** —— 删除 5 张纯状态条页 `page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，保留 6 页仍含非状态条差异的 `page-wb-menu.png` · `page-packages.png` · `page-desktop.png` · `page-automation-editor.png` · `page-automation-editor-invalid.png` · `page-packages-probe.png`；掩膜**默认开启**——CLI `args['no-status-bar-mask'] ? false : true`、库层 `o.statusBarMask === undefined ? true : Boolean(o.statusBarMask)`，新增 `--no-status-bar-mask` 关闭、`--status-bar-mask` 保留为兼容写法；分桶顺序不变 几何变化 → 白名单 → 掩膜 → `diffContent`；删除未引用常量 `STATUS_BAR_NOISE_REASON`；Markdown 行尾 / 明细 / 汇总块改「E57 口径，E58 起默认开启」并注明 `--no-status-bar-mask` 可关闭；诚实口径白名单行动态 6 键 + 行尾追加 E58 5 页移交句、掩膜行改「E57 引入，E58 起默认开启」）；零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 27 · 零新增 GUI 套件（122）；② `node tools/e36-visual-audit-selftest.cjs` **480 / 0**（468 → +12，第 18 组整体重写 + 第 21 组夹具适配 + 新增 21.8 真实 PNG 夹具）；`node tools/e35-data-selftest.cjs` **102 / 0**；③ 离线复核 `C:\Temp\ecclaw-verify\e58\verify.cjs`（8,105 B / `A9632BD1A89A7AED`）→ `verify-result.json`（29,232 B / `134A97073E29EDBE`），断言 **74 / 0**：E58 实跑重算开 / 关掩膜（干净 开 known 2 / bar 2 / content 10 / scanned 12；关 known 2 / content 12 / bar 0；交互 开 known 4 / bar 3 / content 0 / scanned 3；关 known 4 / content 3 / bar 0）；E57 旧产物交叉（同截图对）：干净 old known 4 → 新 known 2（`page-desktop.png` · `page-packages.png`）+ new bar 2（`page-chat.png` · `page-help.png`）、content 10 不变；交互 old known 7 → 新 known 4（`page-automation-editor-invalid.png` · `page-automation-editor.png` · `page-packages-probe.png` · `page-wb-menu.png`）+ new bar 3（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）、content 0 不变；`diffStatusBarNoise` 全部 withinRect / outside 0 / 各 2,431 px；`diffKnownNoise` 全属现行 6 键；报告自洽 + Markdown 文案（默认开启句 / 六键串 / 5 页移交句 / 汇总块 E58 口径）；④ 端到端实跑 `C:\Temp\ecclaw-verify\e58-audit\`（不带 `--status-bar-mask`；`2026-12-26T23:42:53.128Z → 23:48:27.842Z` 约 5 分 35 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`（干净 2 张 + 交互 3 张，共 5 张，details 各 `diffPixels` 2,431 / `insidePixels` 2,431 / `outsidePixels` 0 / `withinRect: true`）；`compareCleanVsData` same 0 / known 2 / bar 2 / content 10 / scanned 12 / skipped 0；`compareInteractionCleanVsData` same 1 / known 4 / bar 3 / content 0 / scanned 3 / skipped 0 / 仅对方有 7；其余四条几何不一致对照全归 `diffGeometryChanged`（changed 14 / 11 / 13 / 8）；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；`e36-visual-audit.json` 131,273 B / `39F32D386D2AE386` · `.md` 17,389 B / `0C1DC6B0DF92C43B`；日志 `e58-run.log` 16,987 B / `C739EACC1C5A6DBC`；⑤ 边界：移出的 5 页矩形内若发生真实内容回归同样判状态条噪声（固定 bbox），矩形外任一像素差异则落 `diffContent`（比整页白名单严格）；`--no-status-bar-mask` 关闭后 5 页落回 `diffContent`（干净 known 2 / content 12；交互 known 4 / content 3，白名单已不含它们，非 E56 逐字行为）；保留 6 键仍为整页白名单；解码仅 8-bit RGB/RGBA 非隔行 PNG；矩形闭区间，屏幕 / DPR 改变致状态条位移时需重核矩形；只提示、不写 `problems`、不改 `ok`、不改默认参考目录；⑥ 未跑 L1 全量 / 未跑真站套件 / 未出包；未用 `--no-status-bar-mask` 做界面实跑（离线已覆盖关掩膜路径）；⑦ **未 commit / 未 push**（未获逐文件点名授权；工作区仍含 E41–E57 未提交改动 + 17 份未跟踪报告 ec-41…ec-57；HEAD `c6440b2`）；⑧ 运行期产物全部落 `C:\Temp\ecclaw-verify\e58\` 与 `e58-audit\`（铁律 5）⇒ 不入库。写集（盘上回读）：`docs/ecommerce-integration/ec-58-report.md`（新增）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（改：头部 + 白名单计数两处 + §十八追补注 + §十九 E58）· `tools/e36-visual-audit.cjs`（改，**93,992 B / `6C02DF3D1DA31AF4`**）· `tools/e36-visual-audit-selftest.cjs`（改，**113,166 B / `8B2CDA4FB4E7FD9C`**）· `README.md`（§5.271 + L269 索引行）· `task.md`（第二百七十九阶段）· 本文件（§八十）· `handoff-ecclaw-ecommerce-e58-2026-12-27.md`（仓库根，gitignored 不入库）。
+
+## 八十一、E59 `--no-status-bar-mask` 端到端实跑复核（2026-12-27）
+
+| 项 | 本轮（E59，2026-12-27） | 上轮基线（E58，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **480 / 0**（已重跑） | 480 / 0 | 0 | 零自测改动（哈希同 E58） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction --no-status-bar-mask` | — | — | E59 纯验证轮（关掩膜路径实跑复核） |
+
+- 口径备注：① 本轮为**纯验证轮**（零工具改动 / 零自测改动 / 零产品代码改动）：`tools/e36-visual-audit.cjs` 93,992 B / `6C02DF3D1DA31AF4`、`tools/e36-visual-audit-selftest.cjs` 113,166 B / `8B2CDA4FB4E7FD9C` 与 E58 一致；② 端到端带 `--interaction --no-status-bar-mask` 实跑（`2026-12-26T23:59:49.717Z → 2026-12-27T00:05:20.979Z` 约 5 分 31 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: false` / `statusBarMaskHit: false` / `statusBarMaskHits: []`；干净 known 2 / content 12 / bar 0；交互 same 1 / known 4 / content 3 / bar 0 / 仅对方有 7；其余四条几何不一致对照 14 / 11 / 13 / 8；51 张 PNG 2522×1357；③ 离线复核 `C:\Temp\ecclaw-verify\e59\verify.cjs`（14,350 B / `C59BE4A3E8461D62`）→ `verify-result.json`（44,772 B / `667FEA6D3E1D7F28`）断言 **119 / 0**：与 E58 交叉 known / same 逐条一致、E59 content = E58(content ∪ bar) 全 6 条成立、5 张已移交页落回 content；离线重算开掩膜复得 E58 分桶；磁盘 Markdown == `renderMarkdown`（10,952 字符）；④ 证据：`e59-audit\e36-visual-audit.json`（125,236 B / `566379FA91387E7C`）· `.md`（15,968 B / `D96B843C14F95C5C`）· `e59-run.log`（15,433 B / `773FF78BFF16A920`）；⑤ 未 commit / 未 push。
+
+## 八十二、E60 已知噪声白名单区域掩膜（2026-12-27）
+
+| 项 | 本轮（E60，2026-12-27） | 上轮基线（E59，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **516 / 0**（已重跑） | 480 / 0 | +36 | 新增 21.9 组（E60 区域掩膜 36 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E60 工具 + 自测改动（白名单区域掩膜） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 112078 B / `B825A250024B9556`（E59：93,992 B / `6C02DF3D1DA31AF4`）、`tools/e36-visual-audit-selftest.cjs` 125272 B / `CCC14618DA8983D4`（E59：113,166 B / `8B2CDA4FB4E7FD9C`）；② E60 口径：`KNOWN_NOISE` 仍 6 键，其中 5 键改为区域掩膜（声明几何 2522×1357 下差异像素必须全部落在 `KNOWN_NOISE_REGIONS` 区域并集内才归 `diffKnownNoise`；逃逸记 `knownNoiseRegionMask.escaped` 落回 `diffContent`；尺寸不符 / 解码失败退化为整页白名单并记 `fallback`/`skipped`）；`page-packages-probe.png` 保持整页白名单；分桶顺序不变；只提示、不写 problems、不改 ok、不改默认参考目录；③ 端到端带 `--interaction` 实跑（`2026-12-27T01:54:55.671Z → 2026-12-27T02:00:38.754Z` 约 5 分 43 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []`；干净 known 2（desktop · packages）/ bar 2（chat · help）/ content 10；交互 known 4（editor-invalid · editor · probe · wb-menu）/ bar 3 / content 0；区域掩膜：干净 scanned 2 / protected 2 / escaped 0；交互 scanned 3 / protected 4 / escaped 0 / wholePage probe；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；④ 证据：`e60-audit\e36-visual-audit.json`（136593 B / `F58D4C16DFAA18CD`）· `.md`（18928 B / `DC8CBE8E6C7EDA28`）· `e60-run.log`（17268 B / `719A3E684241FCB0`）；离线复核见 `ec-60-report.md` §五；⑤ 未 commit / 未 push。
+
+## 八十三、E61 已知噪声区域跨几何自适应（2026-12-27）
+
+| 项 | 本轮（E61，2026-12-27） | 上轮基线（E60，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **541 / 0**（已重跑） | 516 / 0 | +25 | 新增 21.10 组（E61 跨几何自适应 25 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E61 工具 + 自测改动（区域跨几何自适应） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 119558 B / `FBF3BC0FDE97B54A`（E60：112078 B / `B825A250024B9556`）、`tools/e36-visual-audit-selftest.cjs` 136704 B / `8C7425B318190D65`（E60：125272 B / `CCC14618DA8983D4`）；② E61 口径：`KNOWN_NOISE` 与区域集合不变原则下给区域坐标加锚点 `hx`('left'/'right') × `vy`('top'/'bottom')，从参考几何 2522×1357 解析（左/顶不变、右 dx=W−2522、底 dy=H−1357，下限夹 0，参考几何恒等）；新增几何家族 `KNOWN_NOISE_REGIONS_FAMILY = {minWidth:2520,maxWidth:2522,minHeight:1355,maxHeight:1577}`，家族内非参考几何 ⇒ 自适应（`geometryAdapted: true`）、家族外 ⇒ 沿用 E60 退化整页白名单并记 fallback（reason `declared-geometry-mismatch`）；滚动条右锚定 + 垂直并集带 y720–1115，底部状态条底锚定，新增区域「演示平台包卡片行」x1221–2206 × y1446–1524；显式 `geometry` 保持精确语义；分桶顺序不变；只提示、不写 problems、不改 ok、不改默认参考目录；③ 离线复核 `C:\Temp\ecclaw-verify\e61\verify.cjs`（3604 B / `6932FB5E0C3D02E1`）→ `verify.json`（15716 B / `8E835872AC60D429`）：e60 干净/交互（2522×1357，adapted 0，known 2/4，bar 2/3，content 10/0）、e42 干净/交互（2522×1518，adapted 2/3，known 2/4，content 12/3）、e41/e45 干净/交互（2520×1577，adapted 2/3，known 2/4，content 12/3）全部 escaped 0 / fallback 0 / skipped 0；④ 端到端带 `--interaction` 实跑（`2026-12-27T02:31:27.367Z → 02:37:35.091Z` 约 6 分 08 秒，退出码 0）：`ok: true` / `problems: []` / `error: ""` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净 known 2（desktop · packages，diff 2716 / 18297）/ bar 2（chat · help）/ content 10，区域掩膜 scanned 2 / protected 2 / adapted 0 / escaped 0；交互 known 4（editor-invalid · editor · probe · wb-menu）/ bar 3 / content 0，区域掩膜 scanned 3 / protected 4 / adapted 0 / escaped 0 / wholePage probe；其余四条 14 / 11 / 13 / 8；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（13363 字符）；⑤ 证据：`e61-audit\e36-visual-audit.json`（137685 B / `1EBF6517AC97DC9D`）· `.md`（20226 B / `B2A7C8A5C62FC5E4`）· `e61\e2e.txt`（17268 B / `F91FA35F0C20F2BC`）；离线复核与边界见 `ec-61-report.md` §五 / §七；⑥ 未 commit / 未 push。
+
+## 八十四、E62 状态条矩形掩膜跨几何自适应（2026-12-27）
+
+| 项 | 本轮（E62，2026-12-27） | 上轮基线（E61，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **566 / 0**（已重跑） | 541 / 0 | +25 | 新增 21.11 组（E62 状态条矩形跨几何自适应 25 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E62 工具 + 自测改动（状态条矩形跨几何自适应） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 126539 B / `18ED4451ED681956`（E61：119558 B / `FBF3BC0FDE97B54A`）、`tools/e36-visual-audit-selftest.cjs` 145592 B / `8B0DBC04AB2E36B9`（E61：136704 B / `8C7425B318190D65`）；② E62 口径：`STATUS_BAR_RECT` 原值（x259–526 × y1330–1349）保留，新增 `STATUS_BAR_RECT_ANCHOR = { hx:'left', vy:'bottom' }` 与 `resolveStatusBarRect(geometry, rect, refGeometry)`（`hx:'left'` ⇒ x 不平移、`vy:'bottom'` ⇒ dy = 实际高 − 1357，下限夹 0、上限不夹，参考几何恒等），复用 E61 的 `KNOWN_NOISE_REGIONS_GEOMETRY`（2522×1357）与 `KNOWN_NOISE_REGIONS_FAMILY`（2520–2522 × 1355–1577）；`classifyStatusBarMask(bufA, bufB, rect, geometry)` 三层判定（显式 geometry 精确 + pngDimensions 守卫、显式 rect 精确矩形、缺省自动模式：参考几何恒等 / 家族内同几何非参考解析并记 `geometryAdapted: true` / 尺寸不等·坏头·家族外保持基础矩形）；`statusBarMask` 增 `geometry` / `family` / `adapted`，details 增 `geometryAdapted` / `rect`；Markdown 非 adapted 文案逐字不变，adapted 经 `barRectText` 写 `差异全落在按几何锚定解析的底部状态条矩形内（E62：y…–… × x…–…），只提示`；§八 诚实口径新增 E62 整行、`usage()` 新增「口径（E62 状态条矩形掩膜跨几何自适应）」段、导出新增 `STATUS_BAR_RECT_ANCHOR` / `resolveStatusBarRect`；③ 离线复核：`C:\Temp\ecclaw-verify\e62\verify.cjs`（4340 B / `EC6D92B1B7214808`）→ `verify.json`（43262 B / `DE9B5A7A236B6B3B`）· `verify.txt`（15826 B / `658196700B775CE0`），8 对真实截图（e60 2522×1357、e42 2522×1518、e41 / e45 2520×1577）复算一致：e60 `adapted 0`（known 2/4、bar 2/3、content 10/0 与 E61 基线逐项一致）；e42 / e41 / e45 状态条 `adapted` 干净 12/12、交互 3/3，`rect` y1491–1510 / y1550–1569 × x259–526，分桶 known 2/4、bar 2/3、content 10/0；④ 端到端（`C:\Temp\ecclaw-verify\e62-audit\`，`--interaction`；`2026-12-27T03:10:54.670Z → 03:16:31.198Z` 约 5 分 37 秒，墙钟 11:10:54 → 11:16:47 共 353 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净态 known 2 / bar 2（`page-chat.png` · `page-help.png`）/ content 10，掩膜 `scanned 12` / `adapted 0`；交互态 known 4 / bar 3（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）/ content 0，掩膜 `scanned 3` / `adapted 0`；`statusBarMask` 登记 `geometry {width:2522,height:1357}` / `family 2520–2522 × 1355–1577` / `adapted 0`；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（13872 字符）；当轮参考几何 ⇒ `adapted 0`；跑后无 ecclaw 残留进程。；⑤ 证据：`C:\Temp\ecclaw-verify\e62-audit\e36-visual-audit.json`（142285 B / `7AF29914D842F3FB`）· `C:\Temp\ecclaw-verify\e62-audit\e36-visual-audit.md`（21216 B / `B1B071A607CFC26E`）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 八十五、E63 状态条矩形掩膜退化可见性（2026-12-27）
+
+| 项 | 本轮（E63，2026-12-27） | 上轮基线（E62，2026-12-27） | 增量 | 变更来源 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **586 / 0**（已重跑） | 566 / 0 | +20 | 新增 21.12 组（E63 状态条矩形掩膜退化可见性 20 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E63 工具 + 自测改动（状态条矩形掩膜退化可见性） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 129927 B / `66612ABC953B9DA8`（E62：126539 B / `18ED4451ED681956`）、`tools/e36-visual-audit-selftest.cjs` 153641 B / `3B3AECE238E7E056`（E62：145592 B / `8B0DBC04AB2E36B9`）；② E63 口径：新增常量 `STATUS_BAR_FALLBACK_REASON = 'geometry-outside-family'`；`classifyStatusBarMask(bufA, bufB, rect, geometry)` 自动模式分支拆分 —— 家族内同几何非参考 ⇒ 锚定解析（`geometryAdapted:true`）；家族外（宽 <2520 或 >2522、高 <1355 或 >1577，且非参考几何）⇒ 仍按基础矩形 `STATUS_BAR_RECT` 判定并记 `geometryFallback:true` / `geometryFallbackReason`（不 skipped、不退出）；显式 rect / 显式 geometry 不记 fallback；`compareDirs` 的 `statusBarMask` 增 `fallback: []`（每条 `{file,width,height,reason}`），details 增 `geometryFallback: boolean`；Markdown 新增 `pushBarFallback`（六个对照处接线，`fallback` 非空时逐条输出 `  - ⚠ 状态条矩形掩膜未适配（E63：几何家族外，按基础矩形 y1330–1349 × x259–526 判定，只提示）：<file> <w>×<h> · …`，为空时不输出）；§八 诚实口径新增 E63 整行、`usage()` 新增「口径（E63 状态条矩形掩膜退化可见性）」段、导出新增 `STATUS_BAR_FALLBACK_REASON`；分桶与 `ok` 不变；③ 离线复核：探针（改码前）`C:\Temp\ecclaw-verify\e63\probe.cjs`（5186 B / `27265778A338A672`）→ `probe.json`（9232 B / `A8B699B410F29A5D`）· `probe.txt`（3291 B / `1C423BEFC7A3802D`）；复核 `verify.cjs`（8382 B / `06B65F0C74E9F48F`）→ `verify.json`（17482 B / `E707292A89E15FCB`）· `verify.txt`（3668 B / `455BE9421C3E85C1`）：合成矩阵 10 几何 —— 5 个家族外（540×1360 · 2522×1354 · 2522×1578 · 2519×1357 · 2523×1357）`adapted=false` / `fallback=true` / `statusBarMask.fallback=1` / `bar=1` / Markdown 提示行 Y；家族内 2520×1355 · 2522×1518 · 2520×1577 与参考 2522×1357 `fallback=false`；8 对真实历史截图（e60 2522×1357、e42 2522×1518、e41 / e45 2520×1577）`fallback` 全 0、`adapted` 0/12（e60）与 12/12 · 3/3（e42 / e41 / e45）、分桶 known 2/4、bar 2/3、content 10/0（与 E62 基线逐项一致）；④ 端到端（`C:\Temp\ecclaw-verify\e63-audit\`，`--interaction`；`2026-12-27T03:33:56.394Z → 03:39:34.237Z` 约 5 分 38 秒，墙钟 11:33:56 → 11:39:50 共 355 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522×1357（参考）⇒ `statusBarMask.adapted 0` / `fallback 0` / details `geometryFallback: false` ×12 + ×3；干净态 known 2 / bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14247 字符）、无未适配提示行；跑后无 ecclaw 残留进程。；⑤ 证据：`C:\Temp\ecclaw-verify\e63-audit\e36-visual-audit.json`（143159 B / `0661283761682AE4`）· `C:\Temp\ecclaw-verify\e63-audit\e36-visual-audit.md`（21893 B / `4A49E6AA4AD899B3`）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 八十六、E64 状态条矩形并入区域引擎（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E63） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **600 / 0**（已重跑） | 586 / 0 | +14 | 新增 21.13 组（E64 状态条矩形并入区域引擎 14 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E64 工具 + 自测改动（状态条矩形并入区域引擎） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 131362 B / `69C7C45DBB6A23AF`（E63：129927 B / `66612ABC953B9DA8`）、`tools/e36-visual-audit-selftest.cjs` 159630 B / `FA8A672EB236CDCC`（E63：153641 B / `3B3AECE238E7E056`）；② E64 口径：`diffWithinRect` 委托 `diffNoiseRegions`（单区域 `{name:'状态条', x0, x1, y0, y1}`），投影 `coveredPixels→insidePixels` / `withinRegions→withinRect`，输出字段与 `null` 语义不变；新增 `resolveStatusBarRegion(geometry, rect, refGeometry)`（返回 `{name,x0,x1,y0,y1,hx,vy}`，含 `STATUS_BAR_RECT_ANCHOR`），`resolveStatusBarRect` 为其矩形投影；`module.exports` 新增 `resolveStatusBarRegion`；判定级合并（并入 `KNOWN_NOISE_REGIONS` / 新增关闭区域掩膜开关）评估为「本轮不做」，理由与前提见 `docs/ecommerce-integration/ec-64-report.md` §三；§八 诚实口径新增 E64 整行、`usage()` 新增「口径（E64 状态条矩形并入区域引擎）」段；③ 离线复核：探针（改码前）`C:\Temp\ecclaw-verify\e64\probe64.cjs`（7951 B / `A4167900525F255B`）→ `probe.json`（4643 B / `E561095BE38D9332`）· `probe.txt`（836 B / `1B95A560AB9F2C31`）：11 例（10 合成 + 真实 e60 `page-chat.png`）`diffWithinRect` vs `diffNoiseRegions` 单区域逐字段全等 `allEqual=true` / `unequal=[]`，改码前 `hasResolveStatusBarRegion=false`；复核 `verify64.cjs`（9141 B / `107EBF161A1FCEB5`）→ `verify.json`（6282 B / `8F85154A7F99CE85`）· `verify.txt`（2024 B / `13946D1B43EBF23D`）：`engineEqual=true`（8/8）· `regionProjAll=true`（4/4）· 8 对真实历史截图 `statusBarMask.adapted` 0/12 与 12/12 · 3/3、`fallback` 全 0、分桶 known 2/4、bar 2/3、content 10/0、区域 `fallback`/`escaped` 全 0（与 E63 基线逐项一致）；④ 端到端（`C:\Temp\ecclaw-verify\e64-audit\`，`--interaction`；`2026-12-27T03:55:02.818Z → 2026-12-27T04:00:33.983Z` 约 5 分 31 秒，墙钟 2026-12-27 11:55:02 → 2026-12-27 12:00:50 共 348 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522×1357（参考）⇒ `statusBarMask.adapted 0` / `fallback 0` / details `geometryFallback: false` ×12 + ×3；干净态 known 2 / bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14722 字符）、无未适配提示行；跑后无 ecclaw 残留进程。；⑤ 证据：`C:\Temp\ecclaw-verify\e64-audit\e36-visual-audit.json`（143158 B / `8BB890A7C725762E`）· `C:\Temp\ecclaw-verify\e64-audit\e36-visual-audit.md`（22649 B / `1336F9591FBB9D25`）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 八十七、E65 区域引擎共用方登记与关系图（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E64） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **614 / 0**（已重跑） | 600 / 0 | +14 | 新增 21.14 组（E65 区域引擎共用方登记 14 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E65 工具 + 自测改动（共用方登记与关系图） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 133678 B / `81658962C65B8191`（E64：131362 B / `69C7C45DBB6A23AF`）、`tools/e36-visual-audit-selftest.cjs` 163296 B / `A5883308D19FD50D`（E64：159630 B / `FA8A672EB236CDCC`）；② E65 口径：`resolveNoiseRegion` / `diffNoiseRegions` 的 JSDoc 增「共用方（E65）：…」注记；新增导出冻结常量 `REGION_ENGINE_CONSUMERS`（`resolveNoiseRegion` ← `resolveNoiseRegions`（known-noise-region, E60）· `resolveStatusBarRegion`（status-bar-rect, E64）；`diffNoiseRegions` ← `classifyNoiseRegions`（known-noise-region, E61）· `diffWithinRect`（status-bar-rect, E64））；`usage()` 在 E64 段与 E44 之间新增「口径（E65 区域引擎共用方）」3 行 + 空行；§八 诚实口径新增 E65 整行；只登记、不改判定 / 开关 / 分桶 / 输出；③ 顺手订正 E64 文档 3 处符号笔误（`docs/ecommerce-integration/ec-64-report.md` 2 处 + `ec-36-visual-audit-usage.md` §二十五 1 处：`classifyKnownNoiseRegionMask` → `classifyNoiseRegions`）；④ 离线复核：探针（改码前）`C:\Temp\ecclaw-verify\e65\probe65.cjs`（1704 B / `85B77A1035796ACF`）→ `probe65.json`（1911 B / `58676D897E8E3B36`）· `probe65.txt`（238 B / `C2F0E97B7D937EEF`）：`hasRegistry=false` / `hasE65Comment=false` / `hasE65Usage=false` / `hasE65Caveat=false`，调用点 2 · 2，导出 59；复核 `verify65.cjs`（11964 B / `6745C8F9B5141019`）→ `verify.json`（5240 B / `88D8C8B442C68717`）· `verify.txt`（1679 B / `89E451A37D0B1BE5`）：`engineEqual=true`（8/8）· `regionProjectionAll=true`（4/4）· `realSameAsE64=8`（8 对真实历史截图与 E64 verify 逐项相等）· `registryShape/callsMatch/notesOk/usageOk/caveatOk/typosOk=true`；⑤ 端到端（`C:\Temp\ecclaw-verify\e65-audit\`，`--interaction`；`2026-12-27T05:34:23.559Z → 2026-12-27T05:40:01.275Z` 约 5 分 38 秒，墙钟 2026-12-27 13:34:23 → 2026-12-27 13:40:17 共 354 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522×1357（参考）⇒ `statusBarMask.adapted 0` / `fallback 0` / details `geometryFallback: false` ×12 + ×3；干净态 known 2 / bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14998 字符）、无未适配提示行；跑后无 ecclaw 残留进程。；⑥ 证据：`C:\Temp\ecclaw-verify\e65-audit\e36-visual-audit.json`（143161 B / `9A74A7CBB1FB3D2B`）· `C:\Temp\ecclaw-verify\e65-audit\e36-visual-audit.md`（23131 B / `F0CE94C378BE9B5B`）；⑦ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 八十八、E66 区域引擎调用点守卫（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E65） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **627 / 0**（已重跑） | 614 / 0 | +13 | 新增 21.15 组（E66 区域引擎调用点守卫 13 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E66 工具 + 自测改动（调用点守卫静态扫描） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 136297 B / `3E5051550FEBA6D4`（E65：133678 B / `81658962C65B8191`）、`tools/e36-visual-audit-selftest.cjs` 167988 B / `1AB8259621A7DC80`（E65：163296 B / `A5883308D19FD50D`）；② E66 口径：新增导出纯函数 `auditRegionEngineCallers(src)` —— 按顶格 `function name(` 切段（顶格非 `function` 行复位 `(top-level)`），对 `REGION_ENGINE_CONSUMERS` 每个引擎找 `engine + '('` 调用行（排除定义行与 `//` `*` `/*` 注释行）并归属到顶层函数，返回 `{ok, callers, unregistered, missing}`（未登记调用方记 `{engine,fn,line}`、登记却无调用记 `{engine,consumer}`，两者皆空才 `ok:true`）；不参与运行期判定；`usage()` 在 E65 段与 E44 之间新增「口径（E66 区域引擎调用点守卫）」2 行 + 空行；§八 诚实口径新增 E66 整行；③ 离线复核：探针（改码前）`C:\Temp\ecclaw-verify\e66\probe66.cjs`（1784 B / `8F05D396FFB230B1`）→ `probe66.json`（1285 B / `1DBFADC1D61380A3`）· `probe66.txt`（403 B / `549B90A3C5A41C8B`）：`hasAuditFn=false`、导出 60、调用点 L603 / L613（resolveNoiseRegion）与 L467 / L741（diffNoiseRegions）；复核 `verify66.cjs`（13263 B / `3371CDE3C5F8EB3E`）→ `verify.json`（7650 B / `BBCA77FA26255973`）· `verify.txt`（1520 B / `D46DAF7D47EF20C9`）：引擎等价 8/8 · 区域投影 4/4 · `realSameAsE65=8` · `hasFn/realOk/synthOk/usageOk/caveatOk/exportOk` 全 true（合成反例 7 项全 true）；④ 端到端（`C:\Temp\ecclaw-verify\e66-audit\`，`--interaction`；`2026-12-27T05:45:31.067Z → 2026-12-27T05:51:12.474Z` 约 5 分 41 秒，墙钟 2026-12-27 13:45:30 → 2026-12-27 13:51:28 共 358 秒，退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522×1357（参考）⇒ `statusBarMask.adapted 0` / `fallback 0` / details `geometryFallback: false` ×12 + ×3；干净态 known 2 / bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（15254 字符）、无未适配提示行；跑后无 ecclaw 残留进程。；⑤ 证据：`C:\Temp\ecclaw-verify\e66-audit\e36-visual-audit.json`（143159 B / `7C6B8701BDCBA71F`）· `C:\Temp\ecclaw-verify\e66-audit\e36-visual-audit.md`（23579 B / `8A2243C9D39ED20F`）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+## 八十九、E67 调用点守卫语义升级（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E66） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **645 / 0**（已重跑） | 627 / 0 | +18 | 新增 21.16 组（E67 调用点守卫语义升级 18 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E67 工具 + 自测改动（调用点守卫静态扫描语义升级） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 144692 B / `C47F98506479DAA7`（E66：136297 B / `3E5051550FEBA6D4`）、`tools/e36-visual-audit-selftest.cjs` 176185 B / `9C7A94D13CBA15C4`（E66：167988 B / `1AB8259621A7DC80`）；② E67 口径：`auditRegionEngineCallers` 升级为「屏蔽注释 / 字符串 / 模板字面量 / 正则字面量（等长空格、偏移不变）+ 括号配对命名作用域树（function 声明 / const·let·var 命名箭头（块体与表达式体）/ 对象方法简写 / 对象属性函数 `name: function(...)`；未命名箭头归外层命名作用域）+ 新增冻结常量 `REGION_ENGINE_CALL_SHAPES` 参数形态校验（`resolveNoiseRegion` 1–3 实参·区域参数第 1 参；`diffNoiseRegions` 恰 3 实参·区域参数第 3 参；实参个数不符 `too-few-args` / `too-many-args`，区域参数为字面量 `null` / `undefined` 记 `null-region-arg` / `undefined-region-arg`）」；输出保留 E66 字段（`ok/callers/unregistered/missing`）并新增 `badCalls`，`ok = unregistered 空 ∧ missing 空 ∧ badCalls 空`；导出 61 → 62；不参与运行期判定；③ 零回归：`verify67.cjs`（17117 B / `7AB5098EC5333063`）→ `verify.json`（14158 B / `A5C7F951CE7C4C0F`）引擎等价 8 / 8 · 区域投影 4 / 4 · 8 对真实历史截图与 E66 verify 逐项相等 `realSameAsE66=8`；`e67.checksCount=26`、`allOk=true`（E66 回归 7 项 + E67 19 项）、`realBadCalls=[]`；④ 端到端实跑（`C:\Temp\ecclaw-verify\e67-audit\`，`--interaction`，退出码 0，墙钟 378 秒）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净态 known 2 / bar 2 / content 10；交互态 known 4 / bar 3 / content 0；51 张 PNG 2522×1357；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3；跑后无 ecclaw 残留进程、9415 无孤儿连接；⑤ 证据：`C:\Temp\ecclaw-verify\e67-audit\e36-visual-audit.json`（143162 B / `6B304DAABD23CF71`）· `C:\Temp\ecclaw-verify\e67-audit\e36-visual-audit.md`（24305 B / `F21711EE351547DB`）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十、E68 区域参数形态分类校验（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E67） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **668 / 0**（已重跑） | 645 / 0 | +23 | 新增 21.17 组（E68 区域参数形态分类 23 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E68 工具 + 自测改动（区域参数形态分类校验） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 149916 B / `D0CC3D44C60353FF`（E67：144692 B / `C47F98506479DAA7`）、`tools/e36-visual-audit-selftest.cjs` 183796 B / `7B7CBA3817B4F563`（E67：176185 B / `9C7A94D13CBA15C4`）；② 新增冻结导出 `REGION_ENGINE_ARG_FORMS`（导出 62 → 63），新增内部函数 `splitCallArgSpansForAudit` / `classifyRegionArgForm`（不导出），`badCalls` 新增 reason `region-arg-<形态>`，`null` / `undefined` 仍归 E67 不重复；③ 自测 645 → 668（21.17 组 23 条）、`e35` 102 / 0；④ 离线复核 `verify68.cjs`（22839 B / `9F313A92A6AF4D35` → `verify.json` 24245 B / `88A460366FB25131`）：51 / 51 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE67=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e68-audit\`，退出码 0，墙钟 356.9 秒）：`ok: true` / `problems: []`、51 张 PNG 2522x1357×51、产物：磁盘 Markdown == `renderMarkdown(report)`（16213 字符，true）；Markdown 实际 ⚠ 未适配提示行 0 行（`^\s*-\s*⚠\s*状态条矩形掩膜未适配` 命中 0；正文「未适配」字样 1 处为 §八 E63 口径说明行，非提示行；statusBarMask.fallback 均 0）；§八 同时含 E66 · E67 · E68 整行（true / true / true）；`e36-visual-audit.json` 143163 B / 19D2087F848C69FD、`e36-visual-audit.md` 25200 B / A9222D902288904C、`e2e-stdout.txt` 18303 B / CEE4E147004A275B、`e2e-meta.txt` 96 B / 2C1F4FA30421E69F；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十一、E69 模板插值内调用扫描（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E68） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **684 / 0**（已重跑） | 668 / 0 | +16 | 新增 21.18 组（E69 模板插值内调用扫描 16 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E69 工具 + 自测改动（模板插值内调用扫描） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 152662 B / `FD5481B359DD3DF5`（E68：149916 B / `D0CC3D44C60353FF`）、`tools/e36-visual-audit-selftest.cjs` 189580 B / `DAEE7C9F3E134DF7`（E68：183796 B / `7B7CBA3817B4F563`）；② `maskJsForAudit` 模板分支递归化（`scanCode` / `scanTemplate`：只屏蔽模板文本与定界符，`\${…}` 插值内代码保持可见；转义 `\${` 不算插值）；`auditRegionEngineCallers` 逻辑零改动，导出仍 63；③ 自测 668 → 684（21.18 组 16 条）、`e35` 102 / 0；④ 离线复核 `verify69.cjs`（26706 B / 0009711B5C5B7042 → `verify.json` 29630 B / A019B4F6596BE7CB）：63 / 63 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE68=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e69-audit\`，退出码 0，墙钟 363.3 秒）：`ok: true` / `problems: []`、51 张 PNG 2522x1357×51、产物：磁盘 Markdown == `renderMarkdown(report)`（16494 字符，true）；Markdown 实际未适配提示行 0 行；§八 同时含 E66 · E67 · E68 · E69 整行（true / true / true / true）；`e36-visual-audit.json` 143164 B / 9663564C6616F0E2、`e36-visual-audit.md` 25813 B / 8C09BA0D35B6A4C3、`e2e-stdout.txt` 18303 B / 8714BD6705469AF3、`e2e-meta.txt` 96 B / D0E4F19C636DCD55；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十二、E70 跨实参位置形态与 void 校验（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E69） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **709 / 0**（已重跑） | 684 / 0 | +25 | 新增 21.19 组（E70 跨实参位置形态与 void 校验 25 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E70 工具 + 自测改动（跨实参位置形态与 void 校验） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 156013 B / `305FC6EAFD59B3C1`（E69：152662 B / `FD5481B359DD3DF5`）、`tools/e36-visual-audit-selftest.cjs` 196018 B / `F52AFBB2A7AB9A8E`（E69：189580 B / `DAEE7C9F3E134DF7`）；② `classifyRegionArgForm` 增 void 分支；新增内部冻结常量 `REGION_ENGINE_ARG_CHECKS`（不导出，只查 resolveNoiseRegion 的 geometry / refGeometry 位置），区域参数 void ⇒ `region-arg-void`、geometry / refGeometry 字面量命中 ⇒ `arg-2-<形态>` / `arg-3-<形态>`；导出仍 63；③ 自测 684 → 709（21.19 组 25 条）、`e35` 102 / 0；④ 离线复核 `verify70.cjs`（30321 B / 8D68003C21A9EC75 → `verify.json` 39734 B / B2DDA8282EA07F87）：83 / 83 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE69=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\\Temp\\ecclaw-verify\\e70-audit\\`，退出码 0，墙钟 356.3 秒）：`ok: true` / `problems: []`、51 张 PNG 2522x1357×51、产物：磁盘 Markdown == `renderMarkdown(report)`（16984 字符，true）；Markdown 实际未适配提示行 0 行；§八 同时含 E66 · E67 · E68 · E69 · E70 整行（true / true / true / true / true）；`e36-visual-audit.json` 143165 B / F5FB5976D57917B4、`e36-visual-audit.md` 26537 B / A8AC450AA7E3996D、`e2e-stdout.txt` 18303 B / 40852C248A61DBF8、`e2e-meta.txt` 96 B / 56A9003E9911556E；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十三、E71 diffNoiseRegions 图像实参形态校验（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E70） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **735 / 0**（已重跑） | 709 / 0 | +26 | 新增 21.20 组（E71 diffNoiseRegions 图像实参形态校验 26 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E71 工具 + 自测改动（diffNoiseRegions 图像实参形态校验） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 158102 B / `9F95FA5B428FB169`（E70：156013 B / `305FC6EAFD59B3C1`）、`tools/e36-visual-audit-selftest.cjs` 201984 B / `DF6370911F2BB4F3`（E70：196018 B / `F52AFBB2A7AB9A8E`）；② `REGION_ENGINE_ARG_CHECKS` 续增 `diffNoiseRegions` 的 imgA（第 1 参）/ imgB（第 2 参），字面量 array / object / number / boolean / template / regex ⇒ `arg-1-<形态>` / `arg-2-<形态>`；null / undefined / void 0 允许（早返回 null）；string 特意不列禁（E68 21.17 `commaInStr` 既有断言 ok=true）；导出仍 63；③ 自测 709 → 735（21.20 组 26 条）、`e35` 102 / 0；④ 离线复核 `verify71.cjs`（33790 B / D948C3F2D049CB37 → `verify.json` 49430 B / 6153D9C9C0742624）：102 / 102 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE70=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e71-audit\`，退出码 0，墙钟 395.6 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（17347 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 整行（true / true / true / true / true / true）；`e36-visual-audit.json` 143159 B / 204E1514428C55B7、`e36-visual-audit.md` 27158 B / DCB493D7515A64BC、`e2e-stdout.txt` 18303 B / 687B4B29F0ADAF65、`e2e-meta.txt` 86 B / 077EBC895A58F8E8；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十四、E72 真 AST 化评估结论 + 条件表达式实参形态校验（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E71） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **770 0**（已重跑） | 735 / 0 | +35 | 新增 21.21 组（E72 条件表达式实参形态校验 35 条）；既有断言零改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E72 工具 + 自测改动（真 AST 化评估 + 条件表达式形态校验） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 167681 B / `6293FF3DD54E7721`（E71：158102 B / `9F95FA5B428FB169`）、`tools/e36-visual-audit-selftest.cjs` 210396 B / `F947D18FDC5A3B39`（E71：201984 B / `DF6370911F2BB4F3`）；② 真 AST 化评估结论 = 不引入 vendored 解析器（零新增 npm 依赖；函数返回值 / 标签模板 / 运行期值静态 AST 下同样不可判定），落地零依赖条件（三元）形态校验：`classifyRegionArgForm` 增 `conditional`，`auditRegionEngineCallers` 仅当所有分支不可用才记 `region-arg-conditional` / `arg-<N>-conditional`；关键字字面量后跟操作符归 `identifier`（修掉 `true ? {} : {}` / `true && {}` / `false || {}` 三例误报 `region-arg-boolean`）；导出仍 63；③ 自测 735 → 770（21.21 组 35 条）、`e35` 102 / 0；④ 离线复核 `verify72.cjs`（40194 B / 9CA9717EB646F739 → `verify.json` 64360 B / DDAF38DFC7F10F53）：134 / 134 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE71=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\\Temp\\ecclaw-verify\\e72-audit\\`，退出码 0，墙钟 337.2 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（17898 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 整行（true / true / true / true / true / true / true）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十五、E73 整体括号剥离 + 条件（三元）分支递归判定 + 逗号表达式保护（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E72） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **811 0**（已重跑） | 770 / 0 | +41 | 21.21 组 2 条旧边界断言升级（唯一既有断言改动）+ 新增 21.22 组 41 条 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E73 工具 + 自测改动（括号剥离与条件表达式边界续补） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 172283 B / `849CC29DD9F369BE`（E72：167681 B / `6293FF3DD54E7721`）、`tools/e36-visual-audit-selftest.cjs` 219704 B / `4F353C9398258FB6`（E72：210396 B / `F947D18FDC5A3B39`）；② 落地整体括号剥离（可多层；仅当配对闭括号之后到区间末尾仅空白 / 注释）、括号包裹三元分支递归判定、剥离后顶层逗号表达式归 `other` 放行、括号包裹 `null` / `undefined` 区域参数归 E67 同名 reason（`null-region-arg` / `undefined-region-arg`）、`(void 0)` 归 `region-arg-void`；导出仍 63；③ 自测 770 → 811（2 条旧边界断言升级不计增减 + 新增 21.22 组 41 条）、`e35` 102 / 0；④ 离线复核 `verify73.cjs`（44613 B / 4CD36AE460BFDA8B → `verify.json` 76120 B / 29297E3E1513B817）：156 / 156 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE72=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e73-audit\`，退出码 0，墙钟 393.3 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（18357 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 整行（true × 8）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十六、E74 逗号表达式末项形态浅判定（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E73） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **849 0**（已重跑） | 811 / 0 | +38 | 21.22 组 1 条期望升级（+1 条文案订正）+ 新增 21.23 组 38 条 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E74 工具 + 自测改动（逗号表达式末项形态浅判定） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 175446 B / `E6B0ABA606375C3E`（E73：172283 B / `849CC29DD9F369BE`）、`tools/e36-visual-audit-selftest.cjs` 228005 B / `F114CCF311B24D33`（E73：219704 B / `4F353C9398258FB6`）；② 落地顶层逗号表达式按逗号运算符语义（a, b ⇒ b）归约到最后一个操作数（`lastTopLevelCommaSegmentForAudit` / `resolveArgOperandRangeForAudit`，可链式 / 穿过括号），`classifyRegionArgForm` 与 `conditionalBranchesAllInvalidForAudit` 改走该归约；尾随逗号空段归 `other` 放行；逻辑表达式 / 函数返回值 / 标签模板不判；导出仍 63；③ 自测 811 → 849（21.22 组 1 条期望升级不计增减 + 新增 21.23 组 38 条）、`e35` 102 / 0；④ 离线复核 `verify74.cjs`（49847 B / 23E3D964953347C1 → `verify.json` 90195 B / D0CEFEDE708B953F）：184 / 184 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE73=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e74-audit\`，退出码 0，墙钟 407.0 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（18713 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 · E74 整行（true × 9）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十七、E75 短路逻辑表达式确定侧归约（2026-12-27）
+
+| 门禁 | 本轮结果 | 上一轮（E74） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **913 0**（已重跑） | 849 / 0 | +64 | 21.22 组 1 条既有边界断言期望升级（不计增减）+ 新增 21.24 组 64 条 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑 + 自测） | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑 + 自测） | 219 / 0 | 0 | 零断言变更 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑 + 自测） | 1574 / 0 / 3 | 0 | 零断言变更（WARN 3 = E1 既有） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E75 工具 + 自测改动（短路逻辑表达式确定侧归约） |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 187554 B / `17A7ECE218EEF2C5`（E74：175446 B / `E6B0ABA606375C3E`）、`tools/e36-visual-audit-selftest.cjs` 239196 B / `3EDFF3D19BED7D38`（E74：228005 B / `F114CCF311B24D33`）；② 落地短路逻辑表达式（`||` / `&&` / `??`）确定侧归约（`findTopLevelLogicalOpsForAudit` / `resolveShortCircuitRangeForAudit` / `operandValueCategoryForAudit` 接入 `resolveArgOperandRangeForAudit`）：仅当左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / `void`）时归约到真实结果，左值未知放行；`&&` 优先级高于 `||` / `??`；顶层三元优先；导出仍 63；③ 自测 849 → 913（21.22 组 1 条期望升级不计增减 + 新增 21.24 组 64 条）、`e35` 102 / 0；④ 离线复核 `verify75.cjs`（56535 B / F84827228B159791 → `verify.json` 108944 B / 3091FB8B70E73AA2）：219 / 219 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE74=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e75-audit\`，退出码 0，墙钟 351.6 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（19188 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 · E74 · E75 整行（true × 10）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
