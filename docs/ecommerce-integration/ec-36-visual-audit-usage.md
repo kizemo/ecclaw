@@ -1,7 +1,7 @@
-# E36 / E37 / E38 / E39 / E40 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
+# E36 / E37 / E38 / E39 / E40 / E41 / E42 / E43 · 装机后全量界面取证 —— 一条命令用法与跨机复现说明
 
-> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档）/ E38（交互态第二批 7→11 态 + 像素尺寸记账）/ E39（交互态第三批 11→13 态 + 文本判据）/ E40（交互态跨轮像素基线：干净 ⇄ 有数据、有数据 ⇄ 参考目录、干净 ⇄ 参考目录） · 日期：2026-12-25
-> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md) · [ec-38-report.md](./ec-38-report.md) · [ec-39-report.md](./ec-39-report.md) · [ec-40-report.md](./ec-40-report.md)
+> 适用仓库：`ecclaw`（Electron 桌面端） · 阶段：E36（一条命令）/ E37（`--interaction` 交互态档）/ E38（交互态第二批 7→11 态 + 像素尺寸记账）/ E39（交互态第三批 11→13 态 + 文本判据）/ E40（交互态跨轮像素基线：干净 ⇄ 有数据、有数据 ⇄ 参考目录、干净 ⇄ 参考目录）/ E41（自动化确认框补态：E35 夹具补运行历史 + 损坏脚本，交互态 13→15 态）/ E42（几何漂移降级提示：对照里显式记两侧几何，几何不一致标 `geometryMismatch` 并降级提示，只提示不改 `ok`）/ E43（时钟噪声登记白名单：同几何 diff 里 `page-wb-menu.png` 命中已知时间噪声白名单记 `diffKnownNoise`，只提示不改 `ok`）/ E47（端口噪声白名单扩展：`page-packages.png` 追加登记进 `KNOWN_NOISE`，同几何 diff 归 `diffKnownNoise`，几何变化仍归 `diffGeometryChanged`，只提示不改 `ok`）/ E48（桌面首页时钟噪声登记：`page-desktop.png` 追加登记进 `KNOWN_NOISE`，E47 逐像素核验定位问候语 / 时钟 / 日期星期三条带，同几何 diff 归 `diffKnownNoise`，几何变化仍归 `diffGeometryChanged`，只提示不改 `ok`） / E49（端到端复跑验证：三项白名单在真实报告命中 `page-desktop.png` + `page-packages.png`（干净⇄有数据）与 `page-wb-menu.png`（交互干净⇄有数据），`knownNoiseHit: true` / `knownNoiseHits: 2`，`ok: true` / `problems: []`） / E51（已知噪声文案修订 + 底部状态条噪声登记：F1 Markdown 文案由「已知时间噪声」改称「已知噪声（时间 / 夹具状态）」；F2 追加 5 页底部状态条噪声进 `KNOWN_NOISE`（键 3 → 8），自测 354 → 380） / E52（端到端重跑验证 E51 新文案与命中数变化：`ok: true`，`knownNoiseHit: true` / `knownNoiseHits: 2`，`compareCleanVsData` known 4 / content 10，`compareInteractionCleanVsData` known 4 / content 3，Markdown 新文案生效、旧文案零出现，51 张 2522×1357） / E55（自动化编辑器路径串噪声登记：F3 追加 `page-automation-editor.png` / `page-automation-editor-invalid.png` 进 `KNOWN_NOISE`（键 8 → 10），自测 380 → 401，端到端 `ok: true` / `knownNoiseHit: true` / `knownNoiseHits: 2`，交互对照 known 6 / content 1，干净对照 known 4 / content 10） / E56（平台包探针页夹具数据差噪声登记：追加 `page-packages-probe.png` 进 `KNOWN_NOISE`（键 10 → 11），自测 401 → 423，端到端 `ok: true` / `knownNoiseHit: true` / `knownNoiseHits: 2`，交互对照 known 7 / content 0，干净对照 known 4 / content 10） / E57（状态条矩形可选判定口径 `--status-bar-mask`：仅在同几何 diff 页用纯 JS PNG 解码按矩形 `y1330–1349 × x259–526`（2,431 px，闭区间）掩膜统计，差异全在矩形内记 `diffStatusBarNoise` 只提示，默认关闭；白名单优先 ⇒ 既有分桶零回归；自测 423 → 468；离线复核 99 / 0：真实截图 21 张同几何 diff 中 5 张纯状态条页 100% 识别、零误判） / E58（白名单瘦身 + 状态条矩形掩膜默认接管：`KNOWN_NOISE` 键 11 → 6（移出 5 张纯状态条页 `page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，改由状态条矩形掩膜接管）；掩膜改为默认开启（`--no-status-bar-mask` 可关闭，`--status-bar-mask` 保留为兼容写法）；分桶顺序不变 几何 → 白名单 → 掩膜 → 内容；自测 468 → 480；端到端不带开关实跑 `ok: true` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`（5 张各 2,431 px 全在矩形内），干净 known 2 / bar 2 / content 10，交互 known 4 / bar 3 / content 0） / E59（关掩膜路径端到端实跑复核：`--no-status-bar-mask`；`ok: true` / `problems: []` / `statusBarMaskEnabled: false` / `statusBarMaskHit: false` / `statusBarMaskHits: []`，干净 known 2 / content 12 / bar 0（`page-chat.png` · `page-help.png` 落回 `diffContent`），交互 same 1 / known 4 / content 3 / bar 0，与 E58 `content ∪ bar` 逐条交叉一致；离线复核 119 / 0；自测 480 / 0 · 102 / 0；零工具改动） / E60（已知噪声白名单区域掩膜：KNOWN_NOISE 保留 6 键中 5 键改为区域掩膜——在声明几何 2522×1357 下差异像素必须全部落在声明矩形区域并集内才归 `diffKnownNoise`，任一像素逃逸即落回 `diffContent`（记 escaped）；`page-packages-probe.png` 保持整页白名单；尺寸不符 / 解码失败退化为整页白名单并记 fallback / skipped；新增纯函数 `diffNoiseRegions` / `classifyNoiseRegions`；自测 480 → 516；端到端实跑 `ok: true` / `knownNoiseRegionEscaped: false` / 干净 known 2 / bar 2 / content 10 / 交互 known 4 / bar 3 / content 0） / E61（已知噪声区域跨几何自适应：区域坐标按锚点 `hx`(left/right) × `vy`(top/bottom) 从参考几何 2522×1357 解析到实际截图几何，仅家族宽 2520–2522 × 高 1355–1577 内启用（记 `geometryAdapted`），家族外仍退化为整页白名单并记 fallback；滚动条右锚定 + 垂直并集带 y720–1115、底部状态条底锚定、新增高几何数据态「演示平台包卡片行」y1446–1524 × x1221–2206；参考几何下解析恒等保 E60 断言零改动；显式 geometry 保持精确语义；自测 516 → 541；离线复核 8 对真实截图 2522×1357 / 2522×1518 / 2520×1577 全部 escaped 0 / fallback 0） / E62（状态条矩形掩膜跨几何自适应：`STATUS_BAR_RECT` 保留原值 x259–526 × y1330–1349，新增锚点 `STATUS_BAR_RECT_ANCHOR = { hx:'left', vy:'bottom' }` 与纯函数 `resolveStatusBarRect(geometry, rect, refGeometry)`（`hx:'left'` ⇒ x 不平移、`vy:'bottom'` ⇒ dy = 实际高 − 1357，下限夹 0、上限不夹，参考几何恒等），复用 E61 几何家族 2520–2522 × 1355–1577；`classifyStatusBarMask` 三层判定（显式 geometry 精确 + pngDimensions 守卫 / 显式 rect 精确矩形 / 自动模式：参考几何恒等、家族内同几何非参考解析并记 `geometryAdapted:true`、尺寸不等·坏头·家族外保持基础矩形）；自测 541 → 566；离线复核 8 对真实截图 e42 / e41 / e45 状态条 adapted 干净 12/12、交互 3/3，content 12 → 10 / 3 → 0） / E63（状态条矩形掩膜退化可见性：家族外几何（宽 <2520 或 >2522、高 <1355 或 >1577、非参考几何）自动模式仍按基础矩形判定但显式留痕 —— 新增 `STATUS_BAR_FALLBACK_REASON = 'geometry-outside-family'`、`statusBarMask.fallback: []`（{file,width,height,reason}）与 details `geometryFallback`；Markdown 新增「⚠ 状态条矩形掩膜未适配（E63：几何家族外…）」提示行（fallback 非空才输出）；显式 rect / 显式 geometry 不记 fallback；自测 566 → 586；离线复核合成矩阵 10 几何 + 8 对真实截图 fallback 0、零回归） / E64（状态条矩形并入区域引擎：diffWithinRect 委托 diffNoiseRegions（单区域），输出字段与 null 语义不变；新增 resolveStatusBarRegion 区域对象投影，resolveStatusBarRect 为其矩形投影；判定级合并评估为「本轮不做」；自测 586 → 600；离线复核 11 例等价 + 8 对真实截图零回归） / E65（区域引擎共用方登记：resolveNoiseRegion / diffNoiseRegions 的 JSDoc 共用方注记 + 导出冻结常量 REGION_ENGINE_CONSUMERS，usage 增关系图与口径段；自测 600 → 614；离线复核 8/8 等价、8 对真实截图与 E64 逐项相等；订正 E64 文档 3 处符号笔误） / E66（区域引擎调用点守卫：新增导出 auditRegionEngineCallers(src) 静态扫描，按顶格 function 切段核对引擎调用点所在函数与 REGION_ENGINE_CONSUMERS 登记（排除定义行 / 注释行；未登记与漏调登记分别记 unregistered / missing）；只做文本扫描、不改运行期行为、不参与运行期判定；自测 614 → 627；离线复核 8/8 等价 + 8 对真实截图与 E65 逐项相等） / E67（调用点守卫语义升级：屏蔽注释/字符串/模板字面量/正则字面量（等长空格、偏移不变）+ 括号配对命名作用域树（function 声明 / const·let·var 命名箭头（块体与表达式体）/ 对象方法简写 / 对象属性函数 name: function(...)；未命名箭头归外层命名作用域）+ 新增冻结常量 REGION_ENGINE_CALL_SHAPES 与 badCalls 参数形态校验（resolveNoiseRegion 1–3 实参·区域参数第 1 参；diffNoiseRegions 恰 3 实参·区域参数第 3 参；实参个数不符 too-few-args / too-many-args，区域参数为字面量 null/undefined 记 null-region-arg / undefined-region-arg）；ok = unregistered 空 ∧ missing 空 ∧ badCalls 空；保留 E66 字段与全部文案；导出 61 → 62；自测 627 → 645（21.16 组 18 条）；离线复核 26/26 全 true + 8 对真实截图与 E66 逐项相等 + realBadCalls 空） / E68：区域参数形态分类校验 —— 新增冻结常量 `REGION_ENGINE_ARG_FORMS`（`resolveNoiseRegion` 禁 array / string / number / boolean / template / regex；`diffNoiseRegions` 禁 object / string / number / boolean / template / regex；`null` / `undefined` 仍归 E67 不重复）+ 原始源码偏移分类器 `splitCallArgSpansForAudit` / `classifyRegionArgForm`（missing / null / undefined / boolean / string / template / regex / array / object / number / identifier / call / member / other）+ `badCalls` reason `region-arg-<形态>`（resolveNoiseRegion 禁 array/string/number/boolean/template/regex；diffNoiseRegions 禁 object/string/number/boolean/template/regex；null/undefined 仍归 E67 不重复）；导出 62 → 63；`usage()` 增 E68 口径段、§八 增 E68 整行；自测 645 → 668（21.17 组 23 条）；离线复核 51/51 全 true、8 对真实截图与 E67 逐项相等、`realBadCalls` 空；端到端 `ok: true` / E69：模板字面量插值内调用扫描 —— `maskJsForAudit` 解析模板只屏蔽文本与定界符（反引号 / `\${` / `}`），`\${…}` 插值表达式内代码保持可见并递归屏蔽其中的注释 / 字符串 / 嵌套模板 / 正则（转义 `\${` 不算插值、无插值模板仍整体屏蔽）；`auditRegionEngineCallers` 能看见模板插值里的区域引擎调用（未登记 / 参数个数 / 形态违规照常记 `unregistered` / `badCalls`，已登记函数里原被模板遮蔽的唯一调用不再误报 `missing`）；导出不变（仍 63）；`usage()` 增 E69 口径段、§八 增 E69 整行；自测 668 → 684（21.18 组 16 条）；离线复核 63/63 全 true、8 对真实截图与 E68 逐项相等、`realBadCalls` 空；端到端 `ok: true` / E70：跨实参位置形态与 void 校验 —— `classifyRegionArgForm` 识别 unary `void` 表达式（void 0 / void(0) / void x ⇒ void），区域参数为 void 记 `badCalls` reason `region-arg-void`（`REGION_ENGINE_ARG_FORMS` 取值不变、`null` / `undefined` 仍归 E67）；新增内部冻结常量 `REGION_ENGINE_ARG_CHECKS`（不导出），校验 `resolveNoiseRegion` 的 geometry（第 2 参）/ refGeometry（第 3 参）字面量 array / string / number / boolean / template / regex ⇒ `arg-2-<形态>` / `arg-3-<形态>`（null / undefined 回退默认仍允许；对象 / 标识符 / 调用 / 成员不判）；`diffNoiseRegions` 的 imgA / imgB 本轮不纳入；导出仍 63；`usage()` 增 E70 口径段、§八 增 E70 整行；自测 684 → 709（21.19 组 25 条）；离线复核 83/83 全 true、8 对真实截图与 E69 逐项相等、`realBadCalls` 空；端到端 `ok: true` / E71（diffNoiseRegions 图像实参形态校验：`REGION_ENGINE_ARG_CHECKS` 续增 `diffNoiseRegions` 的 imgA（第 1 参）/ imgB（第 2 参），字面量 array / object / number / boolean / template / regex ⇒ badCalls `arg-1-<形态>` / `arg-2-<形态>`；null / undefined / void 0 允许（早返回 null）；string 特意不列禁以保 E68 21.17 `commaInStr` 既有断言 ok=true；导出仍 63；`usage()` 增 E71 口径段、§八 增 E71 整行；自测 709 → 735（21.20 组 26 条）；离线复核 102/102 全 true、8 对真实截图与 E70 逐项相等、`realBadCalls` 空；端到端 `ok: true` / E72（真 AST 化评估结论：不引入 vendored 解析器，保持零新增 npm 依赖（acorn / @babel/parser 仅在 pnpm 存储可达，不入直接依赖、不拷贝源码入仓；函数返回值 / 标签模板 / 运行期值静态 AST 下同样不可判定） + 落地零依赖顶层条件（三元）表达式形态校验：classifyRegionArgForm 增 conditional 形态（跳过注释 / 字符串 / 模板插值 / 正则、() [] {} 内 ? : 不计、?. 与 ?? 不算三元、嵌套三元按深度配对冒号），仅当所有分支均不可用才记 badCalls region-arg-conditional / arg-<N>-conditional（混入任一合法分支放行；区域参数分支含 null / undefined / void 不可用，其余实参分支含该位置禁列字面量不可用）；关键字字面量后跟操作符（null ?? x / true && x / false || x）归 identifier 不再误报 region-arg-boolean；括号包裹分支 / 整体括号 / 函数返回值 / 标签模板 / 逻辑与逗号表达式不判（边界）；导出仍 63；`usage()` 增 E72 口径段、§八 增 E72 整行；自测 735 → 770（21.21 组 35 条）；离线复核 134/134 全 true、8 对真实截图与 E71 逐项相等、`realBadCalls` 空；端到端 `ok: true`） · 日期：2026-12-25（E41 / E42 / E43 / E47 / E48 / E49 / E51 / E52 / E55 / E56 2026-12-26 / E57 / E58 / E59 / E60 / E61 / E62 / E63 / E64 / E65 / E66 / E67 / E68 / E69 / E70 / E71 / E72 / E73 / E74 / E75 2026-12-27）
+> 上游：[ec-35-report.md](./ec-35-report.md) · [ec-35-data-fixture-repro.md](./ec-35-data-fixture-repro.md) · [ec-37-report.md](./ec-37-report.md) · [ec-38-report.md](./ec-38-report.md) · [ec-39-report.md](./ec-39-report.md) · [ec-40-report.md](./ec-40-report.md) · [ec-41-report.md](./ec-41-report.md) · [ec-42-report.md](./ec-42-report.md) · [ec-43-report.md](./ec-43-report.md) · [ec-47-report.md](./ec-47-report.md) · [ec-48-report.md](./ec-48-report.md) · [ec-49-report.md](./ec-49-report.md) · [ec-60-report.md](./ec-60-report.md) · [ec-61-report.md](./ec-61-report.md) · [ec-62-report.md](./ec-62-report.md) · [ec-63-report.md](./ec-63-report.md) · [ec-64-report.md](./ec-64-report.md) · [ec-65-report.md](./ec-65-report.md) · [ec-66-report.md](./ec-66-report.md) · [ec-67-report.md](./ec-67-report.md) · [ec-68-report.md](./ec-68-report.md) · [ec-69-report.md](./ec-69-report.md) · [ec-70-report.md](./ec-70-report.md) · [ec-71-report.md](./ec-71-report.md) · [ec-72-report.md](./ec-72-report.md) · [ec-73-report.md](./ec-73-report.md) · [ec-74-report.md](./ec-74-report.md) · [ec-75-report.md](./ec-75-report.md)
 
 ---
 
@@ -20,7 +20,7 @@ E37 在同一条命令上**追加一档「交互态」**（显式开关 `--inter
 表单校验错误态，每态追加一张截图 + 一条机器判据（**零产品代码改动**）：
 
 ```
-… → 交互态截图（干净态 13 态 + 有数据态 13 态）→ 交互态机器判据 → 同一份 JSON + Markdown 报告
+… → 交互态截图（干净态 15 态 + 有数据态 15 态）→ 交互态机器判据 → 同一份 JSON + Markdown 报告
 ```
 
 E38 在同一档上把交互态清单从 **7 态扩到 11 态**（新增帮助页搜索命中 · 设置搜索命中 · 工作台更多菜单 · 画布导出 SVG 选项），
@@ -34,6 +34,23 @@ E40 给交互态补上**跨轮像素基线**（此前只有页面态有）：编
 「干净态 ⇄ 有数据态」「有数据态 ⇄ 参考目录」「干净态 ⇄ 参考目录」；参考目录默认取 E39 实跑产物
 `<TMP>\e39-audit\e37-audit-interaction-{clean,data}-shots`（可用 `--interaction-clean-ref` /
 `--interaction-data-ref` 覆盖）；参考目录不存在时对应项为 `null`（不拿缺目录冒充「全 diff」）。
+
+E41 把交互态清单从 **13 态扩到 15 态**：先给 E35 夹具补两项 —— 运行历史 `automation-runs.json`（两条：`demo-crm-lead-export` 成功 / `demo-shop-sales-top` 失败）与损坏脚本
+`automation-scripts/_broken/演示损坏脚本.json`（故意缺逗号+截断，JSON.parse 必败）—— 夹具 13 项 → **15 项**；
+再把「清空全部运行历史确认框（`auto-history-clear-confirm`）」与「删除损坏脚本文件确认框（`auto-issue-delete-confirm`）」纳入交互态清单
+（只点开确认框 + 只点「取消」，不真清不真删）。按铁律 23，自检里 E35 三文件 sha256 登记同步更新（`E35_LOCKED`），
+新增新两态的离线断言组（第 11 组）。
+
+E42 给全部六条 sha256 对照（页面态 3 + 交互态 3）补上**几何漂移降级提示**：对照结果新增
+`geometryA` / `geometryB`（两侧 PNG 尺寸清单 `[{size,count}]`，按尺寸升序）· `geometryMismatch` / `downgraded`
+（两侧尺寸集合串不等且都非空）· `diffGeometryChanged` / `diffGeometrySame`（diff 按「几何变了 / 同几何」分类，读不出尺寸的非 PNG 保守归 `diffGeometrySame`、不降级）；
+报告 JSON 顶层新增 `geometryMismatch` / `geometryMismatches`，Markdown 六条对照行尾与「图像像素尺寸」行后追加「⚠ 几何不一致降级提示」块，stdout 摘要同步。
+**只提示、不写 `problems`、不改 `ok`**（环境差异不是产品缺陷）。（2026-12-26）
+
+E43 给同几何 diff 补上**时钟噪声登记白名单**：工作台页 `page-wb-menu.png` 的时钟随真实时间变化、每轮必 diff ⇒
+同几何的 diff 命中白名单时归 `diffKnownNoise`、其余归 `diffContent`；报告 JSON 顶层新增 `knownNoiseHit` / `knownNoiseHits`，
+Markdown 行尾标注「⏱ 已知噪声（时间 / 夹具状态）」（E51 前旧称「已知时间噪声」）、汇总块「⏱ 已知噪声白名单命中」，stdout 摘要同步；几何变化仍优先归 `diffGeometryChanged`（白名单不遮蔽几何漂移）。
+**只提示、不写 `problems`、不改 `ok`、不改默认参考目录**。（2026-12-26）
 
 命令跑完，产物里既有「机器能判的结论」，也有「机器判不了的诚实口径」。
 
@@ -117,8 +134,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 ├─ e36-visual-audit.md            ← 人可读报告（八节，含「四、交互态取证」）
 ├─ e36-audit-clean-shots\         ← 干净态截图（page-*.png）
 ├─ e36-audit-data-shots\          ← 有数据态截图（page-*.png）
-├─ e37-audit-interaction-clean-shots\  ← 交互态（干净态）截图，最多 13 张（豁免态无图）
-└─ e37-audit-interaction-data-shots\   ← 交互态（有数据态）截图，13 张
+├─ e37-audit-interaction-clean-shots\  ← 交互态（干净态）截图，15 条记录 = 7 必过 + 7 豁免 + 1 尽力而为 ⇒ 落图 8 张（豁免态无图）
+└─ e37-audit-interaction-data-shots\   ← 交互态（有数据态）截图，15 张（14 必过 + 1 尽力而为）
 ```
 
 隔离目录（每次重跑自动重建，不污染真实 profile）：
@@ -151,9 +168,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 **为什么干净态豁免补拍**：干净态磁盘上没有事件数据，「回放 / 汇总」可能点不中、汇总区块可能根本不存在。
 这是**环境缺口**，不是产品缺陷 ⇒ 豁免项只进报告的 `excused` 清单，**不判失败**，但也**不算通过**。
 
-### 5.2 交互态（E37 起 `--interaction`，E39 扩到 13 态）
+### 5.2 交互态（E37 起 `--interaction`，E41 扩到 15 态）
 
-13 个交互态，分三档：
+15 个交互态，分三档：
 
 | 态 key | 形态 | 判据档 | 干净态 | 有数据态 |
 |---|---|---|---|---|
@@ -170,6 +187,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 | `canvas-export-svg-panel` | 二级抽屉 · 导出 SVG 选项 | required | **豁免**（无文档） | 必过 |
 | `packages-probe` | 详情展开 · 平台包能力明细（点「探测能力」→ 卡片出现「能力 N 项 · 页面 M 个」） | required | 必过 | 必过 |
 | `host-replay-detail` | 明细展开 · 宿主事件历史回放（点「回放」→ `replay-kind-count` 命中 N 条） | required | **豁免**（无事件） | 必过 |
+| `auto-history-clear-confirm` | 确认框 · 清空全部运行历史（点 `auto-history-clear` → `auto-history-clear-box`） | required | **豁免**（无运行历史） | 必过 |
+| `auto-issue-delete-confirm` | 确认框 · 删除损坏脚本文件（点 `auto-issue-delete` → `auto-issue-delete-confirm`） | required | **豁免**（无损坏脚本） | 必过 |
 
 - **必过（required）**：触发成功 ∧ 目标元素出现（可见且有文本）∧ 字节 > 1000 ∧ U+FFFD = 0。任一不满足即计入 `problems`。
   *目标判据两种*：`expect`（testid，可见且 textContent 非空）或 `expectText`（E39 起；可见元素的文本包含该串，用于产品侧没有 testid 的纯文本明细）。
@@ -190,7 +209,28 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 
 - 同名 PNG 配对比对 sha256（与页面态同一套 `compareDirs`）；`same` / `diff` / `onlyA` / `onlyB` 四个清单进 JSON 与 Markdown。
 - **参考目录不存在 ⇒ 对应字段为 `null`**（不是空对照、不是「全 diff」）；缺干净态时干净侧两项为 `null`。
+- **E41 起默认参考仍是 E39 产物（13 态）**：本次实跑为 15 态 ⇒ 新增两态（`page-auto-history-clear-confirm.png` / `page-auto-issue-delete-confirm.png`）必然落在 `onlyA`，属参考目录滞后、不是回归；把 E41 产物另存后可用 `--interaction-data-ref` / `--interaction-clean-ref` 指向它做下一轮基线。
 - diff 的判读口径不变：先看报告第五节「图像像素尺寸」行 —— 尺寸变了 ⇒ 字节级必然全不同，属几何变化而非内容回归。
+- **E42 起几何不一致自动降级提示**：六条对照每条的 JSON 结果都带 `geometryA` / `geometryB`（两侧 PNG 尺寸清单 `[{size,count}]`，按尺寸升序）、
+  `geometryMismatch` / `downgraded`（两侧尺寸集合串不等且都非空）、`diffGeometryChanged`（两侧尺寸都读出且不同）/ `diffGeometrySame`（其余，含读不出尺寸的非 PNG 内容，保守不降级）。
+  报告 JSON 顶层另有两个汇总字段 `geometryMismatch`（布尔）与 `geometryMismatches`（只列不一致项的
+  `{key,label,a,b,geometryA,geometryB,diff,diffGeometryChanged,diffGeometrySame,hint}` 清单）；Markdown 在六条对照行尾与「图像像素尺寸」行后追加
+  「⚠ 几何不一致降级提示」块（逐条记「本轮 … ⇄ 对照 … ⇒ sha256 diff 降级提示，不应当作内容回归（几何变化 N 张 / 同几何 M 张）」）；
+  stdout 摘要的六个 compare 对象各带 `geometryMismatch`，顶层带 `geometryMismatch` / `geometryMismatches`。
+- **降级提示只提示、不写 `problems`、不改 `ok`**：窗口几何属于环境差异（非产品缺陷），与 `--strict-baseline` 等既有口径一致 ⇒ 报告照常 `ok: true`，由读报告的人按提示判读。
+- **几何一致判据**：两侧 PNG 尺寸集合（去重排序串）相等即 `geometryMismatch: false`（与文件张数无关）；任一侧没有可读尺寸时也判一致（没法证明不一致，保守不降级）。
+  本轮（E42）实测：本轮几何回到 **2522×1518**（51 张）⇒ 页面态两条 vs 参考目录（`e35-shots` / `e33-shots` 为 2520×1577）命中 `geometryMismatch: true`、diff 全部归 `diffGeometryChanged`（14 张 / 11 张）；
+  交互态三条与 E39 参考同几何（2522×1518）⇒ `geometryMismatch: false`，diff 归 `diffGeometrySame`。注意窗口几何跨轮会漂移（E40 2522×1518 → E41 2520×1577 → E42 2522×1518），别把某一轮的几何当固定值。
+- **E43 起同几何 diff 区分「已知噪声（时间 / 夹具状态）」（E51 前旧称「已知时间噪声」）与「内容差异」**：`KNOWN_NOISE` 白名单目前有**六项** —— 时间 / 环境类三项：`page-wb-menu.png`（工作台页时钟随真实时间变化，另含底部状态条；E50 逐像素约 90% 差异实为状态条）· `page-packages.png`（E47 追加：包页动态端口号，E46 逐像素定位 x622–662 / y402–414，如 `:59248` ↔ `:52753`；另含底部状态条）· `page-desktop.png`（E48 追加：桌面首页问候语 / 时钟 / 日期星期，E48 逐像素定位 x137–292 / y282–468 三条带：y282–314 问候语 · y402–425 时钟 · y450–468 日期星期，如 `22:05` ↔ `09:17` / `12月25日 星期五` ↔ `12月26日 星期六`；另含底部状态条）；**夹具路径类两项（E55 追加：自动化脚本编辑对话框「保存后会写到本地脚本目录」显示的用户数据目录路径串，E50 逐像素定位 y124–144 × x1228–1546，3,096 px）**：`page-automation-editor.png` · `page-automation-editor-invalid.png`；**夹具数据类一项（E56 追加：数据态夹具安装 2 个本地演示平台包（演示 CRM 平台包 0.9.1 · 演示店铺平台包 1.2.0）⇒ 包列表 6 → 8 项、卡片网格重排、演示包探测提示「runtime 未导出平台包对象」+ 底部状态条，整页差异 274,354 px / 8.017% / 63 簇，最大簇 y801..935 × x1840..2456）**：`page-packages-probe.png`。E58 起原夹具状态类五项（底部状态条 5 页：`page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）已移出白名单、改由状态条矩形掩膜默认接管（见 §十九）。
+  六条对照的 JSON 结果新增 `diffKnownNoise` / `diffContent` 两个清单（**只在同几何分桶里再分**：两侧尺寸都读出且不同 ⇒ 仍进 `diffGeometryChanged`，白名单不遮蔽几何漂移；
+  非 PNG 读不出尺寸 ⇒ 保守归 `diffGeometrySame` 后按文件名查白名单）。
+  报告 JSON 顶层新增 `knownNoiseHit`（布尔）与 `knownNoiseHits`（只列命中项的 `{key,label,a,b,diffKnownNoise,diffKnownNoiseCount,diffContent,diffContentCount,reasons[{file,reason}],hint}` 清单）；
+  Markdown 六条对照行尾追加 `· ⏱ **已知噪声（时间 / 夹具状态）** N 张（白名单：…，不作内容回归）`，并在几何不一致汇总块后给出「⏱ **已知噪声白名单命中**」汇总块（E51 前旧称「已知时间噪声」）；
+  stdout 摘要六个 compare 对象各带 `knownNoise` 计数，顶层带 `knownNoiseHit` / `knownNoiseHits`（精简字段 `key,label,diffKnownNoise,diffContent`）。
+- **白名单只提示、不写 `problems`、不改 `ok`、不改默认参考目录**：命中只说明「这个文件的差异是已知噪声（时间 / 环境 / 夹具状态驱动）」，不是产品缺陷；
+  `diffContent` 仍是需要人照常判读 / 逐张肉眼过目的内容差异清单（不要因为 `knownNoiseHit: true` 就忽略整条对照）。
+- **本轮（E43）实测**：窗口几何 **2522×1357**（51 张；新值：E40 2522×1518 → E41 2520×1577 → E42 2522×1518 → E43 2522×1357）⇒ 四条对照命中 `geometryMismatch: true`（页面两条 vs `e35-shots` / `e33-shots` 2520×1577；交互两条 vs E39 参考 2522×1518），diff 全归 `diffGeometryChanged`；
+  同几何两条：`compareCleanVsData` diff 14 全归 `diffContent`（页面态无白名单命中）、`compareInteractionCleanVsData` same 1 / diff 7 ⇒ `diffKnownNoise` **1 张**（`page-wb-menu.png`，干净 177,625 B / 有数据 179,513 B）/ `diffContent` **6 张**；顶层 `knownNoiseHit: true` / `knownNoiseHits` **1 条**。
 
 **门禁基线只是对照列**：`out` / `gui` / `ecom` 三项的基线值写在报告里供人比对；
 除非显式加 `--strict-baseline`，否则基线演进**不会**让本工具变砖。
@@ -203,7 +243,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 2. **装 Node ≥ 18**，把仓库拉到同一分支。
 3. **跑离线自检**（秒级）：
    ```powershell
-   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=155 FAIL=0，退出码 0
+   node tools/e36-visual-audit-selftest.cjs     # 期望 PASS=380 FAIL=0（E51 基线），退出码 0
    ```
 4. **跑一条命令**：
    ```powershell
@@ -233,15 +273,27 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **对话页恒为空态**：`openclaw` CLI 不在 PATH ⇒ 无内核产生消息；`api.chat.history` 仅内存 Map 不落盘 ⇒ 属环境缺口。
 - **宿主事件「增量事件流」首屏恒空**：只读内存环形缓冲、启动时不由磁盘回填 ⇒ 有数据的只有「历史回放」「事件汇总」「落盘概况」三块。
 - **不跑真站套件**：`phase3s` / `phase3q` 需要真实店铺凭据，本套件不涉及。
-- **不改 E35 任何文件**：E35 台账里登记了三个文件的 sha256，E36 / E37 只能**复用**它们，
-  自检里有一条断言专门盯这件事（哈希对不上 ⇒ 自检失败）。
+- **E35 夹具文件按铁律 23 守护**：E36 / E37 时期 E35 三文件一字未动；E41 起为补自动化确认框前置数据
+  （运行历史 + 损坏脚本，夹具 13 → 15 项）按需改动 E35 夹具，并**同步更新**自检里 `E35_LOCKED` 的三文件 sha256
+  登记（改夹具前先改这个值会直接自检失败；反过来绕过登记改夹具也失败）。
 - **交互态只覆盖「能安全触发」的面**：凡是需要真实账号、真站点、真删除的交互不在本套件内；
-  `automation-delete-confirm` 只点开确认框并**点「取消」**，不真删；`history-clear-data` 只打开弹窗并**点「取消」**，不真清数据。
+  `automation-delete-confirm` 只点开确认框并**点「取消」**，不真删；`history-clear-data` 只打开弹窗并**点「取消」**，不真清数据；
+  E41 的 `auto-history-clear-confirm` 只点开清空历史确认框并**点「取消」**（`auto-history-clear-cancel`），
+  `auto-issue-delete-confirm` 只点开删除损坏脚本确认框并**点「取消」**（`auto-issue-delete-cancel`），都不落真删除。
 - **交互态的 best-effort 一档不参与成败判定**：键盘投递不稳时它只记账、不判失败；
   读报告时要看 `interaction.bestEffort` 段，别把它当成「测过了」。
 - **截图前滚入视野 ≠ 肉眼可见**：E38 起每态截图前会把目标元素 `scrollIntoView`，但排版遮挡 / 控件溢出仍只能逐张肉眼看。
 - **像素尺寸是字节级对照的前提**：每张图记录 `width` / `height`，报告第五节有「图像像素尺寸」汇总行；
   跨轮 sha256 `same: 0` 时先比对这一行（窗口几何变 ⇒ 全部字节必然不同），别直接当内容回归。
+- **几何降级提示是提示、不是结论（E42）**：`geometryMismatch: true` 只说明「本轮与参考的 PNG 尺寸集合不同，sha256 diff 主要由几何导致」；
+  它既不写进 `problems`、也不改 `ok`，同几何下的内容差异（`diffGeometrySame`）仍需照常判读 / 逐张肉眼过目。
+  「几何一致」仅按尺寸集合相等判，不检查布局；非 PNG 内容读不出尺寸时保守归 `diffGeometrySame`。
+- **默认交互参考仍为 E39 产物（13 态 / 2522×1518）**：E42 / E43 都没有改默认参考目录（跨轮窗口几何不稳定，改默认属口径裁决）；
+  要跟 E41 产物（15 态 / 2520×1577）或 E42 产物（15 态 / 2522×1518）对拍，显式传 `--interaction-data-ref` / `--interaction-clean-ref`。
+- **已知噪声白名单是提示、不是结论（E43 · E51 改称）**：`knownNoiseHit: true` 只说明「命中的同几何 diff 文件登记为已知噪声」，它既不写进 `problems`、也不改 `ok`；
+  白名单只按**文件名**匹配（目前**六项**：`page-wb-menu.png` 工作台时钟 · `page-packages.png` 包页动态端口号，E47 追加 · `page-desktop.png` 桌面首页问候语/时钟/日期星期，E48 追加 · `page-automation-editor.png` · `page-automation-editor-invalid.png` 自动化编辑器用户数据目录路径串，E55 追加 · `page-packages-probe.png` 平台包探针页夹具数据差，E56 追加；E58 起 5 张纯状态条页已移出白名单，由状态条矩形掩膜默认接管），不做像素级判定 ⇒ 若该页出现非时钟/非端口/非状态条/非路径串/非夹具数据类的内容回归（布局塌陷 / 控件截断 / 乱码），
+  机械对照会照样把它归进 `diffKnownNoise`，仍需逐张肉眼过目；白名单不覆盖几何变化（几何变了仍归 `diffGeometryChanged`）。
+- **E60 追补（区域掩膜）**：KNOWN_NOISE 保留 6 键中 5 键不再「按文件名整页一刀切」—— 在声明几何 2522×1357 下要求差异像素**全部**落在声明矩形区域并集内才归 `diffKnownNoise`，任一像素落在区域外即落回 `diffContent`（记 `knownNoiseRegionMask.escaped`）；`page-packages-probe.png` 保持整页白名单；尺寸不符 / 解码失败（无法像素验证）退化为整页白名单并记账（`fallback` / `skipped`）；详见 §二十一。
 
 ---
 
@@ -254,3 +306,453 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 | 2 | 起步失败（例如 exe 不存在） |
 
 报告第三节以后是给人看的；机器请直接读 `e36-visual-audit.json`。
+
+---
+
+## 九、窗口几何探针与尺寸成因（E44）
+
+**为什么有这一节**：E40 → E41 → E42 → E43 四轮端到端实跑的截图尺寸在 `2522×1518` / `2520×1577` / `2522×1357` 之间漂移（同一 exe），E42 只能提示「几何不一致 ⇒ sha256 diff 降级」，说不清尺寸为什么变。E44 起每个取证分组的隔离实例启动后**采集一次渲染侧几何**，把尺寸成因写进报告。
+
+**采集字段（只读 · 渲染侧 CDP evaluate，不碰 OS、不写 PowerShell 字面量捕获）**：
+`inner` / `outer`（innerWidth/Height · outerWidth/Height）· `screenXY` · `dpr`（devicePixelRatio）·
+`screen`（width/height/availWidth/availHeight/availLeft/availTop）· `docClient`（documentElement.clientWidth/Height）·
+`visualViewport`（width/height/scale）· `ua`。
+挂在两组取证报告上：`clean.geometryProbe` / `data.geometryProbe`（E35 `tools/e35-data-pageshots.cjs`）与 `interaction.clean.geometryProbe` / `interaction.data.geometryProbe`（E37 `tools/e37-interaction-shots.cjs`）。
+
+**换算口径**（`summarizeGeometryProbe` / `collectGeometryProbes` / `summarizeGeometryCause`）：
+
+- **PNG 像素 = round(visualViewport CSS × DPR)**；无 `visualViewport` 时退回 `ceil(inner × DPR)`。同时给出 `expectedPngFromInner` 作交叉校验。
+- 例（本机 2026-12-26 实测）：内视口 `1441×775 CSS`、`visualViewport 1441.1428×775.4286`、`DPR 1.75` ⇒ 期望 PNG **2522×1357**；实测 **2522×1357** ⇒ `pngMatch: true`。
+- **夹窗口判据**：内视口宽/高 ≥ 屏幕工作区 `availWidth/availHeight`（±1 CSS）⇒ 记 `widthClamped` / `heightClamped`。工作区高度不足时，系统把窗口裁到可用区域，视口高度 = 工作区高度，PNG 高度随之缩小（本轮：工作区 `1463×775` ⇒ 高被夹住；宽 `1463` 未夹）。
+- 只认「屏幕工作区 / DPR / 视口」这些**外部环境事实**，不硬编码产品窗口请求尺寸。
+
+**报告与 stdout 字段**：
+
+| 字段 | 位置 | 含义 |
+|---|---|---|
+| `geometryProbes` | 报告顶层（数组） | 每个有探针的分组一条：`key` / `label` / `inner` / `screen` / `dpr` / `expectedPng` / `png` / `pngMatch` / `widthClamped` / `heightClamped` / `explanation` |
+| `geometryCause` | 报告顶层（对象） | 合并说明：`available` / `dpr` / `inner` / `screen` / `expectedPng` / `pngMatch` / `widthClamped` / `heightClamped` / `consistent`（各分组探针是否一致）/ `explanation` |
+| Markdown 第五节 | 「🪟 **几何成因（E44 窗口/屏幕/DPR 探针，只提示）**」 | 一行汇总 + 每分组一行明细（内视口 / 屏幕 / 工作区 / DPR / 期望与实测 PNG / 夹住与否） |
+| stdout 摘要 | `geometryCause` / `geometryProbes` | 同上（机器可直接读） |
+
+**判据边界**：
+
+- 只提示：**不写 `problems`、不改 `ok`**，不判失败；屏幕分辨率/工作区/DPI 缩放/虚拟显示器（如 ToDesk 虚拟显示适配器）属外部环境，本工具**不改窗口、不禁用虚拟显示器**。
+- 探针缺失（旧版工具或 CDP 取值失败）⇒ `geometryCause.available: false`，不报错、不失败；Markdown 不输出几何成因块。
+- `consistent: false` 表示取证期间窗口/屏幕状态发生过变化（同一轮不同分组探针不一致），需人工排查外部显示变化。
+- 「PNG 尺寸 = 视口 × DPR」是**派生关系**，不是跨轮尺寸稳定性的保证；跨轮尺寸仍可能随屏幕工作区/DPI/虚拟显示器变化。
+- 机器判据 ≠ 肉眼观感验收，几何成因提示不替代逐张看图。
+
+---
+
+## 十、组内双探针与屏幕切换时序（E45）
+
+**为什么有这一节**：E44 每个取证分组只在就绪时采**一次**探针，所以「有数据态」那一组组内屏幕从 3840×2160 切回 2560×1440 时（前 5 张 2520×1577 → 后 9 张 2520×1355）只能事后从 PNG 尺寸反推，报告里看不到组内中间发生了什么。E45 起每个分组在**首张前（before）**与**末张后（after）**各采一次几何探针，记录 UTC 时间戳，并在报告里给出探测时序与切换次数。
+
+**采集（E35 / E37 同口径）**：
+- `clean.geometryProbes` / `data.geometryProbes`（`tools/e35-data-pageshots.cjs`）与 `interaction.clean.geometryProbes` / `interaction.data.geometryProbes`（`tools/e37-interaction-shots.cjs`）：`[{ label:'before', at:<ISO>, probe:<同 E44 字段> }, { label:'after', at:<ISO>, probe:<...> }]`。
+- 字段与 E44 的 `geometryProbe` 完全一致（只读渲染侧 evaluate）；**`geometryProbe` 旧字段保留**（= before 的那次），旧消费方不受影响。
+
+**推导（`tools/e36-visual-audit.cjs` 新增纯函数）**：
+- `geometrySig(probe)`：几何指纹 `inner.w|inner.h|screen.w|screen.h|screen.aw|screen.ah|dpr`，两探针指纹不同即视为「几何/屏幕变化」。
+- `geometryLastPng(rep)`：取该分组**最后一条**带尺寸的截图作为末张 PNG 代表（首张仍由 `geometryRepPng` 取）。
+- `uniqueScreenList(entries)`：把探针里出现过的「屏幕×工作区」组合去重并计数。
+- `collectGeometryProbes(report)`：每组首点（before）对应该组**首张** PNG、末点（after）对应该组**末张** PNG；每条分组记录新增 `probes`（每次探针明细）· `before` · `after`（单探针旧报告为 `null`）· `changed`（组内指纹是否变）· `screenSet`（屏幕组合）。**旧报告只有单个 `geometryProbe` 时自动退回单点**（`probes` 长度 1、`changed: false`）。
+- `summarizeGeometryCause(probes)`：`geometryCause` 新增 `probeCount` / `groupCount` / `screens`（去重屏幕组合与次数）· `timeline`（所有探针按分组顺序摊平，含 `group`/`label`/`at`/`screen`/`expectedPng`/`pngMatch`/`heightClamped`）· `switches`（相邻探针指纹变化处，记 `from` → `to` 的分组·标签·时间·屏幕·视口）· `changedGroups`（组内发生变化的分组）；`explanation` 追加「探针 N 次 / M 个分组 · 出现 K 种屏幕/工作区组合 · 检测到 S 次几何/屏幕切换 · 其中 C 个分组在取证中途发生几何变化」。`consistent` 改为按**全部探针**（包括组内两次）比较。
+
+**报告与 stdout 新增**：
+- Markdown 第五节「🪟 几何成因」明细行：组内发生变化的分组在行尾追加 `· ⚠ 组内几何在取证中途发生变化（首张与末张期望 PNG 不同）`；其下新增 `🕒 **探测时序（E45 组内双探针 · 只提示）**：分组·标签 HH:MM:SSZ 屏 … / 区 … ⇒ 期望 PNG …`（多条用「；」分隔）与 `🔀 **几何/屏幕切换**：S 次 —— 分组·标签→(分组·标签) 屏 A⇒B`（无切换则无此行）；第八节诚实口径补 E45 一行。
+- stdout 摘要：每组 `changed` / `probeCount`；顶层 `geometryProbeCount` / `geometrySwitchCount`；`geometryCause` 内含 `timeline` / `switches` / `screens` / `changedGroups`。
+
+**判据边界**：
+- 仍然**只提示**：不写 `problems`、不改 `ok`、不改默认参考目录（仍 E39 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）。
+- 组内「变化」只比几何指纹（视口 / 屏幕 / 工作区 / DPR），不比像素内容；`changed: true` 仅说明该组取证期间窗口/屏幕环境变过，不判失败。
+- 两次探针之间（组内截图中段）发生的短暂切换若无 PNG 尺寸变化，时序上只能看到 before/after 两点相等，不会报告切换。
+- 运行期产物仍只写 `C:\Temp\ecclaw-verify\`。
+
+---
+
+## 十一、端口噪声白名单扩展（E47）
+
+**为什么有这一节**：E46 逐像素核验附带发现，`page-packages.png` 在同几何对照里的差异只有 **314 px**，bbox **x622–662 / y402–414**，3× 裁剪读出是**端口号文字变化**（如 `:59248` ↔ `:52753`），跨轮 e39↔e40（275 px）/ e40↔e42（290 px）/ e44↔e45（364 px）全部落在同一小块 ⇒ 属每轮动态端口号驱动的显示差异，当时未登记进 `KNOWN_NOISE`。E47 按 E43 时钟噪声白名单的既有口径把它补登记。
+
+**改动（`tools/e36-visual-audit.cjs`）**：
+- `KNOWN_NOISE` 新增 `'page-packages.png'`，原因写明「包页显示的本轮动态端口号随宿主端口分配变化（E46 逐像素定位到 x622–662 / y402–414 的端口文字，如 :59248 ↔ :52753），属环境驱动显示差异（每轮可能变）」。
+- Markdown 白名单命中汇总块与第八节诚实口径措辞改为「时间/环境驱动显示（如工作台时钟、动态端口号）」；`usage()` 新增「口径（E47 端口噪声白名单扩展）」段（保留 E43 段原文）。
+- 自测（`tools/e36-visual-audit-selftest.cjs`）新增第 16 组「E47 端口噪声白名单扩展」**+23 条**（基线 308 → **331**）：白名单两项 / 原因含端口与坐标 / `knownNoiseReason` / `compareDirs` 同几何两项都进 `diffKnownNoise` 而其余仍进 `diffContent` / 几何变化仍归 `diffGeometryChanged` 且不进噪声 / 完全相同归 `same` / `collectKnownNoiseHits` 计数 2 / Markdown 对照行与汇总块 / 诚实口径不写 `problems` 不改 `ok` / `usage` / 默认参考目录未改。
+
+**判据边界（沿用 E43，一个未松）**：
+- 仍然**只提示**：不写 `problems`、不改 `ok`、不改默认参考目录（E39 交互 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）。
+- 白名单只在**同几何**分桶里剥离：两侧尺寸都读出且不同 ⇒ 仍归 `diffGeometryChanged`，白名单不遮蔽几何漂移。
+- 白名单只按**文件名**匹配，不做像素级判定 ⇒ 若 `page-packages.png` 出现非端口类内容回归（布局塌陷 / 控件截断 / 乱码），机械对照仍会把它归 `diffKnownNoise`，仍需逐张肉眼过目。
+
+**既有真实目录离线复核（`C:\Temp\ecclaw-verify\e47\classification.json`）**：同几何 4 对（e39⇄e42 干净 / e39⇄e42 有数据 / e40⇄e42 有数据 / e41⇄e45 有数据）`page-packages.png` 全部从 `diffContent` 移入 `diffKnownNoise`；异几何对 e44⇄e45 干净组 `diffKnownNoise` 为空、`page-packages.png` 仍归 `diffGeometryChanged`；其余内容差异（`page-automation.png` / `page-desktop.png`）仍留 `diffContent` 待判。
+**附带观察（未改白名单）**：`page-desktop.png` 在全部同几何对照里都 diff（E48 已核验并登记，见 §十二）。
+- 运行期产物仍只写 `C:\Temp\ecclaw-verify\`。
+
+---
+
+## 十二、桌面首页时钟噪声扩展（E48）
+
+**为什么有这一节**：E47 附带观察指出 `page-desktop.png` 在全部同几何对照里都 diff 但未登记。E48 用 E46 的逐像素差分脚本（`C:\Temp\ecclaw-verify\e46\pixel-diff.cjs`）对 8 组同几何对做实，差异点 100% 落在三条固定带：**y282–314 问候语**（`晚上好` ↔ `上午好`）· **y402–425 时钟**（`22:05` ↔ `09:17`）· **y450–468 日期星期**（`12月25日 星期五` ↔ `12月26日 星期六`），bbox 最大 x137–292 / y282–468，整图除此区无红点 ⇒ 属时间驱动显示差异、每轮必变，按 E43 / E47 既有口径补登记进 `KNOWN_NOISE`。
+
+**逐像素实测（8 组同几何对，`C:\Temp\ecclaw-verify\e48\out\`）**：
+- 2522×1518 窗口：e39clean⇄e42clean diffPx **2,657**（0.0694%，3 带 1343·1017·297）· e39data⇄e42data **2,699**（3 带 1343·1059·297）· e40clean⇄e42clean **2,435**（3 带 1343·795·297）· e40data⇄e42data **2,140**（3 带 1343·500·297）· 同日的 e39data⇄e40data **559**（1 带，只时钟分钟段 y402–425）。
+- 2520×1577 窗口：e41clean⇄e45clean **2,429**（2 带 1467·962）· e41data⇄e45data **2,511**（2 带 1467·1044）· e44data⇄e45data **1,811**（2 带 1343·468）。
+- 肉眼读图（e39clean ⇄ e42clean 三张带裁剪 + diff-map）：只此三条带变化，无布局塌陷 / 控件偏移。
+
+**改动（`tools/e36-visual-audit.cjs`）**：
+- `KNOWN_NOISE` 新增 `'page-desktop.png'`，原因写明三条带坐标与示例值。
+- 诚实口径措辞改为「已知时间噪声白名单（E43 / E47 / E48）…（如工作台时钟、桌面首页时钟、动态端口号）」；`usage()` 新增「口径（E48 桌面首页时钟噪声白名单扩展）」段（E43 / E47 段原文保留）。
+- 自测（`tools/e36-visual-audit-selftest.cjs`）新增第 17 组「E48 桌面首页时钟噪声白名单扩展」**+23 条**（基线 331 → **354**）；E47 组「白名单恰好两项」期望同步放宽为三项（追加 `page-desktop.png`）。
+
+**真实目录离线复核（`C:\Temp\ecclaw-verify\e48\classification.json`）**：
+- 同几何 8 对（e39 / e40 / e42 交叉、e41 ⇄ e45）：`diffKnownNoise` 全部含 `page-desktop.png` 与 `page-packages.png`；`diffContent` 只剩 e39 / e40 有数据态 ⇄ e42 有数据态的 `page-automation.png`。
+- e44data ⇄ e45data 异几何：`diffKnownNoise` 2 张，`diffContent` 空；e44clean ⇄ e45clean 异几何：diff 14 全归 `diffGeometryChanged`，`diffKnownNoise` 空、`diffContent` 空。
+
+**判据边界（沿用 E43 / E47，一个未松）**：
+- 仍然**只提示**：不写 `problems`、不改 `ok`、不改默认参考目录（E39 交互 13 态 / 2522×1518 与 `e35-shots` / `e33-shots` 2520×1577）。
+- 白名单只在**同几何**分桶里剥离：两侧尺寸都读出且不同 ⇒ 仍归 `diffGeometryChanged`，白名单不遮蔽几何漂移。
+- 白名单只按**文件名**匹配，不做像素级判定 ⇒ 若 `page-desktop.png` 出现非时间类内容回归（布局塌陷 / 控件截断 / 乱码），机械对照仍会把它归 `diffKnownNoise`，仍需逐张肉眼过目。
+- 端到端 `--interaction` 本轮未重跑（纯白名单登记，离线真实目录复核已覆盖）；如需确认报告渲染，下一棒可选择性重跑。
+- 运行期产物仍只写 `C:\Temp\ecclaw-verify\`。
+
+---
+
+## 十三、端到端复跑验证（E49）
+
+**为什么有这一节**：E43 / E47 / E48 三次白名单扩展都只做了离线验证（自测夹具 + 既有真实截图目录离线复核），三项白名单从未在真实端到端报告里一起跑过。E49 用已安装的 `ecclaw.exe` 跑了一遍完整 `--interaction`，核对真实报告。
+
+- **运行**：`node tools/e36-visual-audit.cjs --exe "<已安装 ecclaw.exe>" --interaction --out C:\Temp\ecclaw-verify\e49-audit`，`2026-12-26T12:54:49Z → 13:00:19Z`（约 5 分 30 秒），退出码 0，产物 JSON 121,859 B / `.md` 14,668 B，51 张 PNG 全部 `2522×1357`。
+- **结果**：`ok: true` / `problems: []` / `error: ""`；内嵌门禁 out **99/0** · gui **219/0** · ecom **1574/0/3**；几何 `inner 1441×775 · screen 1463×823 · 工作区 1463×775 · dpr 1.75` ⇒ 期望/实测 PNG 2522×1357（`pngMatch: true`，`heightClamped: true`）；8 次探针 `consistent: true`、`switches: []`。
+- **`knownNoiseHit: true` / `knownNoiseHits: 2`**：
+  - `compareCleanVsData`：`diffKnownNoise` = [`page-desktop.png`, `page-packages.png`]（E48 新登记文件首次在真实报告命中）· `diffContent` 12 张；
+  - `compareInteractionCleanVsData`：`diffKnownNoise` = [`page-wb-menu.png`] · `diffContent` 6 张；
+  - 其余四条（含四条几何不一致对照）`knownNoise` 全 0，几何变化全归 `diffGeometryChanged`。
+- **Markdown 渲染**：对照行尾 `⏱ **已知时间噪声** 2 张（白名单：page-desktop.png · page-packages.png，不作内容回归）` / `1 张（…页面…）`；汇总块两条命中；第八节诚实口径列出三项（`page-wb-menu.png · page-packages.png · page-desktop.png`）并声明不写 `problems`、不改 `ok`。
+- **判据边界**：同 E43 / E47 / E48（只提示、不改 `ok`、不改默认参考目录、几何变化优先归 `diffGeometryChanged`）；端到端实跑不参与门禁计数；`diffContent` 12 + 6 张仍待人工判读。
+- 运行期产物仍只写 `C:\Temp\ecclaw-verify\`。
+
+---
+
+## 十四、已知噪声文案修订 + 底部状态条噪声登记（E51）
+
+**为什么有这一节**：E50 对 E49 的 51 张 PNG 逐张复验后，在像素层面证出两件事 ——（F1）白名单三页在 Markdown 里称「已知时间噪声」，但 `page-desktop` / `page-wb-menu` 约 90% 差异其实是底部状态条（`y1330..1349 × x259..526`，2,431 px：「模型 未设置 ↔ demo-chat-8b」「文件库 0 项 ↔ 2 项」），时钟只占 8.5% / 9.7%；`page-packages` 9 簇无时钟簇；（F2）仍归 `diffContent` 的 5 页（`page-chat` / `page-help` / `page-chat-side` / `page-help-search` / `page-settings-search`）唯一差异就是与白名单同 bbox 的状态条。E51 按推荐方案修文案 + 补登记。
+
+- **改动**：`tools/e36-visual-audit.cjs` —— 文案统一「已知噪声（时间 / 夹具状态）」/ 汇总块「已知噪声白名单命中」/ 诚实口径「已知噪声白名单（E43 / E47 / E48 / E51）」并写明底部状态条；`KNOWN_NOISE` 追加 5 页状态条噪声（原因含 E50 坐标与 2,431 px），键 3 → **8**；`usage()` 新增「口径（E51 已知噪声文案修订 + 状态条噪声登记）」段（E43 / E47 / E48 段标题原文保留）。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 18 组 **+26 条**（基线 354 → **380**）；第 13 / 16 / 17 组断言同步新文案与八项键（条数不变）。
+- **离线真实目录复核**（`C:\Temp\ecclaw-verify\e51\verify-classification.cjs` → `classification.json`）：`e49-clean_vs_e49-data` known 2 → **4**（+`page-chat.png` / `page-help.png`）、content 12 → 10；`e49-iclean_vs_e49-idata` known 1 → **4**（+`page-chat-side.png` / `page-help-search.png` / `page-settings-search.png`）、content 6 → 3；跨轮同几何 8 对与 E48 分类一致；异几何 4 对仍全归 `diffGeometryChanged`、known 0。
+- **判据边界（沿用 E43 / E47 / E48，一个未松）**：只提示、不写 `problems`、不改 `ok`、不改默认参考目录；几何变化仍优先归 `diffGeometryChanged`；白名单只按文件名匹配，非像素级判定，机器判据 ≠ 肉眼观感。
+- **未做**：端到端 `--interaction` 未重跑（新文案真实渲染待 E52 复跑确认）；F3 路径串噪声 / F4 状态条矩形未处理；未 commit / 未 push。
+
+
+---
+
+## 十五、端到端重跑验证 E51 新文案（E52）
+
+**为什么有这一节**：E51 改了 Markdown 文案（「已知噪声（时间 / 夹具状态）」）并把 `KNOWN_NOISE` 扩到八项，但只做了离线自测（380/0）与既有真实截图目录离线复核；新文案与八项白名单从未在真实端到端报告里渲染过。E52 用已安装的 `ecclaw.exe` 跑了一遍完整 `--interaction` 取证，核对真实报告。
+
+- **运行**：`node tools/e36-visual-audit.cjs --exe "<已安装 ecclaw.exe>" --interaction --out C:\Temp\ecclaw-verify\e52-audit`，`2026-12-26T13:53:50Z → 13:59:39Z`（约 5 分 49 秒），退出码 0；产物 JSON 124,064 B / `.md` 15,154 B，51 张 PNG 全部 `2522×1357`。
+- **结果**：`ok: true` / `problems: []` / `error: ""`；内嵌门禁 out **99/0/0** · gui **219/0/0** · ecom **1574/0/3**（`exitCode: 0`、`baselineMatch: true`）；几何 `inner 1441×775 · screen 1463×823 · 工作区 1463×775 · dpr 1.75` ⇒ 期望/实测 PNG 2522×1357（`pngMatch: true`，`heightClamped: true`）；8 探针、`geometrySwitchCount: 0`。
+- **`knownNoiseHit: true` / `knownNoiseHits: 2`**：
+  - `compareCleanVsData`（同几何）：same 0 · diff 14 · `diffKnownNoise` = [`page-chat.png`, `page-desktop.png`, `page-help.png`, `page-packages.png`]（**4 张**，E51 前为 2）· `diffContent` **10 张**（E51 前为 12）；
+  - `compareInteractionCleanVsData`（同几何）：same 1 · diff 7 · `diffKnownNoise` = [`page-chat-side.png`, `page-help-search.png`, `page-settings-search.png`, `page-wb-menu.png`]（**4 张**，E51 前为 1）· `diffContent` **3 张**（E51 前为 6）；
+  - 其余四条（均为几何不一致对照）diff 全归 `diffGeometryChanged`、known 0 / content 0。
+- **Markdown 渲染**：对照行尾 `⏱ **已知噪声（时间 / 夹具状态）** 4 张（白名单：…，不作内容回归）`（两条）；明细行 `⏱ 已知噪声（时间 / 夹具状态）（白名单，不作内容回归）`；汇总块 `⏱ **已知噪声白名单命中**（E43 / E47 / E48 / E51…）` 两条；第八节诚实口径列出八项并声明不写 `problems`、不改 `ok`；全文「已知时间噪声」出现 **0 次**。
+- **判据边界**：同 E43 / E47 / E48 / E51（只提示、不改 `ok`、不改默认参考目录、几何变化优先归 `diffGeometryChanged`）；端到端实跑不参与门禁计数；`diffContent` 10 + 3 张仍待人工判读。
+
+---
+
+## 十六、自动化编辑器路径串噪声登记（E55）
+
+**为什么有这一节**：E50 逐张复验时发现（F3）交互态 `page-automation-editor.png` / `page-automation-editor-invalid.png` 在干净⇄有数据对照里唯一差异是对话框「保存后会写到本地脚本目录」显示的用户数据目录路径串（`…clean-userdata\automation-scripts` ↔ `…data-userdata\automation-scripts`，3,096 px，bbox `y124..144 × x1228..1546`，E50 逐像素定位）。E55 按 E43 / E47 / E48 / E51 既有文件名白名单口径补登记。
+
+- **改动**：`tools/e36-visual-audit.cjs` —— `KNOWN_NOISE` 追加两页（原因含 E50 坐标与 3,096 px），键 8 → **10**；诚实口径前缀改「（E43 / E47 / E48 / E51 / E55）」并补「自动化编辑器用户数据目录路径串」示例；`usage()` 新增「口径（E55 自动化编辑器路径串噪声登记）」段（E43 / E47 / E48 / E51 段原文保留）；判据 / 文案模板 / 参考目录零改动。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 19 组 **+21 条**（380 → **401 / 0**）；第 16 / 17 / 18 组键期望 8 → 10，三组诚实口径逐字串同步为十项 + 路径串示例（第 18 组夹具仍 8 页，故 8 张计数断言不变）。
+- **离线真实目录复核**（`C:\Temp\ecclaw-verify\e55\verify.cjs` → `classification.json`）：`e52-iclean_vs_e52-idata` known 4 → **6**（+`page-automation-editor-invalid.png` / `page-automation-editor.png`）、content 3 → **1**（仅 `page-packages-probe.png`）；`e52-clean_vs_e52-data` known 4 / content 10 不变。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e55-audit\`）：`ok: true` / `knownNoiseHit: true` / `knownNoiseHits: 2`；`compareCleanVsData` known 4 / content 10；`compareInteractionCleanVsData` known 6 / content 1（仅 `page-packages-probe.png`）；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true`）；51 张 PNG 2522×1357。
+- **判据边界（沿用 E43 / E47 / E48 / E51，一个未松）**：只提示、不写 `problems`、不改 `ok`、不改默认参考目录；几何变化仍优先归 `diffGeometryChanged`；白名单只按文件名匹配，这两页若出现真实内容回归也会归 `diffKnownNoise`，仍需逐张肉眼过目。
+- **未做**：F4 状态条矩形；未 commit / 未 push。
+
+---
+
+## 十七、平台包探针页夹具数据差噪声登记（E56 · 追补节）
+
+> 本节为 E56 追补：E56 当轮更新了头部阶段列表与白名单计数（键 10 → 11），未落本节原文；完整内容见 [`ec-56-report.md`](./ec-56-report.md)。
+
+- **改动**：`tools/e36-visual-audit.cjs` —— `KNOWN_NOISE` 追加 `page-packages-probe.png`（夹具安装 2 个本地演示平台包 ⇒ 列表 6 → 8、卡片网格重排、探测提示「runtime 未导出平台包对象」、另含底部状态条；整页差异 274,354 px / 8.017% / 63 簇），键 10 → **11**；诚实口径前缀补 E56、示例补「平台包探针页夹具数据差」；`usage()` 新增 E56 段。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 20 组 22 条（401 → **423 / 0**）；`e35` **102 / 0**。
+- **端到端**（`C:\Temp\ecclaw-verify\e56-audit\`）：`ok: true` / `knownNoiseHit: true` / `knownNoiseHits: 2`；交互 known **7** / content **0**；干净 known 4 / content 10。
+- **边界**：整页登记（8.017%）为本白名单覆盖面最大一页 ⇒ 该页未来任何同几何变化仍会归 `diffKnownNoise`，仍需逐张肉眼过目；只提示、不写 `problems`、不改 `ok`、不改默认参考目录。
+
+---
+
+## 十八、状态条矩形可选判定口径（E57）
+
+> **E58 追补**：自 E58 起掩膜默认开启（`--no-status-bar-mask` 关闭），5 张纯状态条页已移出 `KNOWN_NOISE`、由掩膜接管；见 §十九。
+
+**为什么有这一节**：E50 §六 / §七 把底部状态条差异列为 F4 遗留——状态条 bbox 固定 `y1330–1349 × x259–526`（**2,431 px**），若某页**唯一**差异就在这里，按 E56 口径只能整页登记进 `KNOWN_NOISE`（按文件名一刀切）。E57 把 F4 做成**可选判定口径**：`--status-bar-mask`（**默认关闭**）。
+
+- **开关**：`node tools/e36-visual-audit.cjs --exe <安装件> --interaction --status-bar-mask --out C:\Temp\ecclaw-verify\e57-audit`。不带开关时行为与 E56 逐字一致。
+- **判定口径**：仅在**同几何 diff**页上用**纯 JS PNG 解码**（`node:zlib` 内置 + 反滤波 0–4，零新增依赖）按矩形 `y1330–1349 × x259–526`（闭区间，四角算内）掩膜统计；`diffPixels > 0 && outsidePixels === 0` ⇒ 记入新分桶 `diffStatusBarNoise`（从 `diffContent` 移出），报告只提示。
+- **优先顺序（零回归）**：几何变化 → `diffGeometryChanged`；同几何 → **白名单优先**（`diffKnownNoise`）；否则 → 开掩膜时解码判定；解码失败（非 8-bit RGB/RGBA 非隔行 / 截断 / 假 PNG 头）⇒ 记 `statusBarMask.skipped` 且仍留 `diffContent`，不抛异常、不静默算噪声。
+- **输出面**：报告 JSON 顶层 `statusBarMaskEnabled / statusBarMaskHit / statusBarMaskHits`，六条对照各加 `diffStatusBarNoise` 与 `statusBarMask{enabled,rect,scanned,details,skipped}`；Markdown 对照行尾 `▭ **状态条矩形噪声（E57 可选口径）** N 张`、明细行、汇总块 `▭ **状态条矩形噪声命中**（E57 可选口径 …）`、§八诚实口径新增一行；stdout 摘要同步。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21 组 **+45 条**（423 → **468 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e57\verify.cjs` → `verify-result.json`，断言 99 / 0）：
+  - 既有分桶零回归：E56 产物开 / 关掩膜逐项一致（干净 known 4 / content 10 / bar 0 / scanned 10；交互 known 7 / content 0 / bar 0 / scanned 0；其余四条几何变化对照 scanned 0）。
+  - 纯矩形掩膜独立分类（绕过白名单）：同几何 diff **21 张** → **5 张**差异全在矩形内（`page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，各恰 2,431 px、outside 0），其余 16 张均在矩形外另有时钟 / 端口 / 路径串 / 夹具数据差 ⇒ 零误判。
+  - 真实数据开掩膜（白名单优先）：因这 5 张已全在白名单 ⇒ `diffStatusBarNoise` 0、`scanned` 10（干净对照）/ 0（交互对照），既有分桶不变。
+- **价值**：口径本身在真实截图上有效（5 张纯状态条页 100% 识别、零误判）；当前数据下命中 0 是因白名单先行覆盖，未来新增的「非白名单、同几何、差异全在状态条矩形内」页会直接归 `diffStatusBarNoise` 提示，不必再往 `KNOWN_NOISE` 添键。
+- **判据边界（一个未松）**：只提示、不写 `problems`、不改 `ok`、不改默认参考目录；几何变化仍优先归 `diffGeometryChanged`；矩形坐标为闭区间，屏幕 / DPR 改变致状态条位移时需重核矩形；未跑 L1 全量 / 未跑真站套件 / 未出包；未 commit / 未 push。
+
+---
+
+## 十九、白名单瘦身 + 状态条矩形掩膜默认接管（E58）
+
+**为什么有这一节**：E57 把 F4 做成可选口径（`--status-bar-mask`，默认关闭）后，5 张纯状态条页仍在 `KNOWN_NOISE` 里 ⇒ 掩膜不参与（白名单优先）、命中 0，且白名单「按文件名一刀切整页」的代价对它们仍在。E58 按 E57 报告 §七.3 的裁决：把这 5 张移出白名单，掩膜改为默认开启。
+
+- **白名单瘦身（键 11 → 6）**：`KNOWN_NOISE` 删除 5 张纯状态条页（`page-chat.png` · `page-help.png` · `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`），现保留六项：`page-wb-menu.png` · `page-packages.png` · `page-desktop.png` · `page-automation-editor.png` · `page-automation-editor-invalid.png` · `page-packages-probe.png`（均仍含非状态条差异：时钟 / 动态端口 / 问候语 / 路径串 / 夹具数据差）。
+- **掩膜默认开启**：CLI 不带开关即开启（`--no-status-bar-mask` 关闭）；库层 `runVisualAudit` 亦默认开启（`o.statusBarMask === undefined ? true : Boolean(o.statusBarMask)`）；`--status-bar-mask` 保留为兼容写法（可省略）。
+- **分桶顺序不变**：几何变化 → 白名单 → 掩膜 → `diffContent`（白名单仍优先）；5 张移出白名单后在同几何 diff 中由掩膜判定，差异全在矩形 `y1330–1349 × x259–526`（闭区间，2,431 px）内 ⇒ 归 `diffStatusBarNoise`；矩形外有任一像素 ⇒ 仍留 `diffContent`（对这 5 页比整页白名单更严格）。
+- **输出面**：Markdown 对照行尾 `▭ **状态条矩形噪声（E57 口径，E58 起默认开启）** N 张`、明细行、汇总块 `▭ **状态条矩形噪声命中**（E57 口径，E58 起默认开启，`--no-status-bar-mask` 可关闭：…）`、§八诚实口径白名单行尾追加「E58 已将 5 张纯状态条页（…）移出白名单、改由状态条矩形掩膜接管」+ 掩膜行改「（E57 引入，E58 起默认开启，可用 `--no-status-bar-mask` 关闭）」；`usage()` 新增 E58 段。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 第 18 组按新事实整体重写、第 21 组夹具换成 `page-wb-menu.png` 并追加 21.8 真实 PNG 夹具（5 张已移交页关掩膜落 `diffContent` / 开掩膜进 `diffStatusBarNoise` / 白名单优先 / 矩形外仍留 `diffContent` / details 6 条各 2,431 px 全在内），自测 468 → **480 / 0**；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e58\verify.cjs` → `verify-result.json`，断言 **74 / 0**）：E58 实跑重算开 / 关掩膜（干净 开 known 2 / bar 2 / content 10 / scanned 12；关 known 2 / content 12 / bar 0；交互 开 known 4 / bar 3 / content 0 / scanned 3；关 known 4 / content 3 / bar 0）；E57 旧产物交叉（同截图对）：干净 known 4 → 2 + bar 2、content 10 不变；交互 known 7 → 4 + bar 3、content 0 不变；`diffStatusBarNoise` 全部 withinRect、outside 0；`diffKnownNoise` 全属现行 6 键。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e58-audit\`，不带 `--status-bar-mask`）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`（覆盖 5 张：干净 `page-chat.png` · `page-help.png`；交互 `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，各 2,431 px 全在矩形内）；干净 known 2 / bar 2 / content 10；交互 same 1 / known 4 / bar 3 / content 0；其余四条几何不一致对照全归 `diffGeometryChanged`（14 / 11 / 13 / 8）；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357。
+- **判据边界（一个未松）**：只提示、不写 `problems`、不改 `ok`、不改默认参考目录；解码失败仍记 skipped 留 `diffContent`；矩形闭区间，屏幕 / DPR 改变致状态条位移时需重核矩形；保留的 6 键仍是整页白名单；未跑 L1 全量 / 未跑真站套件 / 未出包；未 commit / 未 push。
+
+## 二十、`--no-status-bar-mask` 端到端实跑复核（E59）
+
+> 日期：2026-12-27 · 批次：E59 顺延批次 · 性质：**纯验证轮**（零工具改动 / 零自测断言改动 / 零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-59-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十一
+
+- **目标**：补齐 E58 新增关闭开关 `--no-status-bar-mask` 的界面实跑证据；E58 报告 §七.3 预测关掩膜后干净 known 2 / content 12 / bar 0、交互 known 4 / content 3 / bar 0、`statusBarMaskEnabled: false`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e59-audit\`，命令 `--interaction --no-status-bar-mask`；`2026-12-26T23:59:49.717Z → 2026-12-27T00:05:20.979Z` 约 5 分 31 秒，退出码 0）：`ok: true` / `problems: []` / `error: ""` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `statusBarMaskEnabled: false` / `statusBarMaskHit: false` / `statusBarMaskHits: []`；干净 known 2 / content 12 / bar 0（`diffContent` 新增 `page-chat.png` · `page-help.png`）；交互 same 1 / known 4 / content 3 / bar 0 / 仅对方有 7（`diffContent` 新增 `page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）；每条对照 `statusBarMask = {enabled:false, rect:{x0:259,x1:526,y0:1330,y1:1349}, scanned:0, details:[], skipped:[]}`，`diffStatusBarNoise` 全 0；其余四条几何不一致对照 14 / 11 / 13 / 8；内嵌门禁 out 99/0/0 · gui 219/0/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357。
+- **离线复核**（`C:\Temp\ecclaw-verify\e59\verify.cjs` 14,350 B / `C59BE4A3E8461D62` → `verify-result.json` 44,772 B / `667FEA6D3E1D7F28`，断言 **119 / 0**）：六条对照分桶自洽 + 指定期望；与 E58 同截图对交叉 —— 干净 known 2 一致、内容 12 = E58(content 10 ∪ bar 2)；交互 same 1 / known 4 一致、内容 3 = E58(content 0 ∪ bar 3)；新增进 content 的 5 页全属 E58 已移交页；对 e59 目录离线重算开掩膜复得 E58 分桶（干净 known 2 / bar 2 / content 10 / scanned 12；交互 known 4 / bar 3 / content 0 / scanned 3，各 withinRect / outside 0 / 2,431 px）；磁盘 Markdown == `renderMarkdown`（10,952 字符），掩膜命中文案 0 出现，诚实口径三句仍在。
+- **判据边界**：关掩膜时 5 张已移交页落 `diffContent` 属设计预期（白名单已不含它们，非 E56 逐字行为）；本轮只实跑关掩膜路径，默认开掩膜界面证据仍以 E58 为准；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十一、已知噪声白名单区域掩膜（E60）
+
+> 日期：2026-12-27 · 批次：E60 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-60-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十二
+
+- **为什么有这一节**：E58 把白名单瘦身到 6 键后，这 6 键仍是「按文件名整页白名单」——命中即整页归 `diffKnownNoise`，页面别处若有真实内容回归也会被掩盖。E60 逐像素复核 6 键差异足迹，把可定位的 5 键改为**区域掩膜**（不改变键集合）。
+- **区域声明（`KNOWN_NOISE_REGIONS`，含端点，坐标系 2522×1357）**：`page-wb-menu.png` / `page-desktop.png` = 问候语 y282–314 × x136–203 · 时钟 y402–425 × x137–215 · 日期星期 y450–468 × x137–292 · 底部状态条 y1330–1349 × x259–526；`page-packages.png` = 端口号文字 y400–415 × x611–663 · 左侧包列表行带 y256–812 × x124–308 · 滚动条 y720–832 × x2496–2523 · 底部状态条；`page-automation-editor.png` / `page-automation-editor-invalid.png` = 用户数据目录路径串 y120–146 × x1226–1548；`page-packages-probe.png` = `null`（保持整页白名单，整页重排 274,354 px）。
+- **判定口径**：仅在图像尺寸 == 声明几何 2522×1357 时做区域像素判定（先读 IHDR 头守卫，再纯 JS PNG 解码逐像素差分，零新增依赖）；差异像素全部落在区域并集内 ⇒ `diffKnownNoise`；任一像素落在区域外 ⇒ 落回 `diffContent` 并记 `knownNoiseRegionMask.escaped`（含 outsidePixels / outsideBbox）；尺寸不符或解码失败（无法像素验证）⇒ 退化为整页白名单并记 `fallback` / `skipped`（保持 E43–E59 旧行为，零回归）；分桶顺序不变：几何 → 白名单（区域掩膜）→ 状态条掩膜 → 内容。
+- **输出面**：`compareDirs` 每份对照新增 `knownNoiseRegionMask = {geometry, scanned, protected, details[], escaped[], skipped[], fallback[], wholePage[]}`；报告顶层新增 `knownNoiseRegionEscaped` / `knownNoiseRegionEscapes`；stdout 六个 compare 各加 `knownNoiseRegionEscaped` 计数 + 顶层清单；Markdown 对照行尾/明细行/汇总块新增「已知噪声区域掩膜（E60）」与「已知噪声区域掩膜逃逸（E60）」；§八诚实口径新增 E60 段；`usage()` 新增「口径（E60 已知噪声白名单区域掩膜）」。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增 21.9 组 36 条（480 → **516 / 0**）；`e35` **102 / 0**。
+- **离线复核**：E57–E59 三轮真实截图离线重扫 5 键全部 `withinRegions: true` / 区域外 0 px；过程中发现 `page-packages.png` 当前截图在 y794–806 × x130–168 有 215 px 逃逸 ⇒ 列表行带区域上界由 y788 放宽到 y812 后清零。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e60-audit\`，`2026-12-27T01:54:55.671Z → 2026-12-27T02:00:38.754Z` 约 5 分 43 秒，退出码 0）：`ok: true` / `problems: []` / `error: ""` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []`；干净态 known 2（page-desktop.png · page-packages.png，区域掩膜 2 张全 within、escaped 0）/ bar 2（page-chat.png · page-help.png）/ content 10；交互态 known 4（page-automation-editor-invalid.png · page-automation-editor.png · page-packages-probe.png 整页 · page-wb-menu.png，区域掩膜 3 张全 within）/ bar 3（page-chat-side.png · page-help-search.png · page-settings-search.png）/ content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357。
+- **判据边界**：`page-packages-probe.png` 仍整页白名单；区域坐标只在声明几何 2522×1357 下有效（屏幕 / DPR / 窗口几何变化 ⇒ 退化为整页白名单，需重核区域）；区域掩膜不能识别「变化恰落在允许区域内」的内容回归；`--no-status-bar-mask` 不影响 E60 区域掩膜；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十二、已知噪声区域跨几何自适应（E61）
+
+> 日期：2026-12-27 · 批次：E61 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-61-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十三
+
+- **为什么有这一节**：E60 区域坐标硬编码在参考几何 2522×1357；而真实历史截图几何不止一种（同一 DPR 1.75 下窗口被工作区夹住）：2522×1357（E60 / E59）、2522×1518（E42）、2520×1577（E41 / E45）。高几何下 E60 的 known 页会退化为整页白名单（`fallback`），区域掩膜形同虚设。
+- **锚点口径**：参考几何仍 2522×1357；新增几何家族 `KNOWN_NOISE_REGIONS_FAMILY = { minWidth: 2520, maxWidth: 2522, minHeight: 1355, maxHeight: 1577 }`；每区域带 `hx`（`'left'` / `'right'`）与 `vy`（`'top'` / `'bottom'`）——左 / 顶锚定保持原偏移，右锚定 `dx = 实际宽 − 2522`，底锚定 `dy = 实际高 − 1357`，下限夹 0、上限不夹，**参考几何下解析恒等**。滚动条改右锚定 + 垂直并集带 y720–1115（滚动位置随窗口高度漂移，非边缘锚定）；底部状态条底锚定；新增区域「演示平台包卡片行」x1221–2206 × y1446–1524（高几何 1518/1577 下才露出的数据态夹具两行带 y1448–1482 / y1501–1520，E60 在 1357 几何下看不到它）。
+- **判定口径（`classifyNoiseRegions(bufA, bufB, regions, geometry?)`）**：显式传 `geometry` ⇒ 保持 E60 精确语义（不解析锚点）；缺省 ⇒ 尺寸 == 参考几何原样使用（`geometryAdapted: false`）、家族内非参考几何 ⇒ `resolveNoiseRegions` 解析后判定（`geometryAdapted: true`）、家族外 ⇒ `{ ok: false, reason: 'declared-geometry-mismatch' }`（沿用 E60 退化：整页白名单 + `fallback`）。分桶顺序、只提示不改 `ok`、不写 `problems`、不改默认参考目录、`--no-status-bar-mask` 不影响区域掩膜、`page-packages-probe.png` 整页白名单均不变。
+- **输出面**：`knownNoiseRegionMask` 增 `family`（min/max）与 `adapted` 计数，details 每项增 `geometryAdapted`；`module.exports` 新增导出 `KNOWN_NOISE_REGIONS_FAMILY` / `isKnownNoiseFamilyGeometry` / `resolveNoiseRegion` / `resolveNoiseRegions`；Markdown §八诚实口径新增 E61 整行（E60 旧逐字串保留）；`usage()` 在 E60 与 E44 之间新增「口径（E61 已知噪声区域跨几何自适应）」段。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.10 组 **25 条**（516 → **541 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e61\verify.cjs` → `verify.json`）：对 e60 / e42 / e41 / e45 四轮真实截图 8 对目录重算（2522×1357 / 2522×1518 / 2520×1577 三种几何）：e60（参考几何）adapted 0，known 2 / 4、bar 2 / 3、content 10 / 0 与 E60 基线一致；e42 与 e41 / e45 全部 `geometryAdapted: true`、escaped 0 / fallback 0 / skipped 0，known 2 / 4、content 12 / 3；过程中发现 2520×1577 下 page-packages.png 第二条差异带 y1501–1520 × x1236–2104（2308 px，数据态夹具第二行演示包）⇒「演示平台包卡片行」y1 由 1484 扩到 1524 后清零。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e61-audit\`，命令 `--interaction`；`2026-12-27T02:31:27.367Z → 02:37:35.091Z` 约 6 分 08 秒，退出码 0）：`ok: true` / `problems: []` / `error: ""` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净态 known 2（page-desktop.png diff 2716 = 时钟 285 + 底部状态条 2431；page-packages.png diff 18297 = 端口号 437 + 列表行带 13967 + 滚动条 1462 + 状态条 2431）/ bar 2 / content 10（掩膜 scanned 2 / protected 2 / adapted 0 / escaped 0）；交互态 known 4（两张编辑器各 3096、page-packages-probe.png 整页、page-wb-menu.png diff 2657 = 时钟 226 + 状态条 2431）/ bar 3 / content 0（掩膜 scanned 3 / protected 4 / adapted 0 / escaped 0）；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（13363 字符）。当轮几何为参考几何 ⇒ `adapted: 0`，跨几何路径由离线复核与自测覆盖。
+- **判据边界**：家族外（宽 <2520 或 >2522、高 <1355 或 >1577，如 540×1360 / 2522×1578 / DPR 漂移）仍退化整页白名单并记 fallback；显式 geometry 保持精确语义；区域掩膜仍不能识别落在允许区域内的内容回归；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十三、状态条矩形掩膜跨几何自适应（E62）
+
+> 日期：2026-12-27 · 批次：E62 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-62-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十四
+
+- **为什么有这一节**：E61 让 `KNOWN_NOISE` 已知噪声区域跨几何自适应，但 E57 / E58 的底部状态条矩形掩膜（`STATUS_BAR_RECT = x259–526 × y1330–1349`）仍硬编码在参考几何 2522×1357；真实高几何（E42 2522×1518、E41 / E45 2520×1577）下纯状态条页的差异簇落在 y1491–1510 / y1550–1569，落在旧矩形之外 ⇒ 掩膜不命中，3 张纯状态条页（干净 `page-chat.png` / `page-help.png`，交互 `page-chat-side.png` / `page-help-search.png` / `page-settings-search.png`）掉进 `diffContent`（干净 content 12、交互 content 3，bar 0）。
+- **锚点口径**：`STATUS_BAR_RECT_ANCHOR = { hx: 'left', vy: 'bottom' }`；`resolveStatusBarRect(geometry, rect, refGeometry)` 把基础矩形映射到实际几何：`hx:'left'` ⇒ x 不平移，`vy:'bottom'` ⇒ `dy = 实际高 − 1357`（下限夹 0、上限不夹），参考几何恒等；几何家族与参考几何复用 E61 的 `KNOWN_NOISE_REGIONS_FAMILY = {minWidth:2520,maxWidth:2522,minHeight:1355,maxHeight:1577}` / `KNOWN_NOISE_REGIONS_GEOMETRY`（2522×1357）。故 1518 ⇒ y1491–1510、1577 ⇒ y1550–1569（x 恒为 259–526）。
+- **判定口径（`classifyStatusBarMask(bufA, bufB, rect, geometry)`）**：显式 `geometry` ⇒ 精确语义 + pngDimensions 守卫（缺 PNG 头 ⇒ `declared-geometry-mismatch` w0/h0；两图尺寸不等 ⇒ `geometry-mismatch`；与声明几何不等 ⇒ `declared-geometry-mismatch` 带实际宽高），不解析锚点；显式 `rect` ⇒ 精确矩形（E57 语义）；两者缺省（自动模式）⇒ 参考几何恒等（`geometryAdapted:false`）、家族内同几何非参考 ⇒ 解析后判定并记 `geometryAdapted:true`、尺寸不等 / 坏头 / 家族外 ⇒ 保持基础矩形（不 skipped、不退出）。只提示、不改 `ok`、不写 `problems`、不改默认参考目录、`--no-status-bar-mask` 语义不变。
+- **输出面**：`statusBarMask` 增 `geometry` / `family` / `adapted` 计数，details 每项增 `geometryAdapted` 与 `rect`（生效矩形），`statusBarMask.rect` 仍登记基础矩形；`module.exports` 新增导出 `STATUS_BAR_RECT_ANCHOR` / `resolveStatusBarRect`；Markdown 非 adapted 文案**逐字不变**，adapted 时由 `barRectText` 写 `差异全落在按几何锚定解析的底部状态条矩形内（E62：y…–… × x…–…），只提示`，汇总块 adapted 行追加 `（E62 锚定矩形 y…–… × x…–…）`；§八 诚实口径新增 E62 整行（与 E61 行并列），`usage()` 在 E61 与 E44 之间新增「口径（E62 状态条矩形掩膜跨几何自适应）」段。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.11 组 **25 条**（541 → **566 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e62\verify.cjs` → `verify.json`）：对 e60 / e42 / e41 / e45 四轮真实截图 8 对目录重算（2522×1357 / 2522×1518 / 2520×1577）：e60 `adapted 0`（known 2/4、bar 2/3、content 10/0，与 E61 基线逐项一致）；e42 / e41 / e45 `adapted` 干净 12/12、交互 3/3，`rect` y1491–1510 / y1550–1569 × x259–526，known 2/4、bar 2/3、content 10/0 —— 3 张纯状态条页全部归位 `diffStatusBarNoise`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e62-audit\`，命令 `--interaction`；`2026-12-27T03:10:54.670Z → 03:16:31.198Z` 约 5 分 37 秒，墙钟 11:10:54 → 11:16:47 共 353 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净态 known 2（`page-desktop.png` · `page-packages.png`）/ bar 2（`page-chat.png` · `page-help.png`，各 2431 px 全在矩形内）/ content 10，掩膜 `scanned 12` / `adapted 0`；交互态 known 4（`page-automation-editor-invalid.png` · `page-automation-editor.png` · `page-packages-probe.png` · `page-wb-menu.png`）/ bar 3（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`，各 2431 px）/ content 0，掩膜 `scanned 3` / `adapted 0`；`statusBarMask` 登记 `geometry {width:2522,height:1357}` / `family {minWidth:2520,maxWidth:2522,minHeight:1355,maxHeight:1577}` / `adapted 0`、details 2 + 3 项 `geometryAdapted: false`；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3，三者 `baselineMatch: true`；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（13872 字符）；当轮几何为参考几何 ⇒ `adapted 0`、未触发 E62 锚定文案；跑后无 ecclaw 残留进程、9415 无孤儿连接。
+- **判据边界**：家族外几何（宽 <2520 或 >2522、高 <1355 或 >1577，如 540×1360 / 2522×1578 / DPR 漂移）自动模式保持基础矩形；显式 geometry / rect 保持精确语义；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十四、状态条矩形掩膜退化可见性（E63）
+
+> 日期：2026-12-27 · 批次：E63 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-63-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十五
+
+- **为什么有这一节**：E62 让状态条矩形掩膜在已知几何家族（宽 2520–2522 × 高 1355–1577）内自适应；家族外（540×1360 旧合成夹具 / DPR 漂移 / 阈值外尺寸）自动模式仍按基础矩形判定，却**不留任何痕迹** —— 探针实测（`C:\Temp\ecclaw-verify\e63\probe.cjs`）5 个家族外几何全部 `geometryAdapted:false`、无 `fallback` 字段、Markdown 无提示，「参考几何无需适配」与「家族外掩膜其实不适用」在输出里无法区分。
+- **记账口径**：新增 `STATUS_BAR_FALLBACK_REASON = 'geometry-outside-family'`；自动模式（未传显式 `rect` 且未传显式 `geometry`）下两图同几何、非参考几何、且不在 `KNOWN_NOISE_REGIONS_FAMILY` 内 ⇒ 仍按基础矩形 `STATUS_BAR_RECT` 判定，`classifyStatusBarMask` 返回 `geometryAdapted:false` / `geometryFallback:true` / `geometryFallbackReason:'geometry-outside-family'`；**不** skipped、**不**退出；分桶与 `ok` 不变。
+- **输出面**：`statusBarMask` 增 `fallback: []`（每条 `{file,width,height,reason}`）；details 每项增 `geometryFallback: boolean`（沿用 `geometryAdapted` / `rect`）；`module.exports` 新增导出 `STATUS_BAR_FALLBACK_REASON`；Markdown 新增 `pushBarFallback`，`fallback` 非空时逐条追加 `  - ⚠ 状态条矩形掩膜未适配（E63：几何家族外，按基础矩形 y1330–1349 × x259–526 判定，只提示）：<file> <w>×<h> · …`（6 个对照处均接；`fallback` 为空时不输出，既有文案逐字不变）；§八 诚实口径新增 E63 整行，`usage()` 在 E62 与 E44 之间新增「口径（E63 状态条矩形掩膜退化可见性）」段。
+- **不触发的场景**：家族内同几何（`geometryAdapted:true`）、参考几何（恒等）、显式 `rect`（E57 精确矩形）、显式 `geometry`（精确守卫）、尺寸不等 / 坏头（既有 `geometry-mismatch` / 解码失败 skipped）。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.12 组 **20 条**（566 → **586 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e63\verify.cjs` → `verify.json`）：合成矩阵 10 几何 —— 5 个家族外（540×1360 · 2522×1354 · 2522×1578 · 2519×1357 · 2523×1357）`adapted=false` / `fallback=true` / `statusBarMask.fallback=1` / `bar=1` / Markdown 提示行 Y；家族内 2520×1355 · 2522×1518 · 2520×1577 与参考 2522×1357 `fallback=false`；8 对真实历史截图（e60 / e42 / e41 / e45）`fallback` 全 0，`adapted` 0/12（e60）与 12/12 · 3/3（e42 / e41 / e45），分桶与 E62 基线逐项一致。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e63-audit\`，命令 `--interaction`；`2026-12-27T03:33:56.394Z → 03:39:34.237Z` 约 5 分 38 秒，墙钟 11:33:56 → 11:39:50 共 355 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何 2522×1357（参考几何）⇒ `statusBarMask.adapted 0`、`fallback` 0、details `geometryFallback: false` ×12（干净）/ ×3（交互）；干净态 known 2 / bar 2（`page-chat.png` · `page-help.png`）/ content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（三者 `baselineMatch: true`）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14247 字符），无未适配提示行（fallback 0），§八 含 E63 整行；跑后无 ecclaw 残留进程、9415 无孤儿连接。
+- **判据边界**：家族外判定结果不变（仍基础矩形），只加可见性；显式 rect / 显式 geometry 不记 fallback；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十五、状态条矩形并入区域引擎（E64）
+
+> 日期：2026-12-27 · 批次：E64 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-64-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十六
+
+- **为什么有这一节**：E57 的状态条矩形掩膜（`STATUS_BAR_RECT` + `diffWithinRect` + `classifyStatusBarMask`）与 E60 / E61 的已知噪声区域掩膜（`KNOWN_NOISE_REGIONS` + `diffNoiseRegions` + `resolveNoiseRegions` + `classifyNoiseRegions`）两套并行至今：逐像素实现两份、几何解析两份、判定两份、开关两份（`--no-status-bar-mask` 可关、区域掩膜恒开）。E64 承接 E63 交接卡 §六 候选 4「把 `STATUS_BAR_RECT` / 状态条矩形并入区域集合」，评估三条路径并落「引擎层统一」。
+- **裁决（引擎层统一，保值重构）**：`diffWithinRect(imgA, imgB, rect)` 改为委托区域引擎 `diffNoiseRegions(imgA, imgB, [{ name: '状态条', x0, x1, y0, y1 }])`（单区域），并把 `coveredPixels → insidePixels`、`withinRegions → withinRect` 投影回原字段；新增 `resolveStatusBarRegion(geometry, rect, refGeometry)` 以区域对象形式（`{name, x0, x1, y0, y1, hx, vy}`，含 `STATUS_BAR_RECT_ANCHOR`）返回解析后的状态条矩形，`resolveStatusBarRect` 改为它的 `{x0,x1,y0,y1}` 投影。改码前 11 例探针（10 合成 + 真实 e60 `page-chat.png`）证明两引擎单区域逐字段全等（`allEqual=true`），字段与 `null` 语义逐字不变。
+- **不做的部分（判定级合并）**：不并入 `KNOWN_NOISE_REGIONS`、不改 `KNOWN_NOISE` 白名单、不新增「关闭区域掩膜」开关；`--no-status-bar-mask` 语义照旧、判定 `classifyStatusBarMask` / 分桶 / `ok` / Markdown 全部不变。理由见 `ec-64-report.md` §三（区域掩膜是对白名单的收紧而非可关噪声；合并会破坏 `KNOWN_NOISE` 长度断言与 known / bar 分桶语义）。
+- **输出面**：`module.exports` 新增导出 `resolveStatusBarRegion`；§八 诚实口径新增 E64 整行，`usage()` 在 E63 口径块与 E44 之间新增「口径（E64 状态条矩形并入区域引擎）」3 行 + 空行。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.13 组 **14 条**（586 → **600 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e64\verify64.cjs` → `verify.json`）：引擎等价 `engineEqual=true`（8 / 8，7 合成 + 1 真实）；`resolveStatusBarRegion` 区域对象 4 例（参考 / 缺参 1330–1349、2522×1518 → 1491–1510、2520×1577 → 1550–1569、自定义 `{1,2,10,20}`@2520×1577 → 230–240）与 `resolveStatusBarRect` 投影一致 `regionProjAll=true`；8 对真实历史截图（e60 / e42 / e41 / e45）`statusBarMask.adapted` 0/12 · 12/12 · 3/3、`fallback` 全 0、分桶 known 2/4、bar 2/3、content 10/0、区域 `fallback` / `escaped` 全 0，与 E63 基线逐项一致。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e64-audit\`，命令 `--interaction`；`2026-12-27T03:55:02.818Z → 2026-12-27T04:00:33.983Z` 约 5 分 31 秒，墙钟 2026-12-27 11:55:02 → 2026-12-27 12:00:50 共 348 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何 2522×1357（参考几何） ⇒ `statusBarMask.adapted 0`、`fallback` 0、details `geometryFallback: false` ×12（干净）/ ×3（交互）；干净态 known 2 / bar 2（`page-chat.png` · `page-help.png`）/ content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14722 字符），无未适配提示行（fallback 0），§八 含 E64 整行；跑后无 ecclaw 残留进程、9415 无孤儿连接。
+- **判据边界**：只统一引擎与几何解析，判定 / 开关 / 分桶 / Markdown 不变；判定级合并本轮不做；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十六、区域引擎共用方登记与关系图（E65）
+
+> 日期：2026-12-27 · 批次：E65 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-65-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十七
+
+- **为什么有这一节**：E64 把状态条矩形判定并入区域引擎后，两份掩膜共用同一套区域解析与逐像素差分；但共用关系只散落在报告与委托代码里 —— JSDoc 无共用方注记、没有可查登记表、usage 无关系说明，新增第三份掩膜时看不出该复用哪一层。E65（E64 交接卡 §六 候选 5）把共用关系登记化：注记 + 导出常量 + usage 关系图 + 自测断言。
+- **共用关系（机器可读：`REGION_ENGINE_CONSUMERS`，两层冻结，条目 `{consumer, mask, since}`）**：
+  - `resolveNoiseRegion`（锚点区域解析，E61）← `resolveNoiseRegions`（已知噪声区域掩膜，E60 / E61）· `resolveStatusBarRegion`（状态条矩形掩膜，E64）
+  - `diffNoiseRegions`（逐像素差分，E60）← `classifyNoiseRegions`（已知噪声区域掩膜，E61）· `diffWithinRect`（状态条矩形掩膜，E57；E64 起委托）
+- **关系图**：
+
+  ```text
+  KNOWN_NOISE_REGIONS ──resolveNoiseRegions────┐
+                                               ├─→ resolveNoiseRegion（锚点解析）
+  STATUS_BAR_RECT ────resolveStatusBarRegion───┘
+
+  KNOWN_NOISE_REGIONS ──classifyNoiseRegions───┐
+                                               ├─→ diffNoiseRegions（逐像素差分）
+  STATUS_BAR_RECT ────diffWithinRect（委托）───┘
+  ```
+
+- **不改的部分**：判定、开关、分桶、`ok`、输出字段、Markdown 既有文案全部不变；E65 只登记共用关系。
+- **输出面**：`module.exports` 新增导出 `REGION_ENGINE_CONSUMERS`；§八 诚实口径新增 E65 整行；`usage()` 在 E64 段与 E44 之间新增「口径（E65 区域引擎共用方）」3 行（口径 + 登记常量名 + 单行关系图）+ 空行。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.14 组 **14 条**（600 → **614 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e65\verify65.cjs` → `verify.json`）：引擎等价 `engineEqual=true`（8 / 8）；区域投影 `regionProjectionAll=true`（4 / 4）；8 对真实历史截图与 E64 verify 基线**逐项相等** `realSameAsE64=8`（`sbAdapted` 0/12 与 12/12 · 3/3、`fallback` 全 0、known 2/4、bar 2/3、content 10/0）；E65 登记 `registryShape=true` / `callsMatch=true`（调用点 2 · 2）/ `notesOk=true` / `usageOk=true` / `caveatOk=true` / `typosOk=true`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e65-audit\`，命令 `--interaction`；`2026-12-27T05:34:23.559Z → 2026-12-27T05:40:01.275Z` 约 5 分 38 秒，墙钟 2026-12-27 13:34:23 → 2026-12-27 13:40:17 共 354 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何 2522×1357（参考几何） ⇒ `statusBarMask.adapted 0`、`fallback` 0、details `geometryFallback: false` ×12（干净）/ ×3（交互）；干净态 known 2 / bar 2（`page-chat.png` · `page-help.png`）/ content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（14998 字符），无未适配提示行（fallback 0），§八 含 E65 整行；跑后无 ecclaw 残留进程、9415 无孤儿连接。
+- **订正**：E64 报告与 §二十五 把 `classifyNoiseRegions` 误写成 `classifyKnownNoiseRegionMask` 共 3 处，本轮已改为 `classifyNoiseRegions`（工具侧从未有该错名）。
+- **判据边界**：只登记共用关系，不改行为；「调用点数 == 登记数（2 · 2）」为静态源码计数断言，新增调用方未更新登记时 21.14 组转红；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十七、区域引擎调用点守卫（E66）
+
+> 日期：2026-12-27 · 批次：E66 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-66-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十八
+
+- **为什么有这一节**：E65 的 21.14 组只比「登记共用方数 == 调用点总数（2 · 2）」，不看调用点落在哪个函数 —— 新增第三个调用方同时又删掉旧调用时数量仍是 2 会漏检；且校验逻辑内嵌在自测里，不能对任意源码复用。E66（E65 交接卡 §六 候选 5）把这条守卫做成工具内可复用的纯函数。
+- **`auditRegionEngineCallers(src)`（E66 新增导出）**：静态扫描源码文本 —— 按顶格 `function name(` 切段（顶格非 `function` 行复位 `(top-level)`），对 `REGION_ENGINE_CONSUMERS` 的每个引擎找 `engine + '('` 的调用行（排除定义行与 `//` `*` `/*` 注释行），归属到所在顶层函数；返回 `{ ok, callers, unregistered, missing }`：未登记调用方进 `unregistered`（`{engine, fn, line}`）、登记了却无调用进 `missing`（`{engine, consumer}`），两者皆空才 `ok:true`。**不参与运行期判定**。
+- **输出面**：`module.exports` 新增导出 `auditRegionEngineCallers`；§八 诚实口径新增 E66 整行；`usage()` 在 E65 段与 E44 之间新增「口径（E66 区域引擎调用点守卫）」2 行 + 空行。
+- **不改的部分**：判定、开关、分桶、`ok`、输出字段、既有 Markdown 文案不变。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.15 组 **13 条**（614 → **627 / 0**，含真实源码 `ok=true` 与六个合成反例：未登记 `sneakyCaller` / 缺 `diffWithinRect` 调用 / 定义行 / 注释行 / 顶层调用 `(top-level)` / `null` 安全）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e66\verify66.cjs` → `verify.json`）：引擎等价 8 / 8；区域投影 4 / 4；8 对真实历史截图与 E65 verify **逐项相等** `realSameAsE65=8`；`hasFn=true`、`realOk=true`、`synthOk=true`（7 项子检查全 true）、`usageOk=true`、`caveatOk=true`、`exportOk=true`；真实 `callers = {"resolveNoiseRegion":["resolveNoiseRegions","resolveStatusBarRegion"],"diffNoiseRegions":["diffWithinRect","classifyNoiseRegions"]}`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e66-audit\`，命令 `--interaction`；`2026-12-27T05:45:31.067Z → 2026-12-27T05:51:12.474Z` 约 5 分 41 秒，墙钟 2026-12-27 13:45:30 → 2026-12-27 13:51:28 共 358 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何 2522×1357（参考几何） ⇒ `statusBarMask.adapted 0`、`fallback` 0、details `geometryFallback: false` ×12（干净）/ ×3（交互）；干净态 known 2 / bar 2（`page-chat.png` · `page-help.png`）/ content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（15254 字符），无未适配提示行（fallback 0），§八 含 E66 整行；跑后无 ecclaw 残留进程、9415 无孤儿连接。
+- **判据边界**：文本启发式（顶格 `function name(` 切段、顶格行复位、嵌套函数归最外层）；不解析对象方法 / 箭头函数 / 模板字符串内的假调用；`missing` 只核「登记名有调用归属」不核参数形态；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十八、调用点守卫语义升级（E67）
+
+> 日期：2026-12-27 · 批次：E67 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：`ec-67-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §八十九
+
+- **为什么有这一节**：E66 的 `auditRegionEngineCallers` 只按顶格 `function name(` 切段，会把注释 / 字符串 / 模板字面量里的文本当成调用（顶层误报），又漏掉对象方法、命名箭头函数、对象属性函数里真正的调用（漏检）；也不看实参形态。E67（E66 交接卡 §六 候选 5）把守卫从「行级文本扫描」升级为「屏蔽字面量 + 作用域树归属 + 参数形态校验」。
+- **屏蔽层 `maskJsForAudit(src)`**：把 `//` 行注释、`/* */` 块注释、单 / 双引号字符串、模板字面量、正则字面量的内容替换为等长空格，**字符偏移不变** ⇒ 行号与位置照旧可指认；模板字面量整体屏蔽（`${}` 内插值不扫描）。
+- **作用域树 `collectCallScopes(src)`**：按括号配对找命名作用域 —— `function` 声明、`const/let/var` 命名箭头函数（块体与表达式体）、对象方法简写、对象属性函数 `name: function(...)`；未命名箭头（如 `.map((r) => …)` 回调）归外层命名作用域；调用归属最内层命名作用域，否则 `(top-level)`。
+- **参数形态校验 `REGION_ENGINE_CALL_SHAPES`（新导出冻结常量）**：`resolveNoiseRegion` 允许 1–3 个实参、区域参数为第 1 参；`diffNoiseRegions` 恰 3 个实参、区域参数为第 3 参；实参个数不符记 `too-few-args` / `too-many-args`，区域参数为字面量 `null` / `undefined` 记 `null-region-arg` / `undefined-region-arg`；多行调用与嵌套 `{…}` / `[…]` 实参按括号深度切分。输出在 E66 字段（`ok/callers/unregistered/missing`）之外新增 `badCalls`；`ok = unregistered 空 ∧ missing 空 ∧ badCalls 空`。**不参与运行期判定**。
+- **输出面**：`module.exports` 新增导出 `REGION_ENGINE_CALL_SHAPES`（导出 61 → **62**）；§八 诚实口径新增 E67 整行（E66 整行保留）；`usage()` 在 E66 段与 E44 之间新增「口径（E67 调用点守卫语义升级）」2 行 + 空行。
+- **不改的部分**：判定、开关、分桶、`ok`、既有输出字段语义、E66 既有 Markdown 文案全部保留。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.16 组 **18 条**（627 → **645 / 0**：shape 表冻结与取值、真实源码 `ok=true`、基线合成、命名箭头块体 → `inner`、未命名箭头回调归外层、顶层表达式体箭头 → `sneakyExpr`、对象方法 → `sneaky`、属性函数 → `sneakyFn`、字符串 / 模板屏蔽、花括号配对（`sneakyOuter` + `(top-level)`）、`too-few-args`、`null-region-arg`、`too-many-args`、`undefined-region-arg`、多行嵌套实参 ok、usage 顺序 E66 < E67 < E44、§八 E67 整行）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e67\verify67.cjs` 17117 B / `7AB5098EC5333063` → `verify.json` 14158 B / `A5C7F951CE7C4C0F`）：引擎等价 8 / 8（真实 `e60` 2431 / 2431 / 0 `true`）；区域投影 4 / 4；8 对真实历史截图与 E66 verify **逐项相等** `realSameAsE66=8`（`e60` 2522×1357、`e42` 2522×1518、`e41`/`e45` 2520×1577；`sbAdapted` 12/12 · 3/3；known 2/4 · bar 2/3 · content 10/0）；`e67.checksCount=26`、`allOk=true`（E66 回归 7 项 + E67 19 项全 true）；真实 `callers` 与 E66 一致、`realBadCalls=[]`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e67-audit\`，命令 `--interaction`；`2026-12-27T07:59:11.618Z → 2026-12-27T08:05:12.679Z`（JSON 内 361 秒），墙钟 2026-12-27 15:59:11 → 16:05:29 共 378 秒，退出码 0）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522×1357 ⇒ `statusBarMask.adapted 0`、`fallback` 0；干净态 known 2（`page-desktop.png` · `page-packages.png`）/ bar 2（`page-chat.png` · `page-help.png`）/ content 10；交互态 known 4（`page-automation-editor-invalid.png` · `page-automation-editor.png` · `page-packages-probe.png` · `page-wb-menu.png`）/ bar 3（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）/ content 0；内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch: true` ×3）；51 张 PNG 2522×1357；磁盘 Markdown == `renderMarkdown(report)`（15634 字符）、无未适配提示行、§八 含 E66 与 E67 两整行；跑后 ecclaw 进程 0、9415 连接 0。
+- **判据边界**：仍是文本启发式 —— 正则字面量检测为启发式、箭头表达式体以行尾 / 顶层 `;` `,` `)` 截断、模板字面量整体屏蔽（`${}` 内插值不扫描）、`name: function(...)` 检测启发式、参数形态只查实参个数与区域参数是否为字面量 `null` / `undefined`（不查数组 / 对象等字面量，不解析真实 AST）；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 二十九、区域参数形态分类校验（E68）
+
+> 日期：2026-12-27 · 批次：E68 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-68-report.md · 登记：docs/relay/c46-gate-baseline.md §九十
+
+- **为什么有这一节**：E67 的 `auditRegionEngineCallers` 对 `badCalls` 只查实参个数与区域参数是否字面量 `null` / `undefined`；改码前探针坐实 9 个漏检 —— `resolveNoiseRegion` 收数组 / 字符串 / 数字 / 布尔 / 模板 / 正则（6 例）与 `diffNoiseRegions` 收对象 / 字符串 / 数字（3 例）均 `ok=true`、`badCalls=0`。E68 补上「区域参数的字面量形态分类」。
+- **新常量与分类器**：新增冻结常量 `REGION_ENGINE_ARG_FORMS`（外层 / 两条目 / `forbiddenForms` 数组均 `Object.freeze`）—— `resolveNoiseRegion: { regionKind:'object', forbiddenForms:['array','string','number','boolean','template','regex'] }`、`diffNoiseRegions: { regionKind:'array', forbiddenForms:['object','string','number','boolean','template','regex'] }`；新增 `splitCallArgSpansForAudit(text)`（返回实参 `{start,end}` 偏移区间）与 `classifyRegionArgForm(rawSrc,start,end)`（先剥前导行注释与块注释以及首尾空白，按首字符 / 关键字返回 missing · null · undefined · boolean · string · template · regex · array · object · number · identifier · call · member · other）。分类基于**原始源码偏移**（masked 代码等长对齐，字符串 / 模板 / 正则形态须回看 raw）。
+- **输出面**：`badCalls` 新增 reason `region-arg-<形态>`；`null` / `undefined` 不在 `forbiddenForms`（仍归 E67 专属 `null-region-arg` / `undefined-region-arg`，不重复记账）；`ok` 公式不变；`module.exports` 新增导出 `REGION_ENGINE_ARG_FORMS`（导出 62 → **63**）；§八 诚实口径新增 E68 整行；`usage()` 在 E67 段与 E44 段之间新增「口径（E68 区域参数形态分类）」2 行 + 空行。
+- **不改的部分**：判定、开关、分桶、`ok`、既有字段语义、E67 既有 `badCalls` reason 与文案、`REGION_ENGINE_CALL_SHAPES` 取值（21.16 组断言零改动）全部保留。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.17 组 **23 条**（645 → **668 / 0**：forms 两层冻结与取值、两条 forbiddenForms 排序串、null / undefined 不在禁用列表、真实源码 ok、resolve 六型与 diff 三型 → `region-arg-<形态>`、合法形态不误报、多行成员访问不误报、null / undefined 仍归 E67 单一 reason、`'null'` 判 string、字符串内逗号不误切、usage 顺序 E66 < E67 < E68 < E44、§八 E68 整行含 `REGION_ENGINE_ARG_FORMS`）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e68\verify68.cjs` 22839 B / `9F313A92A6AF4D35` → `verify.json` 24245 B / `88A460366FB25131`）：51 / 51 全 true（E67 旧项原样回归 + E68 新检查）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E67 verify **逐项相等** `realSameAsE67=8`、真实 `realBadCalls=[]`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e68-audit\`，命令 `--interaction`；`2026-12-27T08:32:03.806Z → 2026-12-27T08:37:44.387Z` 约 5 分 41 秒（JSON 内 341 秒；进程墙钟 `2026-12-27T16:32:03.6844050+08:00 → 2026-12-27T16:38:00.5154566+08:00`，356.9 秒），退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522x1357×51 ⇒ 干净态 known 2（page-desktop.png · page-packages.png）/ bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99 / 0 · gui 219 / 0 · ecom 1574 / 0 / WARN 3；51 张 PNG 2522x1357×51；磁盘 Markdown == `renderMarkdown(report)`（16213 字符），§八 含 E66 · E67 · E68 三整行（true / true / true）；跑后未另查进程 / 端口残留。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 分类器按首个有效字符 / 关键字判别：模板按首字符反引号（以表达式拼接的实参归 other / string）、`+` / `-` / 数字开头归 number、标识符后跟 `(` 判 call、跟 `.` / `[` / `?` 判 member（多行成员访问不误报）、对象 / 数组只看首字符、`function` / `class` / `async function` 归 other；只检查区域参数所在实参，不检查其他位置实参；`null` / `undefined` 保持 E67 专属；不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十、模板插值内调用扫描（E69）
+
+> 日期：2026-12-27 · 批次：E69 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-69-report.md · 登记：docs/relay/c46-gate-baseline.md §九十一
+
+- **为什么有这一节**：E67 的 `maskJsForAudit` 处理模板字面量时从反引号扫到下一个反引号、整段涂空，不解析 `\${…}` 插值 —— 藏在模板插值里的区域引擎调用对 `auditRegionEngineCallers` 完全不可见（未登记调用 / 参数个数违规 / 形态违规全漏；已登记函数唯一调用点在插值里还会误报 `missing`）。改码前探针 `probe69.cjs` 坐实 3 个漏检（A / B / C `ok=true`）+ 1 个误报（H `missing`）。
+- **递归屏蔽器**：`maskJsForAudit` 改为 `scanCode` / `scanTemplate` 递归（辅助 `skipLineComment` / `skipBlockComment` / `skipString` / `skipRegexOrSlash` 内部不导出）—— 模板文本与定界符（反引号 / `\${` / `}`）涂空；`\${…}` 插值表达式内代码保持可见（花括号深度配对 `braceDepth`，配对的 `}` 涂空），其中注释 / 字符串 / 嵌套模板 / 正则仍递归屏蔽；转义 `\${` 跳过两字符不算插值；无插值模板整段涂空（同旧行为）；嵌套模板递归处理；正则 vs 除法沿用「前一个非空白字符 + `kwBeforeRegex` 关键字」启发式。
+- **输出面**：`auditRegionEngineCallers` 判定逻辑零改动（未登记 ⇒ `unregistered`、少 / 多参 ⇒ `too-few-args` / `too-many-args`、形态违规 ⇒ `region-arg-<形态>`、登记却无调用 ⇒ `missing`；`ok` 公式不变）；导出数仍 **63**；§八 诚实口径在 E68 整行之后（E44 行之前）新增 E69 整行；`usage()` 在 E68 段与 E44 段之间新增「口径（E69 模板插值内调用扫描）」2 行 + 空行；JSDoc 追加 E69 说明。
+- **不改的部分**：判定、开关、分桶、`ok`、既有字段语义、`REGION_ENGINE_CALL_SHAPES` / `REGION_ENGINE_ARG_FORMS` 取值、E66–E68 全部 reason 与文案保留（21.15–21.17 组断言零改动）。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.18 组 **16 条**（668 → **684 / 0**：插值内未登记 / 少参 / 形态违规 / 嵌套模板 / 块体花括号 / 唯一调用不再 missing / 无插值模板与转义 `\${` 与插值内注释字符串与嵌套模板文本仍屏蔽 / 插值内嵌套花括号合法调用不误报 / 正则反引号不受影响 / 真实源码 ok 且调用方四个 / usage 顺序 E68 < E69 < E44 / §八 E69 整行 / 导出数 63）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e69\verify69.cjs` 26706 B / 0009711B5C5B7042 → `verify.json` 29630 B / A019B4F6596BE7CB）：63 / 63 全 true（E66 / E67 / E68 旧项原样回归 + E69 新检查 12 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E68 verify **逐项相等** `realSameAsE68=8`、真实 `realBadCalls=[]`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e69-audit\`，命令 `--interaction`；`2026-12-27T08:48:58.557Z → 2026-12-27T08:54:46.512Z` 约 5 分 48 秒（JSON 内 348 秒；进程墙钟 `2026-12-27T16:48:58.4342135+08:00 → 2026-12-27T16:55:01.7290277+08:00`，363.3 秒），退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522x1357×51 ⇒ 干净态 known 2（page-desktop.png · page-packages.png）/ bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99 / 0 · gui 219 / 0 · ecom 1574 / 0 / WARN 3；51 张 PNG 2522x1357×51；磁盘 Markdown == `renderMarkdown(report)`（16494 字符），§八 含 E66 · E67 · E68 · E69 四整行（true / true / true / true）；跑后未另查进程 / 端口残留。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 模板插值内表达式按代码扫描（注释 / 字符串 / 嵌套模板 / 正则被屏蔽，标点与标识符保留）；正则 vs 除法仍是 prev 字符 + 关键字启发式；标签模板不特殊处理；跨实参位置形态与复杂表达式形态（条件表达式 / `void 0` / 函数返回值）仍不判；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十一、跨实参位置形态与 void 校验（E70）
+
+> 日期：2026-12-27 · 批次：E70 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-70-report.md · 登记：docs/relay/c46-gate-baseline.md §九十二
+
+- **为什么有这一节**：E68 的形态校验只看区域参数。`resolveNoiseRegion` 的 geometry（第 2 参）/ refGeometry（第 3 参）传字符串 / 数字 / 布尔 / 数组 / 模板 / 正则时，运行期经 `geometry || 默认` 后 `g.width` 为 `undefined` ⇒ 坐标算 `NaN` 静默失效，但静态守卫放行；区域参数传 unary `void` 表达式（`void 0` 等，恒 undefined）被判 identifier 绕过禁用表。改码前探针 `probe70-pre.cjs` 坐实 10 个漏检。
+- **分类器与内部冻结表**：`classifyRegionArgForm` 标识符分支新增 `id === 'void'` ⇒ `void`（void 0 / void(0) / void someVar / 注释后 void 0；`voidx` 不误判）；新增内部冻结常量 `REGION_ENGINE_ARG_CHECKS`（不导出）：`resolveNoiseRegion` 两条 —— `{ index:1, name:'geometry', forbiddenForms:['array','string','number','boolean','template','regex'] }` 与 `{ index:2, name:'refGeometry', ... }`（外层 / 条目 / forbiddenForms 数组均冻结）。
+- **输出面**：区域参数 `form === 'void'` ⇒ `badCalls` `{reason:'region-arg-void'}`；geometry / refGeometry 命中禁列 ⇒ reason `arg-2-<形态>` / `arg-3-<形态>`；`null` / `undefined` 允许（运行期 `||` 回退默认）；只在实参存在且参数个数校验通过时检查；`ok` 公式不变；导出仍 **63**；§八 新增 E70 整行；`usage()` 在 E69 段与 E44 段之间新增「口径（E70 跨实参位置形态与 void 校验）」2 行 + 空行；JSDoc 追加 E70 说明。
+- **不改的部分**：`REGION_ENGINE_CALL_SHAPES` / `REGION_ENGINE_ARG_FORMS` 取值、E66–E68 全部 reason 与文案、`diffNoiseRegions` 的 img 位置（本轮不纳入）保留（21.15–21.17 组断言零改动）；21.19 组新增 25 条。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.19 组 **25 条**（684 → **709 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\\Temp\\ecclaw-verify\\e70\\verify70.cjs` 30321 B / 8D68003C21A9EC75 → `verify.json` 39734 B / B2DDA8282EA07F87）：83 / 83 全 true（E66–E69 旧项原样回归 + E70 新检查 20 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E69 verify **逐项相等** `realSameAsE69=8`、真实 `realBadCalls=[]`。
+- **端到端实跑**（`C:\\Temp\\ecclaw-verify\\e70-audit\\`，命令 `--interaction`；`2026-12-27T09:03:51.087Z → 2026-12-27T09:09:31.173Z` 约 5 分 40 秒（JSON 内 340 秒；进程墙钟 `2026-12-27T17:03:50.9751516+08:00 → 2026-12-27T17:09:47.2787347+08:00`，356.3 秒），退出码 0）：`ok: true` / `problems: []` / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；几何 2522x1357×51 ⇒ 干净态 known 2（page-desktop.png · page-packages.png）/ bar 2 / content 10；交互态 known 4 / bar 3 / content 0；内嵌门禁 out 99 / 0 · gui 219 / 0 · ecom 1574 / 0 / WARN 3；51 张 PNG 2522x1357×51；磁盘 Markdown == `renderMarkdown(report)`（16984 字符），§八 含 E66 · E67 · E68 · E69 · E70 五整行（true / true / true / true / true）；跑后未另查进程 / 端口残留。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— void 只按关键字开头识别；geometry / refGeometry 只查字面量形态（identifier / call / member / object 不判）；geometry 位置传 ``void 0` 也允许（falsy 回退默认），只有区域参数的 void 记 `region-arg-void`；`diffNoiseRegions` 的 img 位置未纳入（运行期早返回 null + 保 21.17 `commaInStr` 断言）；条件表达式 / 函数返回值 / 标签模板仍不判；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十二、diffNoiseRegions 图像实参形态校验（E71）
+
+> 日期：2026-12-27 · 批次：E71 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-71-report.md · 登记：docs/relay/c46-gate-baseline.md §九十三
+
+- **为什么有这一节**：E70 的 `REGION_ENGINE_ARG_CHECKS` 只查 `resolveNoiseRegion` 的 geometry / refGeometry。`diffNoiseRegions` 的 imgA（第 1 参）/ imgB（第 2 参）传字面量时静态守卫放行；运行期 `!imgA || !imgB || imgA.width !== imgB.width || ...` 对非对象字面量直接 `return null` ⇒ 差分静默失效。改码前探针 `probe71-pre.cjs` 坐实 14 个漏检（A–M 与 T）。
+- **内部冻结表续增**：`REGION_ENGINE_ARG_CHECKS` 增 `diffNoiseRegions` 两条 —— `{ index: 0, name: 'imgA', forbiddenForms: ['array', 'object', 'number', 'boolean', 'template', 'regex'] }` 与 `{ index: 1, name: 'imgB', ... }`（外层 / 条目 / forbiddenForms 数组均冻结）。
+- **输出面**：命中禁列 ⇒ `badCalls` reason `arg-1-<形态>` / `arg-2-<形态>`；`null` / `undefined` / `void 0` 允许（早返回 null）；标识符 / 成员 / 调用 / 对象变量不判；`string` 特意不列禁（保 E68 21.17 `commaInStr` 既有断言 `ok=true`、既有断言零改动口径）；`ok` 公式不变；导出仍 **63**；§八 新增 E71 整行；`usage()` 在 E70 段与 E44 段之间新增「口径（E71 diffNoiseRegions 图像实参形态校验）」2 行 + 空行；JSDoc 追加 E71 说明。
+- **不改的部分**：`REGION_ENGINE_CALL_SHAPES` / `REGION_ENGINE_ARG_FORMS` 取值、E66–E70 全部 reason 与文案、`resolveNoiseRegion` 的几何 / 区域参数检查全部保留（21.15–21.19 组断言零改动）；21.20 组新增 26 条。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.20 组 **26 条**（709 → **735 / 0**）；`e35` **102 / 0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e71\verify71.cjs` 33790 B / D948C3F2D049CB37 → `verify.json` 49430 B / 6153D9C9C0742624）：102 / 102 全 true（E66–E70 旧项 83 原样回归 + E71 新检查 19 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E70 verify **逐项相等** `realSameAsE70=8`、真实 `realBadCalls=[]`。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e71-audit\`，命令 `--interaction`；`2026-12-27T18:33:28.6372440+08:00 → 2026-12-27T18:40:04.2651377+08:00` 约 6 分 36 秒（395.6 秒），退出码 0）：顶层：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: 0` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何：51 张 2522x1357（参考几何）⇒ 自动模式恒等：`statusBarMask.adapted 0`、`fallback 0`；干净态（vs 有数据态）：known 2（page-desktop.png · page-packages.png）/ bar 2（page-chat.png · page-help.png）/ content 10；状态条掩膜 `scanned 12` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 2` / `adapted 0` / `protected 2` / `fallback 0` / `escaped 0`；交互态（vs 有数据态）：known 4（page-automation-editor-invalid.png · page-automation-editor.png · page-packages-probe.png · page-wb-menu.png）/ bar 3（page-chat-side.png · page-help-search.png · page-settings-search.png）/ content 0；状态条掩膜 `scanned 3` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 3` / `adapted 0` / `protected 4` / `fallback 0` / `escaped 0`；内嵌门禁：out 99 / 0（baselineMatch true） · gui 219 / 0（baselineMatch true） · ecom 1574 / 0 / WARN 3（baselineMatch true）；产物：磁盘 Markdown == `renderMarkdown(report)`（17347 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 整行（true / true / true / true / true / true）；`e36-visual-audit.json` 143159 B / 204E1514428C55B7、`e36-visual-audit.md` 27158 B / DCB493D7515A64BC、`e2e-stdout.txt` 18303 B / 687B4B29F0ADAF65、`e2e-meta.txt` 86 B / 077EBC895A58F8E8。跑后未另查进程 / 端口残留。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— imgA / imgB 只查字面量形态；`string` 在 imgA / imgB 位置仍放行（被 21.17 断言固定）；`null` / `undefined` / `void 0` 允许（早返回 null）；条件表达式 / 函数返回值 / 标签模板仍不判；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十三、真 AST 化评估与条件（三元）表达式实参形态校验（E72）
+
+> 日期：2026-12-27 · 批次：E72 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-72-report.md · 登记：docs/relay/c46-gate-baseline.md §九十四
+
+- **为什么有这一节**：E71 交接卡 §六 候选 6 为「真 AST 化评估（设计题）」，且 E71 报告列明「条件表达式 / 函数返回值 / 标签模板不判」。本轮评估是否引入真 AST 解析器，并按结论落地零依赖条件表达式形态校验。
+- **评估结论（不引入解析器）**：`package.json` 无 parser 直接依赖；`node_modules/.pnpm/acorn@8.18.0`（dist/acorn.js 245232 B、acorn.mjs 233301 B、MIT，13 文件 558.2 KB）与 `@babel/parser@7.29.12` / `@babel/parser@8.0.6` 仅在 pnpm 存储可达；加依赖或拷贝源码入仓均违背零新增 npm 依赖红线；且函数返回值 / 标签模板 / 运行期值在静态 AST 下同样不可判定。可零依赖补齐的是顶层条件（三元）表达式。
+- **工具变化**：新增内部助手 `trimArgRangeForAudit` / `stripLeadingWsCommentsForAudit` / `findTopLevelTernaryForAudit` / `conditionalBranchesAllInvalidForAudit`；`classifyRegionArgForm` 先识别顶层三元 ⇒ `conditional`，关键字字面量后跟操作符（`null ?? x` / `true && x` / `false || x`）归 `identifier` 不再误报，`?.` 才算 member；`auditRegionEngineCallers` 仅当所有分支均不可用才记 `badCalls` reason `region-arg-conditional` / `arg-<N>-conditional`（混入合法分支放行；区域参数分支含 `null` / `undefined` / `void` 不可用，其余实参分支含该位置禁列字面量不可用；imgA / imgB 的 `string` 仍不列禁）。
+- **输出面**：导出仍 **63**；§八 新增 E72 整行；`usage()` 在 E71 段与 E44 段之间新增「口径（E72 条件表达式实参形态校验）」2 行 + 空行；JSDoc 追加 E72 说明；既有 E66–E71 reason 与文案零改动。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 新增第 21.21 组 **35 条**（735 → **770 FAIL=0**）；`e35` **102 FAIL=0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e72\verify72.cjs` 40194 B / 9CA9717EB646F739 → `verify.json` 64360 B / DDAF38DFC7F10F53）：134 / 134 全 true（E66–E71 旧项 102 原样回归 + E72 新检查 32 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E71 verify **逐项相等** `realSameAsE71=8`、真实 `realBadCalls=[]`。
+- **探针对照**（改前备份 `bak/e36-visual-audit.cjs` 158102 B / `9F95FA5B428FB169` vs 改后 167681 B / `6293FF3DD54E7721`）：改前 A1–A22 三元全部静默放行（0 检出）且 A23 `true ? {} : {}` / A25 `true && {}` / A26 `false || {}` 误报 `region-arg-boolean`；改后 A1/A3/A5/A6/A7/A8/A9/A10/A11/A14 ⇒ `region-arg-conditional`、A16 ⇒ `arg-2-conditional`、A19 ⇒ `arg-1-conditional`、A20 ⇒ `arg-2-conditional`（A21 `c ? 'x' : {}` 因 string 不列禁仍放行 ok=true）、A23/A25/A26 误报消失（A21 口径已在自测 21.21 以正例固定）。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e72-audit\`，命令 `--interaction`；`2026-12-27T12:47:00.729Z → 2026-12-27T12:52:37.943Z` 约 5 分 37 秒（337.2 秒），退出码 0）：顶层：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: 0` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何：51 张 2522x1357（参考几何）⇒ 自动模式恒等：`statusBarMask.adapted 0`、`fallback 0`；干净态（vs 有数据态）：known 2（page-desktop.png · page-packages.png）/ bar 2（page-chat.png · page-help.png）/ content 10；状态条掩膜 `scanned 12` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 2` / `adapted 0` / `protected 2` / `fallback 0` / `escaped 0`；交互态（vs 有数据态）：known 4（page-automation-editor-invalid.png · page-automation-editor.png · page-packages-probe.png · page-wb-menu.png）/ bar 3（page-chat-side.png · page-help-search.png · page-settings-search.png）/ content 0；状态条掩膜 `scanned 3` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 3` / `adapted 0` / `protected 4` / `fallback 0` / `escaped 0`；内嵌门禁：out 99 / 0（baselineMatch true） · gui 219 / 0（baselineMatch true） · ecom 1574 / 0 / WARN 3（baselineMatch true）；产物：磁盘 Markdown == `renderMarkdown(report)`（17898 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 整行（true / true / true / true / true / true / true）；`e36-visual-audit.json` 143157 B / DFEC0DD5937634B3、`e36-visual-audit.md` 28199 B / FE8B673CC0DB0C37、`e2e-stdout.txt` 18303 B / 04C38EF06AD81DA7、`e2e-meta.txt` 68 B / C2FD56417F64F1D7。跑后未另查进程 / 端口残留。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 括号包裹分支 / 整体括号 / 函数返回值 / 标签模板 / 逻辑与逗号表达式不判；单层三元顶层识别 + 嵌套三元深度配对；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十四、整体括号剥离与条件（三元）分支递归判定（E73）
+
+> 日期：2026-12-27 · 批次：E73 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-73-report.md · 登记：docs/relay/c46-gate-baseline.md §九十五
+
+- **为什么有这一节**：E72 交接卡 §六 候选 5「条件表达式边界续补（设计题，零依赖）」，补齐 E72 报告 §八 登记的两条边界 —— 括号包裹分支不递归（`c ? (d ? [] : []) : []`）与整体括号三元不计顶层三元（`(c ? [] : [])`）。
+- **工具变化**：新增内部助手 `stripOuterParensForAudit`（整体包裹圆括号剥离，可多层；仅当配对闭括号之后到区间末尾只剩空白 / 注释才剥，走 `maskJsForAudit` 等长屏蔽串配对）与 `hasTopLevelCommaForAudit`（剥离后顶层逗号表达式归 `other` 放行）；`conditionalBranchesAllInvalidForAudit` 先剥离整体括号再判定（分支括号包裹经 `classifyRegionArgForm` 剥离后递归）；`classifyRegionArgForm` 先剥离整体括号再分类；`auditRegionEngineCallers` 区域参数括号包裹的 `null` / `undefined` 归 E67 同名 reason `null-region-arg` / `undefined-region-arg`（`(void 0)` 归 `region-arg-void`）；未整体包裹的括号（`(a) + (b)` / `(c ? [] : []) || x`）不剥。
+- **输出面**：导出仍 **63**；§八 新增 E73 整行；`usage()` 在 E72 段与 E44 段之间新增「口径（E73 括号剥离与条件表达式边界续补）」2 行 + 空行；JSDoc 追加 E73 说明；既有 E66–E72 reason 名与文案零改动（无新 reason 名）。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 21.21 组 2 条 E72 边界断言升级（唯一既有断言改动，共 2 条）+ 新增第 21.22 组 **41 条**（770 → **811 FAIL=0**）；`e35` **102 FAIL=0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e73\verify73.cjs` 44613 B / 4CD36AE460BFDA8B → `verify.json` 76120 B / 29297E3E1513B817）：156 / 156 全 true（E66–E72 旧项 134，其中 2 条边界检查按 E73 升级期待 `region-arg-conditional` + E73 新检查 22 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E72 verify **逐项相等** `realSameAsE72=8`、真实 `realBadCalls=[]`。
+- **探针对照**（改前备份 `bak/e36-visual-audit.cjs` 167681 B / `6293FF3DD54E7721` vs 改后 172283 B / `849CC29DD9F369BE`，42 例）：改前 42 例全部 `ok=true`（括号态 0 检出）；改后 26 例转 badCalls（A1–A7 · A9 · A12–A15 · A23–A25 · A27–A29 · A32–A38 · A42 ⇒ 对应形态 reason / `region-arg-conditional` / `arg-<N>-conditional` / `null-region-arg` / `undefined-region-arg` / `region-arg-void`），放行/边界 16 例零变化（`({})` / 混合合法分支 / `(c ? [] : []) || x` / `(a) + (b)` / `(0, {})` / `(a, [])` / `(getDefault())` / `(null ?? {})` / `(c)` / `(null)` geometry / `([])` diff / `c ? 'x' : {}` / `true ? {} : {}` / `null ?? {}` / `a?.region` 等）。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e73-audit\`，命令 `--interaction`；`2026-12-27T13:54:44.617Z → 2026-12-27T14:01:17.892Z` 约 6 分 33 秒（393.3 秒），退出码 0）：顶层：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: 0` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何：51 张 2522x1357（参考几何）⇒ 自动模式恒等：`statusBarMask.adapted 0`、`fallback 0`；干净态（vs 有数据态）：known 2（page-desktop.png · page-packages.png）/ bar 2（page-chat.png · page-help.png）/ content 10；状态条掩膜 `scanned 12` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 2` / `adapted 0` / `protected 2` / `fallback 0` / `escaped 0`；交互态（vs 有数据态）：known 4（page-automation-editor-invalid.png · page-automation-editor.png · page-packages-probe.png · page-wb-menu.png）/ bar 3（page-chat-side.png · page-help-search.png · page-settings-search.png）/ content 0；状态条掩膜 `scanned 3` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 3` / `adapted 0` / `protected 4` / `fallback 0` / `escaped 0`；内嵌门禁：out 99 / 0（baselineMatch true） · gui 219 / 0（baselineMatch true） · ecom 1574 / 0 / WARN 3（baselineMatch true）；产物：磁盘 Markdown == `renderMarkdown(report)`（18357 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 整行（true × 8）；`e36-visual-audit.json` 143156 B / 40EEB6CB77B90E46、`e36-visual-audit.md` 29066 B / 3694961C59E76EC1、`e2e-stdout.txt` 17541 B / 53AD8382FE0A76C0、`e2e-meta.txt` 67 B / BD38380DB9AAFD73；与 E72 端到端分桶逐项相等（干净 known 2 / bar 2 / content 10，交互 known 4 / bar 3 / content 0）。跑后未查见本轮残留 node 进程。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 整体括号剥离只认「配对闭括号之后到区间末尾仅空白 / 注释」；剥离后顶层逗号表达式归 `other` 放行；函数返回值 / 标签模板 / 逻辑表达式不判；未整体包裹的括号不剥；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十五、逗号表达式末项形态浅判定（E74）
+
+> 日期：2026-12-27 · 批次：E74 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-74-report.md · 登记：docs/relay/c46-gate-baseline.md §九十六
+
+- **为什么有这一节**：E73 交接卡 §六 候选 6「静态守卫其余边界（设计题，零依赖）」，补齐 E73 报告 §八 登记「逗号表达式整体语义归 `other` 放行」边界。
+- **评估结论**：逻辑表达式（`a || []`）/ 函数返回值 / 标签模板仍属运行期语义、静态不可判定（维持放行边界）；逗号运算符语义确定（ECMAScript 返回最后一个操作数）⇒ 可零依赖把顶层逗号表达式归约到最后一个操作数再复用既有分类 / 三元判定。
+- **工具变化**：移除 `hasTopLevelCommaForAudit`；新增内部助手 `lastTopLevelCommaSegmentForAudit`（最后一个顶层逗号位置，屏蔽串深度扫描）与 `resolveArgOperandRangeForAudit`（剥整体括号 E73 + 取最后顶层操作数直到稳定）；`classifyRegionArgForm` 与 `conditionalBranchesAllInvalidForAudit` 改走该归约 —— `(a, [])` ⇒ `region-arg-array`、`(a, 3)` ⇒ `region-arg-number`、`(a, 'x')` ⇒ `region-arg-string`、`(a, true)` ⇒ `region-arg-boolean`、`(a, null)` ⇒ `null-region-arg`、`(a, undefined)` ⇒ `undefined-region-arg`、`(a, void 0)` ⇒ `region-arg-void`、`(a, c ? [] : [])` ⇒ `region-arg-conditional`；`(0, {})` 归约到 `{}` 放行、`(c ? [] : {}, a)` 取 `a` 放行、`(c ? [] : {}, d ? [] : [])` 取最后三元再判 ⇒ `region-arg-conditional`；尾随逗号空段（`(a,)`）归 `other` 放行。
+- **输出面**：导出仍 **63**；§八 新增 E74 整行；`usage()` 在 E73 段与 E44 段之间新增「口径（E74 逗号表达式末项形态浅判定）」2 行 + 空行；JSDoc 追加 E74 说明；无新 reason 名；既有 E66–E73 reason 名与文案零改动。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 21.22 组既有断言改动 2 条（`rCommaArr73` 期望升级为 `region-arg-array`；`rComma73` 仅文案订正）+ 新增第 21.23 组 **38 条**（811 → **849 FAIL=0**）；`e35` **102 FAIL=0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e74\verify74.cjs` 49847 B / 23E3D964953347C1 → `verify.json` 90195 B / D0CEFEDE708B953F）：184 / 184 全 true（E66–E73 旧项 156，其中 `p73CommaOk`（`(a, [])`）按 E74 升级期待 `region-arg-array` 更名 `p73CommaCaught` + E74 新检查 28 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、8 对真实历史截图与 E73 verify **逐项相等** `realSameAsE73=8`、真实 `realBadCalls=[]`。
+- **探针对照**（改前备份 `bak/e36-visual-audit.cjs` 172283 B / `849CC29DD9F369BE` vs 改后 175446 B / `E6B0ABA606375C3E`，42 例）：改前除 B40–B42 三条既有回归外全部 `ok=true`（逗号末项态 0 新检出）；改后 26 例转 badCalls（B2–B9 · B11–B13 · B17 · B19–B26 · B28 · B30–B33 · B36），放行/边界/回归 16 例零变化（B1 · B10 · B14–B16 · B18 · B27 · B29 · B34 · B35 · B37–B42）。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e74-audit\`，命令 `--interaction`；`2026-12-27T14:23:09.884Z → 2026-12-27T14:29:56.865Z` 约 6 分 47 秒（407.0 秒），退出码 0）：顶层：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: 0` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；当轮几何：51 张 2522x1357（参考几何）⇒ 自动模式恒等：`statusBarMask.adapted 0`、`fallback 0`；干净态（vs 有数据态）：known 2（page-desktop.png · page-packages.png）/ bar 2（page-chat.png · page-help.png）/ content 10；状态条掩膜 `scanned 12` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 2` / `adapted 0` / `protected 2` / `fallback 0` / `escaped 0`；交互态（vs 有数据态）：known 4（page-automation-editor-invalid.png · page-automation-editor.png · page-packages-probe.png · page-wb-menu.png）/ bar 3（page-chat-side.png · page-help-search.png · page-settings-search.png）/ content 0；状态条掩膜 `scanned 3` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 3` / `adapted 0` / `protected 4` / `fallback 0` / `escaped 0`；内嵌门禁：out 99 / 0（baselineMatch true） · gui 219 / 0（baselineMatch true） · ecom 1574 / 0 / WARN 3（baselineMatch true）；产物：磁盘 Markdown == `renderMarkdown(report)`（18713 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 · E74 整行（true × 9）；`e36-visual-audit.json` 143156 B / E04691C3423B8381、`e36-visual-audit.md` 29734 B / 2C84F1578EB270D8、`e2e-stdout.txt` 17541 B / 4A4616D1EFDF8EA2、`e2e-meta.txt` 67 B / C5119E7AE5B64E4D；与 E73 端到端分桶逐项相等（干净 known 2 / bar 2 / content 10，交互 known 4 / bar 3 / content 0）。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 顶层逗号按逗号运算符归约到最后一个操作数（链式 / 穿过括号）；逻辑表达式 / 函数返回值 / 标签模板 / 未整体包裹的括号不判；尾随逗号空段归 `other` 放行；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
+
+## 三十六、短路逻辑表达式确定侧归约（E75）
+
+> 日期：2026-12-27 · 批次：E75 顺延批次 · 性质：**工具 + 自测改动**（零产品代码改动 / 零新增 npm 依赖）· 报告：ec-75-report.md · 登记：docs/relay/c46-gate-baseline.md §九十七
+
+- **为什么有这一节**：E74 交接卡 §六 候选 6「静态守卫其余边界（设计题，零依赖）」，按「先改语义定义」方向补上未整体包裹的 `||` 尾随（`(c ? [] : []) || x`）与逻辑表达式边界。
+- **语义定义**：顶层短路逻辑表达式（`||` / `&&` / `??`）仅在左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / `void`）时归约到真实结果操作数；左值未知（`a || []` / `geometry || 默认值`）一律不归约、照旧放行。`&&` 优先级高于 `||` / `??`；同层混用 `||` 与 `??` 不判；顶层三元优先于短路逻辑（常量条件三元不折叠）。
+- **工具变化**：新增内部助手 `findTopLevelLogicalOpsForAudit`（顶层 `||` / `&&` / `??` 扫描，跳过注释 / 字符串 / 模板 / 正则）、`resolveShortCircuitRangeForAudit`（短路链确定侧归约）、`operandValueCategoryForAudit`（`truthy` / `falsy` / `nullish` / `unknown`）；`resolveArgOperandRangeForAudit` 在逗号归约之后、三元判定之前接入逻辑归约，结果再剥整体括号继续循环。
+- **输出面**：导出仍 **63**；§八 新增 E75 整行；`usage()` 在 E74 段与 E44 段之间新增「口径（E75 短路逻辑表达式确定侧归约）」2 行 + 空行；JSDoc 追加 E75 说明；无新 reason 名；既有 E66–E74 reason 名与文案零改动。
+- **自测**：`tools/e36-visual-audit-selftest.cjs` 21.22 组 1 条既有边界断言升级（`rLogicP73` 期望放行 → `region-arg-conditional`，唯一既有期望改动）+ 新增第 21.24 组 **64 条**（849 → **913 FAIL=0**）；`e35` **102 FAIL=0**。
+- **离线复核**（`C:\Temp\ecclaw-verify\e75\verify75.cjs` 56535 B / F84827228B159791 → `verify.json` 108944 B / 3091FB8B70E73AA2）：219 / 219 全 true（E66–E74 旧项 184，其中 `p73LogicBoundaryOk` 按 E75 升级期待 `region-arg-conditional` 更名 `p73LogicCaught` + E75 新检查 35 项）、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE74=8`、`realBadCalls=[]`。
+- **探针对照**（改前备份 `bak/e36-visual-audit.cjs` 175446 B / `E6B0ABA606375C3E` vs 改后 187554 B / `17A7ECE218EEF2C5`，60 例）：改后 32 例有行为差异（C1–C6 · C13 · C14 · C16–C18 · C21 · C22 · C24 · C27 · C30 · C32 · C34–C36 · C39–C44 · C46 · C52 · C53 · C56–C58），放行 / 边界 / 回归 28 例零变化（C7–C12 · C15 · C19 · C20 · C23 · C25 · C26 · C28 · C29 · C31 · C33 · C37 · C38 · C45 · C47–C51 · C54 · C55 · C59 · C60）。
+- **端到端实跑**（`C:\Temp\ecclaw-verify\e75-audit\`，命令 `--interaction`；`2026-12-27T14:51:15.951Z → 2026-12-27T14:57:07.599Z` 约 5 分 52 秒（351.6 秒），退出码 0）：顶层：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `knownNoiseRegionEscapes: []（0 项）` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2`；干净态（vs 有数据态）：known 2 / bar 2 / content 10；状态条掩膜 `scanned 12` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 2` / `adapted 0` / `protected 2` / `fallback 0` / `escaped 0`；交互态（vs 有数据态）：known 4 / bar 3 / content 0；状态条掩膜 `scanned 3` / `adapted 0` / `fallback 0`；区域掩膜 `scanned 3` / `adapted 0` / `protected 4` / `fallback 0` / `escaped 0`；内嵌门禁：out 99 / 0 · gui 219 / 0 · ecom 1574 / 0 / WARN 3（baselineMatch 全 true）；产物：磁盘 Markdown == `renderMarkdown(report)`（19188 字符，true）；Markdown 实际未适配提示行 1 行；§八 含 E66–E75 整行（true × 10）；与 E74 端到端分桶逐项相等；`e36-visual-audit.json` 143159 B / 85A27BF6DC5B1B1C、`e36-visual-audit.md` 30553 B / 867F6F3FEFC2B9EC、`e2e-stdout.txt` 18303 B / 16CF52FBBA177032、`e2e-meta.txt` 75 B / EA9D404EA65C1DDD。
+- **判据边界**：仍是零依赖文本启发式（非 AST）—— 左值未知的短路表达式不判、含插值模板不判、函数 / 类 / 箭头左值不判、操作数与运算符间夹注释偏保守不判、函数返回值 / 标签模板不判、未整体包裹的括号 `(a) + (b)` 不判；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；未 commit / 未 push。
