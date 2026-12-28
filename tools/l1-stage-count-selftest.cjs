@@ -7,7 +7,10 @@
  * （合成 task.md、合成登记表、合成临时 git 仓库），跑一次 tools/l1-stage-count.cjs，
  * 断言「解析结果 + 判定结果 + 输出结构」。
  *
- * 组表（T1-T10）：
+ * 组表（T1-T13）：
+ *   T11 台账体检诊断（阶段标题 / 重复序号 / 轮次标题 / 序回退）
+ *   T12 家规 ↔ 探针一致性（家规必须指向判定入口 / 登记表 / 登记工具）
+ *   T13 家规 ↔ summary 解析唯一真源互锁（E83：家规必须指向 tools/lib/gui-summary.cjs，且消费者不得各写一份解析）
  *   T1  中文数字解析（阶段序）
  *   T2  阶段台账解析（只认标题行；正文「第N阶段」不算）
  *   T3  阶段计数（按阶段序，不按 E 批次号）
@@ -321,6 +324,42 @@ check('T12', 'AGENTS.md 指向判定探针 l1-stage-count.cjs', agentsText.inclu
 check('T12', 'AGENTS.md 指向登记表 l1-full-runs.json', agentsText.includes('l1-full-runs.json'), '家规未写登记表')
 check('T12', 'AGENTS.md 指向登记工具 l1-record-run.cjs', agentsText.includes('l1-record-run.cjs'), '家规未写登记义务')
 check('T12', '家规不残留「连续 43 阶段漏跑」旧数字（E78 已勘误为 45）', !/连续\s*43\s*阶段漏跑/.test(agentsText), '家规未同步 E78 勘误')
+
+/* ---------------- T13 家规 ↔ summary 解析唯一真源（E83） ---------------- */
+console.log('[T13] 家规 ↔ summary 解析唯一真源')
+const agents13 = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+const shared13 = path.join(REPO_ROOT, 'tools', 'lib', 'gui-summary.cjs')
+const consumers13 = ['tools/l1-record-run.cjs', 'tools/regress-diff.cjs']
+const stripBlock13 = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '')
+check('T13', '唯一真源模块存在（tools/lib/gui-summary.cjs）', fs.existsSync(shared13), shared13)
+const sharedSrc13 = fs.existsSync(shared13) ? fs.readFileSync(shared13, 'utf8') : ''
+const sharedMod13 = fs.existsSync(shared13) ? require(shared13) : {}
+check('T13', '唯一真源导出 4 个符号（STAT_LINE_RE / SUITE_LINE_RE / parseSuiteRows / summarize）',
+  ['STAT_LINE_RE', 'SUITE_LINE_RE', 'parseSuiteRows', 'summarize'].every((k) => sharedMod13[k] !== undefined),
+  Object.keys(sharedMod13).join(','))
+check('T13', '唯一真源文件头写明两处刻意保留的记账差异（记账差异 + SKIP 缺席语义）',
+  sharedSrc13.indexOf('记账差异') >= 0 && sharedSrc13.indexOf('SKIP') >= 0)
+const consumersSrc13 = consumers13.map((rel) => ({
+  rel: rel,
+  src: stripBlock13(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
+}))
+check('T13', '登记工具与差分器都 require 唯一真源（不得各写一份解析）',
+  consumersSrc13.every((c) => c.src.indexOf('lib/gui-summary.cjs') >= 0),
+  consumersSrc13.map((c) => c.rel + ':' + (c.src.indexOf('lib/gui-summary.cjs') >= 0)).join(' '))
+check('T13', '消费者不再自带套件行正则（无本地 SUITE_LINE_RE / STAT_LINE_RE 定义）',
+  consumersSrc13.every((c) => !/const\s+SUITE_LINE_RE\s*=/.test(c.src) && !/const\s+STAT_LINE_RE\s*=/.test(c.src)),
+  consumersSrc13.map((c) => c.rel + ':' + (/const\s+SUITE_LINE_RE\s*=/.test(c.src) || /const\s+STAT_LINE_RE\s*=/.test(c.src))).join(' '))
+check('T13', '消费者不再自带 PASS=/FAIL= 解析正则（不得绕过唯一真源）',
+  consumersSrc13.every((c) => !/PASS=\(/.test(c.src) && !/FAIL=\(/.test(c.src)),
+  consumersSrc13.map((c) => c.rel + ':' + (/PASS=\(/.test(c.src) || /FAIL=\(/.test(c.src))).join(' '))
+const pointsTo13 = (t) => t.indexOf('tools/lib/gui-summary.cjs') >= 0
+check('T13', '家规指向唯一真源 tools/lib/gui-summary.cjs', pointsTo13(agents13))
+check('T13', '家规写明「唯一真源」语义', agents13.indexOf('唯一真源') >= 0)
+check('T13', '家规写明两侧刻意保留的两处记账差异', agents13.indexOf('记账差异') >= 0)
+check('T13', '家规写明差分器 [摘要缺计数] 只提示不改判定',
+  agents13.indexOf('[摘要缺计数]') >= 0 && agents13.indexOf('不改判定') >= 0)
+const mutated13 = agents13.split('tools/lib/gui-summary.cjs').join('tools/lib/UNKNOWN.cjs')
+check('T13', '互锁判别性：抽掉家规里的唯一真源指向后判定必须变红', pointsTo13(mutated13) === false)
 
 /* ---------------- 汇总 ---------------- */
 console.log('')
