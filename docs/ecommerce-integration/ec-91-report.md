@@ -61,4 +61,4 @@
 
 ## 八、入库回执（2026-12-29）
 
-- __E91_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) `af50235`（2 文件：`docs/ecommerce-integration/ec-91-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `02b0d3b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（6 文件：上述 5 文件 + L1 跑批器自动登记的 `docs/relay/l1-full-runs.json` E91 条目）；`handoff-ecclaw-ecommerce-e91-2026-12-29.md` 按家规**不入库**。

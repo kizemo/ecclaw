@@ -5434,7 +5434,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **验证**：e36 自测 **985 / 0**；L1 全量（`ECCLAW_SANDBOX=1` · `node tools/run-gui-suites.cjs --l1-stage=E91 --l1-stage-ordinal=312`）**EXIT 0**：`=== ALL: 3969 PASS / 0 FAIL / 5 SKIP（0 个套件有红）===` · ZERO 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0 · SKIP 5（phase89 1 · phase95 2 · phase96 2）· 日志 16,121 B · `65B4D324A6CFA892`；跑批器自动登记「已追加 E91（序 312）· 122 套 · PASS 3969 / FAIL 0 / SKIP 5」。
 - **与 E86 差分**：`regress-diff` **EXIT 0**（JSON 56,316 B · `CE614C02E0F30E27`）：套件 **122 = 122** · PASS **3969 = 3969** · FAIL **0 = 0** · 新增套件 0 · **新增红点 0**（必须单跑 0）· 消失套件 0 · 红点自愈 0 · 同名同数噪声 0 · 计数变化 0 套 · `logSummaryMismatch []` · `logSources` 122 · 文本结论「扣除「新增红点」后 PASS=3969 FAIL=0」。
 - **边界与标注**：零代码改动 ⇒ 无需 build；未跑 L0 受影响族单跑（无受影响族）；未跑真站套件；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取推荐候选，已在 README / task.md / 交接卡三处标注）；台账数字全部盘上回读。
-- __E91_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) `af50235`（2 文件：`docs/ecommerce-integration/ec-91-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `02b0d3b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（6 文件：上述 5 文件 + L1 跑批器自动登记的 `docs/relay/l1-full-runs.json` E91 条目）；`handoff-ecclaw-ecommerce-e91-2026-12-29.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
