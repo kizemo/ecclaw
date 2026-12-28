@@ -5416,7 +5416,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **开工判定**：绕过本机代理 `git -c http.proxy= -c https.proxy= push origin main` **成功**（`3fa4feb..dadcbd7`，E86 4 + E87 3 + E88 3 = 10 个本地 commit 全部补推，`origin/main...HEAD` = **`0 0`**）；探针 `node tools/l1-stage-count.cjs --stage=E89 --stage-ordinal=310` ⇒ **EXIT 0**（JSON 3,088 B · `F02EB24C7F440129`）· 上次 L1 = E86（序 307 · 122 套 3969/0/5）· 已闭合 307（末阶段序 309）· 条件① 未触发 · 条件② **3 / 5** ⇒ 判定未触发 ⇒ L0 受影响族（本轮无受影响族）。
 - **验证**：e36 自测 **985 / 0**；默认几何端到端（`ECCLAW_SANDBOX=1` · `--out C:/Temp/ecclaw-verify/e89-audit`）几何 **2522×1357** · 28 张 PNG · **ok true / problems [] / error ""** · compareCleanVsData known 2 / content 10 / bar 2 · statusBarMask scanned 12 · adapted 0 · fallback 0 · 内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 **三项 `baselineMatch:true`**（修复前 gui 为 false）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量（条件② 3/5）；未跑 L0 GUI 回归套件；未跑真站套件；未出包；未起接力链；未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；**选题为用户未显式勾选**（按铁律 10 取 E88 交接卡 §三 推荐候选 1，已在 README / task.md / 交接卡三处标注）；台账数字全部盘上回读。
-- __E89_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：feat(verify) `8f13364`（3 文件：`tools/e36-visual-audit.cjs` + `docs/ecommerce-integration/ec-89-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `4eaf7c6`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e89-2026-12-29.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 

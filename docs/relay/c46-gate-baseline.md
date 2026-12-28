@@ -2601,4 +2601,4 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **验证**：e36 自测 985/0（实跑）；默认几何端到端（ECCLAW_SANDBOX=1 · 无 `ECCLAW_ELECTRON_EXTRA_ARGS`）几何 **2522×1357** · 28 张 PNG · ok true / problems [] / error "" · compareCleanVsData known 2 / content 10 / bar 2 · statusBarMask scanned 12 · adapted 0 · **fallback 0** · 内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 三项 `baselineMatch:true`（修复前 gui 为 false）。
 - **台账**：报告 `docs/ecommerce-integration/ec-89-report.md` · 本节 · usage §五十 · README §5.302 · task 第三百一十阶段 · 交接卡 `handoff-ecclaw-ecommerce-e89-2026-12-29.md`（仓库根，gitignored）。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（条件② 3/5）；未跑真站套件；未出包；未起接力链。
-- __E89_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：feat(verify) `8f13364`（3 文件：`tools/e36-visual-audit.cjs` + `docs/ecommerce-integration/ec-89-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `4eaf7c6`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e89-2026-12-29.md` 按家规**不入库**。
