@@ -5407,6 +5407,8 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **真实跨几何交互态端到端**：`ECCLAW_SANDBOX=1` + `ECCLAW_ELECTRON_EXTRA_ARGS=--force-device-scale-factor=1` + `--interaction` 跑 `e36-visual-audit`（`--out C:/Temp/ecclaw-verify/e88-audit`）⇒ 几何 **1440×900**（DPR 1 · 51 张 PNG 全 1440×900）· 家族外 · **ok true / problems [] / error ""** · 主态对照 known 2 / content 12 / bar 0 · `statusBarMask.fallback` **12** · 交互态对照 known 4 / content 3 / bar 0 · `statusBarMask.fallback` **3**（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`；adapted 0 · skipped 0）· Markdown 两处「⚠ 状态条矩形掩膜未适配（E63…）」提示行（L62 主态 12 页 / L71 交互态 3 页）。未验家族内 `adapted > 0`（需更高屏幕工作区）。
 - **门禁**：零代码改动 ⇒ 无基线变更；内嵌门禁 out 99/0 · gui 245/0（内嵌基线 219 陈旧 ⇒ baselineMatch false，fail 0，既有问题）· ecommerce 1574/0/WARN 3，exit 0；其余八项自测沿用 E87 同代码树收盘值。
 - **边界与标注**：零代码改动 ⇒ 无需 build；未跑 L1 全量（条件② 2/5）；未跑 L0 GUI 回归套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；终态 push 未完成（E86 4 + E87 3 + 本轮 3 commit 待补推）；**选题为用户未显式勾选**（按铁律 10 取 E87 交接卡 §三 推荐候选 1，已在 README / task.md / 交接卡三处标注）；台账数字全部盘上回读。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败 exit 128；E86 4 + E87 3 + E88 3 commit 待网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：docs(verify) `c08b956`（2 文件：`docs/ecommerce-integration/ec-88-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `334100e`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e88-2026-12-28.md` 按家规**不入库**。
+
 
 ## 6. 技能与文件库` 之前。
 

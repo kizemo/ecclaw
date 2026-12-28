@@ -51,3 +51,7 @@
 - 端到端：`C:/Temp/ecclaw-verify/e88-audit/e36-visual-audit.json`（**138,296 B** · `5D620086FB854EE6`）· `e36-visual-audit.md`（**31,372 B** · `165C55577DE2A4DF`）· 日志 `C:/Temp/ecclaw-verify/e88/audit-run-e88.txt`（**15,572 B** · `B7B1A0120E2D8A48`）
 - 脚本：`C:/Temp/ecclaw-verify/e88/apply-e88.cjs` · `backfill-e88.cjs`
 - 台账：本报告 · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §四十九 · `docs/relay/c46-gate-baseline.md` §一百一十 · `README.md` §5.301 · `task.md` 第三百零九阶段 · 交接卡 `handoff-ecclaw-ecommerce-e88-2026-12-28.md`（仓库根，gitignored）
+
+## 八、入库回执（2026-12-28）
+
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败 exit 128；E86 4 + E87 3 + E88 3 commit 待网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：docs(verify) `c08b956`（2 文件：`docs/ecommerce-integration/ec-88-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `334100e`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e88-2026-12-28.md` 按家规**不入库**。
