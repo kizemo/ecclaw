@@ -2410,3 +2410,21 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **失效方向刻意选保守**：登记漏做 ⇒ 探针基线偏旧 ⇒ 阶段计数偏大 ⇒ **更早**触发全量（多跑，不会少跑）。
 - 报告 `docs/ecommerce-integration/ec-79-report.md`，usage §四十，README §5.292，task 第三百阶段。
 - **入库回执**：3 个 commit（按用户逐文件点名授权「9 个文件入库并推送」，并 push）—— `f25896c`（feat(verify)：家规行 16 判定入口与登记义务 + 登记工具 + 两个自测 + E79 报告 + usage §四十，6 文件：`AGENTS.md` + `tools/l1-record-run.cjs` + `tools/l1-record-run-selftest.cjs` + `tools/l1-stage-count-selftest.cjs` + `docs/ecommerce-integration/ec-79-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· `6f9f7d8`（docs(ledger)：台账，3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· 本回执（hash 与入库状态回填，5 文件：`README.md` + `task.md` + `docs/relay/c46-gate-baseline.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/ecommerce-integration/ec-79-report.md`）；`origin/main` 推送前 ahead 2 / behind 0，本回执提交后 push 同步。
+
+## 一百零二、E80 imgA / imgB 字符串形态列禁（2026-12-28）
+
+| 门禁 | 本轮结果 | 上一轮（E79） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | **985 / 0** | 973 / 0 | **+12** | 21.17 / 21.20 / 21.21 / 21.22 组 **4 条既有断言迁移**（条数不变、判据不弱化）+ 新增 **21.26 组 12 条** |
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0** | 219 / 0 | 0 | 零新增 / 零下线 GUI 套件 |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / WARN 3 | 0 | 零断言变更（3 条 WARN 仍是已登记的 prompts 重组长度差） |
+| `node tools/l1-stage-count-selftest.cjs` | **80 / 0** | 80 / 0 | 0 | 零断言变更 |
+| `node tools/l1-record-run-selftest.cjs` | **46 / 0** | 46 / 0 | 0 | 零断言变更 |
+| 离线复核 `verify80.cjs` | **16 / 0** | 无此项（E79 无此复核） | **+16** | 对照 git HEAD（E79 收官）版本逐字比较导出行为 |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| GUI 套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 条件② 3/5 未触发 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：`tools/e36-visual-audit.cjs`（199,798 B / sha256 前 16 `D18E0E98C779FFDE`，E79 为 197,983 B）· `tools/e36-visual-audit-selftest.cjs`（252,982 B / sha256 前 16 `32829A9F2680A5D6`，E79 为 248,929 B）；② 落地一条静态边界 —— 内部冻结常量 `REGION_ENGINE_ARG_CHECKS` 的 `diffNoiseRegions` imgA / imgB forbiddenForms **增列 `string`**（记 `arg-1-string` / `arg-2-string`）；导出仍 **63**、**`REGION_ENGINE_ARG_CHECKS` 仍不导出**、**`REGION_ENGINE_ARG_FORMS` 逐字未变**；③ 自测 973 → 985（迁移 4 条不计增减 + 新增 21.26 组 12 条）；④ 离线复核 16/0 全 true（导出名集合一致、除 `auditRegionEngineCallers` / `renderMarkdown` 外全部导出逐字一致、**真实源码扫描结果与 E79 基线逐字一致**、E79 基线版本对同一批用例全放行 ⇒ 行为变化仅由本轮引入、§八 含 E66–E76 + E80 整行、usage 顺序 E75 < E76 < E80 < E44）；⑤ 端到端已实跑（`C:\Temp\ecclaw-verify\e80-audit\`，EXIT 0）：`ok: true` / `problems: []` / `error` 空串、内嵌门禁 out **99/0** · gui **219/0** · ecom **1574/0**（`baselineMatch` 全 true）、**51 张 PNG**、`geometryProbeCount: 8` · `geometrySwitchCount: 0`、产物 `e36-visual-audit.json` **143,161 B** / `B17DF783BC9E98FC` 与 `e36-visual-audit.md` **32,226 B** / `482577013C9C5FE5`；与 E76 轮同结论（两轮均 ok=true / problems=[] / baselineMatch 全 true / 51 张 PNG）⇒ E80 静态守卫改动**零运行期影响**；⑥ 本轮 L1 判定 **未触发**（条件① 未触发 · 条件② **3 / 5**）⇒ 未跑 L1 全量、未跑任何 GUI 套件；⑦ 未跑真站套件；⑧ 未出包；⑨ 未起接力链。
+- 报告 `docs/ecommerce-integration/ec-80-report.md`，usage §四十一，README §5.293，task 第三百零一阶段。
