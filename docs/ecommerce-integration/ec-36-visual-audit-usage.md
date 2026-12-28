@@ -935,3 +935,15 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **与 E88 对照**：家族外 DPR=1 时 fallback 12 / 3 且 content 12 / 3；家族内 2522×1357 时 fallback 全 0、交互态 content 归 0、3 张差异正确归入 bar ⇒ 掩膜「家族内直接生效」正面实证。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（4/5）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-90-report.md`。
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) f368168（2 文件：`docs/ecommerce-integration/ec-90-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) 7603abc（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e90-2026-12-29.md` 按家规**不入库**。
+
+## 五十二、条件② 5/5 触发的 L1 全量回归轮（122 套 · 3969 PASS / 0 FAIL / 5 SKIP · 与 E86 差分四栏全零）（E91）
+
+> 日期：2026-12-29 · 批次：E91 顺延批次 · 性质：**零代码改动验证轮**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-91-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十三
+
+- **为什么有这一节**：E86（序 307）上次 L1 全量后已闭合 E87–E90 四个阶段 + E91 在飞 = 5/5，L1 协议条件② 强制触发全量回归；本轮跑全量并与 E86 做四栏差分。
+- **改动**：**零代码改动**（`tools/**` / `src/**` / `electron/**` / `resources/**` 全未动）⇒ 无需 build；唯一入库的产物改动是跑批器自动追加的 `docs/relay/l1-full-runs.json` E91 条目（+10 行）。
+- **开工判定**：探针 EXIT 0（JSON 3,307 B · `1D9D42FE01B8E236`）：已闭合 309（末阶段序 311）· 上次 L1 E86 序 307（122 套 3969/0/5）· 条件① 未触发（三文件 changed []）· 条件② **5 / 5 已触发** ⇒ `TRIGGERED` ⇒ 必须跑 L1 全量；台账体检 序号重复 2 组 · 序回退 47 处 · 噪声最大序 228 < 基线 307 ⇒ confined。
+- **验证**：e36 自测 **985 / 0**；L1 全量（`node tools/run-gui-suites.cjs --l1-stage=E91 --l1-stage-ordinal=312`，ECCLAW_SANDBOX=1）**EXIT 0**：`=== ALL: 3969 PASS / 0 FAIL / 5 SKIP（0 个套件有红）===` · ZERO 0 / 缺段 0 / 豁免 0 / SKIP_HEAVY 0 · SKIP 5（phase89 1 · phase95 2 · phase96 2）· 跑批器自动登记「已追加 E91（序 312）· 122 套 · PASS 3969 / FAIL 0 / SKIP 5」。
+- **与 E86 差分**：`regress-diff` EXIT 0（JSON 56,316 B · `CE614C02E0F30E27`）：套件 122 = 122 · PASS 3969 = 3969 · FAIL 0 = 0 · 新增套件 0 · **新增红点 0**（必须单跑 0）· 消失套件 0 · 红点自愈 0 · 同名同数噪声 0 · 计数变化 0 套 · `logSummaryMismatch []` · `logSources` 122 · 文本结论「扣除「新增红点」后 PASS=3969 FAIL=0」。
+- **边界**：未跑 L0 受影响族单跑（零代码改动、无受影响族）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-91-report.md`。
+- __E91_RECEIPT__
