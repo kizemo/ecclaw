@@ -2319,3 +2319,18 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 | 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 端到端 `e36-visual-audit.cjs --interaction`（默认开掩膜） | — | — | E75 工具 + 自测改动（短路逻辑表达式确定侧归约） |
 
 - 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动）：`tools/e36-visual-audit.cjs` 187554 B / `17A7ECE218EEF2C5`（E74：175446 B / `E6B0ABA606375C3E`）、`tools/e36-visual-audit-selftest.cjs` 239196 B / `3EDFF3D19BED7D38`（E74：228005 B / `F114CCF311B24D33`）；② 落地短路逻辑表达式（`||` / `&&` / `??`）确定侧归约（`findTopLevelLogicalOpsForAudit` / `resolveShortCircuitRangeForAudit` / `operandValueCategoryForAudit` 接入 `resolveArgOperandRangeForAudit`）：仅当左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / `void`）时归约到真实结果，左值未知放行；`&&` 优先级高于 `||` / `??`；顶层三元优先；导出仍 63；③ 自测 849 → 913（21.22 组 1 条期望升级不计增减 + 新增 21.24 组 64 条）、`e35` 102 / 0；④ 离线复核 `verify75.cjs`（56535 B / F84827228B159791 → `verify.json` 108944 B / 3091FB8B70E73AA2）：219 / 219 全 true、`exportCount=63`、引擎等价 8 / 8、区域投影 4 / 4、`realSameAsE74=8`、`realBadCalls=[]`；⑤ 端到端实跑（`C:\Temp\ecclaw-verify\e75-audit\`，退出码 0，墙钟 351.6 秒）：`ok: true` / `problems: []`、51 张 2522x1357、磁盘 Markdown == `renderMarkdown(report)`（19188 字符，true）；Markdown 实际未适配提示行 1 行；§八 同时含 E66 · E67 · E68 · E69 · E70 · E71 · E72 · E73 · E74 · E75 整行（true × 10）；⑥ 本轮未 commit / 未 push（未获逐文件点名授权）。
+
+## 九十八、E76 静态守卫其余边界（2026-12-28）
+
+| 门禁 | 本轮结果 | 上一轮（E75） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e35-data-selftest.cjs` | **102 / 0**（已重跑） | 102 / 0 | 0 | 零 e35 改动（`E35_LOCKED` 未动） |
+| `node tools/e36-visual-audit-selftest.cjs` | **973 / 0**（已重跑） | 913 / 0 | +60 | 21.24 组 1 条既有期望升级（不计增减）+ 新增 21.25 组 60 条 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0**（端到端内嵌实跑） | 99 / 0 | 0 | 零断言变更（`baselineMatch: true`） |
+| `node tools/run-gui-suites-selftest.cjs` | **219 / 0**（端到端内嵌实跑） | 219 / 0 | 0 | 零断言变更（`baselineMatch: true`） |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3**（端到端内嵌实跑） | 1574 / 0 / WARN 3 | 0 | 零断言变更（`baselineMatch: true`） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| L1 全量套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 未达 `AGENTS.md` 的 L1 触发条件 |
+| 本轮门禁重跑对象 | `e36-visual-audit-selftest.cjs` · `e35-data-selftest.cjs` · 离线复核 `verify76.cjs`（9 / 9） · 端到端 `e36-visual-audit.cjs --interaction`（`ok: true`） | — | — | E76 工具 + 自测改动（注释裁剪 / 函数·类·箭头恒真左值 / 常量条件三元折叠） |
+
+⑤ 端到端已实跑（`C:\Temp\ecclaw-verify\e76-audit\`，`--interaction`，退出码 0，墙钟 371 秒）：`ok: true` / `problems: []`、内嵌门禁 out 99/0 · gui 219/0 · ecom 1574/0/WARN 3（`baselineMatch` 全 true）、与 E75 端到端判定一致（分类分桶逐项相等 + 顶层一致 = true；已知噪声白名单区域内差异像素计数有渲染级抖动 9 处，最大 Δ77 像素 / 2522×1357，不改变任何判定结论）⇒ E76 静态守卫改动零运行期影响；开工前工作区 4 个非本轮既有未提交 e35/e37 文件的当前内容已全部登记在本基线（sha8 `EA172A72` / `AF3DAB3C` / `5CB15836` / `66C00AE0` ⇒ 行 1788 / 行 1997 / 行 1788 / 行 1862）⇒ 工作区状态 = 已登记状态，实跑结果有效；
