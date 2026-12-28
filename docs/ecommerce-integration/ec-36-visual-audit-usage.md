@@ -770,3 +770,24 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **探针对照**（改前备份 187554 B / `17A7ECE218EEF2C5` vs 改后 197846 B / `1BE0AA382CC28A7EA55FF31CB5CA669CB9CC439E9750732835E2FBA42AFDC687`，61 例）：29 例行为差异（注释裁剪 6、函数·类·箭头左值 12、常量条件三元折叠 11），放行 / 边界 / 回归 32 例零变化；真实源码改前改后 `ok=true` / `badCalls=0`。
 - **端到端**：端到端本轮已实跑（`C:\Temp\ecclaw-verify\e76-audit\`，`--interaction`，退出码 0，墙钟 371 秒，2026-12-28T01:16:28.229Z → 2026-12-28T01:22:39.386Z）：`ok: true` / `problems: []` / `error` 空串 / `knownNoiseHit: true` / `knownNoiseHits: 2` / `knownNoiseRegionEscaped: false` / `statusBarMaskEnabled: true` / `statusBarMaskHit: true` / `statusBarMaskHits: 2；内嵌门禁 out 99 / 0 · gui 219 / 0 · ecom 1574 / 0 / WARN 3（`baselineMatch` 全 true）；干净态对照 known 2 / bar 2 / content 10 / geometry 0、交互态对照 known 4 / bar 3 / content 0 / geometry 0（与 E75 端到端判定一致（分类分桶逐项相等 + 顶层一致 = true；已知噪声白名单区域内差异像素计数有渲染级抖动 9 处，最大 Δ77 像素 / 2522×1357，不改变任何判定结论）⇒ E76 静态守卫改动零运行期影响）；51 张 PNG（e36-audit-clean-shots 14 · e36-audit-data-shots 14 · e37-audit-interaction-clean-shots 8 · e37-audit-interaction-data-shots 15）全部 2522x1357；磁盘 Markdown == `renderMarkdown(report)`（true）；§八 含 11 个 E66–E76 整行；开工前工作区 4 个非本轮既有未提交 e35/e37 文件的当前内容已全部登记在门禁基线（sha8 `EA172A72` / `AF3DAB3C` / `5CB15836` / `66C00AE0` ⇒ 行 1788 / 行 1997 / 行 1788 / 行 1862）⇒ 工作区状态 = 已登记状态，端到端实跑结果有效。
 - **判据边界**：仍是零依赖文本启发式（非 AST）—— 左值未知短路表达式 / 含插值模板 / 函数返回值 / 标签模板 / 调用·成员·二元表达式左值 / 未整体包裹括号不判；`auditRegionEngineCallers` 不参与运行期判定；矩形内 2431 px 仍是盲区；未跑 L1 全量 / 真站 / 出包；本轮 11 个文件已按用户逐文件点名授权入库并 push（`f15e8ac` 8 文件 + `4a29496` 3 文件 + 入库回执 5 文件）。
+
+## 三十八、L1 全量回归补跑与新增红点清单（E77）
+
+> 日期：2026-12-28 · 批次：E77 顺延批次 · 性质：**回归验证轮（零产品代码改动 / 零新增 npm 依赖 / 零新增 GUI 套件）** · 报告：ec-77-report.md · 登记：docs/relay/c46-gate-baseline.md §九十九
+
+- **为什么有这一节**：E76 交接卡 §六 候选 1「L1 全量回归补跑」—— `AGENTS.md` 行 15 的 L1 触发条件**二选一**（① 改了 `electron/shared/types.ts` / `electron/preload/index.ts` / `electron/main/index.ts`；② 累计 5 阶段未跑过全量）。E32–E76 各阶段只核了条件① ⇒ 连续 43 阶段误记「未达触发条件」；E77 补核并补跑。
+- **触发条件核实**：L1 全量最后一次实跑 = c46 §五十五（E31 · 2026-12-25 · 122 套）；此后 E32→E76 累计 **43** 阶段未再跑全量 ⇒ 条件②**自 E36 起即已成立**（E35 台账自述「累计 4 阶段」是最后一次正确计数）。
+- **跑批实测**：`node tools/run-gui-suites.cjs`（全量四表 SELF 25 + ISOLATED 6 + FIXTURE 3 + REAL 88 = 122 套）⇒ 轮次目录 `C:\Temp\ecclaw-verify\runs\2026-12-28T02-41-13-909Z-56844`；终值 **3969 PASS / 0 FAIL / 5 SKIP**，有红套件 **0** 套，新增红点 **0** 项。
+- **差分判读**：差分器 `node tools/regress-diff.cjs`（基线 = E31 权威轮 summary，本轮 = E77 summary，带 `--logs`）⇒ 套件数 122 → 122；PASS 3935 → 3969（Δ 34）· FAIL 5 → 0（Δ -5）· SKIP 5 → 5（Δ 0）。**全绿**：本轮 122 套零红点，与 E31 基线逐套差分后**无新增红点**。
+- **红点逐套归类**（家规行 18 三档）：
+
+- 本轮 **零红点**（无任何套件 FAIL>0）。
+
+- **PASS 减少但 FAIL 未增**：
+
+- 无「PASS 减少但 FAIL 未增」的套件。
+
+- **单跑复核**：- 定向单跑复核：**本轮无需执行** —— L1 全量终值 **3969 PASS / 0 FAIL / 5 SKIP（0 个套件有红）**，差分器「新增红点 0 项 / 待单跑复核清单 0 项 / 必须单跑复核 0 项」⇒ 按 `AGENTS.md` 行 18 三档判读，本轮无「必须单跑复核」对象，故不另起定向复核轮（家规行 21「不重复跑旧套件」）。
+- 诚实边界：E31 轮的三套有红在本轮是**自愈**（`agent-guard` 2/5 → 7/0；`phase4u` / `phase58` 断言跑全），即**本轮零红点**这一结论来自「本轮全量实测 + 与基线逐套差分 + 跑批器零断言/零缺段自检」三重交叉，不是靠与基线数字相等推断出来的。
+- **勘误**：`docs/relay/c46-gate-baseline.md` 顶部新增「L1 触发条件口径勘误（E77 登记）」条 —— §五十六（E32）–§九十八（E76）各节「零源码 / 零套件改动 ⇒ 未达 L1 触发条件」的归因**只核条件①、漏核条件②**；历史行**不作批量改写**（保持各阶段原始记录可追溯），只补权威勘误；`AGENTS.md` 行 15 下补计数口径注（自上一次全量实跑起每阶段计 1，达 5 即触发，与是否改源码无关）。
+- **判据边界**：本轮**零产品代码改动** ⇒ L1 只用于证伪「长期未跑全量期间积累了静默回归」，不产出新功能；未跑真站套件（`phase3s` / `phase3q`）· 未出包 · 未起接力链（用户未下达激活指令）· 未 commit（未获逐文件点名授权）；「同名同数」只说明与基线一致，不单独构成「无回归」的证明。
