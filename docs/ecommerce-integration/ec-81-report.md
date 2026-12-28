@@ -103,7 +103,8 @@ E80 轮为 68,260 B / 1217 行 / `C9A1D249724FB77D`。**并入既有文件**（�
 - 套件总数 **122** 套 · PASS **3970** · FAIL **0** · SKIP **4** · 有红套数 **0**。
 - 跑批收尾打印：`L1 登记：已追加 E81（序 302）· 122 套 · PASS 3970 / FAIL 0 / SKIP 4`
 - 登记表 `docs/relay/l1-full-runs.json` **追加**一条：stage **E81** · stage_ordinal **302** · date **2026-12-28** · summary `C:/Temp/ecclaw-verify/runs/2026-12-28T08-22-16-511Z-132408/gui-summary.txt`；**E31 / E77 两条历史条目逐字未变**（只追加）。
-- 与 E77 轮（3969 / 0 / 5）相比：PASS 差 **+1**，**无新增红点**。
+- 与 E77 轮（3969 / 0 / 5）相比：PASS 差 **+1**、SKIP **5 → 4** ⇒ **PASS + SKIP 恒为 3974** ⇒ **无新增断言、无新增红点**；差异来自一条此前被 SKIP 的断言本轮通过。
+- **跑后复探针**（E82 / 序 303）：`node tools/l1-stage-count.cjs --stage=E82 --stage-ordinal=303 --json=C:/Temp/ecclaw-verify/e82/l1-stage-count-e82.json` ⇒ **EXIT 0**（JSON 2,447 B · 2026-12-28 08:59:38Z）：上次 L1 已切到 **E81 · 序 302 · 122 套 3970/0/4**；条件① 未触发（`changed: []`）；条件② 由 **4/5 归零到 1/5**（已闭合 0 + 在飞 1 = E82）⇒ 判定 **NOT_TRIGGERED** ⇒ E82 不必跑全量。
 
 ## 六、诚实清单
 
@@ -115,7 +116,7 @@ E80 轮为 68,260 B / 1217 行 / `C9A1D249724FB77D`。**并入既有文件**（�
 6. **未出包**：零产品代码改动 ⇒ 不需要 `npx electron-vite build` / `pnpm dist`；`release\dist` 仍是 2026-12-25 的 E26 产物。
 7. **未起接力链**：用户本轮未下达「启动接力链 / 继续接力 / 自动推进」指令，按 `AGENTS.md` 行 108 不得由本会话代起。
 8. **运行期产物**全部落 `C:\Temp\ecclaw-verify\`；未读别的项目交接卡，结论只写本仓库 `docs/` / `task.md` / `README.md` / 仓库根 handoff。
-9. **入库状态**：见 §八；**未获逐文件点名授权前不 commit、不 push**（家规硬规则）。
+9. **入库状态**：已按**用户逐文件点名授权**入库并 push —— 3 个 commit（feat(verify) `a9e01e1` · docs(ledger) `670ddc5` · docs(ledger) 回填本回执），**未 amend**；详见 §八。
 
 ## 七、本轮踩到的坑
 
@@ -130,16 +131,25 @@ E80 轮为 68,260 B / 1217 行 / `C9A1D249724FB77D`。**并入既有文件**（�
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `tools/run-gui-suites.cjs` | 改：新增 `planL1AutoRecord` 纯函数 + `autoRecordL1Run` 有盘包装 + 收尾接线 + 5 个 CLI 参数 + 导出 + 头部注释（+240/-0） | 待授权 |
-| 2 | `tools/run-gui-suites-selftest.cjs` | 改：新增 T22 组 26 条断言（219 → 245）（+208/-0） | 待授权 |
-| 3 | `docs/ecommerce-integration/ec-81-report.md` | 新增（本文件） | 待授权 |
-| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十二 | 待授权 |
-| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零三 | 待授权 |
-| 6 | `README.md` | 改：§5.294 + 索引行 | 待授权 |
-| 7 | `task.md` | 改：第三百零二阶段（含状态行与选题标注） | 待授权 |
-| 8 | `docs/relay/l1-full-runs.json` | 改：L1 全量实跑后**追加**一条 E81 / 序 302 | 待授权 |
+| 1 | `tools/run-gui-suites.cjs` | 改：新增 `planL1AutoRecord` 纯函数 + `autoRecordL1Run` 有盘包装 + 收尾接线 + 5 个 CLI 参数 + 导出 + 头部注释（+240/-0） | 已入库（`a9e01e1`） |
+| 2 | `tools/run-gui-suites-selftest.cjs` | 改：新增 T22 组 26 条断言（219 → 245）（+208/-0） | 已入库（`a9e01e1`） |
+| 3 | `docs/ecommerce-integration/ec-81-report.md` | 新增（本文件） | 已入库（`a9e01e1`） |
+| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十二 | 已入库（`a9e01e1`） |
+| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零三 | 已入库（`670ddc5`） |
+| 6 | `README.md` | 改：§5.294 + 索引行 | 已入库（`670ddc5`） |
+| 7 | `task.md` | 改：第三百零二阶段（含状态行与选题标注） | 已入库（`670ddc5`） |
+| 8 | `docs/relay/l1-full-runs.json` | 改：L1 全量实跑后**追加**一条 E81 / 序 302 | 已入库（`a9e01e1`） |
 | — | `handoff-ecclaw-ecommerce-e81-2026-12-28.md` | 新增（仓库根） | **不入库**（`.gitignore` 已含 `handoff-*.md`） |
 
+## 八·五、入库回执（2026-12-28）
+
+- **授权**：用户经逐文件点名授权「这 8 个文件入库并推送」⇒ 按家规**禁 `git add -A` / `git add .`**，只逐文件 `git add --`。
+- **提交序列**（**不 amend**）：
+  1. `a9e01e1` feat(verify) —— 5 文件：`tools/run-gui-suites.cjs` · `tools/run-gui-suites-selftest.cjs` · `docs/relay/l1-full-runs.json` · `docs/ecommerce-integration/ec-81-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`（+620 / -0）
+  2. `670ddc5` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`（+40 / -1）
+  3. docs(ledger) 回填本回执 —— 5 文件：`README.md` · `task.md` · `docs/relay/c46-gate-baseline.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` · `docs/ecommerce-integration/ec-81-report.md`
+- **不入库**：`handoff-ecclaw-ecommerce-e81-2026-12-28.md`（仓库根，`.gitignore` 已含 `handoff-*.md`）。
+- **推送**：`a9e01e1` 与 `670ddc5` 已推送至 `origin/main`（实测 `rev-list --left-right --count origin/main...HEAD` = `0 0`）；本回执 commit 落盘后立即再次推送。
 ## 九、证据路径
 
 - 判定输出：`C:\Temp\ecclaw-verify\e81\l1-stage-count-e81.json`（2,622 B · 2026-12-28 16:19:30）· `l1-stage-count-e81.txt`（1,156 B）
