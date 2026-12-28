@@ -6,7 +6,7 @@
  *
  * 覆盖：
  *   T1 隔离守卫（fail-closed）：仓库根 / 真实 profile / %APPDATA% / 非 TMP 根 一律拒绝
- *   T2 夹具落盘与条目总数（13 项）
+ *   T2 夹具落盘与条目总数（E41 起 15 项）
  *   T3 Provider 契约（字段白名单 / providerMeta / 默认模型引用）
  *   T4 平台包契约（能力 id 点分三段 · automationActions ⊆ actions · docs/runtime 存在）
  *   T5 自动化脚本契约（id / variables[].key 命名 · platform 指向已登记包）
@@ -95,7 +95,7 @@ function main() {
   check('T2', '隔离目录可清理重建', !reset.warning, reset.warning || userDataDir)
   const manifest = writeDataFixture(userDataDir, { clean: false })
   check('T2', '夹具写盘成功', manifest.ok === true, 'items=' + manifest.itemCount)
-  check('T2', '夹具条目数 = 13', manifest.itemCount === 13, 'items=' + manifest.itemCount)
+  check('T2', '夹具条目数 = 15', manifest.itemCount === 15, 'items=' + manifest.itemCount)
 
   const validation = validateDataFixture(userDataDir)
   const byGroup = new Map()

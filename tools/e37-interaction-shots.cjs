@@ -13,7 +13,8 @@
  *   - 起停实例一律走仓内共享库 tools/lib/launch-sandbox-instance.cjs
  *     ⇒ 本文件**零字面量 PowerShell 捕获点**（不撞 ps-decode-selftest ⑹ 组普查基线）；
  *   - 路径根一律取自 tools/lib/suite-paths.cjs（不写死用户目录与临时目录）；
- *   - **不改 E35 任何文件** —— 夹具仍由 E35 的 writeDataFixture 写（只调用，不修改）；
+ *   - 夹具由 E35 的 writeDataFixture 写；E41 起为补「运行历史 + 损坏脚本」两项改了 E35 两文件
+ *     （铁律 23：sha256 锁值同步更新并登记在 docs/relay/c46-gate-baseline.md §六十三）；
  *   - 交互全部走 CDP（DOM 事件 / 渲染层截图），**不抢用户前台**（铁律 15 合规）。
  *
  * 判据分层：
@@ -255,6 +256,27 @@ const INTERACTION_STATES = [
     expect: 'replay-kind-count',
     actions: [{ name: 'click-host-replay', js: clickExactTextJs('host', '回放'), wait: 'replay-kind-count', sleep: 1000 }],
     cleanup: []
+  },
+  /* ---- E41：第 14~15 态 ---- */
+  {
+    key: 'auto-history-clear-confirm',
+    view: 'automation',
+    kind: '确认框 · 清空全部运行历史',
+    tier: 'required',
+    requiresData: true,
+    expect: 'auto-history-clear-box',
+    actions: [{ name: 'click-auto-history-clear', js: clickFirstTestIdJs('auto-history-clear'), wait: 'auto-history-clear-box', sleep: 800 }],
+    cleanup: ['auto-history-clear-cancel']
+  },
+  {
+    key: 'auto-issue-delete-confirm',
+    view: 'automation',
+    kind: '确认框 · 删除损坏脚本文件',
+    tier: 'required',
+    requiresData: true,
+    expect: 'auto-issue-delete-confirm',
+    actions: [{ name: 'click-auto-issue-delete', js: clickFirstTestIdJs('auto-issue-delete'), wait: 'auto-issue-delete-confirm', sleep: 800 }],
+    cleanup: ['auto-issue-delete-cancel']
   }
 ]
 
@@ -386,7 +408,7 @@ const visibleTestIdJs = (id) =>
  * @param {string} [opts.downloadsDir] 隔离下载目录
  * @param {string} [opts.desktopName] 私有虚拟桌面名
  * @param {string} [opts.exePath] 安装件 exe（不给 ⇒ 共享库默认）
- * @param {boolean} [opts.withData] 是否写 13 项夹具（有数据态）
+ * @param {boolean} [opts.withData] 是否写 15 项夹具（有数据态）
  * @returns {Promise<object>} 报告
  */
 async function runInteractionShots(opts) {
@@ -534,6 +556,32 @@ async function runInteractionShots(opts) {
     }
     await sleep(2000)
 
+    /* E44：窗口几何探针（渲染侧 window / screen / document / visualViewport / devicePixelRatio）
+       —— 只记录几何事实（E36 据此推「PNG 尺寸 = 视口 CSS × DPR」，工作区夹窗口 ⇒ 尺寸漂移），不参与判据
+       E45：同一分组在「首张前」与「末张后」各采一次 ⇒ 组内几何变化（屏幕/工作区中途切换）可见 */
+    const probeGeometry = async (label) => {
+      const at = new Date().toISOString()
+      try {
+        const raw = await evaluate(
+          `(() => { const vv = window.visualViewport; const d = document.documentElement; return JSON.stringify({ inner: { w: window.innerWidth, h: window.innerHeight }, outer: { w: window.outerWidth, h: window.outerHeight }, screenXY: { x: window.screenX, y: window.screenY }, dpr: window.devicePixelRatio, screen: { w: screen.width, h: screen.height, aw: screen.availWidth, ah: screen.availHeight, al: screen.availLeft, at: screen.availTop }, docClient: { w: d.clientWidth, h: d.clientHeight }, visualViewport: vv ? { w: vv.width, h: vv.height, scale: vv.scale } : null, ua: navigator.userAgent }); })()`
+        )
+        return { label, at, raw: raw || null }
+      } catch {
+        return { label, at, raw: null }
+      }
+    }
+    const beforeProbe = await probeGeometry('before')
+    try {
+      const rawProbe = beforeProbe.raw
+      report.geometryProbe = rawProbe ? JSON.parse(rawProbe) : null
+      report.geometryProbes = rawProbe
+        ? [{ label: 'before', at: beforeProbe.at, probe: report.geometryProbe }]
+        : []
+    } catch {
+      report.geometryProbe = null
+      report.geometryProbes = []
+    }
+
     /* ---- 4. 逐个交互态：导航 → 触发 → 等目标出现 → 截图 ---- */
     for (const st of INTERACTION_STATES) {
       if (st.requiresData && !withData) {
@@ -636,6 +684,17 @@ async function runInteractionShots(opts) {
           await evaluate(cid.js)
           await sleep(cid.sleep || 600)
         }
+      }
+    }
+
+    /* E45：末张后探针（组内几何变化可见：屏幕/工作区在取证中途切换时，首张与末张的期望 PNG 会不同） */
+    const afterProbe = await probeGeometry('after')
+    if (!Array.isArray(report.geometryProbes)) report.geometryProbes = []
+    if (afterProbe.raw) {
+      try {
+        report.geometryProbes.push({ label: 'after', at: afterProbe.at, probe: JSON.parse(afterProbe.raw) })
+      } catch {
+        /* 解析失败：忽略本次探针 */
       }
     }
   } catch (e) {

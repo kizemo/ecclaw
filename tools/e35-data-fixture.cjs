@@ -146,8 +146,14 @@ function resetIsolatedDir(dir) {
 /** 夹具事件命名空间（宿主只读、不写、不压、不删） */
 const EVENT_FIXTURE_BASENAME = 'fixture-events-2026-12-25.jsonl'
 
+/** E41：自动化运行历史夹具文件名（落在 stateDir 下） */
+const RUN_HISTORY_BASENAME = 'automation-runs.json'
+
+/** E41：故意损坏的自动化脚本（相对 userData 根；位于本地脚本目录内的子目录 ⇒ 可删除） */
+const BROKEN_SCRIPT_REL = path.join('automation-scripts', '_broken', '演示损坏脚本.json')
+
 /**
- * 写 13 份自造夹具到隔离 user-data 目录。
+ * 写 15 项自造夹具到隔离 user-data 目录（E41 起 15 项：原 13 项 + 运行历史 + 损坏脚本）。
  *
  * 写盘契约（逐条读仓内源码核实过）：
  *   - Provider：openclaw.json 的 models.providers.<id> 只允许
@@ -155,6 +161,9 @@ const EVENT_FIXTURE_BASENAME = 'fixture-events-2026-12-25.jsonl'
  *   - 平台包：<userData>/platform-packages/<pkgId>/manifest.json + runtime.cjs + docs/*.md；
  *     能力 id 点分三段（<packageId>.<pageId>.<action>）；automationActions ⊆ actions；docs 指针文件必须存在；
  *   - 自动化脚本：<userData>/automation-scripts/<id>.json（DSL）；
+ *   - 运行历史：<state>/automation-runs.json（数组；每条含 id/scriptId/name/ok/startedAt/finishedAt/
+ *     durationMs/source/variables/steps/outputs；默认选中脚本必有记录）；
+ *   - 损坏脚本：<userData>/automation-scripts/_broken/演示损坏脚本.json（故意不可解析 ⇒ 进 issues 列表）；
  *   - 文件库：<state>/file-library/files/<name>；
  *   - 画布：<state>/canvas/<documentId>.json；
  *   - 宿主事件：<userData>/host-events/fixture-events-*.jsonl；
@@ -343,6 +352,56 @@ function writeDataFixture(userDataDir, opts) {
   writeJson(path.join(root, 'automation-scripts', 'demo-crm-lead-export.json'), scriptCrm)
   put(path.join('automation-scripts', 'demo-crm-lead-export.json'), 'automation-script')
 
+  /* (C2) E41：运行历史（让「清空运行历史」按钮与确认框有数据；默认选中脚本必有记录） */
+  const runHistory = [
+    {
+      id: 'demo-run-crm-001',
+      scriptId: 'demo-crm-lead-export',
+      name: '演示 CRM 线索导出',
+      ok: true,
+      startedAt: '2026-12-25 10:15:00',
+      finishedAt: '2026-12-25T02:15:04.200Z',
+      durationMs: 4200,
+      source: 'manual',
+      variables: { owner: '张三' },
+      steps: [
+        { index: 1, action: 'wait', description: '等待筛选器就绪', durationMs: 620 },
+        { index: 2, action: 'click', description: '点击查询', durationMs: 180 },
+        { index: 3, action: 'waitForNavigation', description: '等待结果页', durationMs: 1200 },
+        { index: 4, action: 'assertPageState', description: '校验结果表出现', durationMs: 120 },
+        { index: 5, action: 'saveMarkdown', description: '保存线索列表', durationMs: 480 }
+      ],
+      outputs: { markdown: '演示线索列表.md' }
+    },
+    {
+      id: 'demo-run-shop-001',
+      scriptId: 'demo-shop-sales-top',
+      name: '演示店铺销量榜抓取',
+      ok: false,
+      error: '演示夹具：等待列表页跳转超时（等待 15000 ms）',
+      startedAt: '2026-12-25 09:40:00',
+      finishedAt: '2026-12-25T01:40:16.500Z',
+      durationMs: 16500,
+      source: 'manual',
+      variables: { page: '1' },
+      steps: [
+        { index: 1, action: 'wait', description: '等待列表渲染', durationMs: 810 },
+        { index: 2, action: 'click', description: '点击销量榜入口', durationMs: 150 },
+        { index: 3, action: 'waitForNavigation', description: '等待列表页跳转', durationMs: 15000 }
+      ],
+      outputs: {}
+    }
+  ]
+  writeJson(path.join(stateDir, RUN_HISTORY_BASENAME), runHistory)
+  put(path.join('openclaw', '.openclaw', RUN_HISTORY_BASENAME), 'automation-run-history')
+
+  /* (C3) E41：故意损坏的脚本（JSON 截断 ⇒ 不进脚本清单，进 issues 列表并显示「删除文件」） */
+  writeText(
+    path.join(root, BROKEN_SCRIPT_REL),
+    '{\n  "id": "demo-broken-script",\n  "name": "演示损坏脚本"\n  "steps": [\n}\n'
+  )
+  put(BROKEN_SCRIPT_REL, 'automation-script-broken')
+
   /* (D) 文件库文档 */
   const csvSales = [
     '日期,渠道,订单数,销售额,客单价',
@@ -516,7 +575,7 @@ function writeDataFixture(userDataDir, opts) {
 const ALLOWED_PROVIDER_KEYS = ['baseUrl', 'apiKey', 'api', 'models']
 const ALLOWED_PROVIDER_META_KEYS = ['label', 'defaultModel', 'local']
 const EVENT_KIND_WHITELIST = ['observe', 'approval', 'page']
-const EXPECTED_ITEM_COUNT = 13
+const EXPECTED_ITEM_COUNT = 15
 
 /**
  * 校验隔离目录里的夹具是否符合仓内写盘契约。
@@ -674,6 +733,63 @@ function validateDataFixture(userDataDir) {
     )
   }
 
+  /* ---- E41：运行历史 + 故意损坏脚本（issues 夹具） ---- */
+  const knownScriptIds = scriptFiles
+    .map((f) => readJson(path.join(scriptDir, f)))
+    .filter((j) => j.ok && j.value && j.value.id)
+    .map((j) => j.value.id)
+  const runsFile = path.join(stateDir, RUN_HISTORY_BASENAME)
+  const runsJson = readJson(runsFile)
+  add('自动化脚本', '运行历史 automation-runs.json 存在且可解析', runsJson.ok, runsJson.error || '')
+  const runs = Array.isArray(runsJson.value) ? runsJson.value : []
+  add(
+    '自动化脚本',
+    '运行历史每条含必备字段（id/scriptId/name/ok/startedAt/durationMs/steps/outputs）',
+    runs.length >= 2 &&
+      runs.every(
+        (r) =>
+          r &&
+          typeof r.id === 'string' &&
+          typeof r.scriptId === 'string' &&
+          typeof r.name === 'string' &&
+          typeof r.ok === 'boolean' &&
+          typeof r.startedAt === 'string' &&
+          typeof r.durationMs === 'number' &&
+          Array.isArray(r.steps) &&
+          r.outputs &&
+          typeof r.outputs === 'object'
+      ),
+    'runs=' + runs.length
+  )
+  add(
+    '自动化脚本',
+    '运行历史 scriptId 指向已登记脚本',
+    runs.length >= 2 && runs.every((r) => knownScriptIds.includes(r.scriptId)),
+    runs.map((r) => r && r.scriptId).join(',')
+  )
+  add(
+    '自动化脚本',
+    '默认选中脚本（脚本名排序第一个）有运行历史',
+    !!knownScriptIds[0] && runs.some((r) => r && r.scriptId === knownScriptIds[0]),
+    'default=' + String(knownScriptIds[0] || '')
+  )
+  const brokenFile = path.join(root, BROKEN_SCRIPT_REL)
+  const brokenExists = fs.existsSync(brokenFile)
+  add('自动化脚本', '损坏脚本（issue 夹具）存在', brokenExists, BROKEN_SCRIPT_REL.replace(/\\/g, '/'))
+  const brokenJson = readJson(brokenFile)
+  add(
+    '自动化脚本',
+    '损坏脚本故意不可解析（触发 issues 列表）',
+    brokenExists && !brokenJson.ok,
+    brokenJson.ok ? '竟然可解析' : '按预期解析失败'
+  )
+  add(
+    '自动化脚本',
+    '损坏脚本位于本地脚本目录内（界面显示删除按钮）',
+    brokenExists && isUnder(path.dirname(brokenFile), scriptDir),
+    path.dirname(brokenFile).replace(/\\/g, '/')
+  )
+
   /* ---- 文件库 ---- */
   const libDir = path.join(stateDir, 'file-library', 'files')
   const libFiles = listFiles(libDir)
@@ -795,6 +911,7 @@ function validateDataFixture(userDataDir) {
   }
 
   /* ---- 条目总数 ---- */
+  const runItemCount = (runsJson.ok ? 1 : 0) + (brokenExists ? 1 : 0)
   const total =
     providerIds.length +
     pkgDirs.length +
@@ -802,12 +919,13 @@ function validateDataFixture(userDataDir) {
     libFiles.length +
     canvasFiles.length +
     evFiles.length +
-    skillDirs.length
+    skillDirs.length +
+    runItemCount
   add(
     '落盘',
     `夹具条目总数 = ${EXPECTED_ITEM_COUNT}`,
     total === EXPECTED_ITEM_COUNT,
-    `provider=${providerIds.length} package=${pkgDirs.length} script=${scriptFiles.length} library=${libFiles.length} canvas=${canvasFiles.length} events=${evFiles.length} skill=${skillDirs.length} ⇒ ${total}`
+    `provider=${providerIds.length} package=${pkgDirs.length} script=${scriptFiles.length} library=${libFiles.length} canvas=${canvasFiles.length} events=${evFiles.length} skill=${skillDirs.length} runHistory=${runsJson.ok ? 1 : 0} brokenScript=${brokenExists ? 1 : 0} ⇒ ${total}`
   )
 
   const failed = checks.filter((c) => !c.ok)
@@ -932,8 +1050,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  BROKEN_SCRIPT_REL,
   EVENT_FIXTURE_BASENAME,
   EXPECTED_ITEM_COUNT,
+  RUN_HISTORY_BASENAME,
   assertIsolatedTarget,
   isUnder,
   normalize,

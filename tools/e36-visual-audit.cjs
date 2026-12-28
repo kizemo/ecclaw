@@ -944,13 +944,108 @@ function findTopLevelTernaryForAudit(rawSrc, start, end) {
   return null
 }
 /**
+ * E76：从区间尾部（跳过尾部空白与尾部注释 —— 块注释 `/*…*\/` 与行注释 `//…`）裁剪，返回规整后的
+ * 绝对偏移区间 {a,b}；只裁「尾随」注释 / 空白，前导仍由 trimArgRangeForAudit 处理。
+ * 逐个 token 前向扫描（跳过字符串 / 模板含 ${…} 嵌套 / 正则 / 注释），记录最后一个「真实代码字符」的位置
+ * ⇒ 字符串 / 模板 / 正则里的 `*\/` 不会被误当注释；空区间返回 null。
+ */
+function trimTrailingWsCommentsForAudit(rawSrc, start, end) {
+  const s = String(rawSrc || '')
+  const a = Math.max(0, start)
+  const lim = Math.min(end, s.length)
+  const skipStringAt = (i, q) => {
+    let j = i + 1
+    while (j < lim && s[j] !== q && s[j] !== '\n') { if (s[j] === '\\') j++; j++ }
+    return j < lim && s[j] === q ? j + 1 : j
+  }
+  const skipBlockCommentAt = (i) => {
+    const k = s.indexOf('*/', i + 2)
+    return k < 0 || k + 2 > lim ? lim : k + 2
+  }
+  const skipLineCommentAt = (i) => {
+    const k = s.indexOf('\n', i + 2)
+    return k < 0 || k > lim ? lim : k + 1
+  }
+  const skipRegexAt = (i) => {
+    let j = i + 1
+    let inClass = false
+    while (j < lim && s[j] !== '\n') {
+      if (s[j] === '\\') { j += 2; continue }
+      if (s[j] === '[') inClass = true
+      else if (s[j] === ']') inClass = false
+      else if (s[j] === '/' && !inClass) return j + 1
+      j++
+    }
+    return lim
+  }
+  const regexAllowedAt = (i) => {
+    let p = i - 1
+    while (p >= a && /\s/.test(s[p])) p--
+    if (p < a) return true
+    const prev = s[p]
+    if (!/[A-Za-z0-9_$]/.test(prev)) return prev !== ')' && prev !== ']'
+    let q = p
+    while (q >= a && /[A-Za-z0-9_$]/.test(s[q])) q--
+    const kw = s.slice(q + 1, p + 1)
+    return ['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'case', 'throw', 'yield', 'await', 'else', 'do'].indexOf(kw) >= 0
+  }
+  const skipTemplateExprAt = (i) => {
+    let j = i
+    let braceDepth = 0
+    while (j < lim) {
+      const c = s[j]
+      if (c === '/' && s[j + 1] === '/') { j = skipLineCommentAt(j); continue }
+      if (c === '/' && s[j + 1] === '*') { j = skipBlockCommentAt(j); continue }
+      if (c === "'" || c === '"') { j = skipStringAt(j, c); continue }
+      if (c === '`') { j = skipTemplateAt(j); continue }
+      if (c === '{') { braceDepth++; j++; continue }
+      if (c === '}') { if (braceDepth === 0) return j + 1; braceDepth--; j++; continue }
+      j++
+    }
+    return lim
+  }
+  const skipTemplateAt = (i) => {
+    let j = i + 1
+    while (j < lim) {
+      const c = s[j]
+      if (c === '\\') { j += 2; continue }
+      if (c === '`') return j + 1
+      if (c === '$' && s[j + 1] === '{') { j = skipTemplateExprAt(j + 2); continue }
+      j++
+    }
+    return lim
+  }
+  let last = a
+  let i = a
+  while (i < lim) {
+    const c = s[i]
+    if (/\s/.test(c)) { i++; continue }
+    if (c === '/' && s[i + 1] === '/') { i = skipLineCommentAt(i); continue }
+    if (c === '/' && s[i + 1] === '*') { i = skipBlockCommentAt(i); continue }
+    if (c === "'" || c === '"') { i = skipStringAt(i, c); last = i; continue }
+    if (c === '`') { i = skipTemplateAt(i); last = i; continue }
+    if (c === '/' && regexAllowedAt(i)) { i = skipRegexAt(i); last = i; continue }
+    i++
+    last = i
+  }
+  return last <= a ? null : { a, b: last }
+}
+/** E76：先去前导空白 / 注释（trimArgRangeForAudit），再裁尾部空白 / 注释（trimTrailingWsCommentsForAudit） */
+function trimArgRangeFullForAudit(rawSrc, start, end) {
+  const t = trimArgRangeForAudit(rawSrc, start, end)
+  if (!t) return null
+  return trimTrailingWsCommentsForAudit(rawSrc, t.a, t.b)
+}
+/**
  * E73：剥离整体包裹实参的成对圆括号（可多层）—— 仅当开括号的配对闭括号之后到区间末尾
  * 只剩空白 / 注释时才剥离（(a) + (b) / (c ? [] : []) || x 不剥）；配对与尾缀判定走 maskJsForAudit
  * 屏蔽串（注释 / 字符串 / 模板 / 正则替换为等长空格，偏移对齐）。空区间返回 null。
+ * E76：首尾注释都裁剪（trimArgRangeFullForAudit）；括号包裹的常量条件三元（(true ? [] : [])）由
+ * resolveArgOperandRangeForAudit 折叠。
  */
 function stripOuterParensForAudit(rawSrc, start, end) {
   const raw = String(rawSrc || '')
-  let rng = trimArgRangeForAudit(raw, start, end)
+  let rng = trimArgRangeFullForAudit(raw, start, end)
   if (!rng) return null
   if (raw[rng.a] !== '(') return rng
   let masked = null
@@ -962,7 +1057,7 @@ function stripOuterParensForAudit(rawSrc, start, end) {
     const closeAt = findCloseForAudit(masked, rng.a, '(', ')')
     if (closeAt <= rng.a || closeAt >= rng.b || masked[closeAt] !== ')') break
     if (!/^\s*$/.test(masked.slice(closeAt + 1, rng.b))) break
-    const inner = trimArgRangeForAudit(raw, rng.a + 1, closeAt)
+    const inner = trimArgRangeFullForAudit(raw, rng.a + 1, closeAt)
     if (!inner) break
     rng = inner
   }
@@ -991,6 +1086,8 @@ function lastTopLevelCommaSegmentForAudit(rawSrc, start, end) {
  * （a, b ⇒ b：ECMAScript 逗号运算符返回最后一个操作数），重复至无括号可剥且无顶层逗号。
  * E75：顶层短路逻辑表达式（|| / && / ??）在结果可静态确定时继续归约到真实结果操作数
  * （见 resolveShortCircuitRangeForAudit；左操作数真值 / 空值未知时不归约，交回既有分类放行）。
+ * E76：顶层三元条件可静态确定（truthy / falsy / nullish）时**常量条件折叠**到真实命中分支
+ * （true ? A : B ⇒ A、false ? A : B ⇒ B），继续归约；条件未知时不折叠（交回三元判定，条件三元不判恒真/恒假）。
  * 空区间 / 尾随逗号空段 / 无法归约返回 null（调用方归 other 或 missing）。
  */
 function resolveArgOperandRangeForAudit(rawSrc, start, end) {
@@ -1006,8 +1103,21 @@ function resolveArgOperandRangeForAudit(rawSrc, start, end) {
       rng = next
       continue
     }
-    /* E75：顶层三元优先级低于短路逻辑（a || b ? c : d ⇒ (a || b) ? c : d）⇒ 有三元时不做逻辑归约 */
-    if (findTopLevelTernaryForAudit(raw, rng.a, rng.b)) break
+    /* E75：顶层三元优先级低于短路逻辑（a || b ? c : d ⇒ (a || b) ? c : d）⇒ 有三元时不做逻辑归约；
+       E76：三元条件可静态确定时折叠到命中分支，条件未知时不折叠（保留三元交给 conditional 判定） */
+    const tern = findTopLevelTernaryForAudit(raw, rng.a, rng.b)
+    if (tern) {
+      /* E76：顶层 `=>` 在 `?` 之前 ⇒ 是箭头函数体里的三元（x => c ? a : b），不是三元表达式自身，不折叠 */
+      const arrowAt = findTopLevelArrowForAudit(raw, rng.a, rng.b)
+      if (arrowAt >= 0 && arrowAt < tern.q) break
+      const condCat = operandValueCategoryForAudit(raw, rng.a, tern.q)
+      if (condCat === 'unknown') break
+      const branch = condCat === 'truthy' ? { a: tern.q + 1, b: tern.c } : { a: tern.c + 1, b: rng.b }
+      const nextTern = stripOuterParensForAudit(raw, branch.a, branch.b)
+      if (!nextTern) break
+      rng = nextTern
+      continue
+    }
     const logic = resolveShortCircuitRangeForAudit(raw, rng.a, rng.b)
     if (!logic) break
     const nextLogic = stripOuterParensForAudit(raw, logic.a, logic.b)
@@ -1111,6 +1221,8 @@ function findTopLevelLogicalOpsForAudit(rawSrc, start, end) {
  * 任一步不可确定返回 null（调用方不归约，交回既有分类；不猜、不按右侧形态误报）。
  * 语义（ECMAScript）：a || b（a 真 ⇒ a，a 假 ⇒ b）· a && b（a 假 ⇒ a，a 真 ⇒ b）· a ?? b（a 空 ⇒ b，否则 a）；
  * && 优先级高于 || / ??；同层混用 || 与 ??（无括号属语法错误）不判。返回 {a,b} 或 null。
+ * E76：操作数两侧夹注释（null /*c*\/ || []）照常归约（操作数类别走 trimArgRangeFullForAudit 裁首尾注释）；
+ * 返回区间同样裁掉首尾空白与注释。
  */
 function resolveShortCircuitRangeForAudit(rawSrc, start, end) {
   const raw = String(rawSrc || '')
@@ -1127,6 +1239,7 @@ function resolveShortCircuitRangeForAudit(rawSrc, start, end) {
   let curA = start
   for (const o of group) { operands.push({ a: curA, b: o.at }); curA = o.at + 2 }
   operands.push({ a: curA, b: end })
+  const tidy = (r) => (r ? trimArgRangeFullForAudit(raw, r.a, r.b) : null)
   let cur = operands[0]
   for (let i = 0; i < group.length; i++) {
     const cat = operandValueCategoryForAudit(raw, cur.a, cur.b)
@@ -1134,34 +1247,87 @@ function resolveShortCircuitRangeForAudit(rawSrc, start, end) {
     const next = operands[i + 1]
     const op = group[i].op
     if (op === '||') {
-      if (cat === 'truthy') return trimArgRangeForAudit(raw, cur.a, cur.b)
+      if (cat === 'truthy') return tidy(cur)
       cur = next
     } else if (op === '&&') {
-      if (cat !== 'truthy') return trimArgRangeForAudit(raw, cur.a, cur.b)
+      if (cat !== 'truthy') return tidy(cur)
       cur = next
     } else if (cat === 'nullish') cur = next
-    else return trimArgRangeForAudit(raw, cur.a, cur.b)
+    else return tidy(cur)
   }
-  return trimArgRangeForAudit(raw, cur.a, cur.b)
+  return tidy(cur)
+}
+/**
+ * E76：查找区间内顶层（() [] {} 之外）的箭头函数 `=>` 位置（屏蔽串走 maskJsForAudit，注释 / 字符串 /
+ * 模板 / 正则替换为等长空格，箭头符号保留）—— 命中返回 `=` 的绝对偏移，无则 -1。
+ */
+function findTopLevelArrowForAudit(rawSrc, start, end) {
+  const raw = String(rawSrc || '')
+  const lim = Math.min(end, raw.length)
+  if (lim <= Math.max(0, start)) return -1
+  const masked = maskJsForAudit(raw.slice(0, lim))
+  let depth = 0
+  for (let i = Math.max(0, start); i < lim - 1; i++) {
+    const c = masked[i]
+    if (c === '(' || c === '[' || c === '{') { depth++; continue }
+    if (c === ')' || c === ']' || c === '}') { if (depth > 0) depth--; continue }
+    if (depth === 0 && c === '=' && masked[i + 1] === '>') return i
+  }
+  return -1
+}
+/**
+ * E76：判定操作数区间是否为「函数 / 类表达式」（恒为对象值 ⇒ truthy）——
+ * `function …(…) {…}`（含 async / generator / 具名）与 `class … {…}`，要求配对的参数闭括号 / 类体闭括号
+ * 恰在区间末尾（仅允许空白 / 注释），走 maskJsForAudit 屏蔽串（字符串 / 注释 / 模板 / 正则不会干扰括号配对）。
+ * 箭头函数不在这里判（见 findTopLevelArrowForAudit）。保守判定：形态不完整一律 false。
+ */
+function isFunctionOrClassExpressionForAudit(rawSrc, start, end) {
+  const raw = String(rawSrc || '')
+  const lim = Math.min(end, raw.length)
+  if (lim <= start) return false
+  const masked = maskJsForAudit(raw.slice(0, lim))
+  const s = masked.slice(start, lim)
+  if (/^(?:async\s+)?function(?:\s*\*)?(?:\s+[A-Za-z_$][\w$]*)?\s*\(/.test(s)) {
+    const p = s.indexOf('(')
+    const paramClose = findCloseForAudit(masked, start + p, '(', ')')
+    if (paramClose < 0 || paramClose >= lim) return false
+    let k = paramClose + 1
+    while (k < lim && /\s/.test(masked[k])) k++
+    if (masked[k] !== '{') return false
+    const bodyClose = findCloseForAudit(masked, k, '{', '}')
+    return bodyClose === lim - 1
+  }
+  if (/^class(?:\s+[A-Za-z_$][\w$]*)?(?:\s+extends\s+[^{}]+)?\s*\{/.test(s)) {
+    const b = s.indexOf('{')
+    const bodyClose = findCloseForAudit(masked, start + b, '{', '}')
+    return bodyClose === lim - 1
+  }
+  return false
 }
 /**
  * E75：判定操作数区间的静态值类别 —— 'truthy'（恒真）· 'falsy'（恒假且非空值：false / 0 / '' / 0n）·
  * 'nullish'（恒 null / undefined / void）· 'unknown'（标识符 / 调用 / 成员 / 含插值模板 / 无法确定）。
  * 只认纯字面量与全分支同类的顶层三元；其余一律 unknown（保守放行）。
+ * E76：首尾夹注释照常判定（trimArgRangeFullForAudit）；函数 / 类 / 箭头表达式左值恒为对象值 ⇒ truthy
+ * （函数 / 类经 isFunctionOrClassExpressionForAudit、箭头经 findTopLevelArrowForAudit；箭头先于顶层三元判定，
+ * 三元条件位置之前的 `=>` 才是箭头，`c ? () => [] : x` 仍按三元处理）。
  */
 function operandValueCategoryForAudit(rawSrc, start, end) {
   const raw = String(rawSrc || '')
-  const trimmed = trimArgRangeForAudit(raw, start, end)
+  const trimmed = trimArgRangeFullForAudit(raw, start, end)
   if (!trimmed) return 'unknown'
   const rng = resolveArgOperandRangeForAudit(raw, trimmed.a, trimmed.b)
   if (!rng) return 'unknown'
+  const arrowAt = findTopLevelArrowForAudit(raw, rng.a, rng.b)
   const t = findTopLevelTernaryForAudit(raw, rng.a, rng.b)
-  if (t) {
+  if (t && !(arrowAt >= 0 && arrowAt < t.q)) {
     const c1 = operandValueCategoryForAudit(raw, t.q + 1, t.c)
     const c2 = operandValueCategoryForAudit(raw, t.c + 1, rng.b)
     return c1 === c2 ? c1 : 'unknown'
   }
+  if (arrowAt >= 0) return 'truthy'
   if (findTopLevelLogicalOpsForAudit(raw, rng.a, rng.b).length) return 'unknown'
+  if (isFunctionOrClassExpressionForAudit(raw, rng.a, rng.b)) return 'truthy'
   const s = raw.slice(rng.a, rng.b)
   if (s === 'null' || s === 'undefined') return 'nullish'
   if (s === 'true') return 'truthy'
@@ -1279,13 +1445,18 @@ function conditionalBranchesAllInvalidForAudit(rawSrc, start, end, forbiddenForm
  * (a, null) ⇒ null；尾随逗号空段 ⇒ other）；先归约再判三元，避免把前导操作数误当三元条件。
  * E75：顶层短路逻辑表达式仅在结果可静态确定时归约到真实结果（(null || []) ⇒ array、(true && []) ⇒ array、
  * (0 ?? []) ⇒ 0 ⇒ number、(c ? [] : []) || x ⇒ 判该三元）；左操作数真值 / 空值未知（a || []）不归约、照旧放行。
+ * E76：首尾注释裁剪（null /*c*\/ || [] ⇒ array）；函数 / 类 / 箭头表达式 ⇒ other（不再误入 identifier / 三元分支）；
+ * 常量条件三元折叠（(true ? [] : []) ⇒ [] ⇒ array、(false ? {} : []) ⇒ array）；条件未知的三元仍 ⇒ conditional。
  */
 function classifyRegionArgForm(rawSrc, start, end) {
   const raw = String(rawSrc || '')
   const rng = resolveArgOperandRangeForAudit(raw, start, end)
   if (!rng) return trimArgRangeForAudit(raw, start, end) ? 'other' : 'missing'
   const s = raw.slice(rng.a, rng.b)
-  if (findTopLevelTernaryForAudit(raw, rng.a, rng.b)) return 'conditional'
+  const ternX = findTopLevelTernaryForAudit(raw, rng.a, rng.b)
+  const arrowX = findTopLevelArrowForAudit(raw, rng.a, rng.b)
+  if (arrowX >= 0 && (!ternX || arrowX < ternX.q)) return 'other'
+  if (ternX) return 'conditional'
   if (s === 'null') return 'null'
   if (s === 'undefined') return 'undefined'
   if (s === 'true' || s === 'false') return 'boolean'
@@ -1341,6 +1512,9 @@ function classifyRegionArgForm(rawSrc, start, end) {
  * E75 升级：顶层短路逻辑表达式（|| / && / ??）仅当结果可静态确定时归约到真实结果操作数再分类
  * （(null || []) ⇒ region-arg-array、(true && []) ⇒ region-arg-array、(0 ?? []) ⇒ region-arg-number、
  * (c ? [] : []) || x ⇒ region-arg-conditional；&& 优先级高于 || / ??）；左操作数未知（a || [] / (a, b || [])）放行。
+ * E76 升级：操作数与运算符之间夹注释（null /*c*\/ || []）照常裁剪归约；函数 / 类 / 箭头表达式左值恒真
+ * （(function(){}) / (() => {}) / (class {}) 作 && 左值 ⇒ 取右侧）；常量条件三元折叠（true ? [] : [] ⇒ [] ⇒
+ * region-arg-array，原 E75 不折叠口径升级；条件未知的三元仍按 conditional 判定）；箭头函数体里的三元不折叠。
  * 只做源码文本扫描（不执行、不改运行期行为）：未登记调用方进 unregistered、登记却无调用进 missing、
  * 参数形态不符进 badCalls，三者皆空才 ok:true。
  */
@@ -2703,6 +2877,7 @@ function renderMarkdown(report) {
   L.push('- 括号剥离与条件表达式边界续补（E73）：实参先剥离整体包裹圆括号（可多层；仅当配对闭括号到区间末尾只剩空白 / 注释时剥离，未整体包裹的括号如 (a) + (b) / (c ? [] : []) || x 不剥）再分类；剥离后顶层逗号表达式（(0, {})）归 other 放行；条件（三元）的括号包裹分支递归判定（c ? (d ? [] : []) : [] ⇒ region-arg-conditional），整体括号三元（(c ? [] : [])）剥离后判定；剥离后的字面量形态按既有禁用表判定（([]) ⇒ region-arg-array、(true) ⇒ region-arg-boolean 等），括号包裹的 null / undefined 区域参数归 E67 的 null-region-arg / undefined-region-arg、void 归 region-arg-void；函数返回值 / 标签模板 / 逻辑表达式不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 逗号表达式末项形态浅判定（E74）：按逗号运算符语义（a, b ⇒ b）把顶层逗号表达式归约到最后一个操作数再分类（可链式 (a, (0, [])) 与括号包裹末项 (a, ([]))）—— (a, []) ⇒ region-arg-array、(a, null) ⇒ null-region-arg、(a, void 0) ⇒ region-arg-void、(a, c ? [] : []) 判该三元分支（先归约再判三元）；(0, {}) 归约到 {} ⇒ object 放行，(c ? [] : {}, a) 结果取标识符 a 放行；尾随逗号空段（(a,)）归 other 放行；函数返回值 / 标签模板 / 左操作数真值未知的逻辑表达式不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 短路逻辑表达式确定侧归约（E75）：顶层短路逻辑表达式（|| / && / ??）仅在左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / void）时归约到真实结果操作数 —— (null || []) ⇒ region-arg-array、(false || []) ⇒ region-arg-array、(false && []) ⇒ region-arg-boolean、(null && []) ⇒ null-region-arg、(0 ?? []) ⇒ region-arg-number、(0 || {}) ⇒ object 放行、(c ? [] : []) || x ⇒ region-arg-conditional；&& 优先级高于 || / ??；左操作数未知（a || [] / (a, b || []) / geometry || 默认值）不归约、照旧放行；混用 || 与 ?? 不判（边界）；函数返回值 / 标签模板不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
+  L.push('- 静态守卫其余边界（E76）：① 操作数与运算符之间夹注释裁剪 —— 操作数首尾注释 / 空白按 trimArgRangeFullForAudit 裁掉（(null /*c*/ || []) ⇒ region-arg-array、(true /*c*/ || []) ⇒ region-arg-boolean，行注释与尾随注释同样裁剪，字符串 / 正则里的 `*/` 不误裁）；② 函数 / 类 / 箭头表达式左值恒真 —— (function(){}) / (class {}) / (() => {}) 作 && / || / ?? 左操作数按 truthy 归约（(function(){}) && [] ⇒ region-arg-array；箭头函数表达式分类归 other，箭头函数体里的三元不折叠）；③ 常量条件三元折叠 —— 顶层三元条件可静态确定（truthy / falsy / nullish）时折叠到真实命中分支（(true ? [] : []) ⇒ region-arg-array、(false ? {} : []) ⇒ region-arg-array，原 E75「常量条件三元不折叠」口径升级为折叠）；条件未知的三元照旧记 conditional；④ 导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 窗口几何探针（E44）：只取渲染侧 `window / screen / document / visualViewport / devicePixelRatio`，推「PNG 像素 = 视口 CSS × DPR」与「工作区是否夹住窗口」；屏幕分辨率/工作区/DPI/虚拟显示器属**外部环境**，本工具不改窗口、不写 problems、不改 ok。')
   L.push('- 组内双探针与切换时序（E45）：每个取证分组在「首张前 / 末张后」各采一次几何探针，报告给出探测时序与几何/屏幕切换次数；只提示、不写 problems、不改 ok。')
   L.push('- 门禁基线只作**对照列**；只有显式 `--strict-baseline` 才把基线不一致判成失败（基线演进不会让本工具变砖）。')
@@ -3211,6 +3386,9 @@ function usage() {
     '',
     '口径（E75 短路逻辑表达式确定侧归约）：顶层短路逻辑表达式（|| / && / ??）仅在左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / void）时归约到真实结果操作数，再复用既有分类与三元判定 ——',
     '(null || []) 记 region-arg-array、(false && []) 记 region-arg-boolean、(null && []) 归 null-region-arg、(0 ?? []) 记 region-arg-number、(0 || {}) 归约到 {} 放行、(c ? [] : []) || x 记 region-arg-conditional；&& 优先级高于 || / ??；左操作数未知（a || [] / geometry || 默认值）不归约、照旧放行；导出数仍 63；只做静态文本扫描、不改运行期行为。',
+    '',
+    '口径（E76 静态守卫其余边界）：操作数与运算符之间夹注释裁剪（null /*c*/ || [] 记 region-arg-array）；函数 / 类 / 箭头表达式左值恒真（(function(){}) / (() => {}) / (class {}) 作逻辑左值为 truthy）；',
+    '常量条件三元折叠（条件可静态确定时折叠到命中分支 —— (true ? [] : []) 记 region-arg-array、(false ? {} : []) 记 region-arg-array；条件未知的三元照旧记 conditional）；导出数仍 63；只做静态文本扫描、不改运行期行为。',
     '',
     '口径（E44 窗口几何探针）：每个取证分组的隔离实例启动后采集渲染侧几何（inner / outer / screen / avail /',
     'docClient / visualViewport / DPR），报告与 stdout 给出 geometryProbes / geometryCause：',
