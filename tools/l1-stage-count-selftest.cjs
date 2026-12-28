@@ -7,10 +7,11 @@
  * （合成 task.md、合成登记表、合成临时 git 仓库），跑一次 tools/l1-stage-count.cjs，
  * 断言「解析结果 + 判定结果 + 输出结构」。
  *
- * 组表（T1-T13）：
+ * 组表（T1-T14）：
  *   T11 台账体检诊断（阶段标题 / 重复序号 / 轮次标题 / 序回退）
  *   T12 家规 ↔ 探针一致性（家规必须指向判定入口 / 登记表 / 登记工具）
  *   T13 家规 ↔ summary 解析唯一真源互锁（E83：家规必须指向 tools/lib/gui-summary.cjs，且消费者不得各写一份解析）
+ *   T14 家规 ↔ 判读结论正式成文互锁（E85：家规必须写明四栏新增/消失/计数变化/红点归属 + 「只写一句无新增红点不算成文」+ 指向 tools/regress-diff.cjs；样例节含四栏）
  *   T1  中文数字解析（阶段序）
  *   T2  阶段台账解析（只认标题行；正文「第N阶段」不算）
  *   T3  阶段计数（按阶段序，不按 E 批次号）
@@ -360,6 +361,35 @@ check('T13', '家规写明差分器 [摘要缺计数] 只提示不改判定',
   agents13.indexOf('[摘要缺计数]') >= 0 && agents13.indexOf('不改判定') >= 0)
 const mutated13 = agents13.split('tools/lib/gui-summary.cjs').join('tools/lib/UNKNOWN.cjs')
 check('T13', '互锁判别性：抽掉家规里的唯一真源指向后判定必须变红', pointsTo13(mutated13) === false)
+
+/* ---------------- T14 家规 ↔ 判读结论正式成文（E85） ---------------- */
+console.log('[T14] 家规 ↔ 判读结论正式成文')
+const agents14 = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+const ruleLine14 = agents14.split('\n').find((l) => l.includes('判读结论必须正式成文')) || ''
+const FOUR14 = ['新增', '消失', '计数变化', '红点归属']
+const hasFour14 = (line) => FOUR14.every((k) => line.indexOf(k) >= 0)
+const pointsDiff14 = (line) => line.indexOf('tools/regress-diff.cjs') >= 0
+const noOneLiner14 = (line) => line.indexOf('无新增红点') >= 0 && line.indexOf('不算成文') >= 0
+check('T14', '家规有「判读结论必须正式成文」条', ruleLine14.length > 0, 'AGENTS.md 未写判读成文要求')
+check('T14', '家规该条写明四栏（新增 / 消失 / 计数变化 / 红点归属）', hasFour14(ruleLine14), ruleLine14.slice(0, 120))
+check('T14', '家规该条写明「只写一句「无新增红点」不算成文」', noOneLiner14(ruleLine14))
+check('T14', '家规该条指向差分器 tools/regress-diff.cjs', pointsDiff14(ruleLine14))
+check('T14', '家规该条写明 PASS 与 SKIP 的此消彼长须读原始日志确认',
+  ruleLine14.indexOf('此消彼长') >= 0 && ruleLine14.indexOf('原始日志') >= 0)
+const c46Path14 = path.join(REPO_ROOT, 'docs', 'relay', 'c46-gate-baseline.md')
+const c46Text14 = fs.existsSync(c46Path14) ? fs.readFileSync(c46Path14, 'utf8') : ''
+const sampleIdx14 = c46Text14.indexOf('## 一百零六、E84')
+const rest14 = sampleIdx14 >= 0 ? c46Text14.slice(sampleIdx14) : ''
+const nextH14 = rest14.indexOf('\n## ', 1)
+const sampleBlock14 = nextH14 >= 0 ? rest14.slice(0, nextH14) : rest14
+check('T14', '判读样例节存在（c46 §一百零六 · E84 · E77 → E81）',
+  sampleIdx14 >= 0 && sampleBlock14.indexOf('E77 → E81') >= 0, 'c46 缺 §一百零六 或未写 E77 → E81')
+check('T14', '样例节含四栏字样（新增 / 消失 / 计数变化 / 红点归属）',
+  hasFour14(sampleBlock14), '样例节四栏不全')
+const mut14a = ruleLine14.split('红点归属').join('X')
+check('T14', '互锁判别性：抽掉家规该条「红点归属」后四栏判定必须变红', hasFour14(mut14a) === false)
+const mut14b = ruleLine14.split('tools/regress-diff.cjs').join('tools/UNKNOWN.cjs')
+check('T14', '互锁判别性：抽掉家规该条差分器指向后指针判定必须变红', pointsDiff14(mut14b) === false)
 
 /* ---------------- 汇总 ---------------- */
 console.log('')
