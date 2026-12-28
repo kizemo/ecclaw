@@ -124,7 +124,7 @@
   1. `bf2b4a1` feat(verify) —— 5 文件：`tools/l1-stage-count.cjs` · `tools/l1-stage-count-selftest.cjs` · `docs/ecommerce-integration/ec-86-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` · `docs/relay/l1-full-runs.json`（E86 全量登记）
   2. `320ec14` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
   3. 回填本回执的第三个 commit docs(ledger) —— 5 文件
-- **推送**：`origin/main` 与本地 `HEAD` 同步（`rev-list --left-right --count origin/main...HEAD` = `0 0`），工作区干净。
+- **推送**：**未完成** —— 2026-12-28 本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败（`schannel: failed to receive handshake`，exit=128；openssl 后端报 `unexpected eof while reading`；curl 经代理亦 `000`），多次重试仍失败；本地领先 3 个 commit（`rev-list --left-right --count origin/main...HEAD` = `0 3`），网络恢复后执行 `git push origin main` 补推。
 - **不入库**：`handoff-ecclaw-ecommerce-e86-2026-12-28.md`。
 
 ## 十、证据路径

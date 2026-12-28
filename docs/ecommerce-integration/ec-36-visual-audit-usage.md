@@ -834,7 +834,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **端到端实跑**：`node tools/run-gui-suites.cjs --l1-stage=E81 --stage-ordinal=302 --l1-date=2026-12-28` ⇒ **EXIT 0**：**122** 套 · PASS **3970** · FAIL **0** · SKIP **4** · 有红 **0** 套；收尾打印 `L1 登记：已追加 E81（序 302）· 122 套 · PASS 3970 / FAIL 0 / SKIP 4`；登记表**追加**一条 E81 / 序 302（E31 / E77 两条历史条目逐字未变）。
 - **门禁**：e36 **985/0** · e35 **102/0** · out **99/0** · gui **245/0**（**基线变更项**，+26）· ecommerce **1574/0 WARN 3** · L1 探针 **80/0** · 登记工具 **46/0** —— 除 gui 外**逐项恒等**（铁律 23 ⇒ 只登记 gui 一项）。
 - **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E80 卡推荐项）；未起接力链。详见报告 `docs/ecommerce-integration/ec-81-report.md` §五 / §七。
-- **入库回执（2026-12-28）**：已按用户逐文件点名授权入库并 push；3 个 commit（**不 amend**）：feat(verify) `a9e01e1`（5 文件：跑批器 · 自测 · L1 登记表 · E81 报告 · 本节）· docs(ledger) `670ddc5`（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e81-2026-12-28.md` 按家规**不入库**。**跑后复探针**（E82 / 序 303）⇒ **EXIT 0**：上次 L1 切到 E81 / 序 302 · 122 套 3970/0/4，条件① 未触发，条件② 由 **4/5 归零到 1/5** ⇒ 判定 **NOT_TRIGGERED** ⇒ E82 不必跑全量。
+- **入库回执（2026-12-28）**：已按用户逐文件点名授权入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `a9e01e1`（5 文件：跑批器 · 自测 · L1 登记表 · E81 报告 · 本节）· docs(ledger) `670ddc5`（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e81-2026-12-28.md` 按家规**不入库**。**跑后复探针**（E82 / 序 303）⇒ **EXIT 0**：上次 L1 切到 E81 / 序 302 · 122 套 3970/0/4，条件① 未触发，条件② 由 **4/5 归零到 1/5** ⇒ 判定 **NOT_TRIGGERED** ⇒ E82 不必跑全量。
 
 ## 四十三、L1 差分器与探针合并口径（E82）
 
@@ -846,7 +846,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **黄金输出比对**（改码前先抓、改码后再比）：真实 **E77 → E81** 语料，`node tools/regress-diff.cjs` 的 stdout **逐字相等**（plain **375 B**）· `--related=phase81,phase88` 变体 stdout **逐字相等**（**375 B**）· `--json=` 产物**逐字相等** ⇒ **老用法输出零变化**。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui **245/0** · ecommerce 1574 / 0 / WARN 3 · L1 探针 **80/0** · 登记工具 **56/0**（**基线变更项** +10）· 差分器 **198/0**（**基线变更项** +13）—— 两项基线变更已在 `docs/relay/c46-gate-baseline.md` §一百零四登记「基线值 + 变更来源」（铁律 23）。
 - **边界**：零产品代码改动 ⇒ 无需 build；**未跑 L1 全量、未跑任何 GUI 套件**（探针 `NOT_TRIGGERED` 且无受影响族）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E81 交接卡 §三 推荐项）；未起接力链。详见报告 `docs/ecommerce-integration/ec-82-report.md` §五 / §七。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + 本节）· docs(ledger) `857ef77`（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + 本节）· docs(ledger) `857ef77`（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
 
 ## 四十四、summary 解析口径的唯一真源与家规 ↔ 代码互锁（E83）
 
@@ -856,7 +856,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **T13 互锁断言（11 条 = 家规侧 5 + 代码侧 6）**：**家规侧** —— 家规指向唯一真源模块 · 家规写明「唯一真源」语义 · 家规写明两处记账差异 · 家规写明 `[摘要缺计数]` 只提示不改判定 · **判别性负例**（把家规里的唯一真源路径全量抽掉后，指针判定必须变红 ⇒ 断言本身有效、不是摆设）；**代码侧** —— 唯一真源模块存在 · 导出 4 个符号（`STAT_LINE_RE` / `SUITE_LINE_RE` / `parseSuiteRows` / `summarize`）· 模块文件头写明两处记账差异 · 登记工具与差分器**都** require 共享模块 · 两个消费者**不再自带**套件行正则（无本地 `SUITE_LINE_RE` / `STAT_LINE_RE` 定义）· 两个消费者**不再自带** `PASS=` / `FAIL=` 解析正则（不得绕过唯一真源）。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **91 / 0**（**基线变更项**，80 → 91）· 登记工具 56 / 0 · 差分器 198 / 0 —— 仅探针自测一项基线变更，其余七项与 E82 基线**逐项恒等**（铁律 23）。黄金输出：真实 **E77 → E81** 语料，差分器 stdout 与 `--json=` 产物与 E82 抓的黄金**逐字一致**（本轮不碰差分器 ⇒ 老用法输出零变化）。
 - **边界**：**零产品代码改动** ⇒ 无需 build；**未跑 L1 全量、未跑任何 GUI 套件**（探针 `NOT_TRIGGERED` 且无受影响族）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁规 10 取 E82 交接卡 §三 推荐候选 1）；未起接力链。详见报告 `docs/ecommerce-integration/ec-83-report.md`。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 9c55895（4 文件：家规 `AGENTS.md` + 探针自测 + E83 报告 + 本节）· docs(ledger) 4df48ce（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e83-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) 9c55895（4 文件：家规 `AGENTS.md` + 探针自测 + E83 报告 + 本节）· docs(ledger) 4df48ce（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e83-2026-12-28.md` 按家规**不入库**。
 
 ## 四十五、E77 → E81 逐套件差分判读正式成文 + 判读结论成文要求写进家规（E84）
 
@@ -866,7 +866,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **改了什么**：① `AGENTS.md`（**28,690 B** · 133 行 · sha256 前 16 `DBD6450F409F4864` · 纯 LF · 无 BOM · numstat **+1/-0**）在「SKIP 语义」条之后新增「**判读结论必须正式成文（E84 · 2026-12-28 补注）**」：四栏缺一不可（新增 / 消失 / 计数变化 / 红点归属）；只写一句「无新增红点」不算成文；PASS 与 SKIP 的此消彼长要写明套件与条件断言（读原始日志确认）。② 台账五份成文。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 91 / 0 · 登记工具 56 / 0 · 差分器 198 / 0 —— 八项与 E83 基线**逐项恒等**（零新增断言 ⇒ 无基线变更登记，铁律 23）。
 - **边界**：**零产品代码改动** ⇒ 无需 build；**未跑 L1 全量、未跑任何 GUI 套件**（探针未触发且无受影响族）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E83 交接卡 §三 推荐候选 1）；未起接力链。详见报告 `docs/ecommerce-integration/ec-84-report.md`。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(ledger) feae4bd（3 文件：家规 `AGENTS.md` + E84 报告 + 本节）· docs(ledger) f36f369（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(ledger) feae4bd（3 文件：家规 `AGENTS.md` + E84 报告 + 本节）· docs(ledger) f36f369（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
 
 ## 四十六、判读结论正式成文要求机器互锁（T14）（E85）
 
@@ -876,7 +876,7 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **T14 断言（9 条 = 家规侧 5 + 样例侧 2 + 判别性负例 2）**：家规有「判读结论必须正式成文」条 · 该条写明四栏（新增 / 消失 / 计数变化 / 红点归属）· 该条写明「只写一句『无新增红点』不算成文」· 该条指向差分器 `tools/regress-diff.cjs` · 该条写明 PASS 与 SKIP 的此消彼长须读原始日志确认；样例节存在（c46 §一百零六 · E84 · E77 → E81）· 样例节含四栏字样（切片限 §一百零六 至下一 `## ` 节）；判别性负例 —— 抽掉家规该条「红点归属」后四栏判定必须变红 · 抽掉差分器指向后指针判定必须变红。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **100 / 0**（**基线变更项**，91 → 100，来源 T14）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E84 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零七）。
 - **边界**：**零产品代码改动** ⇒ 无需 build；**未跑 L1 全量、未跑任何 GUI 套件**（探针 4/5 未触发且无受影响族）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E84 交接卡 §三 推荐候选 1）；未起接力链。详见报告 `docs/ecommerce-integration/ec-85-report.md`。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 124d8e6（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + 本节）· docs(ledger) f32dff3（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) 124d8e6（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + 本节）· docs(ledger) f32dff3（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
 
 ## 四十七、台账早期区噪声治理 —— 「均在早期区」从硬编码改为实测护栏 + T15（E86）
 
@@ -887,4 +887,4 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **E81 → E86 四栏正式判读（家规行 24）**：套件 122 → 122（新增 0 / 消失 0）· PASS 3970 → 3969（-1）· FAIL 0 → 0 · SKIP 4 → 5（+1）· 有红套件 0；唯一计数变化 `phase96-e2e.cjs` PASS 60 → 59 / SKIP 1 → 2（条件断言「发送有明确结果（内核在跑但 60s 内没回 —— 文案由纯函数断言兜底）」由 PASS 回落为 SKIP，读原始日志确认，非回归；PASS+SKIP 恒定 61）；新增红点 0（必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 1）⇒ 结论 = 无新增红点（全绿），无需单跑复核
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **110 / 0**（**基线变更项**，100 → 110，来源 **T15**）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E85 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零八）。
 - **边界**：**零产品代码改动** ⇒ 无需 build、未出包；**本轮已跑 L1 全量**（条件② 5/5 触发）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E85 交接卡 §三 推荐候选 1）；未起接力链。详见报告 `docs/ecommerce-integration/ec-86-report.md`。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) bf2b4a1（5 文件：探针 + 探针自测 + E86 报告 + 本节 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) 320ec14（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) bf2b4a1（5 文件：探针 + 探针自测 + E86 报告 + 本节 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) 320ec14（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。

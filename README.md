@@ -5342,7 +5342,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **门禁**：e36 **985 / 0** · e35 **102 / 0** · out **99 / 0** · gui **245 / 0**（**基线变更项**，219 → 245）· ecommerce **1574 / 0 WARN 3** · L1 探针 **80 / 0** · 登记工具 **46 / 0** —— 除 gui 外其余六项与 E80 基线**逐项恒等**（铁律 23 ⇒ 只登记 gui 一项）。离线复核 **20 / 0**：用 E77 **真** summary + **真** scope 回放到**临时登记表** ⇒ 回放计数与 E77 已登记条目**逐字相等** · 真表 sha256 **前后未变**（**零污染**）· 定向轮 ⇒ skipped · 同阶段重复登记 ⇒ error。L1 全量实跑 **122** 套 · **3970** / **0** / **4** · 有红 **0** 套，收尾打印 `L1 登记：已追加 E81（序 302）· 122 套 · PASS 3970 / FAIL 0 / SKIP 4`，登记表**追加**一条 E81 / 序 302（历史两条逐字未变）。
 - **选题口径**：**用户未显式勾选** —— 用户指令为「继续推进下一阶段任务，如需要进行方向选择，不要询问，自动采用你的推荐方案」，未逐项点名候选 ⇒ 按 `AGENTS.md` 铁律 10 取 E80 交接卡 §三 的**推荐项候选 1**（= E79 候选 3）；本处 / `task.md` 状态行 / handoff **三处均已显著标注**。
 - **边界**：零产品代码改动 ⇒ 无需 build（`release\dist` 仍是 2026-12-25 的 E26 产物）；未跑真站套件（`phase3s` / `phase3q`）；未起接力链（用户未下达「启动接力链 / 继续接力 / 自动推进」指令）；运行期产物全部落 `C:\Temp\ecclaw-verify\`。详见报告 `docs/ecommerce-integration/ec-81-report.md` §五 / §七。
-- **入库回执（2026-12-28）**：已按用户逐文件点名授权入库并 push；3 个 commit（**不 amend**）：feat(verify) `a9e01e1`（5 文件）· docs(ledger) `670ddc5`（3 文件）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e81-2026-12-28.md` 按家规**不入库**。**跑后复探针**（E82 / 序 303）⇒ **EXIT 0**：上次 L1 切到 E81 / 序 302 · 122 套 3970/0/4，条件② 由 **4/5 归零到 1/5** ⇒ E82 不必跑全量。
+- **入库回执（2026-12-28）**：已按用户逐文件点名授权入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `a9e01e1`（5 文件）· docs(ledger) `670ddc5`（3 文件）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e81-2026-12-28.md` 按家规**不入库**。**跑后复探针**（E82 / 序 303）⇒ **EXIT 0**：上次 L1 切到 E81 / 序 302 · 122 套 3970/0/4，条件② 由 **4/5 归零到 1/5** ⇒ E82 不必跑全量。
 
 ## 5.295 电商工具箱 E82：L1 差分器与探针合并口径（E79 候选 4 落地）（2026-12-28）
 
@@ -5351,7 +5351,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui **245 / 0** · ecommerce 1574 / 0 / WARN 3 · L1 探针 **80 / 0** · 登记工具 **56 / 0**（**基线变更项**，46 → 56）· 差分器 **198 / 0**（**基线变更项**，185 → 198）—— 其余六项与 E81 基线**逐项恒等**（铁律 23 ⇒ 只登记这两项，基线值与变更来源已写进 c46 §一百零四）。黄金输出比对：真实 **E77 → E81** 语料 stdout **逐字相等**（plain **375 B** · `--related=phase81,phase88` 变体 **375 B**）· `--json=` 产物**逐字相等** ⇒ **老用法输出零变化**。
 - **选题口径**：**用户未显式勾选** —— 用户指令为「请启动 ecclaw E82，先运行 L1 阶段计数与 axe-census 探针，再按八步法推进推荐候选」，未逐项点名候选 ⇒ 按 `AGENTS.md` 铁律 10 取 E81 交接卡 §三 的**推荐项候选 1**（= E79 候选 4）；本处 / `task.md` 状态行 / handoff **三处均已显著标注**。
 - **边界**：零产品代码改动 ⇒ 无需 build（`release\dist` 仍是 2026-12-25 的 E26 产物）；未跑真站套件（`phase3s` / `phase3q`）；未起接力链（用户未下达「启动接力链 / 继续接力 / 自动推进」指令）；运行期产物全部落 `C:\Temp\ecclaw-verify\`。详见报告 `docs/ecommerce-integration/ec-82-report.md` §五 / §七。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + usage §四十三）· docs(ledger) `857ef77`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + usage §四十三）· docs(ledger) `857ef77`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
 
 ## 5.296 电商工具箱 E83：summary 解析口径的唯一真源写进家规 + 探针自测互锁（E82 交接卡 §三 推荐候选 1 落地）（2026-12-28）
 
@@ -5360,7 +5360,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **91 / 0**（**基线变更项**，80 → 91）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E82 基线**逐项恒等**（铁律 23 ⇒ 只登记这一项，基线值与变更来源已写进 c46 §一百零五）。黄金输出比对：真实 **E77 → E81** 语料，差分器 stdout（plain + `--related=phase81,phase88` 变体）与 `--json=` 产物与 E82 抓的黄金**逐字一致**（JSON **23,658 B**）⇒ 本轮不碰差分器 ⇒ **老用法输出零变化**。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E82 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零四阶段状态行 / handoff **三处标注**）。
 
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `9c55895`（4 文件：家规 `AGENTS.md` + 探针自测 + E83 报告 + usage §四十四）· docs(ledger) `4df48ce`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e83-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `9c55895`（4 文件：家规 `AGENTS.md` + 探针自测 + E83 报告 + usage §四十四）· docs(ledger) `4df48ce`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e83-2026-12-28.md` 按家规**不入库**。
 
 ## 5.297 电商工具箱 E84：E77 → E81 逐套件差分判读正式成文 + 判读结论成文要求写进家规（E83 交接卡 §三 推荐候选 1 落地）（2026-12-28）
 
@@ -5369,7 +5369,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **E77 → E81 逐套件判读（四栏）**：套件 **122 → 122**（新增 0 / 消失 0）；计数变化 **1 套** = `phase96-e2e.cjs` PASS **59 → 60** / FAIL 0 → 0 / SKIP **2 → 1**（条件断言「发送有明确结果（内核在跑但 60s 内没回…）」由条件跳过转为实际执行并 PASS，读原始日志确认）；红点归属 = 新增红点 **0**（必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 0）；总结论 **无新增红点（全绿）**，无需单跑复核。差分器 `--json=` 产物 **23,658 B** · sha256 前 16 `F3154BC31A2556AA` 与 E82 黄金**逐字一致**；stdout 换行归一后与黄金 `golden-diff-stdout.txt` 逐字一致（375 B）。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 91 / 0 · 登记工具 56 / 0 · 差分器 198 / 0 —— 八项与 E83 基线**逐项恒等**（零新增断言 ⇒ 无基线变更登记，铁律 23）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E83 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零五阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(ledger) `feae4bd`（3 文件：家规 `AGENTS.md` + E84 报告 + usage §四十五）· docs(ledger) `f36f369`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(ledger) `feae4bd`（3 文件：家规 `AGENTS.md` + E84 报告 + usage §四十五）· docs(ledger) `f36f369`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
 
 ## 5.298 电商工具箱 E85：给「判读结论必须正式成文」加机器互锁断言 T14（E84 交接卡 §三 推荐候选 1 落地）（2026-12-28）
 
@@ -5377,7 +5377,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **开工判定**：`node tools/l1-stage-count.cjs --stage=E85 --stage-ordinal=306` ⇒ **EXIT 0**（JSON **2,787 B** · `4CAC512311DB49D6`）：上次 L1 = **E81**（序 302 · 2026-12-28 · 122 套 3970/0/4）；阶段台账已闭合 **303** 个阶段（末阶段序 305）；**条件① 未触发**；**条件② 未触发（4 / 5** —— 已闭合 3（E82 · E83 · E84）+ 在飞 1（E85 · 序 306），距阈值 1 个阶段，**E86 将达 5 / 5 触发 L1 全量**）⇒ 判定**未触发** ⇒ 本阶段按 L0 受影响族即可；零产品代码改动 ⇒ 无受影响族 ⇒ **未跑 L1 全量、未跑任何 GUI 套件**。选题普查 `node tools/axe-census.cjs F:/soft` ⇒ **EXIT 0**，**14,396 B** · `CDD345EF4DDA2455`（docx 88 / xlsx 84 / pptx 42 / pdf 151）。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **100 / 0**（**基线变更项**，91 → 100，来源 T14）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E84 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零七）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E84 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零六阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `124d8e6`（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + usage §四十六）· docs(ledger) `f32dff3`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `124d8e6`（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + usage §四十六）· docs(ledger) `f32dff3`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
 
 ## 5.299 电商工具箱 E86：台账早期区噪声治理（「均在早期区」硬编码改为实测护栏 + 自测 T15）（2026-12-28）
 
@@ -5386,7 +5386,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **E81 → E86 四栏判读**：套件 122 → 122（新增 0 / 消失 0）· PASS 3970 → 3969（-1）· FAIL 0 → 0 · SKIP 4 → 5（+1）· 有红套件 0；唯一计数变化 `phase96-e2e.cjs` PASS 60 → 59 / SKIP 1 → 2（条件断言「发送有明确结果（内核在跑但 60s 内没回 —— 文案由纯函数断言兜底）」由 PASS 回落为 SKIP，读原始日志确认，非回归；PASS+SKIP 恒定 61）；新增红点 0（必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 1）⇒ 结论 = 无新增红点（全绿），无需单跑复核
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **110 / 0**（**基线变更项**，100 → 110，来源 T15）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E85 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零八）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；**已跑 L1 全量**（条件② 5/5）；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E85 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零七阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `bf2b4a1`（5 文件：探针 + 探针自测 + E86 报告 + usage §四十七 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) `320ec14`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `bf2b4a1`（5 文件：探针 + 探针自测 + E86 报告 + usage §四十七 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) `320ec14`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
