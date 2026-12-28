@@ -5377,7 +5377,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **开工判定**：`node tools/l1-stage-count.cjs --stage=E85 --stage-ordinal=306` ⇒ **EXIT 0**（JSON **2,787 B** · `4CAC512311DB49D6`）：上次 L1 = **E81**（序 302 · 2026-12-28 · 122 套 3970/0/4）；阶段台账已闭合 **303** 个阶段（末阶段序 305）；**条件① 未触发**；**条件② 未触发（4 / 5** —— 已闭合 3（E82 · E83 · E84）+ 在飞 1（E85 · 序 306），距阈值 1 个阶段，**E86 将达 5 / 5 触发 L1 全量**）⇒ 判定**未触发** ⇒ 本阶段按 L0 受影响族即可；零产品代码改动 ⇒ 无受影响族 ⇒ **未跑 L1 全量、未跑任何 GUI 套件**。选题普查 `node tools/axe-census.cjs F:/soft` ⇒ **EXIT 0**，**14,396 B** · `CDD345EF4DDA2455`（docx 88 / xlsx 84 / pptx 42 / pdf 151）。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **100 / 0**（**基线变更项**，91 → 100，来源 T14）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E84 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零七）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E84 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零六阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `待回填-feat`（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + usage §四十六）· docs(ledger) `待回填-docs`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `124d8e6`（4 文件：家规 `AGENTS.md` + 探针自测 + E85 报告 + usage §四十六）· docs(ledger) `f32dff3`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e85-2026-12-28.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
