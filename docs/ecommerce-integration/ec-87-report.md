@@ -67,3 +67,7 @@ e36 **985 / 0** · e35 **102 / 0** · out **99 / 0** · gui **245 / 0** · ecomm
 - 端到端产物：`C:/Temp/ecclaw-verify/e87-audit/e36-visual-audit.json`（67,890 B · `0AA80968C30D438A`）· `e36-visual-audit.md`（24,579 B · `9AE61B88798D2779`）· 日志 `C:/Temp/ecclaw-verify/e87/audit-run-e87.txt`（8,499 B · `D843B9BB93F2E54E`）
 - 脚本：`C:/Temp/ecclaw-verify/e87/apply-e87.cjs` · 改前 ps1 见 git 历史
 - 台账：本报告 · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §四十八 · `docs/relay/c46-gate-baseline.md` §一百零九 · `README.md` §5.300 · `task.md` 第三百零八阶段 · 交接卡 `handoff-ecclaw-ecommerce-e87-2026-12-28.md`（仓库根，gitignored）
+
+## 九、入库回执（2026-12-28）
+
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败 exit 128；E86 4 commit + E87 3 commit 待网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `25c0ddb`（3 文件：`tools/start-sandbox-electron.ps1` + `docs/ecommerce-integration/ec-87-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `203c463`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e87-2026-12-28.md` 按家规**不入库**。
