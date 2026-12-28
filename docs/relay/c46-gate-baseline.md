@@ -2491,3 +2491,25 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 口径备注：① 本轮为**家规 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：改 `AGENTS.md`（**28,060 B** · 132 行 · sha256 前 16 `1CFB2CDF979956D7`，纯 LF · 无 BOM，**+1/-0**）· 改 `tools/l1-stage-count-selftest.cjs`（**23,079 B** · 373 行 · sha256 前 16 `AE1AD1AF7FE3EE4A`，**+40/-1**）；② E82 已把 summary 解析合并成唯一实现 `tools/lib/gui-summary.cjs`，E83 把**真源位置写进家规**并加**机器互锁断言** ⇒ 家规被改漏即变红；③ 互锁覆盖**两侧**：家规侧 5 条 + 代码侧 6 条，并含**判别性负例**（抽掉家规里的唯一真源指向 ⇒ 判定必须变红）⇒ 断言本身有效；④ 本轮**未跑 L1 全量、未跑任何 GUI 套件**（探针 `NOT_TRIGGERED` + 零产品改动 ⇒ 无受影响族；家规行 14 / 行 24）；⑤ 未跑真站套件（`phase3s` / `phase3q`）；⑥ 未出包；⑦ 未起接力链；⑧ **选题为用户未显式勾选**（按铁律 10 取 E82 交接卡 §三 推荐候选 1）。
 - 报告 `docs/ecommerce-integration/ec-83-report.md`，usage §四十四，README §5.296，task 第三百零四阶段。
 - **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 9c55895（4 文件：家规 + 探针自测 + E83 报告 + usage §四十四）· docs(ledger) 4df48ce（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）。
+
+## 一百零六、E84 E77 → E81 逐套件差分判读正式成文 + 判读结论成文要求写进家规（2026-12-28）
+
+| 门禁 | 本轮结果 | 上一轮（E83） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | 985 / 0 | 985 / 0 | 0 | 零 e36 改动 |
+| `node tools/e35-data-selftest.cjs` | 102 / 0 | 102 / 0 | 0 | 零 e35 改动 |
+| `node tools/out-consistency-check.cjs --selftest` | 99 / 0 | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | 245 / 0 | 245 / 0 | 0 | 零改动 |
+| `node tools/ecommerce-selftest.cjs` | 1574 / 0 / WARN 3 | 1574 / 0 / WARN 3 | 0 | 零断言变更（3 条 WARN 仍是已登记的 prompts 重组长度差） |
+| `node tools/l1-stage-count-selftest.cjs` | 91 / 0 | 91 / 0 | 0 | 家规 +1 行后 T12 / T13 互锁仍全绿 |
+| `node tools/l1-record-run-selftest.cjs` | 56 / 0 | 56 / 0 | 0 | 登记工具本轮未改 ⇒ 恒等 |
+| `node tools/regress-diff-selftest.cjs` | 198 / 0 | 198 / 0 | 0 | 差分器本轮未改 ⇒ 恒等 |
+| 差分器黄金输出比对（真实 E77 → E81 语料） | `--json=` 产物 sha256 **逐字一致**（23,658 B · `F3154BC31A2556AA`）· stdout 换行归一后逐字一致（375 B / 捕获 384 B） | 同样逐字一致 | 0 | 本轮不碰差分器 ⇒ 老用法输出零变化 |
+| 逐套件差分判读（真实 E77 → E81 语料） | 套件 122 → 122（新增 0 / 消失 0）· PASS **3969 → 3970** · FAIL 0 → 0 · SKIP **5 → 4** · 新增红点 **0**（必须单跑 0）· 唯一计数变化 `phase96-e2e.cjs` PASS 59 → 60 / SKIP 2 → 1（条件断言转 PASS，原始日志确认） | 无此项 | 新增 1 份正式判读 | 判读消费端：`docs/ecommerce-integration/ec-84-report.md` §四 |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| GUI 套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 探针判定未触发（条件① 未触发 · 条件② **3 / 5**）⇒ 无受影响族 |
+
+- **基线登记（铁律 23）**：本轮**零新增断言** ⇒ 八项门禁计数与 E83 基线**逐项恒等**，**无基线变更登记**。
+- 口径备注：① 本轮为**家规 + 台账成文**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：改 `AGENTS.md`（**28,690 B** · 133 行 · sha256 前 16 `DBD6450F409F4864`，纯 LF · 无 BOM，**+1/-0**）；② 逐套件判读四栏 = 新增 0 / 消失 0 / 计数变化 1 套（`phase96-e2e.cjs` PASS 59 → 60 · SKIP 2 → 1 · FAIL 0）/ 红点归属（新增红点 0 · 必须单跑复核 0 · 红点自愈 0）；③ 判读原始输入：E77 `runs\2026-12-28T02-41-13-909Z-56844\gui-summary.txt` · E81 `runs\2026-12-28T08-22-16-511Z-132408\gui-summary.txt`（均 5,327 B / 127 行）；④ 本轮**未跑 L1 全量、未跑任何 GUI 套件**（探针未触发 + 零产品改动 ⇒ 无受影响族）；⑤ 未跑真站套件（`phase3s` / `phase3q`）；⑥ 未出包；⑦ 未起接力链；⑧ **选题为用户未显式勾选**（按铁律 10 取 E83 交接卡 §三 推荐候选 1）。
+- 报告 `docs/ecommerce-integration/ec-84-report.md`，usage §四十五，README §5.297，task 第三百零五阶段。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(ledger) 待回填-feat（3 文件：家规 + E84 报告 + usage §四十五）· docs(ledger) 待回填-docs（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）。
