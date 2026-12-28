@@ -2390,3 +2390,22 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **登记维护约定**：`docs/relay/l1-full-runs.json` **只追加** —— 今后每个实跑 L1 全量的阶段追加一条；探针以「阶段序最大者」为基线。登记表与台账不自洽（lastRun 阶段序不在台账）⇒ 探针与自测均报错退出码 1。
 - 报告 `docs/ecommerce-integration/ec-78-report.md`，usage §三十九，README §5.291，task 第二百九十九阶段。
 - **入库回执**：3 个 commit（按用户逐文件点名授权「8 个文件入库并推送」，并 push）—— `519faec`（feat(verify)：工具 + L1 实跑登记表 + 阶段报告 + usage，5 文件：`tools/l1-stage-count.cjs` + `tools/l1-stage-count-selftest.cjs` + `docs/relay/l1-full-runs.json` + `docs/ecommerce-integration/ec-78-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· `df344a0`（docs(ledger)：台账，3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· 本回执（hash 与入库状态回填，5 文件：`README.md` + `task.md` + `docs/relay/c46-gate-baseline.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/ecommerce-integration/ec-78-report.md`）；`origin/main` 推送前 ahead 2 / behind 0，本回执提交后 push 同步。
+
+## 一百零一、E79 L1 门禁闭环：判定入口入家规 + 实跑登记工具化（2026-12-28）
+
+| 项 | 值 | 判据 / 来源 |
+|---|---|---|
+| 家规补注 | `AGENTS.md` 行 16：新增**判定入口**（判定一律走探针）+ **登记义务**（跑完必须追加登记）；并把「连续 43 阶段漏跑」订正为 **45** | 触发条件本身（行 15 的二选一 / 阈值 5）**一字未改** |
+| 新增登记工具 | `tools/l1-record-run.cjs`（只追加 · 显式调用 · 原子写 · 拒绝乱序/重复） | E79 新增 |
+| 登记工具自测 | **46 / 0**（T1=6 · T2=6 · T3=8 · T4=10 · T5=12 · T6=4） | `node tools/l1-record-run-selftest.cjs` |
+| 探针自测 | **80 / 0**（76 + **T12 家规↔探针一致性 4 条**） | `node tools/l1-stage-count-selftest.cjs` |
+| 本轮 L1 判定 | **未触发** —— 条件① 未触发（自 2026-12-28 起三共享契约文件零改动）· 条件② **2 / 5**（已闭合 1 + 在飞 1） | `node tools/l1-stage-count.cjs --stage=E79 --stage-ordinal=300` ⇒ EXIT 0 |
+| 本轮 GUI 回归 | **未跑**（两条触发条件均未触发 + 零产品改动 ⇒ 无受影响族；家规行 21 不重复跑旧套件） | — |
+| 真数据校准 | 登记工具对 E77 真 summary + 真 scope 干跑 ⇒ **122 套 · 3969 / 0 / 5** · scope 判定为全量轮（`selected=122` `ran=122`） | 与 E77 台账数字**逐字相等**（独立复算） |
+| 登记工具拒绝重复 | 以已登记的 ordinal 298 干跑 ⇒ **EXIT 1**（「只追加、不覆盖」） | 真数据验证 |
+| 既有五项门禁 | e36 **973/0** · e35 **102/0** · out **99/0** · gui **219/0** · ecommerce **1574/0 WARN 3** —— **逐项恒等** | 铁律 23 ⇒ 门禁基线**不加节** |
+| 宿主 MCP 工具数 / GUI 套件数 | **27** / **122**（均恒等） | 零产品代码改动 |
+
+- **新增断言计数来源**：**46 条**来自 E79 新增自测 `tools/l1-record-run-selftest.cjs`（T1 summary 解析 6 · T2 summary 变体 6 · T3 scope 与全量性校验 8 · T4 appendRun 只追加与约束 10 · T5 CLI 端到端 12 · T6 写盘后历史条目逐字不变 4）；**另 4 条**来自 `tools/l1-stage-count-selftest.cjs` 新增的 T12（家规↔探针一致性），探针自测 76 → **80**。
+- **失效方向刻意选保守**：登记漏做 ⇒ 探针基线偏旧 ⇒ 阶段计数偏大 ⇒ **更早**触发全量（多跑，不会少跑）。
+- 报告 `docs/ecommerce-integration/ec-79-report.md`，usage §四十，README §5.292，task 第三百阶段。
