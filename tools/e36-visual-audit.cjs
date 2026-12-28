@@ -588,15 +588,16 @@ const REGION_ENGINE_ARG_FORMS = Object.freeze({
    resolveNoiseRegion 的 geometry / refGeometry（运行期 geometry || 默认 回退 ⇒ null / undefined 仍允许、不列禁）；
    E71 续：diffNoiseRegions 的 imgA（第 1 参）/ imgB（第 2 参）字面量 array / object / number / boolean / template / regex 记
    arg-1-<形态> / arg-2-<形态>；null / undefined / void 0 允许（运行期 !imgA || !imgB 早返回 null）；
-   string 特意不列禁：E68 21.17 既有断言以字符串 'x,y' 占位测「字符串内逗号不切分」并期望 ok=true（既有断言零改动口径） */
+   E80 续：imgA / imgB 的 string 形态亦列禁（记 arg-1-string / arg-2-string）—— E68 21.17 既有断言以字符串 'x,y' 占位测
+   「字符串内逗号不切分」，E80 已按新口径迁移该断言（仍只记一条形态违规、不误报 too-many-args） */
 const REGION_ENGINE_ARG_CHECKS = Object.freeze({
   resolveNoiseRegion: Object.freeze([
     Object.freeze({ index: 1, name: 'geometry', forbiddenForms: Object.freeze(['array', 'string', 'number', 'boolean', 'template', 'regex']) }),
     Object.freeze({ index: 2, name: 'refGeometry', forbiddenForms: Object.freeze(['array', 'string', 'number', 'boolean', 'template', 'regex']) })
   ]),
   diffNoiseRegions: Object.freeze([
-    Object.freeze({ index: 0, name: 'imgA', forbiddenForms: Object.freeze(['array', 'object', 'number', 'boolean', 'template', 'regex']) }),
-    Object.freeze({ index: 1, name: 'imgB', forbiddenForms: Object.freeze(['array', 'object', 'number', 'boolean', 'template', 'regex']) })
+    Object.freeze({ index: 0, name: 'imgA', forbiddenForms: Object.freeze(['array', 'object', 'string', 'number', 'boolean', 'template', 'regex']) }),
+    Object.freeze({ index: 1, name: 'imgB', forbiddenForms: Object.freeze(['array', 'object', 'string', 'number', 'boolean', 'template', 'regex']) })
   ])
 })
 /**
@@ -1497,7 +1498,10 @@ function classifyRegionArgForm(rawSrc, start, end) {
  * 字面量形态（array / string / number / boolean / template / regex 记 arg-2-<形态> / arg-3-<形态>）。
  * E71 升级：REGION_ENGINE_ARG_CHECKS 增 diffNoiseRegions 的 imgA（第 1 参）/ imgB（第 2 参）
  * 字面量形态（array / object / number / boolean / template / regex 记 arg-1-<形态> / arg-2-<形态>；
- * null / undefined / void 0 允许；string 不列禁以保 E68 21.17 字符串占位既有断言 ok=true）。
+ * null / undefined / void 0 允许；E71 时 string 不列禁以保 E68 21.17 字符串占位既有断言 ok=true）。
+ * E80 升级：imgA / imgB 的 string 形态列禁（记 arg-1-string / arg-2-string）—— E76 候选 2 落地；
+ * E68 21.17「字符串内逗号不切分」既有断言按新口径迁移（仍只记一条形态违规、不误报 too-many-args），
+ * E71「字符串占位不列禁」既有断言、E72 / E73「imgB 三元字符串分支放行」既有断言同步迁移为新期望。
  * E72 升级：顶层条件（三元）表达式归 conditional 形态，仅当所有分支均不可用（区域参数含禁列字面量 /
  * null / undefined / void，其余实参含禁列字面量）才记 badCalls reason = region-arg-conditional / arg-<N>-conditional；
  * 关键字字面量后跟操作符（如 null ?? x / true && x）归 identifier 不再误判；
@@ -2872,12 +2876,13 @@ function renderMarkdown(report) {
   L.push('- 区域引擎参数形态分类校验（E68）：auditRegionEngineCallers 在参数个数校验通过后，按原始源码偏移（注释与引号保留原样、屏蔽后偏移等长对齐）分类区域参数形态（null / undefined / boolean / number / string / template / regex / array / object / identifier / call / member / other），并按 REGION_ENGINE_ARG_FORMS 拒绝形态不符的字面量：resolveNoiseRegion 要求对象形态（字面量 array / string / number / boolean / template / regex 记 badCalls reason = region-arg-<形态>）；diffNoiseRegions 要求数组形态（字面量 object / string / number / boolean / template / regex 同记）；null / undefined 仍由 E67 的 null-region-arg / undefined-region-arg 判定、不重复记账；标识符 / 成员 / 调用 / 括号表达式等运行期值形态不判；只做静态文本扫描、不改运行期行为。')
   L.push('- 模板插值内调用扫描（E69）：maskJsForAudit 解析模板字面量时只屏蔽模板文本与定界符（反引号 / `${` / `}`），`${…}` 插值表达式内代码保持可见、其中注释 / 字符串 / 嵌套模板 / 正则仍递归屏蔽（转义 `\${` 不算插值，无插值模板仍整体屏蔽）；auditRegionEngineCallers 因此能看见模板插值里的区域引擎调用 —— 未登记调用记 unregistered、参数个数 / 形态违规记 badCalls，已登记函数里原本被模板遮蔽的唯一调用也不再误报 missing；只做静态文本扫描、不改运行期行为。')
   L.push('- 跨实参位置形态与 void 校验（E70）：classifyRegionArgForm 识别 unary void 表达式（void 0 / void(0) / void x ⇒ void），区域参数为 void 时 auditRegionEngineCallers 记 badCalls reason = region-arg-void（REGION_ENGINE_ARG_FORMS 取值不变）；新增内部冻结常量 REGION_ENGINE_ARG_CHECKS 只查 resolveNoiseRegion 的 geometry（第 2 参）/ refGeometry（第 3 参）字面量形态（array / string / number / boolean / template / regex ⇒ arg-2-<形态> / arg-3-<形态>；null / undefined 回退默认仍允许、对象 / 标识符 / 调用 / 成员不判）；diffNoiseRegions 的 imgA / imgB 本轮不纳入；导出数仍 63；只做静态文本扫描、不改运行期行为。')
-  L.push('- diffNoiseRegions 图像实参形态校验（E71）：REGION_ENGINE_ARG_CHECKS 续增 diffNoiseRegions 的 imgA（第 1 参）/ imgB（第 2 参）字面量形态（array / object / number / boolean / template / regex ⇒ arg-1-<形态> / arg-2-<形态>；null / undefined / void 0 允许，运行期 !imgA || !imgB 早返回 null；标识符 / 成员 / 调用 / 对象变量不判）；string 特意不列禁而保留放行（E68 21.17 既有断言以字符串占位测「字符串内逗号不切分」并期望 ok=true，既有断言零改动口径）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
+  L.push('- diffNoiseRegions 图像实参形态校验（E71）：REGION_ENGINE_ARG_CHECKS 续增 diffNoiseRegions 的 imgA（第 1 参）/ imgB（第 2 参）字面量形态（array / object / number / boolean / template / regex ⇒ arg-1-<形态> / arg-2-<形态>；null / undefined / void 0 允许，运行期 !imgA || !imgB 早返回 null；标识符 / 成员 / 调用 / 对象变量不判）；string 在 E71 时不列禁而保留放行（E68 21.17 既有断言以字符串占位测「字符串内逗号不切分」并期望 ok=true，既有断言零改动口径），E80 起列禁（见 E80 口径）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 条件表达式实参形态校验（E72）：真 AST 化评估结论 —— 仍不 vendored 解析器（零新增 npm 依赖；函数返回值 / 标签模板 / 运行期值在静态 AST 下同样不可判定），继续零依赖文本扫描；classifyRegionArgForm 增识别顶层条件（三元）表达式 ⇒ conditional（跳过注释 / 字符串 / 模板含 ${…} 嵌套 / 正则；() [] {} 内的 ? : 不计；?. 与 ?? 不算三元；嵌套三元按深度配对冒号），auditRegionEngineCallers 仅当所有分支均不可用（区域参数含禁列字面量 / null / undefined / void，其余实参含禁列字面量）才记 badCalls reason = region-arg-conditional / arg-<N>-conditional，混入任一合法分支（c ? {} : {} / c ? [] : {}）放行；关键字字面量后跟操作符（null ?? x / true && x / false || x）归 identifier 不再误报；括号包裹分支 / 函数返回值 / 标签模板 / 逻辑与逗号表达式不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 括号剥离与条件表达式边界续补（E73）：实参先剥离整体包裹圆括号（可多层；仅当配对闭括号到区间末尾只剩空白 / 注释时剥离，未整体包裹的括号如 (a) + (b) / (c ? [] : []) || x 不剥）再分类；剥离后顶层逗号表达式（(0, {})）归 other 放行；条件（三元）的括号包裹分支递归判定（c ? (d ? [] : []) : [] ⇒ region-arg-conditional），整体括号三元（(c ? [] : [])）剥离后判定；剥离后的字面量形态按既有禁用表判定（([]) ⇒ region-arg-array、(true) ⇒ region-arg-boolean 等），括号包裹的 null / undefined 区域参数归 E67 的 null-region-arg / undefined-region-arg、void 归 region-arg-void；函数返回值 / 标签模板 / 逻辑表达式不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 逗号表达式末项形态浅判定（E74）：按逗号运算符语义（a, b ⇒ b）把顶层逗号表达式归约到最后一个操作数再分类（可链式 (a, (0, [])) 与括号包裹末项 (a, ([]))）—— (a, []) ⇒ region-arg-array、(a, null) ⇒ null-region-arg、(a, void 0) ⇒ region-arg-void、(a, c ? [] : []) 判该三元分支（先归约再判三元）；(0, {}) 归约到 {} ⇒ object 放行，(c ? [] : {}, a) 结果取标识符 a 放行；尾随逗号空段（(a,)）归 other 放行；函数返回值 / 标签模板 / 左操作数真值未知的逻辑表达式不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 短路逻辑表达式确定侧归约（E75）：顶层短路逻辑表达式（|| / && / ??）仅在左操作数真值性 / 空值性可静态确定（纯字面量 / 数组对象正则 / 全分支同类三元 / void）时归约到真实结果操作数 —— (null || []) ⇒ region-arg-array、(false || []) ⇒ region-arg-array、(false && []) ⇒ region-arg-boolean、(null && []) ⇒ null-region-arg、(0 ?? []) ⇒ region-arg-number、(0 || {}) ⇒ object 放行、(c ? [] : []) || x ⇒ region-arg-conditional；&& 优先级高于 || / ??；左操作数未知（a || [] / (a, b || []) / geometry || 默认值）不归约、照旧放行；混用 || 与 ?? 不判（边界）；函数返回值 / 标签模板不判（边界）；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 静态守卫其余边界（E76）：① 操作数与运算符之间夹注释裁剪 —— 操作数首尾注释 / 空白按 trimArgRangeFullForAudit 裁掉（(null /*c*/ || []) ⇒ region-arg-array、(true /*c*/ || []) ⇒ region-arg-boolean，行注释与尾随注释同样裁剪，字符串 / 正则里的 `*/` 不误裁）；② 函数 / 类 / 箭头表达式左值恒真 —— (function(){}) / (class {}) / (() => {}) 作 && / || / ?? 左操作数按 truthy 归约（(function(){}) && [] ⇒ region-arg-array；箭头函数表达式分类归 other，箭头函数体里的三元不折叠）；③ 常量条件三元折叠 —— 顶层三元条件可静态确定（truthy / falsy / nullish）时折叠到真实命中分支（(true ? [] : []) ⇒ region-arg-array、(false ? {} : []) ⇒ region-arg-array，原 E75「常量条件三元不折叠」口径升级为折叠）；条件未知的三元照旧记 conditional；④ 导出数仍 63；只做静态文本扫描、不改运行期行为。')
+  L.push('- imgA / imgB 字符串形态列禁（E80）：REGION_ENGINE_ARG_CHECKS 的 diffNoiseRegions imgA（第 1 参）/ imgB（第 2 参）forbiddenForms 增列 string —— 字面量字符串记 badCalls reason=arg-1-string / arg-2-string（E71 时为保 21.17 既有断言零改动而不列禁，E80 起列禁）；三元两分支均含禁用字面量时仍按 E72 口径记 arg-<N>-conditional；E68 21.17「字符串内逗号不切分」、E71「字符串占位不列禁」、E72 / E73「imgB 三元字符串分支放行」四条既有断言已按新口径迁移；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 窗口几何探针（E44）：只取渲染侧 `window / screen / document / visualViewport / devicePixelRatio`，推「PNG 像素 = 视口 CSS × DPR」与「工作区是否夹住窗口」；屏幕分辨率/工作区/DPI/虚拟显示器属**外部环境**，本工具不改窗口、不写 problems、不改 ok。')
   L.push('- 组内双探针与切换时序（E45）：每个取证分组在「首张前 / 末张后」各采一次几何探针，报告给出探测时序与几何/屏幕切换次数；只提示、不写 problems、不改 ok。')
   L.push('- 门禁基线只作**对照列**；只有显式 `--strict-baseline` 才把基线不一致判成失败（基线演进不会让本工具变砖）。')
@@ -3373,7 +3378,7 @@ function usage() {
     'resolveNoiseRegion 的 geometry（第 2 参）/ refGeometry（第 3 参）字面量 array / string / number / boolean / template / regex 记 badCalls reason=arg-2-<形态> / arg-3-<形态>（null / undefined 仍允许、回退默认；对象 / 标识符 / 调用 / 成员访问不判）；cross-arg 表 REGION_ENGINE_ARG_CHECKS 内部冻结不导出；只做静态文本扫描、不改运行期行为。',
     '',
     '口径（E71 diffNoiseRegions 图像实参形态校验）：REGION_ENGINE_ARG_CHECKS 续增 diffNoiseRegions 的 imgA（第 1 参）/ imgB（第 2 参）；',
-    '字面量 array / object / number / boolean / template / regex 记 badCalls reason=arg-1-<形态> / arg-2-<形态>（null / undefined / void 0 允许、早返回 null；标识符 / 成员 / 调用 / 对象变量不判）；string 特意不列禁（E68 21.17 既有断言以字符串占位测逗号不切分并期望 ok=true）；只做静态文本扫描、不改运行期行为。',
+    '字面量 array / object / number / boolean / template / regex 记 badCalls reason=arg-1-<形态> / arg-2-<形态>（null / undefined / void 0 允许、早返回 null；标识符 / 成员 / 调用 / 对象变量不判）；string 在 E71 时不列禁（为保 E68 21.17 既有断言零改动），E80 起列禁（见 E80 口径）；只做静态文本扫描、不改运行期行为。',
     '',
     '口径（E72 条件表达式实参形态校验）：经真 AST 化评估，仍不 vendored 解析器（零新增 npm 依赖；函数返回值 / 标签模板 / 运行期值在静态 AST 下同样不可判定），继续零依赖文本扫描；',
     '顶层条件（三元）表达式（c ? a : b，含嵌套 / 多行 / 含字符串或模板插值的分支）归 conditional 形态 —— 仅当所有分支均不可用（区域参数含禁列字面量 / null / undefined / void；其余实参含禁列字面量）才记 badCalls reason=region-arg-conditional / arg-<N>-conditional，混入任一合法分支（c ? {} : {} / c ? [] : {}）放行；括号包裹分支 / 函数返回值 / 标签模板 / 逻辑与逗号表达式不判（边界）；关键字字面量后跟操作符（null ?? x / true && x / false || x）归 identifier 不再误报；导出数仍 63；只做静态文本扫描、不改运行期行为。',
@@ -3389,6 +3394,9 @@ function usage() {
     '',
     '口径（E76 静态守卫其余边界）：操作数与运算符之间夹注释裁剪（null /*c*/ || [] 记 region-arg-array）；函数 / 类 / 箭头表达式左值恒真（(function(){}) / (() => {}) / (class {}) 作逻辑左值为 truthy）；',
     '常量条件三元折叠（条件可静态确定时折叠到命中分支 —— (true ? [] : []) 记 region-arg-array、(false ? {} : []) 记 region-arg-array；条件未知的三元照旧记 conditional）；导出数仍 63；只做静态文本扫描、不改运行期行为。',
+    '',
+    '口径（E80 imgA / imgB 字符串形态列禁）：REGION_ENGINE_ARG_CHECKS 的 diffNoiseRegions imgA（第 1 参）/ imgB（第 2 参）forbiddenForms 增列 string（E71 时为保 21.17 既有断言零改动而不列禁，E80 起列禁）；',
+    '字面量字符串记 badCalls reason=arg-1-string / arg-2-string（三元两分支均含禁用字面量时仍按 E72 口径记 arg-<N>-conditional）；E68 21.17「字符串内逗号不切分」、E71「字符串占位不列禁」、E72 / E73「imgB 三元字符串分支放行」四条既有断言已按新口径迁移（逗号不切分仍由「不误报 too-many-args」保证）；导出数仍 63；只做静态文本扫描、不改运行期行为。',
     '',
     '口径（E44 窗口几何探针）：每个取证分组的隔离实例启动后采集渲染侧几何（inner / outer / screen / avail /',
     'docClient / visualViewport / DPR），报告与 stdout 给出 geometryProbes / geometryCause：',

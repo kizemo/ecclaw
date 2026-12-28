@@ -813,3 +813,12 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **家规 ↔ 探针互锁**：探针自测新增 **T12（4 条）** —— `AGENTS.md` 必须同时指向 `l1-stage-count.cjs` · `l1-full-runs.json` · `l1-record-run.cjs`，且**不得**残留「连续 43 阶段漏跑」的旧数字 ⇒ **家规被改漏 ⇒ 自测变红**。探针自测 76 → **80**。
 - **门禁恒等**：e36 973/0 · e35 102/0 · out 99/0 · gui 219/0 · ecommerce 1574/0 WARN 3 —— 与 E78 基线**逐项恒等**（铁律 23 ⇒ 基线不加节）。
 - **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；已按用户逐文件点名授权入库并 push（3 个 commit：`f25896c` + `6f9f7d8` + 本回执）；未起接力链；**用户未显式勾选选题**（按铁律 10 取 E78 卡推荐项 + 候选 2）。详见报告 `docs/ecommerce-integration/ec-79-report.md` §五 / §七。
+
+## 四十一、imgA / imgB 字符串形态列禁（E80）
+
+- **为什么有这一节**：E79 交接卡 §三 的**推荐**是候选 1 = E76 候选 2「`string` 在 imgA / imgB 禁用 + 迁移 E68 21.17 `commaInStr` 断言」—— E41–E79 的 e36 静态守卫已连做多轮静态判定，这是**唯一还没动的产品侧尾巴**（E76 §八 曾把它列为「仍不列禁」的边界）。
+- **本轮实测判定**：`node tools/l1-stage-count.cjs --stage=E80 --stage-ordinal=301` ⇒ **EXIT 0**：上次 L1 = E77（序 298 · 122 套 3969/0/5）；条件① **未触发**；条件② **3 / 5 未触发**（已闭合 2 + 在飞 1）⇒ **本阶段按 L0 即可，未跑 L1 全量、未跑任何 GUI 套件**（零产品改动 ⇒ 无受影响族）。
+- **改了什么**：内部冻结常量 `REGION_ENGINE_ARG_CHECKS`（**不导出**）中 `diffNoiseRegions` 的 imgA（第 1 参）/ imgB（第 2 参）forbiddenForms **增列 `string`** ⇒ 字面量字符串记 badCalls reason = `arg-1-string` / `arg-2-string`；三元两分支均含禁用字面量时仍按 E72 口径记 `arg-<N>-conditional`。**区域参数形态表 `REGION_ENGINE_ARG_FORMS` 逐字未变**；导出数仍 **63**。
+- **迁移了哪 4 条既有断言**（条数不变、判据不弱化）：E68 21.17「字符串内逗号不切分」⇒ 仍证明**不误报 `too-many-args`**、改记 `arg-2-string` · E71「字符串占位不列禁」⇒ 改记 `arg-2-string` · E72「imgB 三元字符串分支放行」⇒ 改记 `arg-2-conditional` · E73「imgB 整体括号三元含字符串分支放行」⇒ 改记 `arg-2-conditional`。
+- **门禁**：e36 自测 973 → **985 / 0**（迁移 4 条不计增减 + 新增 21.26 组 **12** 条）；e35 **102/0** · out **99/0** · gui **219/0** · ecommerce **1574/0 WARN 3** —— 逐项恒等（铁律 23 ⇒ 只登记 e36 一项的基线变更）。离线复核 **16 / 0**：导出名集合一致 · 除两个语义变更导出外全部导出逐字一致 · `REGION_ENGINE_ARG_FORMS` 逐字未变 · **真实源码扫描结果与 E79 基线逐字一致** · E79 基线版本对同一批用例全放行（证明行为变化仅由本轮引入）· usage 顺序 E75 < E76 < E80 < E44。端到端实跑 `ok: true` / `problems: []` / 三项内嵌门禁 baselineMatch 全 true / 51 张 PNG。
+- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E79 卡推荐项）；未起接力链。详见报告 `docs/ecommerce-integration/ec-80-report.md` §五 / §七。
