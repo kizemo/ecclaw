@@ -1,0 +1,26 @@
+{
+  "schema": "ecclaw/l1-full-runs@1",
+  "note": "L1 全量实跑登记表（只追加，不改历史行）。每次按 AGENTS.md 行 15 的触发条件实跑 L1 全量后，由该阶段追加一条。计数基准 = task.md 的「## 第N阶段」台账（按阶段序，不按 E 批次号），详见 tools/l1-stage-count.cjs 头部口径说明。",
+  "runs": [
+    {
+      "stage": "E31",
+      "stage_ordinal": 252,
+      "date": "2026-12-25",
+      "suites": 122,
+      "pass": 3935,
+      "fail": 5,
+      "skip": 5,
+      "summary": "C:/Temp/ecclaw-verify/runs/2026-12-25T03-14-57-529Z-419572/gui-summary.txt"
+    },
+    {
+      "stage": "E77",
+      "stage_ordinal": 298,
+      "date": "2026-12-28",
+      "suites": 122,
+      "pass": 3969,
+      "fail": 0,
+      "skip": 5,
+      "summary": "C:/Temp/ecclaw-verify/runs/2026-12-28T02-41-13-909Z-56844/gui-summary.txt"
+    }
+  ]
+}
