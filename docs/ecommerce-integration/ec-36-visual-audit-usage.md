@@ -899,3 +899,15 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **未验**：家族内 `adapted > 0`（2522×1518 / 2520×1577，需更高工作区）；本轮端到端未带 `--interaction`；未跑 L1 全量（探针条件② 1/5 未触发）；未跑真站套件；未出包；push 未完成（SSL 握手失败），E86 4 + 本轮 commit 待补推。
 - 详见报告 `docs/ecommerce-integration/ec-87-report.md`；**用户未显式勾选选题**（铁律 10 三处标注）。
 - ****入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败 exit 128；E86 4 commit + E87 3 commit 待网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) `25c0ddb`（3 文件：`tools/start-sandbox-electron.ps1` + `docs/ecommerce-integration/ec-87-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `203c463`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e87-2026-12-28.md` 按家规**不入库**。
+
+## 四十九、跨几何交互态端到端（DPR=1 家族外通道，带 --interaction）—— 交互态对照 fallback 3 条 + Markdown 两处未适配提示行（E88）
+
+> 日期：2026-12-28 · 批次：E88 顺延批次 · 性质：**验证 + 台账轮**（零代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-88-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十
+
+- **为什么有这一节**：E87 用 `ECCLAW_ELECTRON_EXTRA_ARGS=--force-device-scale-factor=1` 完成家族外（1440×900）主态端到端，但未带 `--interaction` ⇒ 交互态对照为空；本轮补跑交互态档。
+- **改造**：无（零代码改动）；沿用 E87 启动器透传开关。
+- **端到端实跑**（`ECCLAW_SANDBOX=1` · `ECCLAW_ELECTRON_EXTRA_ARGS=--force-device-scale-factor=1` · `node tools/e36-visual-audit.cjs --interaction --out C:/Temp/ecclaw-verify/e88-audit`）：几何 DPR **1** · 内视口 / PNG **1440×900** · **51 张 PNG**（干净 14 + 有数据 14 + 交互干净 8 + 交互有数据 15）全 1440×900 · geometryProbes 4 · 家族外；顶层 **ok true** / problems [] / error ""。
+- **主态对照**（compareCleanVsData）：known 2 · content 12 · bar 0 · 几何变化 0；`statusBarMask` scanned 12 · adapted 0 · **fallback 12**（`geometry-outside-family`）· skipped 0。
+- **交互态对照**（compareInteractionCleanVsData）：known 4 · content 3 · bar 0 · 几何变化 0；`statusBarMask` scanned 3 · adapted 0 · **fallback 3**（`geometry-outside-family`：`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）· skipped 0。
+- **Markdown**：两处「⚠ 状态条矩形掩膜未适配（E63…）」提示行 —— 第 62 行（主态 12 页）与第 71 行（交互态 3 页）；ok / problems 未被改写。内嵌门禁 out 99/0 · gui 245/0（内嵌基线 219 陈旧）· ecom 1574/0/WARN 3，exit 0。
+- **边界**：未验家族内 `adapted > 0`（需更高屏幕工作区 / 用户授权改显示设置）；未跑 L1 全量（条件② 2/5）· 未跑真站套件 · 未出包 · 未起接力链；push 未完成（SSL 握手失败 exit 128；E86 4 + E87 3 + 本轮 commit 待补推）；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-88-report.md`。
