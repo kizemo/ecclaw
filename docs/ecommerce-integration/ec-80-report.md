@@ -104,6 +104,7 @@
 6. **未出包**：零产品代码改动 ⇒ 不需要 `npx electron-vite build` / `pnpm dist`；`release\dist` 仍是 2026-12-25 的 E26 产物。
 7. **未起接力链**：用户本轮未下达「启动接力链 / 继续接力 / 自动推进」指令，按 `AGENTS.md` 行 108 不得由本会话代起。
 8. **运行期产物**全部落 `C:\Temp\ecclaw-verify\`；未读别的项目交接卡，结论只写本仓库 `docs/` / `task.md` / `README.md` / 仓库根 handoff。
+9. **已入库并 push**：本轮按用户逐文件点名授权（「7 个文件入库并推送」）执行，**逐文件点名 `git add --`**，**未执行** `git add -A` / `git add .`；**入库回执**：3 个 commit（按用户逐文件点名授权「7 个文件入库并推送」，并 push）—— `b09c820`（feat(verify)：E80 imgA / imgB 字符串形态列禁 + 迁移 4 条既有断言 + 新增 21.26 组 12 条，4 文件：`tools/e36-visual-audit.cjs` + `tools/e36-visual-audit-selftest.cjs` + `docs/ecommerce-integration/ec-80-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· `cebccb9`（docs(ledger)：台账，3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· 本回执（hash 与入库状态回填，5 文件：`README.md` + `task.md` + `docs/relay/c46-gate-baseline.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/ecommerce-integration/ec-80-report.md`）；`origin/main` 推送前 ahead 2 / behind 0，本回执提交后 push 同步。
 
 ## 七、本轮踩到的坑
 
@@ -116,13 +117,13 @@
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `tools/e36-visual-audit.cjs` | 改：imgA / imgB forbiddenForms 增列 `string` + 注释 + usage 口径 + Markdown 口径 | 待授权 |
-| 2 | `tools/e36-visual-audit-selftest.cjs` | 改：迁移 4 条既有断言 + 新增 21.26 组 12 条（973 → 985） | 待授权 |
-| 3 | `docs/ecommerce-integration/ec-80-report.md` | 新增（本文件） | 待授权 |
-| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十一 | 待授权 |
-| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零二 | 待授权 |
-| 6 | `README.md` | 改：§5.293 + 索引行 | 待授权 |
-| 7 | `task.md` | 改：第三百零一阶段（含状态行与选题标注） | 待授权 |
+| 1 | `tools/e36-visual-audit.cjs` | 改：imgA / imgB forbiddenForms 增列 `string` + 注释 + usage 口径 + Markdown 口径 | 已入库（`b09c820`） |
+| 2 | `tools/e36-visual-audit-selftest.cjs` | 改：迁移 4 条既有断言 + 新增 21.26 组 12 条（973 → 985） | 已入库（`b09c820`） |
+| 3 | `docs/ecommerce-integration/ec-80-report.md` | 新增（本文件） | 已入库（`b09c820`，本回执再回填） |
+| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十一 | 已入库（`b09c820`，本回执再回填） |
+| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零二 | 已入库（`cebccb9`，本回执再回填） |
+| 6 | `README.md` | 改：§5.293 + 索引行 | 已入库（`cebccb9`，本回执再回填） |
+| 7 | `task.md` | 改：第三百零一阶段（含状态行与选题标注） | 已入库（`cebccb9`，本回执再回填） |
 | — | `handoff-ecclaw-ecommerce-e80-2026-12-28.md` | 新增（仓库根） | **不入库**（`.gitignore` 已含 `handoff-*.md`） |
 
 ## 九、证据路径
