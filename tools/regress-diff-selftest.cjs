@@ -36,6 +36,9 @@ const { execFileSync } = require('node:child_process')
 
 const TOOL = path.join(__dirname, 'regress-diff.cjs')
 
+/** E82 口径合并：差分器与登记工具必须对同一份 summary 解出同一批套件 ⇒ 自测里直接比两边的解析结果 */
+const L1 = require(path.join(__dirname, 'l1-record-run.cjs'))
+
 const ROOT = (() => {
   const prefer = 'C:/Temp/ecclaw-regress-selftest'
   try {
@@ -671,6 +674,52 @@ const FULL_ROUND_TEXT = '=== 本轮缺失套件 4 项（上一轮有、本轮 su
   check(g, '自动探测入口 ⇒ source=probed / probed=true', !!r2.json && r2.json.scope.source === 'probed' && r2.json.scope.probed === true, JSON.stringify(r2.json && r2.json.scope))
   check(g, '两条入口在 --json 上可区分（source 不同）', !!r.json && !!r2.json && r.json.scope.source !== r2.json.scope.source)
   check(g, '自动探测入口（探测到过期 scope）⇒ 回落全量口径', hasText(r2.stdout, FULL_ROUND_TEXT))
+}
+
+// ---- T28 E82 口径合并：变体形态上两侧解出同一批套件 -----------------------------
+{
+  const g = 'T28'
+  const VARIANT_PREV = [
+    'plain-e2e.cjs: PASS=5 FAIL=0 SKIP=0',
+    '  indented-e2e.cjs: PASS=4 FAIL=0',
+    'rc-e2e.cjs: class=ALL RC_FAIL=0 PASS=6 FAIL=0',
+    'name with space-e2e.cjs: PASS=3 FAIL=0',
+    'swap-e2e.cjs: FAIL=0 PASS=7'
+  ].join('\n')
+  const VARIANT_CUR = [
+    'plain-e2e.cjs: PASS=6 FAIL=0 SKIP=0',
+    '  indented-e2e.cjs: PASS=5 FAIL=0',
+    'rc-e2e.cjs: class=ALL RC_FAIL=0 PASS=7 FAIL=0',
+    'name with space-e2e.cjs: PASS=4 FAIL=0',
+    'swap-e2e.cjs: FAIL=0 PASS=8'
+  ].join('\n')
+  const r = runDiff(g, { prev: VARIANT_PREV, cur: VARIANT_CUR })
+  const wide = L1.parseSummary(VARIANT_CUR)
+  const namesOf = (json) => (json && Array.isArray(json.logSources) ? json.logSources.map((s) => s.name).sort() : [])
+  check(g, '登记侧解出 5 套（变体形态）', wide.suites === 5, `实得 ${wide.suites}`)
+  check(g, '差分侧也解出 5 套（旧窄口径会整行漏掉）', !!r.json && r.json.suites === 5, `实得 ${r.json && r.json.suites}`)
+  check(g, '两侧套件名逐字一致', JSON.stringify(namesOf(r.json)) === JSON.stringify([...wide.suiteNames].sort()), JSON.stringify(namesOf(r.json)) + ' vs ' + JSON.stringify([...wide.suiteNames].sort()))
+  check(g, '两侧 PASS 合计一致', !!r.json && r.json.pass === wide.pass, `${r.json && r.json.pass} vs ${wide.pass}`)
+  check(g, '两侧 FAIL 合计一致', !!r.json && r.json.fail === wide.fail, `${r.json && r.json.fail} vs ${wide.fail}`)
+  check(g, '变体行不再被当成「本轮新增套件」（两侧集合相同）', !!r.json && Array.isArray(r.json.newSuites) && r.json.newSuites.length === 0, JSON.stringify(r.json && r.json.newSuites))
+  check(g, '退出码 0', r.exitCode === 0, 'exit=' + r.exitCode)
+}
+
+// ---- T29 E82 口径合并：解不出 PASS/FAIL 的行两侧都不算套件 + 差分器给提示 --------
+{
+  const g = 'T29'
+  const TEXT = [
+    'ok-e2e.cjs: PASS=3 FAIL=0 SKIP=0',
+    'broken-e2e.cjs: class=TRUE_RED RC_FAIL=1'
+  ].join('\n')
+  const r = runDiff(g, { prev: TEXT, cur: TEXT })
+  const wide = L1.parseSummary(TEXT)
+  check(g, '登记侧只认 1 套（缺计数的行不算套件）', wide.suites === 1, `实得 ${wide.suites}`)
+  check(g, '缺计数的行被点名', wide.missingCounts.length === 1 && wide.missingCounts[0] === 'broken-e2e.cjs', JSON.stringify(wide.missingCounts))
+  check(g, '差分侧同样只认 1 套', !!r.json && r.json.suites === 1, `实得 ${r.json && r.json.suites}`)
+  check(g, '差分器提示「摘要缺计数」', hasText(r.stdout, '[摘要缺计数]'), r.stdout.slice(0, 600))
+  check(g, '提示里点名了那一行', hasText(r.stdout, 'broken-e2e.cjs'))
+  check(g, '退出码 0（只提示不改判定）', r.exitCode === 0, 'exit=' + r.exitCode)
 }
 
 console.log('')

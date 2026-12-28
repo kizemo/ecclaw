@@ -229,6 +229,22 @@ check('T6', '写盘后原两条条目仍逐字相等', JSON.stringify(regAfter.r
 check('T6', '写盘后 JSON 合法且可再解析', (() => { try { JSON.parse(rawAfter); return true } catch { return false } })())
 check('T6', '无残留临时文件', !fs.existsSync(`${regPath}.tmp`))
 
+/* ---------------- T7 共享解析模块（E82 口径合并） ---------------- */
+console.log('[T7] 共享解析模块（E82 口径合并）')
+const SH = require(path.join(__dirname, 'lib', 'gui-summary.cjs'))
+check('T7', '共享模块导出齐全（summarize / parseSuiteRows / STAT_LINE_RE）', typeof SH.summarize === 'function' && typeof SH.parseSuiteRows === 'function' && !!SH.STAT_LINE_RE)
+const sh7 = SH.summarize(SUMMARY_OK)
+check('T7', '共享模块套件数与登记侧一致（3）', sh7.suites === 3, `实得 ${sh7.suites}`)
+check('T7', '共享模块 PASS 合计与登记侧一致（95）', sh7.pass === 95, `实得 ${sh7.pass}`)
+check('T7', '共享模块 SKIP 合计与登记侧一致（2）', sh7.skip === 2, `实得 ${sh7.skip}`)
+check('T7', '登记侧 parseSummary 仍返回 8 个字段（老形状逐字不变）', Object.keys(L1.parseSummary(SUMMARY_OK)).length === 8, JSON.stringify(Object.keys(L1.parseSummary(SUMMARY_OK))))
+const shRows = SH.parseSuiteRows(['a-e2e.cjs: PASS=3 FAIL=1 SKIP=0 rc=1 class=FAIL', 'b-e2e.cjs: PASS=5 FAIL=0', 'c-e2e.cjs: rc=1 RC_FAIL=1 class=TRUE_RED'].join('\n'))
+check('T7', '共享 rows 与登记侧逐套计数一致（3 行里 2 行成套件）', shRows.rows.length === 2 && shRows.rows[0].pass === 3 && shRows.rows[0].fail === 1 && shRows.rows[1].pass === 5, JSON.stringify(shRows.rows))
+check('T7', '缺 PASS/FAIL 的行进 missingCounts（不算套件）', shRows.missingCounts.length === 1 && shRows.missingCounts[0] === 'c-e2e.cjs', JSON.stringify(shRows.missingCounts))
+check('T7', 'SKIP 缺席在共享 rows 里是三态未知（skip=null / skipKnown=false）', shRows.rows[1].skip === null && shRows.rows[1].skipKnown === false, JSON.stringify(shRows.rows[1]))
+check('T7', 'SKIP 缺席在登记侧按 0 计并记 missingSkip（两侧记账差异写在一处）', L1.parseSummary('b-e2e.cjs: PASS=5 FAIL=0\n').skip === 0 && L1.parseSummary('b-e2e.cjs: PASS=5 FAIL=0\n').missingSkip === 1)
+check('T7', '共享 byName 是 Map（差分口径按唯一套件名）', sh7.byName instanceof Map && sh7.byName.size === 3)
+
 /* ---------------- 汇总 ---------------- */
 console.log('')
 console.log(`=== ${passCount} PASS / ${failures.length} FAIL ===`)

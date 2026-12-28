@@ -31,52 +31,33 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 /** 统计行前缀（`=== ZERO: ... ===` 之类），不当套件行解析（E77 坑 #1） */
-const STAT_LINE_RE = /^\s*===/
+const { STAT_LINE_RE, summarize } = require('./lib/gui-summary.cjs')
 
 /**
- * 解析跑批 summary → { suites, pass, fail, skip, redSuites, missingSkip, missingCounts, lines }
- * 口径（对着真 summary 校准，见 E79 证据路径）：
+ * 解析跑批 summary → { suites, pass, fail, skip, redSuites, missingSkip, missingCounts, suiteNames }
+ *
+ * E82 起：**解析实现已收敛到 tools/lib/gui-summary.cjs**（登记工具与差分器共用同一份），
+ * 本函数只做「老形状投影」—— 字段名、字段个数、字段语义全部逐字不变。
+ *
+ * 口径（对着真 summary 校准，见 E79 证据路径 + E82 探针 parser-divergence.json）：
  *   套件行 = `名称: PASS=x FAIL=y SKIP=z`，尾部可能带额外字段（如 `phases=p1,p2,p3`）；
  *   `PASS` / `FAIL` **必须**能解出，缺任一 ⇒ 拒绝登记（计数不可信）；
  *   `SKIP` 可缺（历史 summary 有变体），缺则按 0 计并记 `missingSkip`；
  *   `=== ... ===` 统计行不计入套件数。
  */
 function parseSummary (text) {
-  const lines = String(text || '').split(/\r\n|\n/)
-  let suites = 0
-  let pass = 0
-  let fail = 0
-  let skip = 0
-  let redSuites = 0
-  let missingSkip = 0
-  const missingCounts = []
-  const suiteNames = []
-  for (const raw of lines) {
-    const line = raw.trim()
-    if (!line || STAT_LINE_RE.test(line)) continue
-    const m = line.match(/^([^:]+):\s*(.*)$/)
-    if (!m) continue
-    const body = m[2]
-    if (!/PASS=|FAIL=|class=|RC_FAIL=/.test(body)) continue
-    const name = m[1].trim()
-    const pM = body.match(/\bPASS=(\d+)/)
-    const fM = body.match(/\bFAIL=(\d+)/)
-    const sM = body.match(/\bSKIP=(\d+)/)
-    const classM = body.match(/\bclass=(\S+)/)
-    if (!pM || !fM) {
-      missingCounts.push(name)
-      continue
-    }
-    suites++
-    suiteNames.push(name)
-    pass += Number(pM[1])
-    fail += Number(fM[1])
-    if (sM) skip += Number(sM[1])
-    else missingSkip++
-    const isRed = Number(fM[1]) > 0 || (classM && /TRUE_RED|FAIL/i.test(classM[1]))
-    if (isRed) redSuites++
+  const s = summarize(text)
+  // 老形状（8 字段，逐字不变）
+  return {
+    suites: s.suites,
+    pass: s.pass,
+    fail: s.fail,
+    skip: s.skip,
+    redSuites: s.redSuites,
+    missingSkip: s.missingSkip,
+    missingCounts: s.missingCounts,
+    suiteNames: s.suiteNames
   }
-  return { suites, pass, fail, skip, redSuites, missingSkip, missingCounts, suiteNames }
 }
 
 /** 解析 gui-run-scope.json → { picked, only, selected, ran } */

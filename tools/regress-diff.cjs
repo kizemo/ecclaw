@@ -226,22 +226,27 @@ const resolvePrevLog = (key) => {
   }
 }
 
-/** 解析 summary：每行 `name: PASS=x FAIL=y [SKIP=z]` —— SKIP 字段缺席 ≠ 0（三态） */
-const parseSummary = (file) => {
-  const out = new Map()
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^(\S+):\s*PASS=(\d+)\s+FAIL=(\d+)(?:\s+SKIP=(\d+))?/)
-    if (m) {
-      out.set(m[1], {
-        pass: +m[2],
-        fail: +m[3],
-        skip: m[4] === undefined ? null : +m[4],
-        skipKnown: m[4] !== undefined
-      })
-    }
-  }
-  return out
-}
+/**
+ * 解析 summary —— 与登记工具共用 tools/lib/gui-summary.cjs 的**唯一实现**（E82 口径合并）。
+ *
+ * 口径（对着真 summary 校准，证据 C:/Temp/ecclaw-verify/e82/parser-divergence.json）：
+ *   套件行 = `名称: PASS=x FAIL=y [SKIP=z]`，尾部可能带额外字段；
+ *   `PASS` / `FAIL` **必须**都解得出，缺任一 ⇒ 不成套件（登记工具据此拒登记这一轮）；
+ *   `SKIP` 字段缺席 ⇒ **三态**（`skip = null` / `skipKnown = false`），**不等于 0**；
+ *   `=== ... ===` 统计行不计入套件数。
+ *
+ * ⚠ 与旧版窄正则（`^(\S+):\s*PASS=(\d+)\s+FAIL=(\d+)`）的差别：旧版会**整行漏掉**
+ *   前导空格 / 名称含空格 / PASS-FAIL 顺序颠倒 / 带 class=RC_FAIL= 的行
+ *   ⇒ 与登记工具口径不一致（同一份 summary 两边解出的套件集合不同）。
+ *   真实语料（E81 全量 122 套）两者逐字一致；变体形态上以本实现为准（更严，不漏套件/漏红点）。
+ */
+const { summarize } = require('./lib/gui-summary.cjs')
+
+/** 解析一份 summary 文件 → 汇总对象（suites / byName / missingCounts …） */
+const parseSummaryFull = (file) => summarize(fs.readFileSync(file, 'utf8'))
+
+/** 解析一份 summary 文件 → Map（套件名 ⇒ { pass, fail, skip, skipKnown }），差分口径 */
+const parseSummary = (file) => parseSummaryFull(file).byName
 
 /**
  * 扫原始日志：重数 PASS/FAIL/SKIP。
@@ -344,8 +349,10 @@ const resolveSkip = (summaryRec, logRec) => {
   }
 }
 
-const prev = parseSummary(prevPath)
-const cur = parseSummary(curPath)
+const prevSummary = parseSummaryFull(prevPath)
+const curSummary = parseSummaryFull(curPath)
+const prev = prevSummary.byName
+const cur = curSummary.byName
 
 // ---- 裁定 C14-F1 校验①：--logs 与 --prev-logs 是否同一目录 -------------------------
 // 同目录 ⇒ 上轮日志必被本轮覆盖（上轮"日志"就是本轮日志）⇒ 上轮基线不可信。
@@ -604,6 +611,10 @@ out(`=== 原始 PASS=${p} FAIL=${f}（上轮 PASS=${pPrev} FAIL=${fPrev}）`)
     warn.push(`[scope 不是对象] ${scopePath}：顶层不是 JSON 对象（读到 ${jsonTypeName(scope)}），取不到 ran/picked/selected 字段 ⇒ 不采用，回落到全量口径`)
   } else if (scope && !scopeMatchesCur) {
     warn.push(`[scope 过期] ${scopePath} 的 ran 集合与本轮摘要对不上（scope 可能是旧轮的）⇒ 不采用，回落到全量口径`)
+  }
+  const missingCountRows = [...new Set([...(curSummary.missingCounts || []), ...(prevSummary.missingCounts || [])])]
+  if (missingCountRows.length) {
+    warn.push(`[摘要缺计数] 上轮/本轮摘要里共 ${missingCountRows.length} 个行名像套件行但解不出 PASS/FAIL（${missingCountRows.slice(0, 8).join(', ')}${missingCountRows.length > 8 ? ' …' : ''}）⇒ 登记工具会拒登记这一轮；这些行在差分口径下不算套件`)
   }
   if (warn.length) {
     out(`=== 同轮校验 ${warn.length} 项提示（目录身份 / 跨轮残留 / 摘要×日志口径 / scope 时效 · 只提示，不改判定）`)
