@@ -5360,6 +5360,8 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **91 / 0**（**基线变更项**，80 → 91）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E82 基线**逐项恒等**（铁律 23 ⇒ 只登记这一项，基线值与变更来源已写进 c46 §一百零五）。黄金输出比对：真实 **E77 → E81** 语料，差分器 stdout（plain + `--related=phase81,phase88` 变体）与 `--json=` 产物与 E82 抓的黄金**逐字一致**（JSON **23,658 B**）⇒ 本轮不碰差分器 ⇒ **老用法输出零变化**。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E82 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零四阶段状态行 / handoff **三处标注**）。
 
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `9c55895`（4 文件：家规 `AGENTS.md` + 探针自测 + E83 报告 + usage §四十四）· docs(ledger) `4df48ce`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e83-2026-12-28.md` 按家规**不入库**。
+
 ## 6. 技能与文件库` 之前。
 
 **交接**：`handoff-ecclaw-phase78-final-2026-11-11.md`（接力 prompt 直接写在会话里，按新规不再落盘）。

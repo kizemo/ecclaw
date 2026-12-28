@@ -97,21 +97,21 @@
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `AGENTS.md` | 改：家规新增「summary 解析口径的唯一真源」条（+1/-0） | 已入库（待回填-feat） |
-| 2 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T13 互锁断言（80 → 91）（+40/-1） | 已入库（待回填-feat） |
-| 3 | `docs/ecommerce-integration/ec-83-report.md` | 新增（本文件） | 已入库（待回填-feat） |
-| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十四 | 已入库（待回填-feat） |
-| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零五 | 已入库（待回填-docs） |
-| 6 | `README.md` | 改：新增 §5.296 + 索引行改截至 §5.296 | 已入库（待回填-docs） |
-| 7 | `task.md` | 改：新增第三百零四阶段 | 已入库（待回填-docs） |
+| 1 | `AGENTS.md` | 改：家规新增「summary 解析口径的唯一真源」条（+1/-0） | 已入库（9c55895） |
+| 2 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T13 互锁断言（80 → 91）（+40/-1） | 已入库（9c55895） |
+| 3 | `docs/ecommerce-integration/ec-83-report.md` | 新增（本文件） | 已入库（9c55895） |
+| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十四 | 已入库（9c55895） |
+| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零五 | 已入库（4df48ce） |
+| 6 | `README.md` | 改：新增 §5.296 + 索引行改截至 §5.296 | 已入库（4df48ce） |
+| 7 | `task.md` | 改：新增第三百零四阶段 | 已入库（4df48ce） |
 | — | `handoff-ecclaw-ecommerce-e83-2026-12-28.md` | 交接卡（仓库根，`.gitignore` 第 25 行 `handoff-*.md`） | **不入库** |
 
 ## 八·五、入库回执（2026-12-28）
 
 - **授权**：用户「按八步法推进交接卡推荐候选并完成入库推送」授权；逐文件 `git add --`（**禁 `git add -A` / `git add .`**）。
 - **提交序列**（**不 amend**）：
-  1. `待回填-feat` feat(verify) —— 4 文件：`AGENTS.md` · `tools/l1-stage-count-selftest.cjs` · `docs/ecommerce-integration/ec-83-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
-  2. `待回填-docs` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
+  1. `9c55895` feat(verify) —— 4 文件：`AGENTS.md` · `tools/l1-stage-count-selftest.cjs` · `docs/ecommerce-integration/ec-83-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
+  2. `4df48ce` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
   3. 回填本回执的第三个 commit docs(ledger) —— 5 文件
 - **推送**：`origin/main` = 第三个 commit（实测 `rev-list --left-right --count origin/main...HEAD` = `0 0`，工作区干净）。
 - **不入库**：`handoff-ecclaw-ecommerce-e83-2026-12-28.md`。
