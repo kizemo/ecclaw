@@ -56,7 +56,7 @@ const {
 /** 收口门禁（基线值只用于「对照列」，不用于判失败 ⇒ 基线演进不会让工具变砖） */
 const GATES = [
   { key: 'out', script: 'tools/out-consistency-check.cjs', args: ['--selftest'], baseline: { pass: 99, fail: 0, warn: 0 } },
-  { key: 'gui', script: 'tools/run-gui-suites-selftest.cjs', args: [], baseline: { pass: 219, fail: 0, warn: 0 } },
+  { key: 'gui', script: 'tools/run-gui-suites-selftest.cjs', args: [], baseline: { pass: 245, fail: 0, warn: 0 } },
   { key: 'ecom', script: 'tools/ecommerce-selftest.cjs', args: [], baseline: { pass: 1574, fail: 0, warn: 3 } }
 ]
 

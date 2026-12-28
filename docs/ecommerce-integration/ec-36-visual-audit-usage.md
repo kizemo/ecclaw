@@ -912,3 +912,14 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **Markdown**：两处「⚠ 状态条矩形掩膜未适配（E63…）」提示行 —— 第 62 行（主态 12 页）与第 71 行（交互态 3 页）；ok / problems 未被改写。内嵌门禁 out 99/0 · gui 245/0（内嵌基线 219 陈旧）· ecom 1574/0/WARN 3，exit 0。
 - **边界**：未验家族内 `adapted > 0`（需更高屏幕工作区 / 用户授权改显示设置）；未跑 L1 全量（条件② 2/5）· 未跑真站套件 · 未出包 · 未起接力链；push 未完成（SSL 握手失败 exit 128；E86 4 + E87 3 + 本轮 commit 待补推）；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-88-report.md`。
 - ****入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败 exit 128；E86 4 + E87 3 + E88 3 commit 待网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：docs(verify) `c08b956`（2 文件：`docs/ecommerce-integration/ec-88-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `334100e`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e88-2026-12-28.md` 按家规**不入库**。
+
+## 五十、同步 e36 内嵌门禁 gui 基线 219 → 245（端到端三项 baselineMatch 全 true）（E89）
+
+> 日期：2026-12-29 · 批次：E89 顺延批次 · 性质：**工具侧小修 + 端到端复核**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-89-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十一
+
+- **为什么有这一节**：E81 把 `run-gui-suites-selftest` 自测条数 219 → 245 后，e36 内嵌 `GATES` 的 gui 基线仍写 219 ⇒ E87/E88 端到端报告 `baselineMatch:false`（fail=0 不计 problems，但属噪声/失真）。
+- **改动**：`tools/e36-visual-audit.cjs`（**199,798 B** · 3,614 行 · `79F7EF1867E33C83`）第 59 行 `gui` 的 `baseline.pass` **219 → 245**（+1/-1）；out 99 / ecom 1574/0/3 未动；`baseline` 只作对照列，不判失败。
+- **开工判定**：push 补推成功（`3fa4feb..dadcbd7`，10 个本地 commit，`origin/main...HEAD` = `0 0`）；探针 EXIT 0（JSON 3,088 B · `F02EB24C7F440129`）：条件① 未触发 · 条件② **3 / 5** 未触发 ⇒ 未跑 L1 全量、未跑 GUI 回归套件。
+- **验证**：e36 自测 **985 / 0**；默认几何端到端（`--out C:/Temp/ecclaw-verify/e89-audit`，ECCLAW_SANDBOX=1）几何 2522×1357 · 28 张 PNG · ok true / problems [] · compareCleanVsData known 2 / content 10 / bar 2 · statusBarMask scanned 12 · adapted 0 · fallback 0 · 内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 三项 `baselineMatch:true`。
+- **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（3/5）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-89-report.md`。
+- __E89_RECEIPT__
