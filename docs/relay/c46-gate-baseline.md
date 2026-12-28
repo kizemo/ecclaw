@@ -2533,3 +2533,39 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 口径备注：① 本轮为**家规 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：改 `AGENTS.md`（**28,846 B** · 133 行 · sha256 前 16 `28138289AE1610EA`，纯 LF · 无 BOM，**+1/-1**）· 改 `tools/l1-stage-count-selftest.cjs`（**25,745 B** · 403 行 · sha256 前 16 `60ECE437FD013125`，**+31/-1**）；② E84 把「判读结论必须正式成文」写进家规第 24 行，E85 把**家规 ↔ 判读成文要求互锁断言**（**T14**，9 条，含 2 条判别性负例）并入既有探针自测 ⇒ 家规该条被改漏即变红；③ 本轮**未跑 L1 全量、未跑任何 GUI 套件**（探针未触发 4/5 + 零产品改动 ⇒ 无受影响族；家规行 14 / 行 25）；④ 未跑真站套件（`phase3s` / `phase3q`）；⑤ 未出包；⑥ 未起接力链；⑦ **选题为用户未显式勾选**（按铁律 10 取 E84 交接卡 §三 推荐候选 1）。
 - 报告 `docs/ecommerce-integration/ec-85-report.md`，usage §四十六，README §5.298，task 第三百零六阶段。
 - **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 124d8e6（4 文件：家规 + 探针自测 + E85 报告 + usage §四十六）· docs(ledger) f32dff3（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）。
+
+## 一百零八、E86 台账早期区噪声治理：硬编码「均在早期区」改为实测护栏 + T15（2026-12-28）
+
+### 108.1 E81 → E86 四栏正式判读（家规行 24）
+
+- **新增**：套件 **0**（122 → 122）· 新增红点 **0** 项（其中必须单跑复核 0 项 · 待单跑复核清单 0 项）。
+- **消失**：套件 **0** · 红点自愈 **0** 项 · 同名同数噪声 0 项。
+- **计数变化**：**1 套** `phase96-e2e.cjs` —— PASS **60 → 59** · FAIL **0 → 0** · SKIP **1 → 2**（PASS+SKIP 恒定 **61**）；合计 PASS **3970 → 3969**（-1）· FAIL **0 → 0** · SKIP **4 → 5**（+1）；其余 121 套逐项恒等。**读原始日志确认**：本轮 SKIP 的断言 = 「发送有明确结果（内核在跑但 60s 内没回 —— 文案由纯函数断言兜底）· botBefore=0」（E81 那轮该条 PASS；本轮内核在跑但 60s 内没回 ⇒ 条件断言跳过，**非回归**）；该套件另一条 SKIP「CDP 打桩拦 payload（window.ecclaw 被 contextBridge 冻结）」两轮一致。
+- **红点归属**：新增红点 **0** —— 必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 1（`phase96-e2e.cjs` 条件断言 SKIP，差分器判「条件断言跳过，非回归」）⇒ 结论 = **无新增红点（全绿）**，无需单跑复核。
+- 差分器 `node tools/regress-diff.cjs <E81>/gui-summary.txt <E86>/gui-summary.txt --logs=<E86 运行目录>` ⇒ **EXIT 0**；`--json=` 产物 **56,730 B** · sha256 前 16 `53E17ED8A1B02C6E`；口径：上轮 **E81**（2026-12-28 · 序 302 · 122 套 3970 / 0 / 4）→ 本轮 **E86**（2026-12-28 · 序 307 · 122 套 3969 / 0 / 5）。
+
+### 108.2 改了什么
+
+- `tools/l1-stage-count.cjs`（**20,873 B** · 501 行 · sha256 前 16 `83E6970E864530B5` · 纯 LF · 无 BOM · numstat **+43/-7**）：注释改写为实测数字（重复 2 组（序 3 / 93）· 序回退 47 处最大涉及序 99 · 轮次标题 10 条最大序 228 · 噪声最大序 228 < E31 基线 252）；`analyzeStageLedger` 增返 `duplicateMaxOrdinal` / `descentMaxOrdinal` / `roundMaxOrdinal` / `noiseMaxOrdinal`；新增 `assessLedgerNoise(audit, baselineOrdinal)` 与 `formatLedgerAuditLine(audit, baselineOrdinal)`；台账体检行改用实测（基线序取 `lastRun.stage_ordinal`）；JSON payload 增 `ledger_noise`；导出两函数。
+- `tools/l1-stage-count-selftest.cjs`（**29,283 B** · 441 行 · sha256 前 16 `C73B0D87CCA6C9F9` · 纯 LF · 无 BOM · numstat **+40/-1**）：组表改 `（T1-T15）` + T15 说明行；新增 **T15** 组 **10** 条（真仓侧 6：四类最大序整数 / `noiseMaxOrdinal` = 三类 max / 重复与轮次的 max 独立重算一致 / 真仓噪声 `confined=true` 且 < 最后 L1 基线序 / 真仓体检行含「噪声最大序」「实测」不含「越界告警」/ 真仓 CLI 输出不再含硬编码「均在早期区」；夹具侧 4：越界夹具 400 ≥ 302 ⇒ `confined=false` / 越界行含「越界告警」不含「不影响计数」/ 判别性基线抬到 500 翻转 `true` / 无噪声夹具 `noiseMaxOrdinal=0` 且行写「无噪声」）⇒ **100 → 110 / 0**。
+- 未改 `task.md` 历史早期区（改写会改 304 条计数、破坏旧文档行号引用，且对计数零收益 ⇒ 取护栏不改写历史）。
+
+### 108.3 门禁
+
+| 门禁 | 本轮结果 | 上一轮（E85） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | 985 / 0 | 985 / 0 | 0 | 零 e36 改动 |
+| `node tools/e35-data-selftest.cjs` | 102 / 0 | 102 / 0 | 0 | 零 e35 改动 |
+| `node tools/out-consistency-check.cjs --selftest` | 99 / 0 | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | 245 / 0 | 245 / 0 | 0 | 跑批器本轮未改 ⇒ 恒等 |
+| `node tools/ecommerce-selftest.cjs` | 1574 / 0 / WARN 3 | 1574 / 0 / WARN 3 | 0 | 零断言变更（3 条 WARN 仍是已登记的 prompts 重组长度差） |
+| `node tools/l1-stage-count-selftest.cjs` | **110 / 0** | 100 / 0 | **+10** | **基线变更项** —— 变更来源：新增 **T15**（台账噪声基线隔离护栏 **10** 条：真仓侧 6 条 —— 四类噪声最大序为整数 / `noiseMaxOrdinal` = 三类 max / 重复序号与轮次标题最大序独立重算一致 / 真仓噪声被隔离在最后 L1 基线序之下（实测）/ 真仓体检行含「噪声最大序」「实测」不含「越界告警」/ 真仓 CLI 输出不再含硬编码「均在早期区」；夹具侧 4 条 —— 越界夹具 400 ≥ 302 ⇒ `confined=false` / 越界行含「越界告警」不含「不影响计数」/ 判别性基线抬到 500 翻转 `true` / 无噪声夹具 `noiseMaxOrdinal=0` 且行写「无噪声」） |
+| `node tools/l1-record-run-selftest.cjs` | 56 / 0 | 56 / 0 | 0 | 登记工具本轮未改 ⇒ 恒等 |
+| `node tools/regress-diff-selftest.cjs` | 198 / 0 | 198 / 0 | 0 | 差分器本轮未改 ⇒ 恒等 |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| GUI 套件数 | **122**（本轮已跑 L1 全量：122 套 · PASS 3969 / FAIL 0 / SKIP 5） | 122（E81 · 3970 / 0 / 4） | 0 | 零源码改动；条件② **5 / 5** 触发 L1 全量 |
+
+- **基线登记（铁律 23）**：本轮新增断言 ⇒ **一项**门禁计数基线变更，已在**本节**登记「基线值 + 变更来源」—— `l1-stage-count-selftest` **100 → 110**（来源 **T15**）；其余七项与 E85 基线**逐项恒等** ⇒ **计数变化本身不算回归**，也不靠回退产品或削弱断言凑回旧值。
+- 口径备注：① 本轮为**探针工具 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：改 `tools/l1-stage-count.cjs`（**20,873 B** · 501 行 · `83E6970E864530B5` · **+43/-7**）· 改 `tools/l1-stage-count-selftest.cjs`（**29,283 B** · 441 行 · `C73B0D87CCA6C9F9` · **+40/-1**，**100 → 110 / 0**，+10 来源 T15）。② 台账体检输出行由硬编码「（均在早期区，不影响计数）」改为实测「（噪声最大序 N < 上次 L1 基线序 M ⇒ 不影响计数（实测））」，越界时写「越界告警，须人工复核」；本轮改后探针输出 = **阶段标题 305 条 · 序号重复 2 组 · 轮次标题 10 条 · 序回退 47 处（噪声最大序 228 < 上次 L1 基线序 307 ⇒ 不影响计数（实测））**。③ 未改 `task.md` 历史早期区（噪声原样保留）。
+- 报告 `docs/ecommerce-integration/ec-86-report.md`，usage §四十七，README §5.299，task 第三百零七阶段。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 待回填-feat（5 文件：探针 + 探针自测 + E86 报告 + usage §四十七 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) 待回填-docs（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
