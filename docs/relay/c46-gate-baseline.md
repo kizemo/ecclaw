@@ -2602,3 +2602,14 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **台账**：报告 `docs/ecommerce-integration/ec-89-report.md` · 本节 · usage §五十 · README §5.302 · task 第三百一十阶段 · 交接卡 `handoff-ecclaw-ecommerce-e89-2026-12-29.md`（仓库根，gitignored）。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（条件② 3/5）；未跑真站套件；未出包；未起接力链。
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：feat(verify) `8f13364`（3 文件：`tools/e36-visual-audit.cjs` + `docs/ecommerce-integration/ec-89-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `4eaf7c6`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e89-2026-12-29.md` 按家规**不入库**。
+
+## 一百一十二、E90 家族内参考几何（默认 2522×1357）带 `--interaction` 端到端复核（交互态 bar 3 / 未适配提示行 0）（2026-12-29）
+
+- **开工判定**：探针 `node tools/l1-stage-count.cjs --stage=E90 --stage-ordinal=311` ⇒ EXIT 0（JSON 3,200 B · `725F0AB45CEEC485`）：上次 L1 = E86 序 307（122 套 3969/0/5）· 已闭合 308（末阶段序 310）· 条件① 未触发 · 条件② **4 / 5** · 台账体检 阶段标题 308 条 · 序号重复 2 组 · 轮次标题 10 条 · 序回退 47 处（噪声最大序 228 < 上次 L1 基线序 307 ⇒ confined）· 判定 **NOT_TRIGGERED** ⇒ L0 受影响族（零代码改动 ⇒ 无受影响族，未跑 GUI 回归套件、未跑 L1 全量）。
+- **选题**：E88 交接卡 §三 推荐候选 1（E89 交接卡沿用）「家族内参考几何（默认 2522×1357）带 `--interaction` 端到端」；**用户未显式勾选**（铁律 10 三处标注）。
+- **改动**：**零代码改动**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122）。
+- **基线（铁律 23）**：本轮零断言 / 零常量变更 ⇒ 基线逐项恒等（e36 985/0（实跑）· e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0/WARN 3 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；e36 内嵌 gui 对照基线保持 245。
+- **验证**：e36 自测 985/0（实跑）；默认几何 + `--interaction` 端到端（ECCLAW_SANDBOX=1 · 无 `ECCLAW_ELECTRON_EXTRA_ARGS`）EXIT 0：几何 **2522×1357** · **51 张 PNG** · 探针 4 组 / 8 次 pngMatch 全 true · **ok true / problems [] / error ""** · 主态对照 known 2 / content 10 / bar 2 · scanned 12 / adapted 0 / **fallback 0** · 交互态对照 same 1 / diff 7 / onlyB 7 / known 4 / **content 0** / **bar 3** · scanned 3 / adapted 0 / **fallback 0** · Markdown「未适配」逐条提示行 **0 条** · 内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 三项 `baselineMatch:true`。
+- **台账**：报告 `docs/ecommerce-integration/ec-90-report.md` · 本节 · usage §五十一 · README §5.303 · task 第三百一十一阶段 · 交接卡 `handoff-ecclaw-ecommerce-e90-2026-12-29.md`（仓库根，gitignored）。
+- **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（条件② 4/5）；未跑真站套件；未出包；未起接力链。
+- __E90_RECEIPT__
