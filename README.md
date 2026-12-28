@@ -5386,7 +5386,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **E81 → E86 四栏判读**：套件 122 → 122（新增 0 / 消失 0）· PASS 3970 → 3969（-1）· FAIL 0 → 0 · SKIP 4 → 5（+1）· 有红套件 0；唯一计数变化 `phase96-e2e.cjs` PASS 60 → 59 / SKIP 1 → 2（条件断言「发送有明确结果（内核在跑但 60s 内没回 —— 文案由纯函数断言兜底）」由 PASS 回落为 SKIP，读原始日志确认，非回归；PASS+SKIP 恒定 61）；新增红点 0（必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 1）⇒ 结论 = 无新增红点（全绿），无需单跑复核
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **110 / 0**（**基线变更项**，100 → 110，来源 T15）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E85 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零八）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；**已跑 L1 全量**（条件② 5/5）；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E85 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零七阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `待回填-feat`（5 文件：探针 + 探针自测 + E86 报告 + usage §四十七 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) `待回填-docs`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `bf2b4a1`（5 文件：探针 + 探针自测 + E86 报告 + usage §四十七 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) `320ec14`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 

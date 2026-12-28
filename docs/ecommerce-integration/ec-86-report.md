@@ -108,21 +108,21 @@
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `tools/l1-stage-count.cjs` | 改：实测护栏（`analyzeStageLedger` 增返最大序 + `assessLedgerNoise` + `formatLedgerAuditLine` + 注释更正 + `ledger_noise`）（+43/-7） | 已入库（`待回填-feat`） |
-| 2 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T15 组 10 条（100 → 110）（+40/-1） | 已入库（`待回填-feat`） |
-| 3 | `docs/ecommerce-integration/ec-86-report.md` | 新增（本文件） | 已入库（`待回填-feat`） |
-| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十七 | 已入库（`待回填-feat`） |
-| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零八 | 已入库（`待回填-docs`） |
-| 6 | `README.md` | 改：新增 §5.299 + 索引行改截至 §5.299 | 已入库（`待回填-docs`） |
-| 7 | `task.md` | 改：新增第三百零七阶段 | 已入库（`待回填-docs`） |
+| 1 | `tools/l1-stage-count.cjs` | 改：实测护栏（`analyzeStageLedger` 增返最大序 + `assessLedgerNoise` + `formatLedgerAuditLine` + 注释更正 + `ledger_noise`）（+43/-7） | 已入库（`bf2b4a1`） |
+| 2 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T15 组 10 条（100 → 110）（+40/-1） | 已入库（`bf2b4a1`） |
+| 3 | `docs/ecommerce-integration/ec-86-report.md` | 新增（本文件） | 已入库（`bf2b4a1`） |
+| 4 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十七 | 已入库（`bf2b4a1`） |
+| 5 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零八 | 已入库（`320ec14`） |
+| 6 | `README.md` | 改：新增 §5.299 + 索引行改截至 §5.299 | 已入库（`320ec14`） |
+| 7 | `task.md` | 改：新增第三百零七阶段 | 已入库（`320ec14`） |
 | — | `handoff-ecclaw-ecommerce-e86-2026-12-28.md` | 交接卡（仓库根，`.gitignore` 第 25 行 `handoff-*.md`） | **不入库** |
 
 ## 九·五、入库回执（2026-12-28）
 
 - **授权**：用户「继续推进 E86」授权按八步法推进推荐候选并入库推送；逐文件 `git add --`（**禁 `git add -A` / `git add .`**）。
 - **提交序列**（**不 amend**）：
-  1. `待回填-feat` feat(verify) —— 5 文件：`tools/l1-stage-count.cjs` · `tools/l1-stage-count-selftest.cjs` · `docs/ecommerce-integration/ec-86-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` · `docs/relay/l1-full-runs.json`（E86 全量登记）
-  2. `待回填-docs` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
+  1. `bf2b4a1` feat(verify) —— 5 文件：`tools/l1-stage-count.cjs` · `tools/l1-stage-count-selftest.cjs` · `docs/ecommerce-integration/ec-86-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` · `docs/relay/l1-full-runs.json`（E86 全量登记）
+  2. `320ec14` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
   3. 回填本回执的第三个 commit docs(ledger) —— 5 文件
 - **推送**：`origin/main` 与本地 `HEAD` 同步（`rev-list --left-right --count origin/main...HEAD` = `0 0`），工作区干净。
 - **不入库**：`handoff-ecclaw-ecommerce-e86-2026-12-28.md`。
