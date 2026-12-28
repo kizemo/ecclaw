@@ -127,24 +127,24 @@
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `tools/lib/gui-summary.cjs` | 新增：唯一 summary 解析实现（5,531 B） | 已入库（待回填-feat） |
-| 2 | `tools/l1-record-run.cjs` | 改：`parseSummary` 改为共享实现 8 字段投影（+18 / -37） | 已入库（待回填-feat） |
-| 3 | `tools/regress-diff.cjs` | 改：改用共享实现 + 新增 `[摘要缺计数]` 提示（+29 / -18） | 已入库（待回填-feat） |
-| 4 | `tools/regress-diff-selftest.cjs` | 改：新增 T28 / T29（185 → 198）（+49 / -0） | 已入库（待回填-feat） |
-| 5 | `tools/l1-record-run-selftest.cjs` | 改：新增 T7（46 → 56）（+16 / -0） | 已入库（待回填-feat） |
-| 6 | `docs/ecommerce-integration/ec-82-report.md` | 新增（本文件） | 已入库（待回填-feat） |
-| 7 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十三 | 已入库（待回填-feat） |
-| 8 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零四 | 已入库（待回填-docs） |
-| 9 | `README.md` | 改：§5.295 + 索引行改截至 §5.295 | 已入库（待回填-docs） |
-| 10 | `task.md` | 改：第三百零三阶段（含状态行与选题标注） | 已入库（待回填-docs） |
+| 1 | `tools/lib/gui-summary.cjs` | 新增：唯一 summary 解析实现（5,531 B） | 已入库（40ebaf3） |
+| 2 | `tools/l1-record-run.cjs` | 改：`parseSummary` 改为共享实现 8 字段投影（+18 / -37） | 已入库（40ebaf3） |
+| 3 | `tools/regress-diff.cjs` | 改：改用共享实现 + 新增 `[摘要缺计数]` 提示（+29 / -18） | 已入库（40ebaf3） |
+| 4 | `tools/regress-diff-selftest.cjs` | 改：新增 T28 / T29（185 → 198）（+49 / -0） | 已入库（40ebaf3） |
+| 5 | `tools/l1-record-run-selftest.cjs` | 改：新增 T7（46 → 56）（+16 / -0） | 已入库（40ebaf3） |
+| 6 | `docs/ecommerce-integration/ec-82-report.md` | 新增（本文件） | 已入库（40ebaf3） |
+| 7 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十三 | 已入库（40ebaf3） |
+| 8 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零四 | 已入库（857ef77） |
+| 9 | `README.md` | 改：§5.295 + 索引行改截至 §5.295 | 已入库（857ef77） |
+| 10 | `task.md` | 改：第三百零三阶段（含状态行与选题标注） | 已入库（857ef77） |
 | — | `handoff-ecclaw-ecommerce-e82-2026-12-28.md` | 新增（仓库根） | **不入库**（`.gitignore` 已含 `handoff-*.md`） |
 
 ## 八·五、入库回执（2026-12-28）
 
 - **授权**：按用户「按八步法推进推荐候选」授权，本轮逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）。
 - **提交序列**（**不 amend**）：
-  1. `待回填-feat` feat(verify) —— 7 文件：`tools/lib/gui-summary.cjs` · `tools/l1-record-run.cjs` · `tools/regress-diff.cjs` · `tools/regress-diff-selftest.cjs` · `tools/l1-record-run-selftest.cjs` · `docs/ecommerce-integration/ec-82-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
-  2. `待回填-docs` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
+  1. `40ebaf3` feat(verify) —— 7 文件：`tools/lib/gui-summary.cjs` · `tools/l1-record-run.cjs` · `tools/regress-diff.cjs` · `tools/regress-diff-selftest.cjs` · `tools/l1-record-run-selftest.cjs` · `docs/ecommerce-integration/ec-82-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
+  2. `857ef77` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
   3. docs(ledger) 回填本回执 —— 5 文件：`README.md` · `task.md` · `docs/relay/c46-gate-baseline.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md` · `docs/ecommerce-integration/ec-82-report.md`
 - **不入库**：`handoff-ecclaw-ecommerce-e82-2026-12-28.md`（仓库根，`.gitignore` 已含 `handoff-*.md`）。
 - **推送**：三个 commit 推送至 `origin/main`（实测 `rev-list --left-right --count origin/main...HEAD` = `0 0`）。

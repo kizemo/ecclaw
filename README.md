@@ -5351,7 +5351,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui **245 / 0** · ecommerce 1574 / 0 / WARN 3 · L1 探针 **80 / 0** · 登记工具 **56 / 0**（**基线变更项**，46 → 56）· 差分器 **198 / 0**（**基线变更项**，185 → 198）—— 其余六项与 E81 基线**逐项恒等**（铁律 23 ⇒ 只登记这两项，基线值与变更来源已写进 c46 §一百零四）。黄金输出比对：真实 **E77 → E81** 语料 stdout **逐字相等**（plain **375 B** · `--related=phase81,phase88` 变体 **375 B**）· `--json=` 产物**逐字相等** ⇒ **老用法输出零变化**。
 - **选题口径**：**用户未显式勾选** —— 用户指令为「请启动 ecclaw E82，先运行 L1 阶段计数与 axe-census 探针，再按八步法推进推荐候选」，未逐项点名候选 ⇒ 按 `AGENTS.md` 铁律 10 取 E81 交接卡 §三 的**推荐项候选 1**（= E79 候选 4）；本处 / `task.md` 状态行 / handoff **三处均已显著标注**。
 - **边界**：零产品代码改动 ⇒ 无需 build（`release\dist` 仍是 2026-12-25 的 E26 产物）；未跑真站套件（`phase3s` / `phase3q`）；未起接力链（用户未下达「启动接力链 / 继续接力 / 自动推进」指令）；运行期产物全部落 `C:\Temp\ecclaw-verify\`。详见报告 `docs/ecommerce-integration/ec-82-report.md` §五 / §七。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `待回填-feat`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + usage §四十三）· docs(ledger) `待回填-docs`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + usage §四十三）· docs(ledger) `857ef77`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e82-2026-12-28.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
