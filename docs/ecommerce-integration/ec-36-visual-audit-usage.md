@@ -801,4 +801,4 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **台账体检**：阶段标题 **296** 条 · 序号重复 **2** 组（第三阶段必做 1/2 · 第九十三阶段第一轮/第二轮）· 轮次标题 **10** 条 · 序回退 **47** 处 —— 全在早期区（序 ≤ 100），远低于任何 L1 基线（**E31 = 序 252**），不影响计数。
 - **新增资产**：`tools/l1-stage-count.cjs`（只读探针）· `tools/l1-stage-count-selftest.cjs`（自测 **76 / 0**，T1–T11 全自造夹具）· `docs/relay/l1-full-runs.json`（L1 实跑登记表，**只追加**；E31 + E77 两条）。
 - **门禁恒等**：e36 973/0 · e35 102/0 · out 99/0 · gui 219/0 · ecommerce 1574/0 WARN 3 —— 与 E77 基线**逐项恒等**（铁律 23 ⇒ 门禁基线不加节）。
-- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；未 commit / 未 push（未获逐文件点名授权）；未起接力链；**用户未显式勾选选题**（取 E77 卡明确建议的候选 4）。详见报告 `docs/ecommerce-integration/ec-78-report.md` §六。
+- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；已按用户逐文件点名授权入库并 push（3 个 commit：`519faec` + `df344a0` + 本回执）；未起接力链；**用户未显式勾选选题**（取 E77 卡明确建议的候选 4）。详见报告 `docs/ecommerce-integration/ec-78-report.md` §六。
