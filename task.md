@@ -6465,4 +6465,4 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **门禁基线（铁律 23）**：本轮零断言 / 零常量变更 ⇒ 基线逐项恒等（e36 985/0 · e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0/WARN 3 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；c46 §一百一十二 登记本轮验证。
 - **交付（盘上回读）**：新增 `docs/ecommerce-integration/ec-90-report.md` · 改 `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §五十一 · 改 `docs/relay/c46-gate-baseline.md` §一百一十二 · 改 `README.md` §5.303 + 索引行改截至 §5.303 · 改 `task.md` 第三百一十一阶段 · 新增 `handoff-ecclaw-ecommerce-e90-2026-12-29.md`（仓库根，gitignored 不入库）。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（条件② 4/5）；未跑 L0 GUI 回归套件（零代码改动、无受影响族）；未跑真站套件；未出包；未起接力链；运行期产物全部落 `C:\Temp\ecclaw-verify\e90\` 与 `e90-audit\`。
-- __E90_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) f368168（2 文件：`docs/ecommerce-integration/ec-90-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) 7603abc（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e90-2026-12-29.md` 按家规**不入库**。

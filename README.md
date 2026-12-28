@@ -5425,7 +5425,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **验证**：e36 自测 **985 / 0**；默认几何带 `--interaction` 端到端（`ECCLAW_SANDBOX=1` · `--out C:/Temp/ecclaw-verify/e90-audit`）**EXIT 0**：几何 **2522×1357** · **51 张 PNG**（主态 14+14 · 交互态干净 8（声明 15 含 7 张环境豁免）· 交互态有数据 15）· 探针 4 组 / 8 次 pngMatch 全 true · **ok true / problems [] / error ""**；主态对照 known 2 / content 10 / bar 2 · statusBarMask scanned 12 / **adapted 0** / **fallback 0**；交互态对照 same 1 / diff 7 / onlyB 7 / known 4 / **content 0** / **bar 3**（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）· scanned 3 / **adapted 0** / **fallback 0**；Markdown「未适配」逐条提示行 **0 条**；内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 **三项 `baselineMatch:true`**。
 - **与 E88 同通道对照**：家族外 DPR=1 时主态 fallback 12 / 交互态 fallback 3 且 content 12 / 3；家族内 2522×1357 时 fallback 全 0、交互态 content 归 0、3 张差异正确归入状态条噪声 ⇒ 掩膜「家族内直接生效」正面实证。
 - **边界与标注**：零代码改动 ⇒ 无需 build；未跑 L1 全量（条件② 4/5）；未跑 L0 GUI 回归套件；未跑真站套件；未出包；未起接力链；未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；**选题为用户未显式勾选**（按铁律 10 取推荐候选 1，已在 README / task.md / 交接卡三处标注）；台账数字全部盘上回读。
-- __E90_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) f368168（2 文件：`docs/ecommerce-integration/ec-90-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) 7603abc（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e90-2026-12-29.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
