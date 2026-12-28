@@ -2470,3 +2470,24 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：新增 `tools/lib/gui-summary.cjs`（**5,531 B** · 135 行 · sha256 前 16 `96C1C3378CAA1257`，纯 LF）· 改 `tools/l1-record-run.cjs`（**11,919 B** · 295 行 · sha256 前 16 `30B787BDC15DF027`，E79 为 12,415 B，**+18/-37**）· 改 `tools/regress-diff.cjs`（**37,106 B** · 776 行 · sha256 前 16 `B29E1DB3E2ECECFE`，E81 为 35,663 B，**+29/-18**）· 改 `tools/regress-diff-selftest.cjs`（**45,509 B** · 733 行 · **+49/-0**）· 改 `tools/l1-record-run-selftest.cjs`（**16,017 B** · 257 行 · **+16/-0**）；② 落地**唯一实现** —— summary 解析只写一份，两侧共用；共享口径取**宽口径**（登记工具现行口径），探针实测它是窄口径的**超集**（真实 E81 summary 上「只窄 = 0」）⇒ 差分器变**严**（不再整行漏掉 5 类变体形态，其中「`class=TRUE_RED` 但 FAIL=0」为**漏红点**）；③ **两侧刻意保留**两处记账差异（套件数按行数 vs 按唯一名 · SKIP 缺席按 0 计 vs 三态未知）⇒ **两侧数字不必相等**，该差异**写在共享模块文件头一处**；④ 登记工具的 `parseSummary` 改为 **8 字段老形状投影**，对外**逐字不变**；⑤ 差分器新增 **`[摘要缺计数]`** 提示，**只提示、不改判定**；⑥ 本轮**未跑 L1 全量、未跑任何 GUI 套件**（探针 `NOT_TRIGGERED` + 零产品改动 ⇒ 无受影响族；家规行 14 / 行 24）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ 未出包；⑨ 未起接力链；⑩ **选题为用户未显式勾选**（按铁律 10 取 E81 交接卡 §三 推荐项）。
 - 报告 `docs/ecommerce-integration/ec-82-report.md`，usage §四十三，README §5.295，task 第三百零三阶段。
 - **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) `40ebaf3`（7 文件：共享模块 + 2 工具 + 2 自测 + E82 报告 + usage §四十三）· docs(ledger) `857ef77`（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）。
+
+## 一百零五、E83 summary 解析口径唯一真源 + 家规互锁（2026-12-28）
+
+| 门禁 | 本轮结果 | 上一轮（E82） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | 985 / 0 | 985 / 0 | 0 | 零 e36 改动 |
+| `node tools/e35-data-selftest.cjs` | 102 / 0 | 102 / 0 | 0 | 零 e35 改动 |
+| `node tools/out-consistency-check.cjs --selftest` | 99 / 0 | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | 245 / 0 | 245 / 0 | 0 | 跑批器依赖 `l1-record-run.cjs`，本轮未改该文件 ⇒ 仍补跑确认恒等 |
+| `node tools/ecommerce-selftest.cjs` | 1574 / 0 / WARN 3 | 1574 / 0 / WARN 3 | 0 | 零断言变更（3 条 WARN 仍是已登记的 prompts 重组长度差） |
+| `node tools/l1-stage-count-selftest.cjs` | **91 / 0** | 80 / 0 | **+11** | **基线变更项** —— 变更来源：新增 **T13**（家规 ↔ summary 解析唯一真源互锁 **11** 条：家规侧 5 条 —— 指向唯一真源模块 / 写明「唯一真源」语义 / 写明两处记账差异 / 写明 `[摘要缺计数]` 只提示不改判定 / **判别性负例**；代码侧 6 条 —— 模块存在 / 导出 4 个符号 / 文件头写明两处记账差异 / 两个消费者都 require 共享模块 / 消费者不再自带套件行正则 / 消费者不再自带 `PASS=`/`FAIL=` 解析正则） |
+| `node tools/l1-record-run-selftest.cjs` | 56 / 0 | 56 / 0 | 0 | 登记工具本轮未改 ⇒ 恒等 |
+| `node tools/regress-diff-selftest.cjs` | 198 / 0 | 198 / 0 | 0 | 差分器本轮未改 ⇒ 恒等 |
+| 黄金输出比对（真实 E77 → E81 语料） | stdout **逐字一致**（plain + `--related` 变体）· `--json=` 产物**逐字一致**（**23,658 B**） | 同样逐字一致 | 0 | 本轮只改家规与自测，**不碰差分器** ⇒ 老用法输出零变化 |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| GUI 套件数 | **122**（本轮未跑） | 122 | 0 | 零源码改动 ⇒ 探针判定 `NOT_TRIGGERED`（条件① 未触发 · 条件② **2/5**）⇒ 无受影响族 |
+
+- **基线登记（铁律 23）**：本轮新增断言 ⇒ **一项**门禁计数基线变更，已在**本节**登记「基线值 + 变更来源」—— `l1-stage-count-selftest` **80 → 91**（来源 **T13**）；其余七项与 E82 基线**逐项恒等** ⇒ **计数变化本身不算回归**，也不靠回退产品或削弱断言凑回旧值。
+- 口径备注：① 本轮为**家规 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：改 `AGENTS.md`（**28,060 B** · 132 行 · sha256 前 16 `1CFB2CDF979956D7`，纯 LF · 无 BOM，**+1/-0**）· 改 `tools/l1-stage-count-selftest.cjs`（**23,079 B** · 373 行 · sha256 前 16 `AE1AD1AF7FE3EE4A`，**+40/-1**）；② E82 已把 summary 解析合并成唯一实现 `tools/lib/gui-summary.cjs`，E83 把**真源位置写进家规**并加**机器互锁断言** ⇒ 家规被改漏即变红；③ 互锁覆盖**两侧**：家规侧 5 条 + 代码侧 6 条，并含**判别性负例**（抽掉家规里的唯一真源指向 ⇒ 判定必须变红）⇒ 断言本身有效；④ 本轮**未跑 L1 全量、未跑任何 GUI 套件**（探针 `NOT_TRIGGERED` + 零产品改动 ⇒ 无受影响族；家规行 14 / 行 24）；⑤ 未跑真站套件（`phase3s` / `phase3q`）；⑥ 未出包；⑦ 未起接力链；⑧ **选题为用户未显式勾选**（按铁律 10 取 E82 交接卡 §三 推荐候选 1）。
+- 报告 `docs/ecommerce-integration/ec-83-report.md`，usage §四十四，README §5.296，task 第三百零四阶段。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库并 push；3 个 commit（**不 amend**）：feat(verify) 待回填-feat（4 文件：家规 + 探针自测 + E83 报告 + usage §四十四）· docs(ledger) 待回填-docs（3 文件：本文件 + README + task）· docs(ledger) 回填本回执（5 文件）。
