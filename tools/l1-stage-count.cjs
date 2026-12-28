@@ -124,9 +124,12 @@ function maxOrdinal (stages) {
  *   · duplicateOrdinals —— 同一阶段序出现多次（历史早期有 `第三阶段必做 1/2`、`第九十三阶段第一轮/第二轮`）
  *   · descents          —— 文件顺序里阶段序回退的次数（台账不是严格按序追加的）
  *   · roundHeadings     —— 标题里带「第N轮」的轮次标题
- * 这些异常全在阶段序 100 以下的早期区，**远低于任何 L1 基线**（E31 = 序 252），
- * 不影响「自上次 L1 起过了几个阶段」的计数（计数只看阶段序 > 基线序的标题条数，
- * 回填的旧序标题因序更小被自动排除）。
+ * E86 治理（2026-12-28）：原注释「这些异常全在阶段序 100 以下」与实测不符 —— 实测轮次标题最高到序 228
+ * （早期区噪声量化见 C:/Temp/ecclaw-verify/e86/ledger-noise-audit.json：序号重复 2 组（序 3 / 序 93）·
+ * 序回退 47 处（最大涉及序 99）· 轮次标题 10 条（最大序 228）· 噪声最大序 228 < E31 基线序 252）。
+ * 原输出行「均在早期区，不影响计数」也是硬编码。现改为实测：每类噪声各取最大阶段序 → noiseMaxOrdinal，
+ * 与「上次 L1 基线序」比对（assessLedgerNoise）：严格小于基线序 ⇒ 不影响计数；≥ 基线序 ⇒ 越界告警。
+ * 计数只看阶段序 > 基线序的标题条数，回填的旧序标题因序更小被自动排除，故噪声只要低于基线即不影响计数。
  */
 function analyzeStageLedger (stages) {
   const byOrd = new Map()
@@ -141,11 +144,40 @@ function analyzeStageLedger (stages) {
     }
   }
   let descents = 0
+  let descentMaxOrdinal = 0
   for (let i = 1; i < stages.length; i++) {
-    if (stages[i].ordinal < stages[i - 1].ordinal) descents++
+    if (stages[i].ordinal < stages[i - 1].ordinal) {
+      descents++
+      descentMaxOrdinal = Math.max(descentMaxOrdinal, stages[i - 1].ordinal, stages[i].ordinal)
+    }
   }
-  const roundHeadings = stages.filter((s) => /第[一二三四五六七八九十百千零]+轮/.test(s.title)).length
-  return { total: stages.length, duplicateOrdinals, descents, roundHeadings }
+  const roundStages = stages.filter((s) => /第[一二三四五六七八九十百千零]+轮/.test(s.title))
+  const roundHeadings = roundStages.length
+  const duplicateMaxOrdinal = duplicateOrdinals.reduce((m, d) => Math.max(m, d.ordinal), 0)
+  const roundMaxOrdinal = roundStages.reduce((m, s) => Math.max(m, s.ordinal), 0)
+  const noiseMaxOrdinal = Math.max(duplicateMaxOrdinal, descentMaxOrdinal, roundMaxOrdinal)
+  return { total: stages.length, duplicateOrdinals, descents, roundHeadings, duplicateMaxOrdinal, descentMaxOrdinal, roundMaxOrdinal, noiseMaxOrdinal }
+}
+
+/**
+ * E86：台账噪声是否被「上次 L1 基线序」隔离（纯函数，便于夹具断言）。
+ * 噪声最大阶段序 < 基线序 ⇒ confined=true（不影响计数）；≥ 基线序 ⇒ false（越界告警，须人工复核）。
+ */
+function assessLedgerNoise (audit, baselineOrdinal) {
+  const noiseMaxOrdinal = Number(audit && audit.noiseMaxOrdinal) || 0
+  const baseline = Number(baselineOrdinal) || 0
+  const confined = noiseMaxOrdinal < baseline
+  return { baselineOrdinal: baseline, noiseMaxOrdinal, confined, verdict: confined ? 'confined' : 'out_of_bounds' }
+}
+
+/** E86：台账体检输出行（实测结论，取代原硬编码「均在早期区，不影响计数」） */
+function formatLedgerAuditLine (audit, baselineOrdinal) {
+  const a = assessLedgerNoise(audit, baselineOrdinal)
+  let tail
+  if (a.noiseMaxOrdinal === 0) tail = '无噪声 ⇒ 不影响计数（实测）'
+  else if (a.confined) tail = `噪声最大序 ${a.noiseMaxOrdinal} < 上次 L1 基线序 ${a.baselineOrdinal} ⇒ 不影响计数（实测）`
+  else tail = `噪声最大序 ${a.noiseMaxOrdinal} ≥ 上次 L1 基线序 ${a.baselineOrdinal} ⇒ 越界告警，须人工复核`
+  return `  台账体检          ：阶段标题 ${audit.total} 条 · 序号重复 ${audit.duplicateOrdinals.length} 组 · 轮次标题 ${audit.roundHeadings} 条 · 序回退 ${audit.descents} 处（${tail}）`
 }
 
 /** 登记表校验 + 取最后一次 L1 实跑 */
@@ -406,12 +438,14 @@ function main (argv) {
     }
   }
   const ledgerAudit = analyzeStageLedger(stages)
-  lines.push(`  台账体检          ：阶段标题 ${ledgerAudit.total} 条 · 序号重复 ${ledgerAudit.duplicateOrdinals.length} 组 · 轮次标题 ${ledgerAudit.roundHeadings} 条 · 序回退 ${ledgerAudit.descents} 处（均在早期区，不影响计数）`)
+  const ledgerNoise = assessLedgerNoise(ledgerAudit, lastRun.stage_ordinal)
+  lines.push(formatLedgerAuditLine(ledgerAudit, lastRun.stage_ordinal))
   console.log(lines.join('\n'))
 
   const payload = {
     tool: 'l1-stage-count',
     ledger_audit: ledgerAudit,
+    ledger_noise: ledgerNoise,
     generated_at: new Date().toISOString(),
     repo,
     registry: registryPath,
@@ -453,6 +487,8 @@ module.exports = {
   maxOrdinal,
   loadRegistry,
   analyzeStageLedger,
+  assessLedgerNoise,
+  formatLedgerAuditLine,
   evaluateCondition1,
   evaluate,
   computeGaps,

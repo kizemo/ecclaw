@@ -7,11 +7,12 @@
  * （合成 task.md、合成登记表、合成临时 git 仓库），跑一次 tools/l1-stage-count.cjs，
  * 断言「解析结果 + 判定结果 + 输出结构」。
  *
- * 组表（T1-T14）：
+ * 组表（T1-T15）：
  *   T11 台账体检诊断（阶段标题 / 重复序号 / 轮次标题 / 序回退）
  *   T12 家规 ↔ 探针一致性（家规必须指向判定入口 / 登记表 / 登记工具）
  *   T13 家规 ↔ summary 解析唯一真源互锁（E83：家规必须指向 tools/lib/gui-summary.cjs，且消费者不得各写一份解析）
  *   T14 家规 ↔ 判读结论正式成文互锁（E85：家规必须写明四栏新增/消失/计数变化/红点归属 + 「只写一句无新增红点不算成文」+ 指向 tools/regress-diff.cjs；样例节含四栏）
+ *   T15 台账噪声基线隔离护栏（E86：「均在早期区」从硬编码改为实测 —— 噪声最大序 vs 上次 L1 基线序，越界告警；含越界/翻转/无噪声夹具）
  *   T1  中文数字解析（阶段序）
  *   T2  阶段台账解析（只认标题行；正文「第N阶段」不算）
  *   T3  阶段计数（按阶段序，不按 E 批次号）
@@ -390,6 +391,44 @@ const mut14a = ruleLine14.split('红点归属').join('X')
 check('T14', '互锁判别性：抽掉家规该条「红点归属」后四栏判定必须变红', hasFour14(mut14a) === false)
 const mut14b = ruleLine14.split('tools/regress-diff.cjs').join('tools/UNKNOWN.cjs')
 check('T14', '互锁判别性：抽掉家规该条差分器指向后指针判定必须变红', pointsDiff14(mut14b) === false)
+
+/* ---------------- T15 台账噪声基线隔离护栏（E86） ---------------- */
+console.log('[T15] 台账噪声基线隔离护栏（实测取代硬编码断言）')
+const realAudit15 = L1.analyzeStageLedger(realStages)
+const realBaseline15 = realReg.lastRun.stage_ordinal
+const realNoise15 = L1.assessLedgerNoise(realAudit15, realBaseline15)
+check('T15', '分析结果含四类噪声最大序（duplicate/descent/round/noise）',
+  ['duplicateMaxOrdinal', 'descentMaxOrdinal', 'roundMaxOrdinal', 'noiseMaxOrdinal'].every((k) => Number.isInteger(realAudit15[k])))
+check('T15', 'noiseMaxOrdinal = 三类最大序的 max',
+  realAudit15.noiseMaxOrdinal === Math.max(realAudit15.duplicateMaxOrdinal, realAudit15.descentMaxOrdinal, realAudit15.roundMaxOrdinal))
+const reDup15 = realAudit15.duplicateOrdinals.reduce((m, d) => Math.max(m, d.ordinal), 0)
+const reRound15 = realStages.filter((s) => /第[一二三四五六七八九十百千零]+轮/.test(s.title)).reduce((m, s) => Math.max(m, s.ordinal), 0)
+check('T15', '重复序号与轮次标题的最大序独立重算一致',
+  realAudit15.duplicateMaxOrdinal === reDup15 && realAudit15.roundMaxOrdinal === reRound15,
+  JSON.stringify({ dup: realAudit15.duplicateMaxOrdinal, reDup: reDup15, round: realAudit15.roundMaxOrdinal, reRound: reRound15 }))
+check('T15', '真仓噪声被隔离在最后 L1 基线序之下（实测，不是硬编码）',
+  realNoise15.confined === true && realNoise15.noiseMaxOrdinal < realBaseline15, JSON.stringify(realNoise15))
+const realLine15 = L1.formatLedgerAuditLine(realAudit15, realBaseline15)
+check('T15', '真仓体检行写明实测隔离结论（含「噪声最大序」与「实测」，不含「越界告警」）',
+  realLine15.indexOf('噪声最大序') >= 0 && realLine15.indexOf('实测') >= 0 && realLine15.indexOf('越界告警') < 0, realLine15)
+check('T15', '真仓 CLI 输出含实测体检行（不再硬编码「均在早期区」）',
+  realCliOut.indexOf('噪声最大序') >= 0 && realCliOut.indexOf('均在早期区') < 0, realCliOut.slice(0, 400))
+const fixture15 = L1.parseStageHeadings([
+  '## 第四百阶段第一轮（2099-01-01）：越界轮次标题',
+  '## 第四百零一阶段（2099-01-01）：正常阶段'
+].join('\n'))
+const auditOut15 = L1.analyzeStageLedger(fixture15)
+const noiseOut15 = L1.assessLedgerNoise(auditOut15, 302)
+check('T15', '越界夹具：噪声最大序（400）≥ 基线序（302）⇒ confined=false',
+  noiseOut15.confined === false && noiseOut15.noiseMaxOrdinal === 400, JSON.stringify(noiseOut15))
+const lineOut15 = L1.formatLedgerAuditLine(auditOut15, 302)
+check('T15', '越界夹具：体检行出现「越界告警」且不写「不影响计数」',
+  lineOut15.indexOf('越界告警') >= 0 && lineOut15.indexOf('不影响计数') < 0, lineOut15)
+check('T15', '判别性：把越界夹具基线序抬到 500 后 confined 翻转为 true（判定随基线走）',
+  L1.assessLedgerNoise(auditOut15, 500).confined === true)
+const clean15 = L1.analyzeStageLedger(L1.parseStageHeadings('## 第一百阶段（2026-11-21）：普通标题'))
+check('T15', '无噪声夹具：noiseMaxOrdinal=0 且 confined=true，体检行写「无噪声」',
+  clean15.noiseMaxOrdinal === 0 && L1.assessLedgerNoise(clean15, 100).confined === true && L1.formatLedgerAuditLine(clean15, 100).indexOf('无噪声') >= 0)
 
 /* ---------------- 汇总 ---------------- */
 console.log('')

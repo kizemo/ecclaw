@@ -31,6 +31,16 @@
       "fail": 0,
       "skip": 4,
       "summary": "C:/Temp/ecclaw-verify/runs/2026-12-28T08-22-16-511Z-132408/gui-summary.txt"
+    },
+    {
+      "stage": "E86",
+      "stage_ordinal": 307,
+      "date": "2026-12-28",
+      "suites": 122,
+      "pass": 3969,
+      "fail": 0,
+      "skip": 5,
+      "summary": "C:/Temp/ecclaw-verify/runs/2026-12-28T12-38-27-214Z-112312/gui-summary.txt"
     }
   ]
 }
