@@ -923,3 +923,15 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **验证**：e36 自测 **985 / 0**；默认几何端到端（`--out C:/Temp/ecclaw-verify/e89-audit`，ECCLAW_SANDBOX=1）几何 2522×1357 · 28 张 PNG · ok true / problems [] · compareCleanVsData known 2 / content 10 / bar 2 · statusBarMask scanned 12 · adapted 0 · fallback 0 · 内嵌门禁 out 99/0 · gui **245/0** · ecom 1574/0/WARN 3 三项 `baselineMatch:true`。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（3/5）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-89-report.md`。
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：feat(verify) `8f13364`（3 文件：`tools/e36-visual-audit.cjs` + `docs/ecommerce-integration/ec-89-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `4eaf7c6`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e89-2026-12-29.md` 按家规**不入库**。
+
+## 五十一、家族内参考几何（默认 2522×1357）带 `--interaction` 端到端复核（交互态 bar 3 / 未适配提示行 0）（E90）
+
+> 日期：2026-12-29 · 批次：E90 顺延批次 · 性质：**零代码改动验证轮**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-90-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十二
+
+- **为什么有这一节**：`--interaction` 交互态此前只在 E87/E88 的家族外几何（DPR=1 · 1440×900）跑过，两次都出现 `statusBarMask.fallback 3` + 交互态 `content 3` + Markdown 两处「未适配」提示行；家族内参考几何 + `--interaction` 一直没端到端跑过。
+- **改动**：**零代码改动**（`tools/**` / `src/**` / `electron/**` / `resources/**` 全未动）⇒ 无需 build。
+- **开工判定**：探针 EXIT 0（JSON 3,200 B · `725F0AB45CEEC485`）：已闭合 308（末阶段序 310）· 条件① 未触发 · 条件② **4 / 5** 未触发 ⇒ `NOT_TRIGGERED` ⇒ 未跑 L1 全量、未跑 GUI 回归套件；台账体检 序号重复 2 组 · 序回退 47 处 · 噪声最大序 228 < 基线 307 ⇒ confined。
+- **验证**：e36 自测 **985 / 0**；默认几何带 `--interaction` 端到端（`--out C:/Temp/ecclaw-verify/e90-audit`，ECCLAW_SANDBOX=1）EXIT 0：几何 **2522×1357** · **51 张 PNG**（主态 14+14 · 交互态干净 8（声明 15 含 7 张环境豁免）· 交互态有数据 15）· 探针 4 组 / 8 次 pngMatch 全 true · **ok true / problems [] / error ""**；主态对照 known 2 / content 10 / bar 2 · statusBarMask scanned 12 / **adapted 0** / **fallback 0**；交互态对照 same 1 / diff 7 / onlyB 7 / known 4 / **content 0** / **bar 3**（page-chat-side · page-help-search · page-settings-search）· statusBarMask scanned 3 / **adapted 0** / **fallback 0**；Markdown「未适配」逐条提示行 **0 条**；内嵌门禁 out 99/0 · gui 245/0 · ecom 1574/0/WARN 3 三项 `baselineMatch:true`。
+- **与 E88 对照**：家族外 DPR=1 时 fallback 12 / 3 且 content 12 / 3；家族内 2522×1357 时 fallback 全 0、交互态 content 归 0、3 张差异正确归入 bar ⇒ 掩膜「家族内直接生效」正面实证。
+- **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（4/5）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-90-report.md`。
+- __E90_RECEIPT__
