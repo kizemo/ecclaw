@@ -2429,3 +2429,22 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：`tools/e36-visual-audit.cjs`（199,798 B / sha256 前 16 `D18E0E98C779FFDE`，E79 为 197,983 B）· `tools/e36-visual-audit-selftest.cjs`（252,982 B / sha256 前 16 `32829A9F2680A5D6`，E79 为 248,929 B）；② 落地一条静态边界 —— 内部冻结常量 `REGION_ENGINE_ARG_CHECKS` 的 `diffNoiseRegions` imgA / imgB forbiddenForms **增列 `string`**（记 `arg-1-string` / `arg-2-string`）；导出仍 **63**、**`REGION_ENGINE_ARG_CHECKS` 仍不导出**、**`REGION_ENGINE_ARG_FORMS` 逐字未变**；③ 自测 973 → 985（迁移 4 条不计增减 + 新增 21.26 组 12 条）；④ 离线复核 16/0 全 true（导出名集合一致、除 `auditRegionEngineCallers` / `renderMarkdown` 外全部导出逐字一致、**真实源码扫描结果与 E79 基线逐字一致**、E79 基线版本对同一批用例全放行 ⇒ 行为变化仅由本轮引入、§八 含 E66–E76 + E80 整行、usage 顺序 E75 < E76 < E80 < E44）；⑤ 端到端已实跑（`C:\Temp\ecclaw-verify\e80-audit\`，EXIT 0）：`ok: true` / `problems: []` / `error` 空串、内嵌门禁 out **99/0** · gui **219/0** · ecom **1574/0**（`baselineMatch` 全 true）、**51 张 PNG**、`geometryProbeCount: 8` · `geometrySwitchCount: 0`、产物 `e36-visual-audit.json` **143,161 B** / `B17DF783BC9E98FC` 与 `e36-visual-audit.md` **32,226 B** / `482577013C9C5FE5`；与 E76 轮同结论（两轮均 ok=true / problems=[] / baselineMatch 全 true / 51 张 PNG）⇒ E80 静态守卫改动**零运行期影响**；⑥ 本轮 L1 判定 **未触发**（条件① 未触发 · 条件② **3 / 5**）⇒ 未跑 L1 全量、未跑任何 GUI 套件；⑦ 未跑真站套件；⑧ 未出包；⑨ 未起接力链。
 - 报告 `docs/ecommerce-integration/ec-80-report.md`，usage §四十一，README §5.293，task 第三百零一阶段。
 - **入库回执**：3 个 commit（按用户逐文件点名授权「7 个文件入库并推送」，并 push）—— `b09c820`（feat(verify)：E80 imgA / imgB 字符串形态列禁 + 迁移 4 条既有断言 + 新增 21.26 组 12 条，4 文件：`tools/e36-visual-audit.cjs` + `tools/e36-visual-audit-selftest.cjs` + `docs/ecommerce-integration/ec-80-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· `cebccb9`（docs(ledger)：台账，3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· 本回执（hash 与入库状态回填，5 文件：`README.md` + `task.md` + `docs/relay/c46-gate-baseline.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/ecommerce-integration/ec-80-report.md`）；`origin/main` 推送前 ahead 2 / behind 0，本回执提交后 push 同步。
+
+## 一百零三、E81 L1 全量实跑登记接进跑批器（2026-12-28）
+
+| 门禁 | 本轮结果 | 上一轮（E80） | 增量 | 备注 |
+|---|---|---|---|---|
+| `node tools/e36-visual-audit-selftest.cjs` | **985 / 0** | 985 / 0 | 0 | 零 e36 改动 |
+| `node tools/e35-data-selftest.cjs` | **102 / 0** | 102 / 0 | 0 | 零 e35 改动 |
+| `node tools/out-consistency-check.cjs --selftest` | **99 / 0** | 99 / 0 | 0 | 零断言变更 |
+| `node tools/run-gui-suites-selftest.cjs` | **245 / 0** | 219 / 0 | **+26** | 新增 **T22 组 26 条**（自动登记的判定分支与「只追加」约束） |
+| `node tools/ecommerce-selftest.cjs` | **1574 / 0 / WARN 3** | 1574 / 0 / WARN 3 | 0 | 零断言变更（3 条 WARN 仍是已登记的 prompts 重组长度差） |
+| `node tools/l1-stage-count-selftest.cjs` | **80 / 0** | 80 / 0 | 0 | 零断言变更 |
+| `node tools/l1-record-run-selftest.cjs` | **46 / 0** | 46 / 0 | 0 | 零断言变更 |
+| 离线复核 `verify81.cjs` | **20 / 0** | 无此项（E80 无此复核） | **+20** | E77 真 summary + 真 scope 回放到临时登记表；真表零污染 |
+| **L1 全量实跑** | **122 套 · 3970 / 0 / 4 · 有红 0** | 本轮未跑 | **+1 轮全量** | 探针判定**未触发**（条件② 4/5）⇒ 本轮**主动**加做（自动登记的唯一端到端实证 + 顺带闭合条件②） |
+| 宿主 MCP 工具数 | **27** | 27 | 0 | 零 IPC / 零契约改动 |
+| GUI 套件数 | **122** | 122 | 0 | 零新增 / 零下线 GUI 套件 |
+
+- 口径备注：① 本轮为**工具 + 自测改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数 **27** · GUI 套件数 **122** 恒等）：`tools/run-gui-suites.cjs`（**79,682 B** / 1817 行 / sha256 前 16 `FAC6C9EC4AC8C431`，E80 为 70,006 B / 1577 行，`git diff --numstat` = **+240 / -0**）· `tools/run-gui-suites-selftest.cjs`（**77,977 B** / 1425 行 / sha256 前 16 `3FC68EB17CD69D45`，E80 为 68,260 B / 1217 行，**+208 / -0**）；② 落地一条**流程自动化** —— L1 全量实跑后由跑批器**自动追加**登记条目（纯函数 `planL1AutoRecord` + 有盘包装 `autoRecordL1Run`，**复用** E79 的 `l1-record-run.cjs` 纯函数，不复制第二份逻辑），家规行 16 的**触发条件、阈值 5、判定口径一字未改**；③ **安全边界**：只有全量轮登记 · 定向轮 / scope 缺失 ⇒ skipped · 计数不一致 ⇒ rejected · 重复登记 ⇒ error · 登记表**只追加不改历史条目** · **登记失败只告警、不改变跑批退出码**；④ 自测 219 → 245（新增 T22 组 26 条，**全部用自造夹具**，不碰真表）；⑤ 离线复核 20/0 全绿（回放计数与 E77 已登记条目**逐字相等** · 真表 sha256 **前后未变** ⇒ **零污染** · 定向轮 ⇒ skipped · 同阶段重复登记 ⇒ error）；⑥ 本轮 L1 全量实跑 **122** 套 · **3970** / **0** / **4** · 有红 **0** 套，收尾打印 `L1 登记：已追加 E81（序 302）· 122 套 · PASS 3970 / FAIL 0 / SKIP 4`，登记表**追加**一条 E81 / 序 302（E31 / E77 两条历史条目逐字未变）；⑦ 未跑真站套件（`phase3s` / `phase3q`）；⑧ 未出包；⑨ 未起接力链；⑩ **选题为用户未显式勾选**（按铁律 10 取 E80 交接卡 §三 推荐项）。
+- 报告 `docs/ecommerce-integration/ec-81-report.md`，usage §四十二，README §5.294，task 第三百零二阶段。
