@@ -2613,3 +2613,15 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **台账**：报告 `docs/ecommerce-integration/ec-90-report.md` · 本节 · usage §五十一 · README §5.303 · task 第三百一十一阶段 · 交接卡 `handoff-ecclaw-ecommerce-e90-2026-12-29.md`（仓库根，gitignored）。
 - **边界**：未验家族内非参考几何 `adapted > 0`（需更高屏幕工作区）；未跑 L1 全量（条件② 4/5）；未跑真站套件；未出包；未起接力链。
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) f368168（2 文件：`docs/ecommerce-integration/ec-90-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) 7603abc（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e90-2026-12-29.md` 按家规**不入库**。
+
+## 一百一十三、E91 条件② 5/5 触发的 L1 全量回归轮（122 套 · 3969/0/5 · 与 E86 差分四栏全零）（2026-12-29）
+
+- **开工判定**：探针 `node tools/l1-stage-count.cjs --stage=E91 --stage-ordinal=312` ⇒ EXIT 0（JSON 3,307 B · `1D9D42FE01B8E236`）：上次 L1 = E86 序 307（122 套 3969/0/5）· 已闭合 309（末阶段序 311）· 条件① 未触发（`electron/shared/types.ts` · `electron/preload/index.ts` · `electron/main/index.ts` changed []）· 条件② **5 / 5 已触发** · 台账体检 阶段标题 309 条 · 序号重复 2 组 · 轮次标题 10 条 · 序回退 47 处（噪声最大序 228 < 上次 L1 基线序 307 ⇒ confined）· 判定 **TRIGGERED** ⇒ 必须跑 L1 全量。
+- **选题**：E90 交接卡 §三 推荐候选「条件② 5/5 触发的 L1 全量回归轮」；**用户未显式勾选**（铁律 10 三处标注）。
+- **改动**：**零代码改动**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122）；仅跑批器自动追加 `docs/relay/l1-full-runs.json` E91 条目（+10 行）。
+- **基线（铁律 23）**：本轮零断言 / 零常量变更 ⇒ 基线逐项恒等（e36 985/0（实跑）· e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0/WARN 3 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；e36 内嵌 gui 对照基线保持 245；L1 登记新增 E91 条目（登记而非基线变更）。
+- **验证**：e36 自测 985/0（实跑）；L1 全量（`ECCLAW_SANDBOX=1` · `node tools/run-gui-suites.cjs --l1-stage=E91 --l1-stage-ordinal=312`，后台）**EXIT 0**：`ALL: 3969 PASS / 0 FAIL / 5 SKIP（0 个套件有红）` · ZERO 0 / 缺段 0 / 豁免 0 / SKIP_HEAVY 0 · SKIP 5（phase89 1 · phase95 2 · phase96 2）· 日志 16,121 B · `65B4D324A6CFA892` · 运行目录 `C:/Temp/ecclaw-verify/runs/2026-12-28T16-38-32-409Z-53712/`（`gui-summary.txt` 5,327 B · `DB210548D7DEBBA8`；`gui-run-scope.json` 6,559 B · `5BD5BAA2A4E43A6B`，`matchedCur:true` / `targeted:false` / selected 122 = 全量）· 跑批器自动登记「已追加 E91（序 312）· 122 套 · PASS 3969 / FAIL 0 / SKIP 5」。
+- **差分（E86 → E91）**：`node tools/regress-diff.cjs .../2026-12-28T12-38-27-214Z-112312/gui-summary.txt .../2026-12-28T16-38-32-409Z-53712/gui-summary.txt --logs=... --json=C:/Temp/ecclaw-verify/e91/diff-e86-e91.json` ⇒ **EXIT 0**（JSON 56,316 B · `CE614C02E0F30E27`；文本 17,116 B · `D9678919E10847C4`）：套件 122 = 122 · PASS 3969 = 3969 · FAIL 0 = 0 · 新增套件 0 · 新增红点 0（必须单跑 0）· 消失套件 0 · 红点自愈 0 · 同名同数噪声 0 · 计数变化 0 套 · `logSummaryMismatch []` · `logSources` 122 · 文本结论「扣除「新增红点」后 PASS=3969 FAIL=0」。
+- **台账**：报告 `docs/ecommerce-integration/ec-91-report.md` · 本节 · usage §五十二 · README §5.304 · task 第三百一十二阶段 · `docs/relay/l1-full-runs.json` E91 条目 · 交接卡 `handoff-ecclaw-ecommerce-e91-2026-12-29.md`（仓库根，gitignored）。
+- **边界**：未跑 L0 受影响族单跑（零代码改动）；未跑真站套件；未出包；未起接力链。
+- __E91_RECEIPT__
