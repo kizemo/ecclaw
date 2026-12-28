@@ -85,6 +85,9 @@ $pi = New-Object EcclawDesk+PROCESS_INFORMATION
 $cmd = '"' + $exe + '" . --remote-debugging-port=' + $port +
   ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling'
 if ($userData) { $cmd += ' --user-data-dir="' + $userData + '"' }
+# E87：可选原样透传 Electron 命令行参数（如 --force-device-scale-factor=1 作假几何取证）。
+# 未设该环境变量 ⇒ 命令行与从前往后逐字一致。
+if ($env:ECCLAW_ELECTRON_EXTRA_ARGS) { $cmd += ' ' + $env:ECCLAW_ELECTRON_EXTRA_ARGS }
 $ok = [EcclawDesk]::CreateProcess($exe, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, 0, [IntPtr]::Zero, $root, [ref]$si, [ref]$pi)
 if (-not $ok) { throw "CreateProcess 失败（win32 err=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())）" }
 Write-Output ("sandbox electron started: pid=" + $pi.dwProcessId + " desktop=" + $deskName + " cdp=" + $port)

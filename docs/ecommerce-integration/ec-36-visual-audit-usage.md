@@ -888,3 +888,13 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 **110 / 0**（**基线变更项**，100 → 110，来源 **T15**）· 登记工具 56 / 0 · 差分器 198 / 0 —— 其余七项与 E85 基线**逐项恒等**（铁律 23 ⇒ 只登记探针一项，基线值与变更来源已写进 c46 §一百零八）。
 - **边界**：**零产品代码改动** ⇒ 无需 build、未出包；**本轮已跑 L1 全量**（条件② 5/5 触发）；未跑真站套件（`phase3s` / `phase3q`）；**用户未显式勾选选题**（按铁律 10 取 E85 交接卡 §三 推荐候选 1）；未起接力链。详见报告 `docs/ecommerce-integration/ec-86-report.md`。
 - **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（本机代理 `http://127.0.0.1:7897` 下 GitHub SSL 握手失败，多次重试 exit=128；网络恢复后 `git push origin main` 补推）；3 个 commit（**不 amend**）：feat(verify) bf2b4a1（5 文件：探针 + 探针自测 + E86 报告 + 本节 + L1 登记表 `docs/relay/l1-full-runs.json`）· docs(ledger) 320ec14（3 文件：c46 · README · task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e86-2026-12-28.md` 按家规**不入库**。
+
+## 四十八、跨几何端到端实跑（DPR=1 家族外通道）—— 启动器透传 Electron 参数验证 statusBarMask.fallback 与 Markdown 未适配提示行（E87）
+
+> 日期：2026-12-28 · 批次：E87 顺延批次 · 性质：**工具侧改动**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-87-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百零九
+
+- **为什么有这一节**：E76 候选 3「跨几何端到端」自 E77 起连续多轮以「需改环境」搁置；本机屏幕工作区 1463×775 CSS、DPR 1.75 ⇒ PNG 恒为参考几何 2522×1357。本轮走验收判据的「或」分支（DPR 变化切到家族外），不动显示设置、不改产品代码。
+- **改动**：`tools/start-sandbox-electron.ps1`（**6,125 B** · 94 行 · `0B4A2CACE2956D7A`）在 `CreateProcess` 之前新增可选透传：`if ($env:ECCLAW_ELECTRON_EXTRA_ARGS) { $cmd += ' ' + $env:ECCLAW_ELECTRON_EXTRA_ARGS }`；未设环境变量时命令行逐字不变。
+- **端到端实跑**（`ECCLAW_SANDBOX=1` · `ECCLAW_ELECTRON_EXTRA_ARGS=--force-device-scale-factor=1` · `node tools/e36-visual-audit.cjs --out C:/Temp/ecclaw-verify/e87-audit`）：几何探针 DPR **1** · 内视口 / PNG **1440×900**（pngMatch true · 未被工作区夹住）· 28 张 PNG 全 1440×900 · 参考几何 2522×1357 与家族（2520–2522 × 1355–1577）之外；顶层 **ok true** / problems [] / error ""；`compareCleanVsData`：known 2 · content 12 · bar 0 · 几何变化 0，`statusBarMask` scanned 12 / adapted 0 / **fallback 12**（reason 全为 `geometry-outside-family`）/ skipped 0；Markdown 第 38 行出现「⚠ 状态条矩形掩膜未适配（E63…）」逐条列 12 页；内嵌门禁 out 99/0 · gui 245/0 · ecom 1574/0/WARN 3。
+- **未验**：家族内 `adapted > 0`（2522×1518 / 2520×1577，需更高工作区）；本轮端到端未带 `--interaction`；未跑 L1 全量（探针条件② 1/5 未触发）；未跑真站套件；未出包；push 未完成（SSL 握手失败），E86 4 + 本轮 commit 待补推。
+- 详见报告 `docs/ecommerce-integration/ec-87-report.md`；**用户未显式勾选选题**（铁律 10 三处标注）。
