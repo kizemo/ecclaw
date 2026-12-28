@@ -802,3 +802,14 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **新增资产**：`tools/l1-stage-count.cjs`（只读探针）· `tools/l1-stage-count-selftest.cjs`（自测 **76 / 0**，T1–T11 全自造夹具）· `docs/relay/l1-full-runs.json`（L1 实跑登记表，**只追加**；E31 + E77 两条）。
 - **门禁恒等**：e36 973/0 · e35 102/0 · out 99/0 · gui 219/0 · ecommerce 1574/0 WARN 3 —— 与 E77 基线**逐项恒等**（铁律 23 ⇒ 门禁基线不加节）。
 - **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；已按用户逐文件点名授权入库并 push（3 个 commit：`519faec` + `df344a0` + 本回执）；未起接力链；**用户未显式勾选选题**（取 E77 卡明确建议的候选 4）。详见报告 `docs/ecommerce-integration/ec-78-report.md` §六。
+
+## 四十、L1 门禁闭环：判定写进家规 + 实跑登记流程化（E79）
+
+- **为什么有这一节**：E78 交接卡 §三 候选 1（把 L1 判定写进家规）+ 候选 2（登记表写入流程化）—— E78 卡 §七 的**推荐**是候选 1。E78 把「该不该跑全量」变成了机器判定，但**判定入口还没写进家规**、**实跑登记还靠人记得追加** ⇒ 这两处正是「下一次又绕开」的后门，本节记 E79 的闭环。
+- **家规补注（`AGENTS.md` 行 16 · 触发条件本身一字未改）**：① **判定入口** —— L1 全量的触发判定**一律走探针** `node tools/l1-stage-count.cjs`，**不再人工数阶段、不再人工核条件②**；判定未过时，台账里**不要**写「未达触发条件」，改写探针输出。② **登记义务** —— 每跑完一次 L1 全量，**必须**用 `node tools/l1-record-run.cjs --summary=<跑批 summary> --stage=<E 号> --stage-ordinal=<阶段序> [--scope=<gui-run-scope.json>]` 往 `docs/relay/l1-full-runs.json` **追加**一条（**只追加、不改历史条目**）。③ 顺带**订正数字**：行 16 的「连续 43 阶段漏跑」→ **45**（E78 已实测勘误：E32 = 序 253 … E76 = 序 297，共 45 个）。
+- **本轮实测判定**：`node tools/l1-stage-count.cjs --stage=E79 --stage-ordinal=300` ⇒ **EXIT 0**：上次 L1 = E77（序 298 · 122 套 3969/0/5）；条件① **未触发**；条件② **2 / 5 未触发**（已闭合 1 + 在飞 1）⇒ **本阶段按 L0 即可，未跑 L1 全量、未跑任何 GUI 套件**（零产品改动 ⇒ 无受影响族）。
+- **新增登记工具**：`tools/l1-record-run.cjs`（解析 summary → 校验「是不是全量轮」→ **只追加**写登记表；拒绝乱序 / 重复 / 非递增；原子写；**不自动登记**，只在显式调用时写文件）· 自测 `tools/l1-record-run-selftest.cjs` **46 / 0**（T1–T6，全自造夹具）。
+- **真数据校准**：登记工具对 E77 轮**真** summary + **真** `gui-run-scope.json` 干跑 ⇒ 解析出 **122 套 · PASS 3969 / FAIL 0 / SKIP 5 · 有红 0**，scope 判定为**全量轮**（`picked=0` · `only=''` · `selected=122` · `ran=122`）—— 与 E77 台账数字**逐字相等**（独立复算，非引用）；另一路用已登记的 ordinal 298 干跑 ⇒ **EXIT 1 明确拒绝**（「只追加、不覆盖」对真数据成立）。
+- **家规 ↔ 探针互锁**：探针自测新增 **T12（4 条）** —— `AGENTS.md` 必须同时指向 `l1-stage-count.cjs` · `l1-full-runs.json` · `l1-record-run.cjs`，且**不得**残留「连续 43 阶段漏跑」的旧数字 ⇒ **家规被改漏 ⇒ 自测变红**。探针自测 76 → **80**。
+- **门禁恒等**：e36 973/0 · e35 102/0 · out 99/0 · gui 219/0 · ecommerce 1574/0 WARN 3 —— 与 E78 基线**逐项恒等**（铁律 23 ⇒ 基线不加节）。
+- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；未 commit / 未 push（未获逐文件点名授权）；未起接力链；**用户未显式勾选选题**（按铁律 10 取 E78 卡推荐项 + 候选 2）。详见报告 `docs/ecommerce-integration/ec-79-report.md` §五 / §七。

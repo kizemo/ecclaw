@@ -314,6 +314,14 @@ check('T11', '含「零」的阶段序可解析（第一百零一 = 101）', sta
 const realAudit = L1.analyzeStageLedger(realStages)
 check('T11', '真仓体检：阶段标题 ≥ 290 且重复序号组数 ≥ 2', realAudit.total >= 290 && realAudit.duplicateOrdinals.length >= 2, JSON.stringify({ total: realAudit.total, dups: realAudit.duplicateOrdinals.length }))
 
+/* ---------------- T12 家规 ↔ 探针一致性 ---------------- */
+console.log('[T12] 家规 ↔ 探针一致性')
+const agentsText = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+check('T12', 'AGENTS.md 指向判定探针 l1-stage-count.cjs', agentsText.includes('l1-stage-count.cjs'), '家规未写判定入口')
+check('T12', 'AGENTS.md 指向登记表 l1-full-runs.json', agentsText.includes('l1-full-runs.json'), '家规未写登记表')
+check('T12', 'AGENTS.md 指向登记工具 l1-record-run.cjs', agentsText.includes('l1-record-run.cjs'), '家规未写登记义务')
+check('T12', '家规不残留「连续 43 阶段漏跑」旧数字（E78 已勘误为 45）', !/连续\s*43\s*阶段漏跑/.test(agentsText), '家规未同步 E78 勘误')
+
 /* ---------------- 汇总 ---------------- */
 console.log('')
 console.log(`=== ${passCount} PASS / ${failures.length} FAIL ===`)
