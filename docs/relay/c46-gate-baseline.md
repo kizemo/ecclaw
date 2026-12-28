@@ -2580,3 +2580,14 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **台账**：报告 `docs/ecommerce-integration/ec-87-report.md` · 本节 · usage §四十八 · README §5.300 · task 第三百零八阶段 · 交接卡 `handoff-ecclaw-ecommerce-e87-2026-12-28.md`（仓库根，gitignored）。
 - **边界**：未验家族内 `adapted > 0`（需更高屏幕工作区）；未带 `--interaction`；未跑 L1 全量（条件② 1/5）；未跑真站套件；未出包；未起接力链；push 未完成。
 - **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（SSL 握手失败 exit 128；待补推）；3 个 commit（**不 amend**）：feat(verify) `25c0ddb` （`tools/start-sandbox-electron.ps1` · `docs/ecommerce-integration/ec-87-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `203c463` （本文件 · `README.md` · `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e87-2026-12-28.md` 按家规不入库。
+
+## 一百一十、E88 跨几何交互态端到端（DPR=1 家族外通道，带 --interaction）（2026-12-28）
+
+- **开工判定**：`git push origin main` 仍失败（schannel 握手失败 exit 128；`origin/main...HEAD` = `0 7`，E86 4 + E87 3 commit 待补推）；`node tools/l1-stage-count.cjs --stage=E88 --stage-ordinal=309` ⇒ EXIT 0（JSON 2,976 B · `9AF5B0266470F9B2`）：上次 L1 = E86 序 307（122 套 3969/0/5）· 已闭合 306（末阶段序 308）· 条件① 未触发 · 条件② **2 / 5** · 台账体检 阶段标题 306 条 · 序号重复 2 组 · 轮次标题 10 条 · 序回退 47 处（噪声最大序 228 < 上次 L1 基线序 307 ⇒ 不影响计数（实测））· 判定 **未触发** ⇒ L0 受影响族（零代码改动 ⇒ 无受影响族，未跑 GUI 回归套件）。
+- **选题**：E87 交接卡 §三 推荐候选 1「跨几何交互态端到端」；**用户未显式勾选**（铁律 10 三处标注）。
+- **改动**：**零代码改动**（仅报告 + 台账）；沿用 E87 启动器 `ECCLAW_ELECTRON_EXTRA_ARGS` 透传开关。
+- **端到端**（`ECCLAW_SANDBOX=1` · `ECCLAW_ELECTRON_EXTRA_ARGS=--force-device-scale-factor=1` · `--interaction --out C:/Temp/ecclaw-verify/e88-audit`）：几何 **1440×900**（DPR 1 · 51 张 PNG · geometryProbes 4 · 家族外）· 顶层 `ok: true` / `problems: []` / `error: ""`；`compareCleanVsData` known 2 / content 12 / bar 0 / 几何变化 0，mask scanned 12 · adapted 0 · **fallback 12** · skipped 0；`compareInteractionCleanVsData` known 4 / content 3 / bar 0 / 几何变化 0，mask scanned 3 · adapted 0 · **fallback 3**（`page-chat-side.png` · `page-help-search.png` · `page-settings-search.png`）· skipped 0；Markdown 两处「⚠ 状态条矩形掩膜未适配（E63…）」提示行（L62 主态 12 页 / L71 交互态 3 页）。内嵌门禁 out 99/0 · gui 245/0（内嵌基线 219 陈旧 ⇒ baselineMatch false，fail 0，既有问题）· ecom 1574/0/WARN 3，exit 0。
+- **门禁基线**：零代码改动 ⇒ 无新增/修改断言 ⇒ **无基线变更**；其余自测沿用 E87 同一代码树收盘值（e36 985/0 · e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0/WARN 3 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）。
+- **台账**：报告 `docs/ecommerce-integration/ec-88-report.md` · 本节 · usage §四十九 · README §5.301 · task 第三百零九阶段 · 交接卡 `handoff-ecclaw-ecommerce-e88-2026-12-28.md`（仓库根，gitignored）。
+- **边界**：未验家族内 `adapted > 0`（需更高屏幕工作区/用户授权改显示设置）；未跑 L1 全量（条件② 2/5）；未跑真站套件；未出包；未起接力链；push 未完成。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --` 入库；**push 未完成**（SSL 握手失败 exit 128；E86 4 + E87 3 + 本轮 3 个 commit 待补推）；3 个 commit（**不 amend**）：docs(verify)（`docs/ecommerce-integration/ec-88-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger)（本文件 · `README.md` · `task.md`）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e88-2026-12-28.md` 按家规不入库。
