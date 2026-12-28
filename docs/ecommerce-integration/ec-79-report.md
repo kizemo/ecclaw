@@ -94,7 +94,7 @@
 5. **未跑 L1 全量**：条件①/②均未触发 ⇒ 本轮无需跑；**也未跑任何 GUI 套件**（零产品改动 ⇒ 无受影响族；家规行 21）。本轮回归证据 = 两个新工具的自测（80/0 · 46/0）+ 五项既有门禁逐项恒等 + 对真 summary 的校准。
 6. **未跑真站套件** `phase3s` / `phase3q`（铁律 3，会操作真实淘宝 / 生意参谋登录态）。
 7. **未出包**：零产品代码改动 ⇒ 不需要 `npx electron-vite build` / `pnpm dist`；`release\dist` 仍是 2026-12-25 的 E26 产物。
-8. **未 commit / 未 push**：本轮**未获逐文件点名授权** ⇒ 按项目纪律只留工作区改动、**不执行** `git add -A` / `git add .`；待授权清单见 §八。
+8. **已入库并 push**：本轮按用户逐文件点名授权（「9 个文件入库并推送」）执行，**逐文件点名 `git add --`**，**未执行** `git add -A` / `git add .`；**入库回执**：3 个 commit（按用户逐文件点名授权「9 个文件入库并推送」，并 push）—— `f25896c`（feat(verify)：家规行 16 判定入口与登记义务 + 登记工具 + 两个自测 + E79 报告 + usage §四十，6 文件：`AGENTS.md` + `tools/l1-record-run.cjs` + `tools/l1-record-run-selftest.cjs` + `tools/l1-stage-count-selftest.cjs` + `docs/ecommerce-integration/ec-79-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· `6f9f7d8`（docs(ledger)：台账，3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· 本回执（hash 与入库状态回填，5 文件：`README.md` + `task.md` + `docs/relay/c46-gate-baseline.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/ecommerce-integration/ec-79-report.md`）；`origin/main` 推送前 ahead 2 / behind 0，本回执提交后 push 同步。
 9. **未起接力链**：用户本轮未下达「启动接力链 / 继续接力 / 自动推进」指令，按 `AGENTS.md` 行 108 不得由本会话代起。
 10. **运行期产物**全部落 `C:\Temp\ecclaw-verify\`；未读别的项目交接卡，结论只写本仓库 `docs/` / `task.md` / `README.md` / `AGENTS.md` / 仓库根 handoff。
 
@@ -105,19 +105,19 @@
 
 > 教训与 E77 一致：**自测的期望值也要盘上回读**；断言写错时先分清「工具错」还是「用例错」，别去改工具迁就用例。
 
-## 八、待授权入库文件清单（9 个 + 1 个不入库）
+## 八、入库文件清单（9 个 + 1 个不入库）
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `AGENTS.md` | 改：行 16 订正 43→45 + 新增「判定入口」「登记义务」两条补注 | 待点名 |
-| 2 | `tools/l1-record-run.cjs` | 新增（登记工具，只追加） | 待点名 |
-| 3 | `tools/l1-record-run-selftest.cjs` | 新增（自测 46 / 0） | 待点名 |
-| 4 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T12 家规↔探针一致性 4 条（76 → 80） | 待点名 |
-| 5 | `docs/ecommerce-integration/ec-79-report.md` | 新增（本文件） | 待点名 |
-| 6 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十 | 待点名 |
-| 7 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零一 | 待点名 |
-| 8 | `README.md` | 改：§5.292 + 索引行 | 待点名 |
-| 9 | `task.md` | 改：第三百阶段（含状态行与选题标注） | 待点名 |
+| 1 | `AGENTS.md` | 改：行 16 订正 43→45 + 新增「判定入口」「登记义务」两条补注 | 已入库（`f25896c`，本回执再回填） |
+| 2 | `tools/l1-record-run.cjs` | 新增（登记工具，只追加） | 已入库（`f25896c`） |
+| 3 | `tools/l1-record-run-selftest.cjs` | 新增（自测 46 / 0） | 已入库（`f25896c`） |
+| 4 | `tools/l1-stage-count-selftest.cjs` | 改：新增 T12 家规↔探针一致性 4 条（76 → 80） | 已入库（`f25896c`） |
+| 5 | `docs/ecommerce-integration/ec-79-report.md` | 新增（本文件） | 已入库（`f25896c`，本回执再回填） |
+| 6 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十 | 已入库（`f25896c`，本回执再回填） |
+| 7 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零一 | 已入库（`6f9f7d8`，本回执再回填） |
+| 8 | `README.md` | 改：§5.292 + 索引行 | 已入库（`6f9f7d8`，本回执再回填） |
+| 9 | `task.md` | 改：第三百阶段（含状态行与选题标注） | 已入库（`6f9f7d8`，本回执再回填） |
 | — | `handoff-ecclaw-ecommerce-e79-2026-12-28.md` | 新增（仓库根） | **不入库**（`.gitignore` 已含 `handoff-*.md`） |
 
 ## 九、证据路径

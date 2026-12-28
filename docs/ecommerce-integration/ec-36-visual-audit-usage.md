@@ -812,4 +812,4 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **真数据校准**：登记工具对 E77 轮**真** summary + **真** `gui-run-scope.json` 干跑 ⇒ 解析出 **122 套 · PASS 3969 / FAIL 0 / SKIP 5 · 有红 0**，scope 判定为**全量轮**（`picked=0` · `only=''` · `selected=122` · `ran=122`）—— 与 E77 台账数字**逐字相等**（独立复算，非引用）；另一路用已登记的 ordinal 298 干跑 ⇒ **EXIT 1 明确拒绝**（「只追加、不覆盖」对真数据成立）。
 - **家规 ↔ 探针互锁**：探针自测新增 **T12（4 条）** —— `AGENTS.md` 必须同时指向 `l1-stage-count.cjs` · `l1-full-runs.json` · `l1-record-run.cjs`，且**不得**残留「连续 43 阶段漏跑」的旧数字 ⇒ **家规被改漏 ⇒ 自测变红**。探针自测 76 → **80**。
 - **门禁恒等**：e36 973/0 · e35 102/0 · out 99/0 · gui 219/0 · ecommerce 1574/0 WARN 3 —— 与 E78 基线**逐项恒等**（铁律 23 ⇒ 基线不加节）。
-- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；未 commit / 未 push（未获逐文件点名授权）；未起接力链；**用户未显式勾选选题**（按铁律 10 取 E78 卡推荐项 + 候选 2）。详见报告 `docs/ecommerce-integration/ec-79-report.md` §五 / §七。
+- **边界**：零产品代码改动 ⇒ 无需 build；未跑真站套件（`phase3s` / `phase3q`）；已按用户逐文件点名授权入库并 push（3 个 commit：`f25896c` + `6f9f7d8` + 本回执）；未起接力链；**用户未显式勾选选题**（按铁律 10 取 E78 卡推荐项 + 候选 2）。详见报告 `docs/ecommerce-integration/ec-79-report.md` §五 / §七。
