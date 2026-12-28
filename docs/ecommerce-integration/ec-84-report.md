@@ -136,20 +136,20 @@ SKIP 非零套件分布：E77 = `phase89-e2e.cjs` 1 · `phase95-e2e.cjs` 2 · `p
 
 | # | 文件 | 动作 | 入库 |
 |---|---|---|---|
-| 1 | `AGENTS.md` | 改：家规新增「判读结论必须正式成文」条（+1/-0） | 已入库（`待回填-feat`） |
-| 2 | `docs/ecommerce-integration/ec-84-report.md` | 新增（本文件） | 已入库（`待回填-feat`） |
-| 3 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十五 | 已入库（`待回填-feat`） |
-| 4 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零六 | 已入库（`待回填-docs`） |
-| 5 | `README.md` | 改：新增 §5.297 + 索引行改截至 §5.297 | 已入库（`待回填-docs`） |
-| 6 | `task.md` | 改：新增第三百零五阶段 | 已入库（`待回填-docs`） |
+| 1 | `AGENTS.md` | 改：家规新增「判读结论必须正式成文」条（+1/-0） | 已入库（`feae4bd`） |
+| 2 | `docs/ecommerce-integration/ec-84-report.md` | 新增（本文件） | 已入库（`feae4bd`） |
+| 3 | `docs/ecommerce-integration/ec-36-visual-audit-usage.md` | 改：新增 §四十五 | 已入库（`feae4bd`） |
+| 4 | `docs/relay/c46-gate-baseline.md` | 改：新增 §一百零六 | 已入库（`f36f369`） |
+| 5 | `README.md` | 改：新增 §5.297 + 索引行改截至 §5.297 | 已入库（`f36f369`） |
+| 6 | `task.md` | 改：新增第三百零五阶段 | 已入库（`f36f369`） |
 | — | `handoff-ecclaw-ecommerce-e84-2026-12-28.md` | 交接卡（仓库根，`.gitignore` 第 25 行 `handoff-*.md`） | **不入库** |
 
 ## 九·五、入库回执（2026-12-28）
 
 - **授权**：用户「按 feat → docs → docs 回填 三段序列逐文件点名 git add（禁 -A / .）后 push」授权；逐文件 `git add --`（**禁 `git add -A` / `git add .`**）。
 - **提交序列**（**不 amend**）：
-  1. `待回填-feat` feat(ledger) —— 3 文件：`AGENTS.md` · `docs/ecommerce-integration/ec-84-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
-  2. `待回填-docs` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
+  1. `feae4bd` feat(ledger) —— 3 文件：`AGENTS.md` · `docs/ecommerce-integration/ec-84-report.md` · `docs/ecommerce-integration/ec-36-visual-audit-usage.md`
+  2. `f36f369` docs(ledger) —— 3 文件：`docs/relay/c46-gate-baseline.md` · `README.md` · `task.md`
   3. 回填本回执的第三个 commit docs(ledger) —— 5 文件
 - **推送**：`origin/main` 与本地 `HEAD` 同步（`rev-list --left-right --count origin/main...HEAD` = `0 0`），工作区干净。
 - **不入库**：`handoff-ecclaw-ecommerce-e84-2026-12-28.md`。

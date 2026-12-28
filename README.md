@@ -5369,7 +5369,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **E77 → E81 逐套件判读（四栏）**：套件 **122 → 122**（新增 0 / 消失 0）；计数变化 **1 套** = `phase96-e2e.cjs` PASS **59 → 60** / FAIL 0 → 0 / SKIP **2 → 1**（条件断言「发送有明确结果（内核在跑但 60s 内没回…）」由条件跳过转为实际执行并 PASS，读原始日志确认）；红点归属 = 新增红点 **0**（必须单跑复核 0 · 红点自愈 0 · 同名同数噪声 0 · PASS 减少但 FAIL 未增 0）；总结论 **无新增红点（全绿）**，无需单跑复核。差分器 `--json=` 产物 **23,658 B** · sha256 前 16 `F3154BC31A2556AA` 与 E82 黄金**逐字一致**；stdout 换行归一后与黄金 `golden-diff-stdout.txt` 逐字一致（375 B）。
 - **门禁**：e36 985 / 0 · e35 102 / 0 · out 99 / 0 · gui 245 / 0 · ecommerce 1574 / 0 / WARN 3 · L1 探针 91 / 0 · 登记工具 56 / 0 · 差分器 198 / 0 —— 八项与 E83 基线**逐项恒等**（零新增断言 ⇒ 无基线变更登记，铁律 23）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build；未跑 L1 全量、未跑任何 GUI 套件；未跑真站套件（`phase3s` / `phase3q`）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取 E83 交接卡 §三 推荐候选 1 —— 本节 / task.md 第三百零五阶段状态行 / handoff **三处标注**）。
-- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(ledger) `待回填-feat`（3 文件：家规 `AGENTS.md` + E84 报告 + usage §四十五）· docs(ledger) `待回填-docs`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
+- **入库回执（2026-12-28）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并 push；3 个 commit（**不 amend**）：feat(ledger) `feae4bd`（3 文件：家规 `AGENTS.md` + E84 报告 + usage §四十五）· docs(ledger) `f36f369`（3 文件：c46 + README + task）· docs(ledger) 回填本回执（5 文件）；`handoff-ecclaw-ecommerce-e84-2026-12-28.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
