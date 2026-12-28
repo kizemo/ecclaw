@@ -6,6 +6,13 @@
  *   node tools/run-gui-suites.cjs phase130   → 只跑名字里含 phase130 的套件
  *   node tools/run-gui-suites.cjs --list     → 只列四张表，不跑
  *
+ *   node tools/run-gui-suites.cjs --l1-stage=E81 --l1-stage-ordinal=302
+ *         → 与上面等价，另加：**跑完若是 L1 全量轮，自动追加一条实跑登记**
+ *           （复用 tools/l1-record-run.cjs 的纯函数；只追加、不改历史条目；
+ *             定向轮不登记；登记失败只告警，**不改变跑批退出码**）。
+ *           可选：--l1-registry=<file> 覆盖登记表路径 · --l1-date=YYYY-MM-DD
+ *                 --l1-dry-run 只校验不落盘。
+ *
  * ---------------------------------------------------------------------------
  * 四张表（AGENTS.md 铁律 20：**套件该连哪种 profile**）
  *
@@ -39,6 +46,8 @@ const SUITES_DIR = path.join(__dirname, 'suites')
 const LIB_DIR = path.join(__dirname, 'lib')
 // C19：PS 子进程输出统一走解码层（UTF-8 优先 + GBK 回退，判据见 tools/lib/ps-decode.cjs）
 const { decodePsOutput, decodePsStderr } = require(path.join(LIB_DIR, 'ps-decode.cjs'))
+// E81：L1 全量实跑登记的自动接线（复用登记工具的纯函数 · 只追加 · 失败只告警不崩）
+const { parseSummary, parseScope, validateRound, appendRun, writeAtomic } = require('./l1-record-run.cjs')
 
 /** PS 捕获缓冲上限（给足但有界） */
 const PS_MAX_BUFFER = 8 * 1024 * 1024
@@ -846,6 +855,202 @@ function writeRunScope(logDir, scope) {
   }
 }
 
+/* ---------------- E81 · L1 全量实跑登记自动接线 ---------------- */
+
+/**
+ * 登记自动化的**纯函数**部分（E81）：把「本轮产物 + 登记表」变成「要不要登记 / 登记成什么」。
+ *
+ * 为什么要自动化（AGENTS.md 行 18 的登记义务）：
+ *   登记原本是**纯显式调用**（跑完再手敲一次 l1-record-run）⇒ 漏登记 ⇒ 探针基线偏旧
+ *   ⇒ 阶段计数偏大 ⇒ 偏保守（多跑全量，而不是少跑）。接进跑批器 ⇒ 跑完即登记，缺口消失。
+ *
+ * 口径（**收紧**方向：一条都不放宽）：
+ *   · 只有**全量轮**登记 —— 定向轮（scope.picked 非空 或 scope.only 非空）⇒ 主动跳过；
+ *   · scope 缺失 / selected≠ran / ran≠套件数 ⇒ 校验不过 ⇒ 拒绝登记（照实报，不写盘）；
+ *   · 只追加：历史条目逐字不动；stage_ordinal 必须大于现有最大；stage 不许重复登记；
+ *   · **纯函数**：不读盘、不写盘 ⇒ 自测可在临时目录里全量覆盖（不起 Electron、不碰真表）。
+ *
+ * @param {object} input
+ * @param {string} input.summaryText 本轮 gui-summary.txt 全文
+ * @param {string|null} input.scopeText 本轮 gui-run-scope.json 全文（null = 没落盘）
+ * @param {string} input.stage 阶段号（如 'E81'）
+ * @param {number} input.stageOrdinal 阶段序（如 302）
+ * @param {string} [input.date] 登记日期 YYYY-MM-DD（默认今天）
+ * @param {object} input.registry 登记表对象（必须含 runs 数组）
+ * @param {string} [input.summaryPath] 写进条目的 summary 路径（仅作留痕）
+ * @returns {{status:string, reasons:string[], notes:string[], run:object|null, next:object|null, message:string}}
+ *   status ∈ 'missing-args' | 'skipped' | 'rejected' | 'error' | 'recorded'
+ */
+function planL1AutoRecord (input) {
+  const o = input || {}
+  const notes = []
+  const reasons = []
+  const stage = typeof o.stage === 'string' ? o.stage.trim() : ''
+  const stageOrdinal = Number(o.stageOrdinal)
+  const skip = (status, reason, message) => ({
+    status,
+    reasons: [reason],
+    notes,
+    run: null,
+    next: null,
+    message: message || reason
+  })
+  if (!stage || !Number.isInteger(stageOrdinal) || stageOrdinal <= 0) {
+    return skip(
+      'missing-args',
+      '未提供 --l1-stage 与 --l1-stage-ordinal（本轮不登记）',
+      '    L1 登记：跳过（未提供 --l1-stage / --l1-stage-ordinal）'
+    )
+  }
+  if (o.scopeText === null || o.scopeText === undefined) {
+    return skip(
+      'skipped',
+      '本轮 scope 未落盘 ⇒ 无法判定是否全量轮',
+      '    L1 登记：跳过（本轮 scope 未落盘 ⇒ 无法判定是否全量轮）'
+    )
+  }
+  const summary = parseSummary(o.summaryText || '')
+  let scope
+  try {
+    scope = parseScope(o.scopeText)
+  } catch (e) {
+    return skip(
+      'rejected',
+      'scope 不是合法 JSON：' + (e && e.message ? String(e.message) : String(e)),
+      '    L1 登记：拒绝（scope 不是合法 JSON）'
+    )
+  }
+  // 定向轮 ⇒ 主动跳过（不是 L1 全量，无需登记）
+  if (scope.picked > 0 || scope.only !== '') {
+    return skip(
+      'skipped',
+      '这是定向轮（picked=' + scope.picked + " only='" + scope.only + "'），不是 L1 全量",
+      "    L1 登记：跳过（本轮是定向轮 picked=" + scope.picked + " only='" + scope.only + "' ⇒ 不是 L1 全量）"
+    )
+  }
+  const verdict = validateRound({ summary, scope, allowTargeted: false, allowMismatch: false })
+  for (const n of verdict.notes) notes.push(n)
+  if (!verdict.ok) {
+    for (const r of verdict.reasons) reasons.push(r)
+    return {
+      status: 'rejected',
+      reasons,
+      notes,
+      run: null,
+      next: null,
+      message: '    L1 登记：拒绝（' + verdict.reasons.join('；') + '）'
+    }
+  }
+  const run = {
+    stage,
+    stage_ordinal: stageOrdinal,
+    date: o.date || new Date().toISOString().slice(0, 10),
+    suites: summary.suites,
+    pass: summary.pass,
+    fail: summary.fail,
+    skip: summary.skip,
+    summary: o.summaryPath ? String(o.summaryPath).replace(/\\/g, '/') : ''
+  }
+  let next
+  try {
+    next = appendRun(o.registry, run)
+  } catch (e) {
+    const msg = e && e.message ? String(e.message) : String(e)
+    reasons.push(msg)
+    return {
+      status: 'error',
+      reasons,
+      notes,
+      run,
+      next: null,
+      message: '    L1 登记：失败（' + msg + '）'
+    }
+  }
+  return {
+    status: 'recorded',
+    reasons,
+    notes,
+    run,
+    next,
+    message:
+      '    L1 登记：已追加 ' + run.stage + '（序 ' + run.stage_ordinal + '）· ' +
+      run.suites + ' 套 · PASS ' + run.pass + ' / FAIL ' + run.fail + ' / SKIP ' + run.skip
+  }
+}
+
+/**
+ * 登记自动化的**有盘**部分（E81）：读产物 → 纯函数判定 → 原子写登记表。
+ *
+ * **失败只告警不崩**：跑批器本身的成败由红套件数决定，不被登记拖累（退出码零变化）。
+ *
+ * @param {object} opts
+ * @param {string} opts.summaryPath 本轮 gui-summary.txt 路径
+ * @param {string|null} opts.scopePath 本轮 gui-run-scope.json 路径（null = 没落盘）
+ * @param {string} opts.stage 阶段号
+ * @param {number} opts.stageOrdinal 阶段序
+ * @param {string} opts.registryPath 登记表路径
+ * @param {string} [opts.date] 登记日期
+ * @param {boolean} [opts.dryRun] 只校验不落盘
+ */
+function autoRecordL1Run (opts) {
+  const o = opts || {}
+  const fail = (status, message, reason) => ({
+    status,
+    reasons: [reason || message],
+    notes: [],
+    run: null,
+    next: null,
+    message
+  })
+  try {
+    if (!o.summaryPath || !fs.existsSync(o.summaryPath)) {
+      return fail('skipped', '    L1 登记：跳过（读不到本轮 summary）', '读不到 summary')
+    }
+    let scopeText = null
+    if (o.scopePath && fs.existsSync(o.scopePath)) {
+      scopeText = fs.readFileSync(o.scopePath, 'utf8')
+    }
+    if (!fs.existsSync(o.registryPath)) {
+      return fail('error', '    L1 登记：失败（读不到登记表：' + o.registryPath + '）', '读不到登记表')
+    }
+    let registry
+    try {
+      registry = JSON.parse(fs.readFileSync(o.registryPath, 'utf8'))
+    } catch (e) {
+      return fail(
+        'error',
+        '    L1 登记：失败（登记表不是合法 JSON：' + o.registryPath + '）',
+        String(e && e.message ? e.message : e)
+      )
+    }
+    const plan = planL1AutoRecord({
+      summaryText: fs.readFileSync(o.summaryPath, 'utf8'),
+      scopeText,
+      stage: o.stage,
+      stageOrdinal: o.stageOrdinal,
+      date: o.date,
+      registry,
+      summaryPath: o.summaryPath
+    })
+    if (plan.status !== 'recorded') return plan
+    if (o.dryRun) {
+      return {
+        status: 'dry-run',
+        reasons: plan.reasons,
+        notes: plan.notes,
+        run: plan.run,
+        next: plan.next,
+        message: plan.message + '（--l1-dry-run：不落盘）'
+      }
+    }
+    writeAtomic(o.registryPath, JSON.stringify(plan.next, null, 2) + '\n')
+    return plan
+  } catch (e) {
+    const msg = e && e.message ? String(e.message) : String(e)
+    return fail('error', '    L1 登记：异常（' + msg + '）—— 不影响本轮跑批结果', msg)
+  }
+}
+
 /* ---------------- 夹具世代 preflight（C18） ---------------- */
 
 /**
@@ -1013,6 +1218,22 @@ async function main() {
   const onlyRaw = onlyArg ? onlyArg.slice('--only='.length) : ''
   // 未知取值按「不限表」处理（与从前一致：老用法只有三种合法值，别的值等于全跑）
   const only = ['self', 'isolated', 'real', 'fixture'].includes(onlyRaw) ? onlyRaw : ''
+
+  // E81 · L1 全量实跑登记自动接线（**可选**参数）：不带 ⇒ 老用法零变化、本轮不登记。
+  // `--l1-stage` / `--l1-stage-ordinal` 都给了才登记；只给一个 ⇒ 跳过并提示（不崩）。
+  const l1Opt = (name) => {
+    const hit = args.find((a) => a.startsWith('--' + name + '='))
+    return hit ? hit.slice(name.length + 3) : ''
+  }
+  const l1Stage = l1Opt('l1-stage').trim()
+  const l1StageOrdinalRaw = l1Opt('l1-stage-ordinal').trim()
+  const l1RegistryArg = l1Opt('l1-registry').trim()
+  const l1Date = l1Opt('l1-date').trim()
+  const l1DryRun = args.includes('--l1-dry-run')
+  const l1StageOrdinal = l1StageOrdinalRaw ? Number(l1StageOrdinalRaw) : NaN
+  const l1RegistryPath = l1RegistryArg
+    ? path.resolve(l1RegistryArg)
+    : path.join(__dirname, '..', 'docs', 'relay', 'l1-full-runs.json')
 
   const selfSuites = only && only !== 'self'
     ? []
@@ -1509,6 +1730,22 @@ async function main() {
   if (!scopeWrite.ok) {
     console.log(`    提示：本轮意图落盘失败（${scopeWrite.path}：${scopeWrite.reason}）⇒ 差分器将按全量口径判读`)
   }
+
+  // E81 · L1 全量实跑登记自动接线（只追加 · 失败只告警不崩 · **不改跑批退出码**）。
+  // 落点：summary 与 scope 都已落盘之后、任何 process.exit 之前 ⇒ 产物齐了才登记。
+  // 退出码仍只由红套件数 `bad` 决定（见下方按 bad 判定退出的那行）—— 登记失败不拖累跑批。
+  {
+    const l1 = autoRecordL1Run({
+      summaryPath: sumFile,
+      scopePath: scopeWrite.ok ? path.join(dirs.runDir, 'gui-run-scope.json') : null,
+      stage: l1Stage,
+      stageOrdinal: l1StageOrdinal,
+      date: l1Date || undefined,
+      registryPath: l1RegistryPath,
+      dryRun: l1DryRun
+    })
+    console.log(l1.message)
+  }
   console.log(`\n=== ZERO: ${zeroList.length} 个零断言套件 ===`)
   zeroList.forEach((z) => console.log(`  - ${z}`))
   console.log(`=== 缺段: ${skippedPhaseList.length} 个套件阶段未跑全 ===`)
@@ -1549,6 +1786,9 @@ module.exports = {
   DEFAULT_LOG_ROOT,
   buildRunScope,
   writeRunScope,
+  // E81 · L1 全量实跑登记自动接线（纯函数 planL1AutoRecord + 有盘包装 autoRecordL1Run）
+  planL1AutoRecord,
+  autoRecordL1Run,
   // C42 · F-01：声明式夹具实例族（纯函数 / 可注入 ⇒ 自测不起 Electron）
   FIXTURE_INSTANCES,
   fixtureEntryFor,

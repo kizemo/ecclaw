@@ -131,6 +131,214 @@ const check = (group, name, cond, detail) => {
   dropReg()
 }
 
+/* ---------------- T22 · E81：L1 全量实跑登记自动接线（新增组） ----------------
+ *
+ * 覆盖：跑批器跑完后自动把「本轮是 L1 全量」写进实跑登记表（只追加、不改历史条目）。
+ * 全程**不起 Electron、不跑任何真实套件**：summary / scope / 登记表全是**自造夹具**，
+ * 落在临时目录（ROOT）⇒ **不碰真表** `docs/relay/l1-full-runs.json`。
+ * 组号说明：T1–T21 已被历链占用（T17 = C18 夹具世代 preflight · T18 = C19 PS 解码层
+ * · T19 = 既有其它组 · T20 = C56 环 2 沙箱实例登记表 · T21 = 回收进程树 taskkill 噪音组）
+ * ⇒ 本组用 T22，不重名。
+ * ---------------------------------------------------------------------------
+ */
+{
+  const g = 'T22'
+  const regFile = path.join(ROOT, 'l1-registry-selftest.json')
+  const sumFile = path.join(ROOT, 'l1-summary-selftest.txt')
+  const scopeFile = path.join(ROOT, 'l1-scope-selftest.json')
+  const drop = () => {
+    for (const f of [regFile, sumFile, scopeFile]) {
+      try { fs.unlinkSync(f) } catch { /* 不存在 */ }
+    }
+  }
+  drop()
+
+  // 自造夹具：2 个套件 · PASS 3 / FAIL 1 / SKIP 1（有一红套件 ⇒ 登记表照实写）
+  const FAKE_SUMMARY = [
+    'phase001-e2e: PASS=2 FAIL=0 SKIP=0',
+    'phase002-e2e: PASS=1 FAIL=1 SKIP=1',
+    '=== ZERO: 0 个零断言套件 ===',
+    ''
+  ].join('\n')
+  const FAKE_SCOPE = {
+    round_id: 'selftest-round',
+    started_at: '2026-12-28T00:00:00.000Z',
+    finished_at: '2026-12-28T00:10:00.000Z',
+    picked: [],
+    only: '',
+    selected: ['phase001-e2e', 'phase002-e2e'],
+    ran: ['phase001-e2e', 'phase002-e2e']
+  }
+  const BASE_REGISTRY = {
+    schema: 'ecclaw/l1-full-runs@1',
+    note: 'selftest',
+    runs: [
+      { stage: 'E00', stage_ordinal: 1, date: '2026-12-01', suites: 9, pass: 9, fail: 0, skip: 0, summary: 'x' }
+    ]
+  }
+  const writeFixture = (scopeObj) => {
+    fs.writeFileSync(sumFile, FAKE_SUMMARY, 'utf8')
+    fs.writeFileSync(scopeFile, JSON.stringify(scopeObj, null, 2) + '\n', 'utf8')
+    fs.writeFileSync(regFile, JSON.stringify(BASE_REGISTRY, null, 2) + '\n', 'utf8')
+  }
+  const plan = (opts) =>
+    R.planL1AutoRecord(Object.assign(
+      {
+        summaryText: FAKE_SUMMARY,
+        scopeText: JSON.stringify(FAKE_SCOPE),
+        stage: 'E81',
+        stageOrdinal: 302,
+        date: '2026-12-28',
+        registry: BASE_REGISTRY,
+        summaryPath: 'C:/Temp/ecclaw-runner-selftest/gui-summary.txt'
+      },
+      opts || {}
+    ))
+
+  // ① 导出面
+  check(g, '① planL1AutoRecord 是导出函数', typeof R.planL1AutoRecord === 'function')
+  check(g, '① autoRecordL1Run 是导出函数', typeof R.autoRecordL1Run === 'function')
+
+  // ② 缺参数 ⇒ 不登记（不崩）
+  const miss = plan({ stage: '', stageOrdinal: NaN })
+  check(g, '② 缺 stage/ordinal ⇒ missing-args 且不产生 next',
+    miss.status === 'missing-args' && miss.next === null, JSON.stringify(miss.status))
+
+  // ③ scope 缺失 ⇒ 跳过（无法判定是否全量轮）
+  const noScope = plan({ scopeText: null })
+  check(g, '③ scope 缺失 ⇒ skipped（不登记）',
+    noScope.status === 'skipped' && noScope.next === null, noScope.status)
+
+  // ④ 定向轮 ⇒ 主动跳过（不是 L1 全量）
+  const targeted = plan({ scopeText: JSON.stringify(Object.assign({}, FAKE_SCOPE, { picked: ['phase001-e2e'] })) })
+  check(g, '④ 定向轮（picked 非空）⇒ skipped（不登记）',
+    targeted.status === 'skipped' && targeted.next === null, targeted.status)
+  const onlyTable = plan({ scopeText: JSON.stringify(Object.assign({}, FAKE_SCOPE, { only: 'real' })) })
+  check(g, '④ only 非空 ⇒ skipped（不登记）',
+    onlyTable.status === 'skipped' && onlyTable.next === null, onlyTable.status)
+
+  // ⑤ 全量轮 ⇒ 登记内容正确
+  const ok = plan()
+  check(g, '⑤ 全量轮 ⇒ recorded', ok.status === 'recorded',
+    JSON.stringify(ok.status) + ' ' + JSON.stringify(ok.reasons))
+  check(g, '⑤ 条目计数正确（2 套 · PASS 3 / FAIL 1 / SKIP 1）',
+    !!ok.run && ok.run.suites === 2 && ok.run.pass === 3 && ok.run.fail === 1 && ok.run.skip === 1,
+    ok.run ? JSON.stringify(ok.run) : 'null')
+  check(g, '⑤ 条目带 stage / ordinal / date',
+    !!ok.run && ok.run.stage === 'E81' && ok.run.stage_ordinal === 302 && ok.run.date === '2026-12-28',
+    ok.run ? JSON.stringify(ok.run) : 'null')
+
+  // ⑥ 只追加：历史条目逐字不变，新条目追加在末尾
+  check(g, '⑥ 历史条目逐字不变（只追加）',
+    JSON.stringify(ok.next.runs[0]) === JSON.stringify(BASE_REGISTRY.runs[0]),
+    JSON.stringify(ok.next.runs[0]))
+  check(g, '⑥ 新条目追加在末尾且条目数 +1',
+    ok.next.runs.length === 2 && ok.next.runs[1].stage === 'E81', String(ok.next.runs.length))
+
+  // ⑦ 校验不过 ⇒ 拒绝登记
+  const mismatch = plan({ scopeText: JSON.stringify(Object.assign({}, FAKE_SCOPE, { ran: ['phase001-e2e'] })) })
+  check(g, '⑦ selected≠ran ⇒ rejected（不登记）',
+    mismatch.status === 'rejected' && mismatch.next === null, mismatch.status)
+  const countMismatch = plan({
+    scopeText: JSON.stringify(Object.assign({}, FAKE_SCOPE, { selected: ['a', 'b', 'c'], ran: ['a', 'b', 'c'] }))
+  })
+  check(g, '⑦ ran≠套件数 ⇒ rejected（不登记）',
+    countMismatch.status === 'rejected' && countMismatch.next === null, countMismatch.status)
+
+  // ⑧ 阶段序不递增 / stage 重复 ⇒ 拒绝
+  const oldOrd = plan({ stageOrdinal: 1 })
+  check(g, '⑧ stage_ordinal 不大于现有最大 ⇒ error（不登记）',
+    oldOrd.status === 'error' && oldOrd.next === null, oldOrd.status)
+  const dup = plan({ stage: 'E00', stageOrdinal: 302 })
+  check(g, '⑧ stage 重复 ⇒ error（不登记）', dup.status === 'error' && dup.next === null, dup.status)
+
+  // ⑨ 有盘部分：真写盘 ⇒ 临时登记表多一条、历史条目逐字不变
+  writeFixture(FAKE_SCOPE)
+  const auto = R.autoRecordL1Run({
+    summaryPath: sumFile,
+    scopePath: scopeFile,
+    stage: 'E81',
+    stageOrdinal: 302,
+    date: '2026-12-28',
+    registryPath: regFile
+  })
+  check(g, '⑨ autoRecordL1Run 真写盘 ⇒ recorded',
+    auto.status === 'recorded', JSON.stringify(auto.status) + ' ' + JSON.stringify(auto.reasons))
+  const regAfter = JSON.parse(fs.readFileSync(regFile, 'utf8'))
+  check(g, '⑨ 写盘后条目数 2 且末条是 E81 / 序 302',
+    regAfter.runs.length === 2 && regAfter.runs[1].stage === 'E81' && regAfter.runs[1].stage_ordinal === 302,
+    JSON.stringify(regAfter.runs))
+  check(g, '⑨ 写盘后历史条目逐字不变',
+    JSON.stringify(regAfter.runs[0]) === JSON.stringify(BASE_REGISTRY.runs[0]),
+    JSON.stringify(regAfter.runs[0]))
+
+  // ⑩ dry-run 只校验不落盘
+  writeFixture(FAKE_SCOPE)
+  const beforeBytes = fs.readFileSync(regFile).length
+  const dry = R.autoRecordL1Run({
+    summaryPath: sumFile,
+    scopePath: scopeFile,
+    stage: 'E81',
+    stageOrdinal: 302,
+    date: '2026-12-28',
+    registryPath: regFile,
+    dryRun: true
+  })
+  check(g, '⑩ dry-run ⇒ 状态 dry-run', dry.status === 'dry-run', dry.status)
+  check(g, '⑩ dry-run ⇒ 登记表字节数不变（未落盘）',
+    fs.readFileSync(regFile).length === beforeBytes, beforeBytes + ' -> ' + fs.readFileSync(regFile).length)
+
+  // ⑪ 有盘部分读不到东西 ⇒ 只告警不抛（登记不拖累跑批）
+  let threw = false
+  try {
+    R.autoRecordL1Run({
+      summaryPath: path.join(ROOT, 'no-such-summary.txt'),
+      scopePath: scopeFile, stage: 'E81', stageOrdinal: 302, registryPath: regFile
+    })
+  } catch (e) { threw = true }
+  check(g, '⑪ 读不到 summary ⇒ 不抛（只告警）', threw === false)
+  let threw2 = false
+  try {
+    R.autoRecordL1Run({
+      summaryPath: sumFile,
+      scopePath: scopeFile, stage: 'E81', stageOrdinal: 302,
+      registryPath: path.join(ROOT, 'no-such-registry.json')
+    })
+  } catch (e) { threw2 = true }
+  check(g, '⑪ 读不到登记表 ⇒ 不抛（只告警）', threw2 === false)
+
+  // ⑫ 源码级：接线点在 scope 写盘之后、退出判定之前；退出码零变化
+  const runnerSrc = fs.readFileSync(RUNNER, 'utf8')
+  const iScopeWrite = runnerSrc.indexOf('const scopeWrite = writeRunScope(dirs.runDir, scopePayload)')
+  const iAuto = runnerSrc.indexOf('autoRecordL1Run({')
+  // 退出判定必须取**自动登记调用之后**的那一处（源码别处也可能有同名字面量）
+  const iExit = runnerSrc.indexOf('process.exit(bad ? 1 : 0)', iAuto)
+  check(g, '⑫ 自动登记调用在 scope 写盘之后、退出判定之前',
+    iScopeWrite > 0 && iAuto > iScopeWrite && iExit > iAuto,
+    'scope=' + iScopeWrite + ' auto=' + iAuto + ' exit=' + iExit)
+  check(g, '⑫ 退出码仍只由 bad 决定（process.exit(bad ? 1 : 0) 逐字在）', iExit > 0)
+  check(g, '⑫ 登记结果不参与退出码（源码里没有以登记结果决定退出的写法）',
+    !/process\.exit\([^)]*l1[^)]*\)/.test(runnerSrc) && !/exitCode\s*=\s*[^;]*l1/i.test(runnerSrc))
+
+  // ⑬ CLI：新参数不破坏老用法（--list 仍退出 0 并列出四张表）
+  let listOut = ''
+  let listRc = 0
+  try {
+    listOut = execFileSync(process.execPath, [RUNNER, '--list', '--l1-stage=E81', '--l1-stage-ordinal=302'], {
+      encoding: 'utf8', timeout: 60000, windowsHide: true
+    })
+  } catch (e) {
+    listRc = typeof e.status === 'number' ? e.status : -1
+    listOut = String(e.stdout || '')
+  }
+  check(g, '⑬ --list 带新参数仍退出 0 并列出四张表',
+    listRc === 0 && /SELF\(/.test(listOut) && /ISOLATED\(/.test(listOut) &&
+      /FIXTURE\(/.test(listOut) && /REAL\(/.test(listOut),
+    'rc=' + listRc + ' ' + listOut.slice(0, 200))
+
+  drop()
+}
+
 /**
  * 收尾（打印结果并退出）。
  * T16 是**异步**用例（要等端口释放窗口）⇒ 收尾改由 T16 链尾调用，
