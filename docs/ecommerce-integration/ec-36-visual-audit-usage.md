@@ -1079,3 +1079,24 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) 3017926df73d6d14668dfd5b7bbaf48ee6970ae8（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e98-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 六十、几何家族新格实测覆盖（PNG 2522×1514 + 2520×1514）· E62 锚点在新高度 1514 上实证（E99）
+
+> 日期：2026-12-29 · 批次：E99 顺延批次 · 性质：**零代码改动验证轮**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-99-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百二十一
+
+- **为什么有这一节**：E94 §4.6 的覆盖矩阵里，**2520×1514** 一直挂着「家族内 · 非参考 · **未覆盖 · 可达**」；E95 走视口覆盖路线只打了 2520×1558，之后 E97 补了家族两端（2520×1577 / 2520×1355）⇒ 台账上「已验证」的还是 4 格。本轮把这一格补上，并顺带把**宽度 2522** 在覆盖路线下也打一次。
+- **改动**：**零代码改动**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 ⇒ 无需 build、无需出包、无 L0 受影响族）。
+- **怎么用（无新参数）**：用法与 E95–E98 完全一致 —— `node tools/e36-visual-audit.cjs [--interaction] [--out <目录>] --target-png <宽x高>`。**不给 `--target-png` ⇒ 行为与从前逐字不变**。
+- **本轮两格与预期视口（DPR 1.75）**：**2522×1514 ⇒ 视口 1441×865** · **2520×1514 ⇒ 视口 1440×865**（PNG = `ceil(视口 × 1.75)`）。
+- **开工判定**：探针 EXIT 0（JSON **3,423 B** · `9999477E6C17212A` · generated_at `2026-12-29T05:47:38.637Z`）：上次 L1 = E96 序 317（122 套 3968/2/4）· 已闭合 317 · 自上次 L1 已过 已闭合 2 + 在飞 1 = **3 / 5** · 条件① 未触发 · 条件② 未触发 · 判定 **NOT_TRIGGERED**；台账体检 阶段标题 **317** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 317 ⇒ confined。
+- **端到端实测**：**RUN A · PNG 2522×1514**（`--out C:/Temp/ecclaw-verify/e99-audit --target-png 2522x1514`）⇒ **EXIT 0** · `ok=true` · `problems=[]` · `error=""` · 截图 **51 张全部 2522×1514**（磁盘 PNG 逐张读 IHDR 复核）· 视口 **1441×865**（与推演一致）· DPR 1.75 · `outer 1454×874` **8 次探针全未变**（零窗口外框副作用）· 几何自检 `pngMatch=true` / `widthClamped=false` / `heightClamped=false` / `consistent=true` / `probeCount=8` / `groupCount=4` · 内嵌门禁三项 out **99/0** · gui **245/0** · ecom **1574/0 WARN 3** ⇒ `baselineMatch` **全 true** · 双口径照常输出（覆盖档 **1463×915** + 真实桌面工作区 **1463×867**，`workAreaOverridden=true`）· 产物 JSON **154,279 B** / 5,085 行 / sha16 `5AAF6A2EFB212C22` + MD **33,360 B** / 155 行 / sha16 `5569358906F4A0C2`。 **RUN B · PNG 2520×1514**（`--out C:/Temp/ecclaw-verify/e99-audit-1514 --target-png 2520x1514`）⇒ **EXIT 0** · `ok=true` · `problems=[]` · `error=""` · 截图 **51 张全部 2520×1514**（磁盘 PNG 逐张读 IHDR 复核）· 视口 **1440×865**（与 E94 §4.5 推演逐字一致）· DPR 1.75 · `outer 1454×874` **8 次探针全未变**（零窗口外框副作用）· 几何自检 `pngMatch=true` / `widthClamped=false` / `heightClamped=false` / `consistent=true` / `probeCount=8` / `groupCount=4` · 内嵌门禁三项 out **99/0** · gui **245/0** · ecom **1574/0 WARN 3** ⇒ `baselineMatch` **全 true** · 双口径照常输出（覆盖档 **1463×915** + 真实桌面工作区 **1463×867**）· 产物 JSON **154,227 B** / 5,085 行 / sha16 `CF19C03BE4D3A1DA` + MD **33,405 B** / 155 行 / sha16 `D6D42DA3A127CBDB`。
+- **E62 锚定矩形跨几何实证**：状态条矩形在参考几何 2522×1357 下是 x 259–526 / y 1330–1349（左/底锚定）⇒ H=1514 推演 y **1487–1506**；**两轮实测逐字命中该推演值**：`geometryAdapted=true` · `geometryFallback=false` · 锚定矩形 **y1487–1506 × x259–526** · 每张差异 **2,431 px 全部落在矩形内**（`insidePixels=2431` / `outsidePixels=0` / `withinRect=true`）· 状态条噪声命中 **2 张**（干净 vs 有数据：page-chat / page-help）+ **3 张**（交互干净 vs 有数据：page-chat-side / page-help-search / page-settings-search）· 已知噪声白名单命中 2 / 2 / 2 / 4 张 · `knownNoiseRegionEscaped=false`（**无 escaped、无 fallback**）⇒ 掩膜通道在**家族内从未测过的高度 1514** 上开箱可用。
+- **验证**：十项自测**逐项恒等**（e36 993/0 · 视口覆盖库 68/0 · e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0 WARN 3 · ps-decode 35/0 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；导出数 e36 63 / 库 9 —— 零代码改动 ⇒ 无需 build、无基线变更登记。
+- **边界**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑 L1 全量（3/5）· 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · **未改窗口**（外框 1454×874 全程未变）· 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；家族内仍有大量未测格 ⇒ 「已验证 5 格」不是全家族穷举证明。详见 `docs/ecommerce-integration/ec-99-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-99-report.md`）
+  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（4 文件：上述 4 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e99-2026-12-29.md` 按家规**不入库**（gitignored）。
