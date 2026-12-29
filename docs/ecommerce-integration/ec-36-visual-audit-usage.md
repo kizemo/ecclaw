@@ -1100,3 +1100,25 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) d85b0234b3fbb383413cc0f448e276707f9f6f70（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e99-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 六十一、几何家族「可达格清单」穷举 + 可达范围边界两角实测（E100）
+
+> 日期：2026-12-29 · 批次：E100 顺延批次 · 性质：**零代码改动验证轮**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-100-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百二十二
+
+- **为什么有这一节**：E94–E99 六轮里「几何家族」一直被当成连续矩形引用，台账里还留着一条由此推出的错误结论（家族其余格需要用户级自定义分辨率）。本轮用穷举把家族还原成**可达格集合**，再把可达范围的两个端点实测掉。
+- **改动**：**零代码改动**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 ⇒ 无需 build、无需出包、无 L0 受影响族）；穷举脚本为**一次性留档**（`C:/Temp/ecclaw-verify/e100/reachable-grid.cjs`，未入仓）。
+- **怎么用（无新参数）**：用法与 E95–E99 完全一致 —— `node tools/e36-visual-audit.cjs [--interaction] [--out <目录>] --target-png <宽x高>`。**不给 `--target-png` ⇒ 行为与从前逐字不变**。
+- **先算再打（可达性口径）**：PNG 像素 = `ceil(视口 CSS × DPR)`；目标 `T` 在 DPR `d` 下**可达** ⟺ ∃整数视口 `v` 满足 `(T−1)/d < v ≤ T/d`；本机 DPR **1.75** ⇒ 区间长度 ≈ 0.571 < 1 ⇒ 每个尺寸要么唯一命中某整数视口、要么**不可达**。
+- **可达格清单（实算）**：家族宽 2520–2522：**2520 → v1440** ✅ · **2521 → 不可达**（区间 (1440, 1440.571] 无整数）❌ · **2522 → v1441** ✅ ⇒ 家族**实际只有 2 个可达宽度**；高度 1355–1577 共 223 个 ⇒ **可达 128 / 不可达 95**；可达高度边界 = 最小 **1355**（v774）· 最大 **1577**（v901）⇒ **家族可达格总数 = 2 × 128 = 256 格**，台账已实测 **7** 格（2520×1355 / 2520×1514 / 2520×1558 / 2520×1577 / 2522×1357 / 2522×1514 / 2522×1518）⇒ **仍可达但未实测 249 格**；穷举脚本 `C:/Temp/ecclaw-verify/e100/reachable-grid.cjs`（输出留档 `C:/Temp/ecclaw-verify/e100/reachable-grid.txt`）
+- **开工判定**：探针 EXIT 0（JSON **3,536 B** · `5388935D9FB2C43E` · generated_at `2026-12-29T06:18:20.213Z`）：上次 L1 = E96 序 317（122 套 3968/2/4）· 已闭合 318 · 自上次 L1 已过 已闭合 3 + 在飞 1 = **4 / 5** · 条件① 未触发 · 条件② 未触发 · 判定 **NOT_TRIGGERED**；台账体检 阶段标题 **318** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 317 ⇒ confined。
+- **端到端实测**：**RUN A · PNG 2522×1577**（`--out C:/Temp/ecclaw-verify/e100-audit-1577 --target-png 2522x1577`）⇒ **EXIT 0** · `ok=true` · `problems=[]` · `error=""` · 截图 **51 张全部 2522×1577**（磁盘 PNG 逐张读 IHDR 复核）· 视口 **1441×901**（与推演一致）· DPR 1.75 · `outer 1454×874` **8 次探针全未变**（零窗口外框副作用）· 几何自检 `pngMatch=true` / `widthClamped=false` / `heightClamped=false` / `consistent=true` / `probeCount=8` / `groupCount=4` · 内嵌门禁三项 out **99/0** · gui **245/0** · ecom **1574/0 WARN 3** ⇒ `baselineMatch` **全 true** · 双口径照常输出（覆盖档 **1463×915** + 真实桌面工作区 **1463×867**）· 锚定矩形 **y1550–1569 × x259–526** · 产物 JSON **154,736 B** / 5,085 行 / sha16 `0ECCD5873D523E2A` + MD **33,414 B** / 155 行 / sha16 `432F606E3CCEFA5E`。 **RUN B · PNG 2522×1355**（`--out C:/Temp/ecclaw-verify/e100-audit-1355 --target-png 2522x1355`）⇒ **EXIT 0** · `ok=true` · `problems=[]` · `error=""` · 截图 **51 张全部 2522×1355**（磁盘 PNG 逐张读 IHDR 复核）· 视口 **1441×774**（与推演一致）· DPR 1.75 · `outer 1454×874` **8 次探针全未变**（零窗口外框副作用）· 几何自检 `pngMatch=true` / `widthClamped=false` / `heightClamped=false` / `consistent=true` / `probeCount=8` / `groupCount=4` · 内嵌门禁三项 out **99/0** · gui **245/0** · ecom **1574/0 WARN 3** ⇒ `baselineMatch` **全 true** · 双口径照常输出（覆盖档 **1463×915** + 真实桌面工作区 **1463×867**）· 锚定矩形 **y1328–1347 × x259–526** · 产物 JSON **154,529 B** / 5,077 行 / sha16 `FA0BE2783340C7AF` + MD **33,412 B** / 155 行 / sha16 `7C5F631667533B4E`。
+- **E62 锚定矩形的跨宽度交叉验证**：两轮都在**宽度 2522**（覆盖路线下首次）上测**既有高度**，锚定矩形与既有台账值**逐字一致**：RUN A（H=1577）实测 **y1550–1569 × x259–526** = E62 成文值 = E97 在宽度 2520 上的实测值；RUN B（H=1355）实测 **y1328–1347 × x259–526** = E97 在宽度 2520 上的实测值。两轮均 `geometryAdapted=true` · `geometryFallback=false` · 每张差异 **2,431 px** 全部落在矩形内（`insidePixels=2431` / `outsidePixels=0` / `withinRect=true`）· 状态条噪声命中 2 张（干净 vs 有数据）+ 3 张（交互干净 vs 有数据）· 已知噪声白名单命中 2 / 2 / 2 / 4 张 · `knownNoiseRegionEscaped=false`（**无 escaped、无 fallback**）⇒ 「锚点 x 恒定（259–526）、y 只随高度平移」这条公式在**两个可达宽度上交叉成立**。
+- **验证**：十项自测**逐项恒等**（e36 993/0 · 视口覆盖库 68/0 · e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0 WARN 3 · ps-decode 35/0 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；导出数 e36 63 / 库 9 —— 零代码改动 ⇒ 无需 build、无基线变更登记。
+- **边界**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑 L1 全量（4/5）· 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · **未改窗口**（外框 1454×874 全程未变）· 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；**未实测其余 247 个可达格**；可达格清单随 DPR 变化（本机 175% 未动）。详见 `docs/ecommerce-integration/ec-100-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-100-report.md`）
+  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e100-2026-12-29.md` 按家规**不入库**（gitignored）。
