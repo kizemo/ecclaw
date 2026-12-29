@@ -9070,6 +9070,6 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
   - feat(tools) `4848451ac5f606fe7d9a14b95714a664ba26707c`（2 文件：`tools/reachable-grid.cjs` + `tools/reachable-grid-selftest.cjs`）
   - docs(verify) `c6d84acc760da867dd1bfc09605b9fbb375178d2`（2 文件：`docs/ecommerce-integration/ec-101-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@HASH_LEDGER@@`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）
+  - docs(ledger) `b6fe5ac8ec9be572772e3929f0bf211a1b7f4d7e`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）
   - docs(ledger) 回填本回执（5 文件：`docs/ecommerce-integration/ec-101-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - `handoff-ecclaw-ecommerce-e101-2026-12-29.md` 按家规**不入库**（gitignored）。
