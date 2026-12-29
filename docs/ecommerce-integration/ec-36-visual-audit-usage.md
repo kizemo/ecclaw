@@ -1122,3 +1122,29 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) 778c755b528f0432fda82efad54042efc31e0074（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e100-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 六十二、几何家族「可达格清单」收进 tools/ 做成常驻只读子命令（E101）
+
+> 日期：2026-12-29 · 批次：E101 顺延批次 · 性质：**工具代码轮**（新增 `tools/reachable-grid.cjs` + `tools/reachable-grid-selftest.cjs`；`src/**` / `electron/**` / `resources/**` 全未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等 · 库导出数恒 9 · e36 导出数恒 63）· 报告：`ec-101-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百二十三
+
+- **为什么有这一节**：E100 把「几何家族」还原成**可达格集合**（DPR 1.75 下 256 格），但清单是**一次性留档脚本**算的、不可复算，且「清单随 DPR 变」当时只是**推断**。本轮把它收成 `tools/` 下的**常驻只读子命令**，任何人一条命令就能复算清单、判定某尺寸可达否。
+- **改动**：**工具代码轮**（只新增两个 `tools/**` 文件；**零产品代码改动** ⇒ 无需 build、无需出包、无 L0 受影响族）；`tools/e36-visual-audit.cjs` 与 `tools/lib/cdp-viewport-override.cjs` **零改动** ⇒ 既有夹住判定 / 几何指纹 / 导出集合 **零影响**。
+- **怎么用（新命令，不影响既有命令）**：
+  - 家族模式：`node tools/reachable-grid.cjs [--dpr=1.75] [--min-w=2520] [--max-w=2522] [--min-h=1355] [--max-h=1577] [--measured=WxH,WxH] [--json=<路径>]` ⇒ 打印可达宽/高清单 + 可达格总数 + 已测/未测余额；
+  - 目标模式：`node tools/reachable-grid.cjs --target-png 2520x1558` ⇒ 判定该尺寸能否命中 + 命中的视口；
+  - **只读**：只写 `--json=` 显式指定的路径，不给 `--json` 时**不落任何文件**（T13 断言）；**退出码**：`0` = 枚举完成 / 目标可达 · `2` = 参数非法 · `4` = 目标不可达。
+  - **DPR 来源四级**（回报来源，不静默）：`--dpr` > 环境变量 `ECCLAW_DPR` > 注册表 > 兜底 1.75。
+- **可达性口径不另立**：直接复用 `tools/lib/cdp-viewport-override.cjs` 的 `planViewports` / `parseTargetPng`（与 e36 覆盖路线同源），T7 用 12 个抽样尺寸与库口径逐项对拍。
+- **开工判定**：探针 `node tools/l1-stage-count.cjs --stage=E101 --stage-ordinal=322 --json=C:/Temp/ecclaw-verify/e101/l1-stage-count-e101.json` ⇒ **EXIT 0**（JSON **3,644 B** / 158 行 / sha16 `530A6C99B1D7043D` · generated_at `2026-12-29T07:16:01.563Z`）：上次 L1 = E96 序 317（122 套 3968/2/4）· 已闭合 319 · 自上次 L1 已过 已闭合 4（E97 序 318 · E98 序 319 · E99 序 320 · E100 序 321）+ 在飞 1（E101 序 322）= **5 / 5** · 条件① **未触发** · 条件② **已触发** ⇒ 判定 **TRIGGERED** ⇒ **本阶段必须跑 L1 全量回归**；台账体检 阶段标题 **319** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 317 ⇒ confined；`gaps` **5 段**（E31→E77 45 · E77→E81 3 · E81→E86 4 · E86→E91 4 · E91→E96 4）。另按家规跑了 `node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-101.json` ⇒ **EXIT 0**（JSON **14,396 B** / 824 行 / sha16 `CDD345EF4DDA2455`）。
+- **端到端实测**：家族模式实跑 ⇒ **EXIT 0** · **DPR 1.75**（registry · `HKCU\Control Panel\Desktop\LogPixels=168` ⇒ 168/96）· 宽 **2520 → v1440** / **2521 不可达** / **2522 → v1441** ⇒ 可达宽 **2** · 高 223 个里**可达 128 / 不可达 95**（边界 1355(v774) ↔ 1577(v901)）· **可达格总数 2 × 128 = 256** · 已实测 **7** 格 ⇒ **仍剩 249** 格 · 不在集合内 **0** 项 · 产物 JSON **61,127 B** / sha16 `304E2C7A8F7187EF`。**与 E100 清单交叉验证**：脚本对拍 CLI 实打印的 128 个可达高度 vs `ec-100-report.md` §三 的 128 项清单 ⇒ **工具独有 0 / 报告独有 0 ⇒ 完全一致**。**目标模式**：`--target-png 2522x1577` ⇒ EXIT 0 · 视口 **1441×901**（与 E100 实测一致）；`--target-png 2521x1355` ⇒ EXIT 4 · 给出不可达原因（区间 (1440, 1440.571] 无整数视口）。
+- **本轮修正的两处缺陷（追加式）**：① **工具侧**：原读 `WindowMetrics\AppliedDPI`（本机陈旧值 **96** ⇒ 误得 DPR 1.0 ⇒ 可达集误算 **669 格**、2521 误判可达）⇒ 改为 **`LogPixels` 优先 / `AppliedDPI` 次选**并回报命中键名（用户真实缩放 168 ⇒ 175% ⇒ DPR 1.75，与 E100 一致）；② **自测侧**：环境变量键名手写**少一个 C**（字节级核查发现）⇒ 键名改**码点构造**（`String.fromCharCode`）+ 新增键名自证断言。
+- **验证**：e36 993/0 · 视口覆盖库 68/0 · e35 102/0 · out 99/0 · gui 245/0 · ecommerce 1574/0 WARN 3 · ps-decode 35/0 · L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0 · 可达格清单(新增) 48/0 · **新增断言组 T1–T16** ⇒ 新登记基线 **`tools/reachable-grid-selftest.cjs` = PASS 48 / FAIL 0**（实测值）；导出数 e36 **63** / 库 **9** / GUI 套件 **122** / 宿主 MCP 工具数 **27**（实跑复核）。
+- **L1 全量**：122 套 · PASS 3969 / FAIL 0 / SKIP 5 · 有红 0 套；对比上一轮 E96（序 317）：套件 122 → 122（新增 0 / 消失 0）· PASS 3968 → 3969 · FAIL 2 → 0 · SKIP 4 → 5 · 四栏判读：无新增红点（新增 0 / 消失 0 / 计数变化 2 / 红点归属 自愈 1 套）
+- **边界**：工具代码轮但**零产品代码改动** ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链 · 未改 `AGENTS.md` · 未改窗口 · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；**未实测其余 249 个可达格**；T16「LogPixels 优先」断言依赖本机注册表存在 `LogPixels`（换机/改缩放需重核）；可达格清单随 DPR 变（DPR 1.75 ⇒ 256 格 · DPR 1 ⇒ 669 格，本轮已实测）。详见 `docs/ecommerce-integration/ec-101-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - feat(tools) `4848451ac5f606fe7d9a14b95714a664ba26707c`（2 文件：`tools/reachable-grid.cjs` + `tools/reachable-grid-selftest.cjs`）
+  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-101-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `@@HASH_LEDGER@@`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）
+  - docs(ledger) 回填本回执（5 文件：`docs/ecommerce-integration/ec-101-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - `handoff-ecclaw-ecommerce-e101-2026-12-29.md` 按家规**不入库**（gitignored）。
