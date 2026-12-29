@@ -203,9 +203,9 @@ E62 的状态条矩形在**参考几何 2522×1357** 下是 `x 259–526 / y 133
 ## §十一 入库回执
 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-100-report.md`）
-  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(verify) e501b33792cfe2fb11768adf6fb09bdd306d7feb（1 文件：`docs/ecommerce-integration/ec-100-report.md`）
+  - docs(verify) 4245f2bc0c8e6142b1f24ace0ac9d16ec5e990ee（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) 778c755b528f0432fda82efad54042efc31e0074（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e100-2026-12-29.md` 按家规**不入库**（gitignored）。
 
