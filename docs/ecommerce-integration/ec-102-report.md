@@ -178,9 +178,9 @@ E101 只枚举可达家族，**不给替代建议**。新库的 `nearestReachabl
 
 逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push；4 个 commit（**不 amend**）：
 
-- feat(tools) `@@C1@@`（3 文件：`tools/lib/target-reachability.cjs` + `tools/target-reachability-selftest.cjs` + `tools/e36-visual-audit.cjs`）
-- docs(verify) `@@C2@@`（2 文件：`docs/ecommerce-integration/ec-102-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-- docs(ledger) `@@C3@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- feat(tools) `9eedf203123571d6a71b2e75433360528b705c49`（3 文件：`tools/lib/target-reachability.cjs` + `tools/target-reachability-selftest.cjs` + `tools/e36-visual-audit.cjs`）
+- docs(verify) `c2ed1ad248e065551b319169fd1e49bb48af16fb`（2 文件：`docs/ecommerce-integration/ec-102-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+- docs(ledger) `7cf028b2ef77f30652cdf7cacab9b6f9bfa9952b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
 - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
 - `handoff-ecclaw-ecommerce-e102-2026-12-29.md` 按家规**不入库**（gitignored）。
 

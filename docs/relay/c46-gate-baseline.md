@@ -2825,8 +2825,8 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **诚实清单**：未跑 L1 全量 · 未跑真站套件 · 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 未改窗口 · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59，E93 副作用仍未还原）；预判**只是提前告知**，最终落地仍以覆盖步实测 PNG 像素为准（覆盖步 fail-closed 保留不变）；「最近可达替代」按绝对差升序给最近几格，**不等于**「视觉上最接近」或「最该选的那一格」—— 选格仍是人的判断；候选视口搜索半径固定 **±3**、条数默认 **4**，极端 DPR 下可能给不出替代（报「无最近可达替代」）；**未实测其余 249 个可达格** ⇒ 「覆盖能力覆盖整个可达家族」仍是**推断**。
 - 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - feat(tools) `@@C1@@`（3 文件：`tools/lib/target-reachability.cjs` + `tools/target-reachability-selftest.cjs` + `tools/e36-visual-audit.cjs`）
-  - docs(verify) `@@C2@@`（2 文件：`docs/ecommerce-integration/ec-102-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@C3@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - feat(tools) `9eedf203123571d6a71b2e75433360528b705c49`（3 文件：`tools/lib/target-reachability.cjs` + `tools/target-reachability-selftest.cjs` + `tools/e36-visual-audit.cjs`）
+  - docs(verify) `c2ed1ad248e065551b319169fd1e49bb48af16fb`（2 文件：`docs/ecommerce-integration/ec-102-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `7cf028b2ef77f30652cdf7cacab9b6f9bfa9952b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e102-2026-12-29.md` 按家规**不入库**（gitignored）。
