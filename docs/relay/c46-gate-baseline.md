@@ -2677,4 +2677,9 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **成文结论**：① **显示模式不可逆这条路彻底绕开** —— E94 推演的「改窗口高度 / 取消最大化」在本仓**走不通**（两层级均无 `Browser.getWindowForTarget`），本轮改用**页面级渲染视口覆盖** ⇒ 零显示模式改动、零窗口外框改动、可逆 ② 家族内未测格（PNG 2520×1558）**已实测覆盖**，掩膜适配通道在该格上 adapted 20 / fallback 0（与 E93 的 23 的差额来自四个参考目录对照因几何不一致而 downgraded）③ **显示模式未还原**这一遗留**仍未闭环**（本轮全程只读，未做任何切换尝试；兜底仍为「重启 / 重新登录自动回落」或用户手动在「设置 → 系统 → 显示 → 显示分辨率」选 2560×1440）。
 - **诚实清单**：未跑 L0 受影响族（零产品代码改动 ⇒ 无受影响族）· 未跑 L1 全量（条件② 4/5 未触发）· 未跑 GUI 套件 · 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 未改显示模式与显示缩放；「覆盖期间 `screen.availHeight` 由真实工作区 867 变 915 ⇒ 报告『工作区』一列 ≠ 真实桌面工作区」为**已知副作用**（`avail*` 不可指定）；「覆盖任意家族内格」只实测过 2520×1558 一格，其余格候选由 `planViewports` 纯函数给出、未逐格实测。
 - 
-- **入库回执（2026-12-29）**：__E95_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - feat(tools) `05b02e12ae489c61613fadc89ed601828dab58d3`（6 文件：`tools/lib/cdp-viewport-override.cjs` + `tools/cdp-viewport-override-selftest.cjs` + `tools/e35-data-pageshots.cjs` + `tools/e36-visual-audit.cjs` + `tools/e37-interaction-shots.cjs` + `tools/e36-visual-audit-selftest.cjs`）
+  - docs(verify) `914e06abcffcb476bcb0cccc3229b1edf37d8f20`（2 文件：`docs/ecommerce-integration/ec-95-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `b173a293b6e3207b00085aba904089d7fafd7490`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 4/5 未触发）；`handoff-ecclaw-ecommerce-e95-2026-12-29.md` 按家规**不入库**（gitignored）。

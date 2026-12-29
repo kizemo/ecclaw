@@ -157,4 +157,9 @@ E93 留下的「几何家族（PNG 宽 2520–2522 × 高 1355–1577）内未�
 
 ## §九 入库回执
 
-- **入库回执（2026-12-29）**：__E95_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - feat(tools) `05b02e12ae489c61613fadc89ed601828dab58d3`（6 文件：`tools/lib/cdp-viewport-override.cjs` + `tools/cdp-viewport-override-selftest.cjs` + `tools/e35-data-pageshots.cjs` + `tools/e36-visual-audit.cjs` + `tools/e37-interaction-shots.cjs` + `tools/e36-visual-audit-selftest.cjs`）
+  - docs(verify) `914e06abcffcb476bcb0cccc3229b1edf37d8f20`（2 文件：`docs/ecommerce-integration/ec-95-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `b173a293b6e3207b00085aba904089d7fafd7490`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 4/5 未触发）；`handoff-ecclaw-ecommerce-e95-2026-12-29.md` 按家规**不入库**（gitignored）。

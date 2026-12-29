@@ -1011,4 +1011,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **验证**：新增自测 **63 / 0**（EXIT 0）· e36 自测 **985 / 0**（EXIT 0，断言数恒等）· e35 自测 **102 / 0** · ps-decode 自测 **35 / 0** · 探针 EXIT 0 · axe-census EXIT 0（JSON 14,396 B · `CDD345EF4DDA2455`）；未跑 GUI 套件 / L1 全量（未触发、无受影响族）。
 - **边界**：**显示模式仍未还原**（当前 2560×1600@60 / 原始 2560×1440@59）—— 本轮全程只读显示模式、未做任何切换尝试（E93 已试尽的失败路径不再重试）；「覆盖期间工作区一列 ≠ 真实桌面工作区」为已知副作用；「覆盖任意家族内格」只实测过 2520×1558 一格；未改 `AGENTS.md`（家规未改）· 未选真站套件 · 未出包 · 未起接力链；运行期产物全落 `C:\Temp\ecclaw-verify\e95` 与 `C:\Temp\ecclaw-verify\e95-audit`。详见 `docs/ecommerce-integration/ec-95-report.md`。
 - 
-- **入库回执（2026-12-29）**：__E95_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - feat(tools) `05b02e12ae489c61613fadc89ed601828dab58d3`（6 文件：`tools/lib/cdp-viewport-override.cjs` + `tools/cdp-viewport-override-selftest.cjs` + `tools/e35-data-pageshots.cjs` + `tools/e36-visual-audit.cjs` + `tools/e37-interaction-shots.cjs` + `tools/e36-visual-audit-selftest.cjs`）
+  - docs(verify) `914e06abcffcb476bcb0cccc3229b1edf37d8f20`（2 文件：`docs/ecommerce-integration/ec-95-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `b173a293b6e3207b00085aba904089d7fafd7490`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 4/5 未触发）；`handoff-ecclaw-ecommerce-e95-2026-12-29.md` 按家规**不入库**（gitignored）。
