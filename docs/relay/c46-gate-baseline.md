@@ -2699,8 +2699,8 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **诚实清单**：未跑 L0 受影响族单跑（零改动 ⇒ 无受影响族）· 未跑真站套件 · 未跑端到端视觉审计（本轮是回归轮，非几何轮）· 未出包 · 未起接力链 · 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59，E93 副作用仍未还原）；「phase196 抖动成因 = 注入未在跑批窗口内回填」为**基于单跑 + 原始日志的推断**（未改产品、未改断言、未加断言）。
 - 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-96-report.md`）
-  - docs(verify) @@H2@@（2 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/relay/l1-full-runs.json`）
-  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(verify) 062d35a7b1b87127e9e43354fe7563aedb914aa0（1 文件：`docs/ecommerce-integration/ec-96-report.md`）
+  - docs(verify) 72b7df466992f9e9b3ee26fe37b682f2ebc252f5（2 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/relay/l1-full-runs.json`）
+  - docs(ledger) dc7bf997e0be8b007624046a11bbedf22a091c8c（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e96-2026-12-29.md` 按家规**不入库**（gitignored）。
