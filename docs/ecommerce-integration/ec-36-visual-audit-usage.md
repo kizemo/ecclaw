@@ -1059,3 +1059,23 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) 84a5717443dfec109de3de2490fee558081953e9（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e97-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 五十九、覆盖档「工作区」口径修正（真实桌面工作区在覆盖生效前记录）（E98）
+
+> 日期：2026-12-29 · 批次：E98 顺延批次 · 性质：**工具代码轮**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-98-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百二十
+
+- **为什么有这一节**：E95 建立「只覆盖渲染视口」之后，连续三轮（E95/E96/E97）的报告都带着同一句口径提醒：**覆盖档下「工作区」一列 ≠ 真实桌面工作区** —— 因为 `Emulation.setDeviceMetricsOverride` **无法指定** `screen.avail*`，覆盖期间读到的永远是整屏值（本机 1463×915），而真实桌面工作区是 **1463×867**。本轮把这条遗留**修掉**：真实值在**覆盖生效前**采一次，写进报告。
+- **改动**：**工具代码轮**（`src/**` / `electron/**` / `resources/**` 全未动 ⇒ 无需 build）；改 `tools/lib/cdp-viewport-override.cjs`（新增内部 `measureScreen` + 覆盖前记录 `preOverrideScreen`，导出集合仍 9 项）· 改 `tools/e36-visual-audit.cjs`（新增 `resolveRealWorkArea` + 摘要/成因文案 + 报告字段 `viewportOverrideRealScreen` + md 说明条，导出数仍 63）· 改 `tools/cdp-viewport-override-selftest.cjs`（+T9 5 条）· 改 `tools/e36-visual-audit-selftest.cjs`（+e98 8 条）。
+- **怎么用（无新参数）**：用法与 E95 完全一致 —— `node tools/e36-visual-audit.cjs [--interaction] [--out <目录>] --target-png <宽x高>`。**不给 `--target-png` ⇒ 行为与从前逐字不变**（真实工作区只在本轮覆盖生效时才有；未覆盖时 `preOverrideScreen` 为空 ⇒ 报告口径与从前一致）。
+- **新口径**：报告的「工作区」一列现在**同时**给两个值 ——「**覆盖档读数**」（探针实际读到的，本机 1463×915）与「**真实桌面工作区**」（覆盖生效前记录，本机 1463×867）；「是否被工作区夹住」的判定**仍按覆盖档读数**（覆盖是显式设定视口，本就不存在被系统夹住）。
+- **开工判定**：探针 EXIT 0（JSON **3,311 B** · `76A381A617DA7FAE` · generated_at `2026-12-29T05:31:26.697Z`）：上次 L1 = E96 序 317（122 套 3968/2/4）· 已闭合 **316** · 自上次 L1 已过 已闭合 1（E97 序 318）+ 在飞 1（E98 序 319）= **2 / 5** · 条件① 未触发 · 条件② 未触发 · 判定 **NOT_TRIGGERED**；台账体检 阶段标题 **316** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 317 ⇒ confined。
+- **端到端实测**：`node tools/e36-visual-audit.cjs --interaction --out C:/Temp/ecclaw-verify/e98-audit --target-png 2520x1577` ⇒ **EXIT 0** · `ok=true` · `problems=[]` · `error=""` · 截图 **51 张全部 2520×1577**（逐张读 PNG IHDR 复核）· 视口 1440×901 · `outer 1454×874` 8 次探针全未变 · 几何自检 pngMatch true / consistent true / 未被工作区夹住 · 内嵌门禁三项 baselineMatch 全 true · **报告已同时给出「覆盖档读数 1463×915」与「真实桌面工作区 1463×867」**。
+- **验证**：视口覆盖库自测 **68 / 0**（+5 · 新基线已登记）· e36 自测 **993 / 0**（+8 · 新基线已登记）· e35 **102 / 0** · out **99 / 0** · gui **245 / 0** · ecommerce **1574 / 0 / WARN 3** · ps-decode **35 / 0** —— 其余**逐项恒等**。
+- **边界**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑 L1 全量（2/5）· 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；旧 `screen.aw/ah` 字段语义**未改**（仍是覆盖档读数）⇒ 不影响既有夹住判定与几何指纹。详见 `docs/ecommerce-integration/ec-98-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - feat(tools) @@H1@@（4 文件：`tools/lib/cdp-viewport-override.cjs` + `tools/e36-visual-audit.cjs` + `tools/cdp-viewport-override-selftest.cjs` + `tools/e36-visual-audit-selftest.cjs`）
+  - docs(verify) @@H2@@（2 文件：`docs/ecommerce-integration/ec-98-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e98-2026-12-29.md` 按家规**不入库**（gitignored）。
