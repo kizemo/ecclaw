@@ -52,6 +52,11 @@ const {
   pngDimensions,
   runInteractionShots
 } = require('./e37-interaction-shots.cjs')
+/* E102：目标 PNG 可达性预判（可达则给视口，不可达则 fail-fast 并给最近可达替代）。
+   判定口径复用 tools/lib/target-reachability.cjs（内部转调视口覆盖库的 planViewports），
+   DPR 来源复用 tools/reachable-grid.cjs 的 resolveDpr ⇒ 本文件不另立口径、导出数不变。 */
+const { judgeTargetReachability, formatReachability } = require('./lib/target-reachability.cjs')
+const { resolveDpr } = require('./reachable-grid.cjs')
 
 /** 收口门禁（基线值只用于「对照列」，不用于判失败 ⇒ 基线演进不会让工具变砖） */
 const GATES = [
@@ -2694,6 +2699,22 @@ function renderMarkdown(report) {
   L.push('- **被测物**：`' + (r.exe || '(共享库默认)') + '`')
   L.push('- **输出根目录**：`' + (r.outDir || '') + '`')
   L.push('- **错误**：`' + (r.error || '无') + '`')
+  /* E102：目标尺寸可达性预判（条件块 ⇒ 只在给了 --target-png 时出现，既有调用不受影响） */
+  if (r.reachability) {
+    const rc = r.reachability
+    L.push(
+      '- **目标尺寸可达性（E102）**：目标 PNG `' +
+      (rc.target ? (rc.target.w + '×' + rc.target.h) : '(非法)') + '` · DPR `' + rc.dpr +
+      '`（来源：' + (rc.dprSource || '-') + ' · ' + (rc.dprDetail || '-') + '）⇒ 可达 = ' + yesNo(rc.reachable)
+    )
+    if (rc.reachable && rc.viewport) {
+      L.push('  - 对应视口：`' + rc.viewport.w + '×' + rc.viewport.h + '`')
+    }
+    if (rc.reason) L.push('  - 原因：' + rc.reason)
+    if (rc.alternatives && rc.alternatives.length) {
+      L.push('  - 最近可达替代（PNG 像素）：' + rc.alternatives.map((a) => a.w + '×' + a.h).join(' · '))
+    }
+  }
   L.push('')
   L.push('## 一、收口门禁')
   L.push('')
@@ -3118,6 +3139,7 @@ async function runVisualAudit(opts) {
     targetPng,
     viewportOverride,
     viewportOverrideRealScreen: null,
+    reachability: null,
     finishedAt: '',
     exe: String(o.exePath || ''),
     outDir,
@@ -3143,6 +3165,44 @@ async function runVisualAudit(opts) {
     compareInteractionCleanVsRef: null,
     problems: [],
     error: ''
+  }
+
+  /* ---- E102：目标 PNG 可达性预判 ----
+     预判不可达 ⇒ fail-fast：直接判失败、跳过取证（不起实例）、给最近可达替代。
+     预判只是提前告知，最终落地仍以覆盖步实测 PNG 像素为准（fail-closed 不变）。 */
+  const dprInfo = resolveDpr({
+    args: o.dpr === undefined || o.dpr === null || o.dpr === true ? {} : { dpr: o.dpr },
+    env: process.env
+  })
+  if (targetPng) {
+    const verdict = judgeTargetReachability(targetPng, dprInfo.value, {})
+    report.reachability = {
+      target: verdict.target,
+      dpr: verdict.dpr,
+      dprSource: dprInfo.source,
+      dprDetail: dprInfo.detail,
+      reachable: verdict.reachable,
+      viewport: verdict.viewport,
+      png: verdict.png,
+      width: verdict.width,
+      height: verdict.height,
+      alternatives: verdict.alternatives,
+      reason: verdict.reason,
+      formatted: formatReachability(verdict)
+    }
+    if (!verdict.reachable && !o.forceUnreachableTarget) {
+      const alts = verdict.alternatives || []
+      const msg =
+        '目标尺寸不可达：' + verdict.reason +
+        (alts.length
+          ? '（最近可达替代：' + alts.map((a) => a.w + '×' + a.h).join(' · ') + '）'
+          : '（无最近可达替代）')
+      report.error = msg
+      report.problems.push(msg)
+      report.finishedAt = new Date().toISOString()
+      report.ok = false
+      return report
+    }
   }
 
   try {
@@ -3354,7 +3414,8 @@ function usage() {
     '                                 [--interaction-clean-ref <交互态干净参考目录>]',
     '                                 [--compare <参考图目录>] [--clean-ref <干净态参考目录>]',
     '                                 [--status-bar-mask] [--no-status-bar-mask] [--strict-baseline]',
-    '                                 [--target-png <宽x高>]',
+    '                                 [--target-png <宽x高>] [--dpr <数值>]',
+    '                                 [--force-unreachable-target]',
     '',
     '参数：',
     '  --exe <path>       被测安装件 exe 绝对路径（不给 ⇒ 共享库默认）',
@@ -3372,6 +3433,9 @@ function usage() {
     '  --strict-baseline  门禁计数与基线不一致即判失败（默认只记录不判失败）',
     '  --target-png <WxH> E95：把渲染视口覆盖到指定 PNG 像素格（如 2520x1558；零显示模式改动、零窗口外框改动、可逆）；',
     '                      覆盖未命中 ⇒ 该轮判失败（fail-closed），不给 ⇒ 行为与从前逐字不变',
+    '  --dpr <num>       E102：可达性预判用的 DPR（不给 ⇒ 环境变量 ECCLAW_DPR > 注册表 LogPixels > 兜底 1.75）；',
+    '                      只影响预判，覆盖步仍以页面实时 devicePixelRatio 为准并 fail-closed',
+    '  --force-unreachable-target  E102：目标 PNG 预判不可达时仍照常取证（跳过 fail-fast 拦截；覆盖步仍 fail-closed）',
     '',
     '口径（E42 几何降级提示）：对照两侧 PNG 像素尺寸集合不同时，该份对照记 geometryMismatch / downgraded，',
     '报告与 stdout 显式提示「sha256 diff 主要由窗口几何导致，不应当作内容回归」；只提示、不判失败、不改 ok。',
@@ -3489,6 +3553,11 @@ function usage() {
     '口径（E80 imgA / imgB 字符串形态列禁）：REGION_ENGINE_ARG_CHECKS 的 diffNoiseRegions imgA（第 1 参）/ imgB（第 2 参）forbiddenForms 增列 string（E71 时为保 21.17 既有断言零改动而不列禁，E80 起列禁）；',
     '字面量字符串记 badCalls reason=arg-1-string / arg-2-string（三元两分支均含禁用字面量时仍按 E72 口径记 arg-<N>-conditional）；E68 21.17「字符串内逗号不切分」、E71「字符串占位不列禁」、E72 / E73「imgB 三元字符串分支放行」四条既有断言已按新口径迁移（逗号不切分仍由「不误报 too-many-args」保证）；导出数仍 63；只做静态文本扫描、不改运行期行为。',
     '',
+    '口径（E102 目标尺寸可达性预判）：给了 --target-png 时，在**取证之前**先判定该 PNG 尺寸在当前 DPR 下是否可达（复用 tools/lib/cdp-viewport-override.cjs 的 planViewports，不另立口径）；',
+    '预判 DPR 取 --dpr > 环境变量 ECCLAW_DPR > 注册表 LogPixels > 兜底 1.75（复用 tools/reachable-grid.cjs 的 resolveDpr）；',
+    '不可达 ⇒ 该轮 fail-fast：直接判失败、跳过取证（不起实例）、给出「最近可达替代」（PNG 像素，按 |Δ| 升序、逐条回库复核）；--force-unreachable-target 可跳过预判拦截（覆盖步仍按页面实时 devicePixelRatio fail-closed）；',
+    '预判只作提前告知，最终落地仍以覆盖步实测 PNG 像素为准；只判该轮成败，不改既有取证与判据口径。',
+    '',
     '口径（E44 窗口几何探针）：每个取证分组的隔离实例启动后采集渲染侧几何（inner / outer / screen / avail /',
     'docClient / visualViewport / DPR），报告与 stdout 给出 geometryProbes / geometryCause：',
     'PNG 像素 = 视口 CSS × DPR，工作区高度不足时窗口被系统夹住 ⇒ PNG 尺寸随屏幕配置漂移；',
@@ -3508,10 +3577,24 @@ async function main() {
     console.log(usage())
     return
   }
+  /* E102：e36 的 parseArgs 只认 `--key value` 形态，这里额外兼容 `--key=value` 写法 */
+  let dprArg
+  if (args.dpr !== undefined && args.dpr !== true) {
+    dprArg = args.dpr
+  } else {
+    for (const k of Object.keys(args)) {
+      if (k.startsWith('dpr=')) {
+        dprArg = k.slice(4)
+        break
+      }
+    }
+  }
   const report = await runVisualAudit({
     exePath: args.exe || '',
     outDir: args.out,
     targetPng: args['target-png'] || '',
+    dpr: dprArg,
+    forceUnreachableTarget: Boolean(args['force-unreachable-target']),
     skipGates: Boolean(args['skip-gates']),
     skipClean: Boolean(args['skip-clean']),
     skipData: Boolean(args['skip-data']),
@@ -3623,6 +3706,17 @@ async function main() {
     geometrySwitchCount: report.geometryCause && Array.isArray(report.geometryCause.switches)
       ? report.geometryCause.switches.length
       : 0,
+    reachability: report.reachability
+      ? {
+          target: report.reachability.target,
+          dpr: report.reachability.dpr,
+          dprSource: report.reachability.dprSource,
+          reachable: report.reachability.reachable,
+          viewport: report.reachability.viewport,
+          alternatives: report.reachability.alternatives,
+          reason: report.reachability.reason
+        }
+      : null,
     problems: report.problems,
     error: report.error
   }, null, 2))
