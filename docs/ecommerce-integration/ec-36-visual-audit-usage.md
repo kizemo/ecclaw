@@ -1036,3 +1036,26 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) dc7bf997e0be8b007624046a11bbedf22a091c8c（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e96-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 五十八、几何家族两端实测覆盖（PNG 2520×1577 + 2520×1355）· 掩膜适配跨几何实证（E97）
+
+> 日期：2026-12-29 · 批次：E97 顺延批次 · 性质：**零代码改动验证轮**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-97-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十九
+
+- **为什么有这一节**：E95 建立「只覆盖渲染视口」这条路时**只实测了一格**（2520×1558），「覆盖任意家族内格」当时是**推断**。本轮把**家族两端各打一格** —— 上沿 **2520×1577**（E93/E94 点名判「按显示模式不可达」的那一格）与下沿 **2520×1355**（家族高度下边界）—— 把这条能力**从推断升级为已验证**。
+- **改动**：**零代码改动**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 ⇒ 无需 build）；仅新增报告 `ec-97-report.md` 与本节、c46 §一百一十九、README §5.310、task 第三百一十八阶段。
+- **新用法**（E95 已具备，本轮只换目标格）：`node tools/e36-visual-audit.cjs [--interaction] [--out <目录>] --target-png <宽x高>` —— 本轮两次：`--target-png 2520x1577` / `--target-png 2520x1355`。
+  - 口径不变：PNG 像素 = `ceil(视口 CSS × DPR)`；目标 PNG 在给定 DPR 下的**可达区间** `(T−1)/d < v ≤ T/d` ⇒ 整数视口候选；区间为空 ⇒ 如实报「不可达」，不硬凑；**落地以真实截图的 PNG IHDR 宽高为准**；`dontSetVisibleSize` 先 true 后 false 各试一遍；视口夹 320×240 ~ 6000×4000；**fail-closed**（未命中 ⇒ 审计 `ok:false`）。
+- **可达性速查（DPR 1.75）**：2520×1577 → 视口 **1440×901**（高 900.57<v≤901.14）· 2520×1355 → 视口 **1440×774**（高 773.71<v≤774.29）· 2520×1558（E95）→ 1440×890。
+- **开工判定**：探针 EXIT 0（JSON **3,195 B** · `E9EEBC3FDC31897C`）：上次 L1 = E96 序 317（122 套 3968/2/4）· 已闭合 **315** · 自上次 L1 已过 已闭合 **0** + 在飞 1 = **1 / 5** · 条件① 未触发 · 条件② 未触发 · 判定 **NOT_TRIGGERED**；台账体检 阶段标题 **315** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 317 ⇒ confined；`gaps` 4 段（E31→E77 45 · E77→E81 3 · E81→E86 4 · E86→E91 4 · E91→E96 4）。
+- **RUN A（2520×1577）**：EXIT 0（05:08:44.090Z → 05:14:33.832Z）· **ok=true · problems=[] · error=""** · 截图 **51 张全部 2520×1577**（逐张读 PNG IHDR 复核）· 视口 1440×901 · `outer 1454×874` 8 次探针全未变 · 几何自检 pngMatch true / consistent true / 未被工作区夹住 · 内嵌门禁三项 baselineMatch 全 true · 状态条锚定矩形 **y1550–1569**。
+- **RUN B（2520×1355）**：EXIT 0（05:14:48.317Z → 05:20:45.722Z）· **ok=true · problems=[] · error=""** · 截图 **51 张全部 2520×1355** · 视口 1440×774 · `outer 1454×874` 全程未变 · 内嵌门禁三项 baselineMatch 全 true · 状态条锚定矩形 **y1328–1347**。
+- **掩膜适配跨几何实证（E62）**：锚定矩形随几何自动重解析 —— 1357（参考）⇒ y1330–1349 · **1355 ⇒ y1328–1347** · 1518（E93）⇒ y1491–1510 · **1577 ⇒ y1550–1569**（均 × x259–526）；两轮无 escaped、无 fallback ⇒ 「只提示、不写 problems、不改 ok」语义**在新几何上保持不变**，掩膜通道**开箱可用、零代码零配置**。
+- **验证**：e36 **985 / 0** · e35 **102 / 0** · out **99 / 0** · gui **245 / 0** · ecommerce **1574 / 0 / WARN 3** · L1 探针 **110 / 0** · 登记工具 **56 / 0** · 差分器 **198 / 0** · 视口覆盖库自测 **63 / 0** —— **九项逐项恒等**；`l1-full-runs.json` 未变（仍 6 条）。
+- **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑 L1 全量（1/5）· 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）· 「家族内任意组合都能覆盖」**未穷举**（现 3 格实测）· RUN A 的 5 张同几何 diff **未逐张肉眼复核**。详见 `docs/ecommerce-integration/ec-97-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-97-report.md`）
+  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e97-2026-12-29.md` 按家规**不入库**（gitignored）。
