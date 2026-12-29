@@ -2636,4 +2636,4 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **验证**：e36 自测 985/0（实跑 · EXIT 0）；探针 EXIT 0；`axe-census` EXIT 0；未跑 GUI 套件 / L1 全量。
 - **台账**：报告 `docs/ecommerce-integration/ec-92-report.md` · 本节 · usage §五十三 · README §5.305 · task 第三百一十三阶段 · 交接卡 `handoff-ecclaw-ecommerce-e92-2026-12-29.md`（仓库根，gitignored）。
 - **边界**：未改历史台账；未选需授权候选 1/2；未跑 L0 受影响族（无受影响族）；未跑真站套件；未出包；未起接力链；运行期产物全落 `C:\Temp\ecclaw-verify\e92` 与 `C:\Temp\ecclaw-verify\axe-census-128.json`。
-- __E92_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) `b6126a2`（2 文件：`docs/ecommerce-integration/ec-92-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `7879ad8`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件：上述 5 文件）；`docs/relay/l1-full-runs.json` 本轮未变（未跑 L1）；`handoff-ecclaw-ecommerce-e92-2026-12-29.md` 按家规**不入库**。

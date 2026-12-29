@@ -5443,7 +5443,7 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **只读复核（本轮成文）**：① 台账体检——序号重复 2 组（序 93 行 2254/2273「第二轮 / 第一轮」· 序 3 行 3379/3460「必做 2 / 必做 1」）· 序回退 47 处（最大序 99）· 轮次标题 10 条（最大序 228）· 噪声最大序 228 < 基线 312 ⇒ `confined`（只记录，不改历史台账）；② L1 相邻间隔 4 段——E31→E77 **45**（唯一历史漏跑，E78 已勘误订正）· E77→E81 **3** · E81→E86 **4** · E86→E91 **4**（本轮新出现段，条件② 阈值 5 的必然结果）；③ E91 推断补证——E86 与 E91 两轮 summary 的 SKIP 行逐套件一致（`phase89-e2e.cjs` SKIP 1 · `phase95-e2e.cjs` SKIP 2 · `phase96-e2e.cjs` SKIP 2，合计 5）⇒ 既有豁免、非 E91 新增；④ 跨轮语料指纹 `axe-census` **EXIT 0**（14,396 B · `CDD345EF4DDA2455`，与 E82–E85 同值 ⇒ 语料未变）。
 - **验证**：e36 自测 **985 / 0**（实跑）；探针 EXIT 0；`axe-census` EXIT 0；未跑 GUI 套件 / L1 全量（未触发、无受影响族）。
 - **边界与标注**：零代码改动 ⇒ 无需 build；未动历史台账；未选需授权候选 1（家族内非参考几何 `adapted > 0` 端到端 · 需更高屏幕工作区）与候选 2（真站套件 `phase3s` / `phase3q` · 家规禁用）；未出包；未起接力链；**选题为用户未显式勾选**（按铁律 10 取推荐候选，已在 README / task.md / 交接卡三处标注）；台账数字全部盘上回读。
-- __E92_RECEIPT__
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) `b6126a2`（2 文件：`docs/ecommerce-integration/ec-92-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `7879ad8`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（5 文件：上述 5 文件）；`docs/relay/l1-full-runs.json` 本轮未变（未跑 L1）；`handoff-ecclaw-ecommerce-e92-2026-12-29.md` 按家规**不入库**。
 
 ## 6. 技能与文件库` 之前。
 
