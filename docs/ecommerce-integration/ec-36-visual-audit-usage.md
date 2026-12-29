@@ -1217,3 +1217,23 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) `64d8ceb04d30886f249371860db7e3a84e119575`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e104-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+
+## 六十六、批量打未实测的可达格：高度中段 + 1484 双宽度对 + 高度中上段（E105）
+
+> 日期：2026-12-29 · 批次：E105 顺延批次 · 性质：**零代码改动验证轮**（`src/**` / `electron/**` / `resources/**` / `tools/**` 全未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等 · 视口覆盖库导出数恒 9 · e36 导出数恒 63）· 报告：`ec-105-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百二十七
+
+- **为什么有这一节**：E104 已把家族内已测名单推到 13 格（未测 243），但余下 243 格仍全是「推断可达、未实测」。本轮沿用 E99/E100/E103/E104 的双口径取证路线，**再实跑 e36 端到端**打三格，补**高度中段**与**高度中上段**空白，并补齐 **1484 双宽度对**（第 4 对「同高度不同宽度」）。
+- **三格怎么选**：**高度中段 + 1484 双宽度对 + 高度中上段** —— RUN A `2520×1460`（高度中段 · 宽 2520 侧 · 视口 1440×834 · 834×1.75=1459.5 ⇒ ceil 1460）· RUN B `2522×1484`（1484 高度 · 另一宽度 · 视口 1441×848 · 848×1.75=1484 整 ⇒ 与 E104 已实测的 2520×1484 组成 1484 双宽度对）· RUN C `2520×1500`（高度中上段 · 宽 2520 侧 · 视口 1440×857 · 857×1.75=1499.75 ⇒ ceil 1500）。
+- **端到端实测（顺序执行 · 不与自测并发）**：`node tools/e36-visual-audit.cjs --target-png <WxH> --out C:/Temp/ecclaw-verify/e105/audit-<WxH>` 三轮全部 **EXIT 0** · `ok=true` · `error=""` · `problems=[]` · 截图各 **28 张全部命中目标尺寸**（干净态 14 + 有数据态 14）· DPR **1.75**（`registry` · `HKCU\Control Panel\Desktop\LogPixels=168 ⇒ 168/96`）· 可达性预判 `reachable=true` · `alternatives=[]` · 窗口外框 **`outer 1454×782`**（10 次读数全部 1454×782 ⇒ 本轮内未再改窗口；高度 782 与本轮宿主真实工作区 775 被夹有关，区别于 E104 的 1454×874）· 几何自检 `pngMatch=true` / `widthClamped=false` / `heightClamped=true` / `consistent=true` / `probeCount=4` / `groupCount=2` · 双口径照常输出（覆盖档 **1463×823** + 真实桌面工作区 **1463×775** · `workAreaOverridden=true`）· 内嵌门禁三项 out **99/0** · gui **245/0** · ecom **1574/0 WARN 3** · 掩膜 `adapted=12` / `fallback=[]`（几何落在已知家族内）· `knownNoiseRegionEscaped=false` · 同几何比对 `diffGeometrySame=14` / `diffContent=10` / `diffStatusBarNoise=2`（`page-chat.png` · `page-help.png`）· 产物 A **76,374 B** + **26,125 B** · B **76,349 B** + **26,125 B** · C **76,580 B** + **26,125 B**（JSON + MD）· 耗时 **190.5 s** / **188.3 s** / **188.6 s**。
+- **锚定矩形的交叉验证（E62 公式 `y = 1330 + (H − 1357)`、x 恒 259–526）**：2520×1460 ⇒ **y1433–1452 × x259–526** · 2522×1484 ⇒ **y1457–1476 × x259–526**（与 E104 的 2520×1484 **同高不同宽 ⇒ 矩形完全相同** ⇒ x 不随宽度漂移 · 第 4 对）· 2520×1500 ⇒ **y1473–1492 × x259–526** ⇒ 三格全部与公式一致。
+- **余额更新（实跑复核）**：订正后 16 格名单（`--measured=`，CLI 传入参数）⇒ `node tools/reachable-grid.cjs --measured="2520x1355,2520x1360,2520x1437,2520x1460,2520x1484,2520x1500,2520x1514,2520x1558,2520x1577,2522x1355,2522x1360,2522x1437,2522x1484,2522x1514,2522x1575,2522x1577" --json=C:/Temp/ecclaw-verify/e105/reachable-grid-e105-final.json` ⇒ **EXIT 0**（JSON **60,642 B** / sha16 `5833DE3E74E0B1CB` · `generatedAt 2026-12-29T14:28:28.324Z`）· 可达格总数 **256** · matched **16** · **remainingCount 240** · `unmatched []` · `invalid []` ⇒ 家族内已测 **13 → 16**，仍可达但未实测 **243 → 240**；`tools/reachable-grid.cjs` 零改动。
+- **验证**：十二项门禁实跑 —— e36 **993 / 0** · 视口覆盖库 **68 / 0** · e35 **102 / 0** · out **99 / 0** · gui **245 / 0** · ecommerce **1574 / 0 WARN 3** · ps-decode **35 / 0** · L1 探针 **110 / 0** · 登记工具 **56 / 0** · 差分器 **198 / 0** · 可达格清单 **48 / 0** · 新增可达性自测 **90 / 0**（另 `relay-capture-encoding-selftest.cjs` **237 / 0**，非十二项口径）；导出数 e36 **63** / 视口覆盖库 **9** / GUI 套件 **122** / 宿主 MCP 工具数 **27**（零代码改动 ⇒ 未变）。
+- **门禁基线（铁律 23）**：**零代码改动轮** ⇒ **无新增断言组** ⇒ **无基线变更登记**；十二项既有门禁逐项**恒等复核**。
+- **L1 全量**：**未跑**（条件② **4 / 5** 未触发 ⇒ 判定 NOT_TRIGGERED）；沿用 E101（序 322 · 122 套 · 3969/0/5）；`docs/relay/l1-full-runs.json` **本轮未变**。
+- **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑 L1 全量 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 本轮内未再改窗口 · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；本轮宿主机真实桌面工作区高度 **775**（E104 为 867）⇒ 窗口被工作区夹住（`heightClamped=true`）· 外框 **1454×782**（E104 为 1454×874）· PNG 尺寸仍逐张命中目标（`pngMatch=true`）；三格报告里的 `geometryMismatch=true` **只来自参考目录比对**（`e33-shots` 11 张 / `e35-shots` 14 张，盘上实测全部 2520×1577 ⇒ 几何不同 ⇒ 工具自带「几何不一致 ⇒ 不应当作内容回归」的降级提示），**不是内容回归**；锚定公式的验证范围仍限**已知家族**（宽 2520–2522 × 高 1355–1577），家族外仍退化为基础矩形（E63 旧行为）；**家族其余 240 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。详见 `docs/ecommerce-integration/ec-105-report.md`。
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
+  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-105-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `@@HASH_LEDGER@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e105-2026-12-29.md` 按家规**不入库**（gitignored）。
