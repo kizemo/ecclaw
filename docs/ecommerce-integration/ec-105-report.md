@@ -159,8 +159,8 @@
 
 ## 八、入库回执
 
-- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
-  - docs(verify) @@HASH_VERIFY@@（2 文件：`docs/ecommerce-integration/ec-105-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) @@HASH_LEDGER@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) 8feafc7（2 文件：`docs/ecommerce-integration/ec-105-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) 8a7e7b7（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e105-2026-12-29.md` 按家规**不入库**（gitignored）。
