@@ -1095,8 +1095,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **边界**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑 L1 全量（3/5）· 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · **未改窗口**（外框 1454×874 全程未变）· 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；家族内仍有大量未测格 ⇒ 「已验证 5 格」不是全家族穷举证明。详见 `docs/ecommerce-integration/ec-99-report.md`。
 - 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-99-report.md`）
-  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
-  - docs(ledger) 回填本回执（4 文件：上述 4 份带回执占位符的文件）
+  - docs(verify) f7c2a4f446cbe0e9bb2cbff5648cad065a185356（1 文件：`docs/ecommerce-integration/ec-99-report.md`）
+  - docs(verify) ead811ea0b1bba13fa61fd43b014be5470122f22（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) d85b0234b3fbb383413cc0f448e276707f9f6f70（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e99-2026-12-29.md` 按家规**不入库**（gitignored）。
