@@ -168,8 +168,8 @@ RUN A 在「有数据态 vs e35-shots」「干净态 vs e33-shots」两组上**�
 ## §十 入库回执
 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-97-report.md`）
-  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(verify) ca9b063847927c602b66a55188a753c6c24f341d（1 文件：`docs/ecommerce-integration/ec-97-report.md`）
+  - docs(verify) d338e55379671175c18ed47ed45da194a92b16f9（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) 84a5717443dfec109de3de2490fee558081953e9（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e97-2026-12-29.md` 按家规**不入库**（gitignored）。

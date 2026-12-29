@@ -6577,8 +6577,8 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **边界**：**显示模式仍未还原**（当前 2560×1600@60 / 原始 2560×1440@59）—— 本轮未做任何显示模式切换尝试（E93 已试尽的失败路径不再重试）；「覆盖任意家族内格」现有 **3 格实测**（2520×1558 / 2520×1577 / 2520×1355），**家族内其它组合未穷举**（例 2521×1518）⇒ 「已验证三格」而非全家族穷举证明；RUN A 的 5 张同几何 diff **未逐张肉眼复核**；未跑 L0 受影响族（无受影响族）· 未跑真站套件 · 未出包 · 未起接力链（`docs/relay.json` 不存在）；未改历史台账条目（只追加）· 未改 `AGENTS.md`（家规未改）；运行期产物全部落 `C:/Temp/ecclaw-verify/e97`、`C:/Temp/ecclaw-verify/e97-audit-1577`、`C:/Temp/ecclaw-verify/e97-audit-1355`。
 - 
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
-  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-97-report.md`）
-  - docs(verify) @@H2@@（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(verify) ca9b063847927c602b66a55188a753c6c24f341d（1 文件：`docs/ecommerce-integration/ec-97-report.md`）
+  - docs(verify) d338e55379671175c18ed47ed45da194a92b16f9（1 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) 84a5717443dfec109de3de2490fee558081953e9（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e97-2026-12-29.md` 按家规**不入库**（gitignored）。
