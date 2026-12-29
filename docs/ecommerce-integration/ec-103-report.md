@@ -157,8 +157,8 @@ E101/E100 的台账口径写「家族内已实测 **7** 格」＝ `2520×1355 ·
 
 ## 八、入库回执
 
-- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
-  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-103-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@HASH_LEDGER@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `807e679fed11e46886ad97412835cb10d2886a44`（2 文件：`docs/ecommerce-integration/ec-103-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `3a689586fff854fae65a83a41fdeaac198af76b9`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e103-2026-12-29.md` 按家规**不入库**（gitignored）。
