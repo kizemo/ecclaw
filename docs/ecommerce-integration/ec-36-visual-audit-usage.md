@@ -992,3 +992,23 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) `040b02e64ac99b65c127d397426d7eef6fe4676f`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（6 文件：上述 6 文件）
   - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 3/5 未触发）；`handoff-ecclaw-ecommerce-e94-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 五十六、渲染视口覆盖：几何家族内新格（PNG 2520×1558）· 零显示模式改动 / 零窗口外框改动 / 可逆（E95）
+
+> 日期：2026-12-29 · 批次：E95 顺延批次 · 性质：**工具代码轮**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-95-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十七
+
+- **为什么有这一节**：E90 覆盖家族内**参考**几何（2522×1357）、E93 覆盖家族内**非参考**几何（2522×1518），但家族（宽 2520–2522 × 高 1355–1577）内**仍有未测格**；E94 用只读枚举证明「按显示模式这条路**不可达**」，并给出「取消最大化 ⇒ PNG ≈ 2520×1514」的替代推演。本轮**先探针再落码**，结果推演被证伪（改窗口外框这条路在本仓走不通），改用**渲染视口覆盖**，并**实测落到新格 2520×1558**。
+- **改动**：**工具代码轮**（`src/**` / `electron/**` / `resources/**` 全未动 ⇒ 无需 build）；新增 `tools/lib/cdp-viewport-override.cjs`（独立库 · 9 个导出）· 新增 `tools/cdp-viewport-override-selftest.cjs` · 改 `tools/e35-data-pageshots.cjs` · `tools/e37-interaction-shots.cjs` · `tools/e36-visual-audit.cjs`（新增 `--target-png`）· `tools/e36-visual-audit-selftest.cjs`（只同步 E35 锁值）。
+- **新用法**：`node tools/e36-visual-audit.cjs [--interaction] [--out <目录>] --target-png <宽x高>` —— 例：`--target-png 2520x1558`。
+  - 口径：PNG 像素 = `ceil(视口 CSS × DPR)`；目标 PNG 在给定 DPR 下的**可达区间** `(T−1)/d < v ≤ T/d` ⇒ 整数视口候选；区间为空 ⇒ 如实报「不可达」，不硬凑。
+  - **落地与否以真实截图的 PNG IHDR 宽高为准**（不靠公式自证）；`dontSetVisibleSize` 先 true 后 false 各试一遍；视口夹 320×240 ~ 6000×4000。
+  - **fail-closed**：覆盖未命中目标 PNG ⇒ 该轮 `report.error` 非空 ⇒ 审计 `problems` 非空、`ok:false` ⇒ 不产出「假覆盖」结论。
+  - **不给 `--target-png` ⇒ 行为与从前逐字不变**（覆盖块由 `viewportOverride.targetPng` 把守）。
+- **已知副作用（必须随结论一起说清）**：覆盖只改**渲染视口**，**OS 窗口外框不动**（`outerWidth/outerHeight` 保持原值）⇒ 零窗口副作用；但覆盖期间 `screen.availWidth/availHeight` 会被 CDP 改成整屏高度（本机 867 → 915，因为 `avail*` 无法通过该接口指定）⇒ **覆盖档下报告里的「工作区」一列不等于真实桌面工作区**；`Emulation.clearDeviceMetricsOverride` 可完全复原。
+- **开工判定**：探针 EXIT 0（JSON **3,367 B** · `87663B82DD232340`）：上次 L1 E91 序 312（122 套 3969/0/5）· 已闭合 **313**（末阶段序 315）· 自上次 L1 已过 已闭合 3 + 在飞 1 = **4 / 5** · 条件① 未触发（三文件 changed [] · git_status ok）· 条件② 未触发（count 4 < 5）⇒ **NOT_TRIGGERED**；台账体检 阶段标题 **313** 条 · 序号重复 **2** 组 · 序回退 **47** 处 · 轮次标题 **10** 条 · 噪声最大序 **228** < 基线 312 ⇒ confined；`gaps` 4 段（E31→E77 45 · E77→E81 3 · E81→E86 4 · E86→E91 4）。
+- **探针铁证**：探针 #1（页面级 CDP）⇒ `Browser.getWindowForTarget` **未实现**（`-32601`）；探针 #2（浏览器级会话 · Chrome/156.0.8078.75 · Electron/45.2.1）⇒ **同样未实现** ⇒ **不改产品代码就无法真改 OS 窗口外框**；而 `Emulation.setDeviceMetricsOverride(1440×890 @ DPR 1.75)` 成功 ⇒ `inner 1440×890` · `outer 1454×874` **未变** · **实测 PNG 2520×1558**，`clear` 后复原 PNG **2522×1518** ⇒ 可逆。
+- **端到端实测**：`node tools/e36-visual-audit.cjs --interaction --out C:/Temp/ecclaw-verify/e95-audit --target-png 2520x1558` ⇒ **EXIT 0 · ok=true · problems [] · error ""**（03:23:50.599Z → 03:29:47.126Z）· 内嵌门禁三项 `baselineMatch` 全 true（out 99/0 · gui 245/0 · ecom 1574/0）· 截图 **51 张**（干净 14 · 有数据 14 · 交互干净 8 · 交互有数据 15）**全部 2520×1558** ⇒ 家族内**新格** · 四个取证状态覆盖全部 `ok/exact`（视口 1440×890 · DPR 1.75 · `attempts=1` · `dontSetVisibleSize=true`）· `outer 1454×874` 在 8 次探针中**全部未变** · 几何自检 pngMatch true / widthClamped false / heightClamped false / consistent true / changedGroups [] / switches [] · 掩膜 adapted **20**（KN 5 + SB 15）/ fallback **0** / escaped **0** · geometryMismatches 4（四个参考目录对照在旧几何 ⇒ downgraded ⇒ 掩膜不参与）。
+- **验证**：新增自测 **63 / 0**（EXIT 0）· e36 自测 **985 / 0**（EXIT 0，断言数恒等）· e35 自测 **102 / 0** · ps-decode 自测 **35 / 0** · 探针 EXIT 0 · axe-census EXIT 0（JSON 14,396 B · `CDD345EF4DDA2455`）；未跑 GUI 套件 / L1 全量（未触发、无受影响族）。
+- **边界**：**显示模式仍未还原**（当前 2560×1600@60 / 原始 2560×1440@59）—— 本轮全程只读显示模式、未做任何切换尝试（E93 已试尽的失败路径不再重试）；「覆盖期间工作区一列 ≠ 真实桌面工作区」为已知副作用；「覆盖任意家族内格」只实测过 2520×1558 一格；未改 `AGENTS.md`（家规未改）· 未选真站套件 · 未出包 · 未起接力链；运行期产物全落 `C:\Temp\ecclaw-verify\e95` 与 `C:\Temp\ecclaw-verify\e95-audit`。详见 `docs/ecommerce-integration/ec-95-report.md`。
+- 
+- **入库回执（2026-12-29）**：__E95_RECEIPT__
