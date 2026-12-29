@@ -9122,8 +9122,8 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **验证与门禁基线**：十二项门禁实跑 —— e36 **993/0** · 视口覆盖库 **68/0** · e35 **102/0** · out **99/0** · gui **245/0** · ecommerce **1574/0 WARN 3** · ps-decode **35/0** · L1 探针 **110/0** · 登记工具 **56/0** · 差分器 **198/0** · 可达格清单 **48/0** · 新增可达性自测 **90/0**（另 capture-encoding **237/0**）⇒ **零代码改动轮 ⇒ 无新增断言组 ⇒ 无基线变更登记**；导出数 e36 **63** / 视口覆盖库 **9** / GUI 套件 **122** / 宿主 MCP 工具数 **27**（零代码改动 ⇒ 未变）。
 - **产物**：新增 `docs/ecommerce-integration/ec-104-report.md` · 改 `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §六十五 · 改 `docs/relay/c46-gate-baseline.md` §一百二十六 · 改 `README.md` §5.317 + 索引行改截至 §5.317 · 改 `task.md` 第三百二十五阶段 · 新增 `handoff-ecclaw-ecommerce-e104-2026-12-29.md`（仓库根，gitignored 不入库）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑 L1 全量（条件② 3/5 未触发）· 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 未改窗口 · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）；三格报告里的 `geometryMismatch=true` **只来自参考目录比对**（`e33-shots` / `e35-shots` 盘上实测全部 2520×1577 ⇒ 几何不同 ⇒ 工具自带「几何不一致 ⇒ 不应当作内容回归」的降级提示）⇒ **非内容回归**；锚定公式验证范围仍限**已知家族**（宽 2520–2522 × 高 1355–1577）；**家族其余 243 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。
-- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
-  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-104-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@HASH_LEDGER@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `22e78e6eddc882c0a17ddb8b1d78d47153eaa657`（2 文件：`docs/ecommerce-integration/ec-104-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `64d8ceb04d30886f249371860db7e3a84e119575`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e104-2026-12-29.md` 按家规**不入库**（gitignored）。
