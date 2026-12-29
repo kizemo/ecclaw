@@ -947,3 +947,15 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **与 E86 差分**：`regress-diff` EXIT 0（JSON 56,316 B · `CE614C02E0F30E27`）：套件 122 = 122 · PASS 3969 = 3969 · FAIL 0 = 0 · 新增套件 0 · **新增红点 0**（必须单跑 0）· 消失套件 0 · 红点自愈 0 · 同名同数噪声 0 · 计数变化 0 套 · `logSummaryMismatch []` · `logSources` 122 · 文本结论「扣除「新增红点」后 PASS=3969 FAIL=0」。
 - **边界**：未跑 L0 受影响族单跑（零代码改动、无受影响族）；未跑真站套件；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-91-report.md`。
 - **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：docs(verify) `af50235`（2 文件：`docs/ecommerce-integration/ec-91-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）· docs(ledger) `02b0d3b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）· docs(ledger) 回填本回执（6 文件：上述 5 文件 + L1 跑批器自动登记的 `docs/relay/l1-full-runs.json` E91 条目）；`handoff-ecclaw-ecommerce-e91-2026-12-29.md` 按家规**不入库**。
+
+## 五十三、探针 NOT_TRIGGERED（1/5）下的零代码只读复核轮：台账体检 · L1 间隔审计 4 段 · E91 推断补证（E92）
+
+> 日期：2026-12-29 · 批次：E92 顺延批次 · 性质：**零代码改动验证轮**（零产品代码改动 · 零工具代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-92-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十四
+
+- **为什么有这一节**：E91（序 312）跑完上次 L1 全量后计数器重置，E92 在飞为第 1 个阶段 ⇒ 探针 NOT_TRIGGERED；E91 卡 §三 仅剩两项需授权候选，备用候选 3 为零风险文档/验证小步 ⇒ 本轮把探针侧只读审计正式成文并补证 E91 推断，不改代码、不改历史台账。
+- **改动**：**零代码改动**（`tools/**` / `src/**` / `electron/**` / `resources/**` 全未动）⇒ 无需 build；`docs/relay/l1-full-runs.json` 未变（未跑 L1，无自动登记）。
+- **开工判定**：探针 EXIT 0（JSON **3,027 B** · `2922B2D20622AD6C` · generated_at `2026-12-29T01:03:57.001Z`）：上次 L1 E91 序 312（122 套 3969/0/5）· 已闭合 310（末阶段序 312）· 自上次 L1 已过 已闭合 0 + 在飞 1 = **1 / 5** · 条件① 未触发（三文件 changed [] · git_status ok）· 条件② 未触发（count 1 < 5）⇒ **NOT_TRIGGERED**（按 L0 受影响族即可；零代码改动 ⇒ 无受影响族）；台账体检 阶段标题 310 条 · 序号重复 2 组 · 轮次标题 10 条 · 序回退 47 处 · 噪声最大序 228 < 基线 312 ⇒ confined。
+- **只读复核**：① 台账体检——序号重复 2 组（序 93 行 2254/2273「第二轮 / 第一轮」· 序 3 行 3379/3460「必做 2 / 必做 1」）· 序回退 47 处（最大序 99）· 轮次标题 10 条（最大序 228）· 噪声最大序 228 < 基线 312 ⇒ `confined`（只记录，不改历史台账）；② L1 相邻间隔 4 段——E31→E77 **45**（ord 252→298 · 唯一历史漏跑，E78 已勘误订正）· E77→E81 **3**（298→302）· E81→E86 **4**（302→307）· E86→E91 **4**（307→312 · 本轮新出现段，条件② 阈值 5 的必然结果）；③ E91 推断补证——E86 与 E91 两轮 summary 的 SKIP 行逐套件一致（`phase89-e2e.cjs` PASS=19 FAIL=0 SKIP=1 · `phase95-e2e.cjs` PASS=561 FAIL=0 SKIP=2 · `phase96-e2e.cjs` PASS=59 FAIL=0 SKIP=2，合计 5）⇒ SKIP 5 为既有豁免、非 E91 新增；④ 跨轮语料指纹 `axe-census` **EXIT 0**（14,396 B · `CDD345EF4DDA2455`，与 E82–E85 同值 ⇒ 语料未变）。
+- **验证**：e36 自测 **985 / 0**（实跑 · EXIT 0）；探针 EXIT 0；`axe-census` EXIT 0；未跑 GUI 套件 / L1 全量（未触发、无受影响族）。
+- **边界**：未动历史台账（只记录不重排）；未选需授权候选 1（家族内非参考几何 `adapted > 0` 端到端 · 需更高屏幕工作区）与候选 2（真站套件 `phase3s` / `phase3q` · 家规禁用）；未出包；未起接力链；**用户未显式勾选选题**（铁律 10 三处标注）。详见 `docs/ecommerce-integration/ec-92-report.md`。
+- __E92_RECEIPT__
