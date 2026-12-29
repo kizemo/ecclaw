@@ -22,10 +22,11 @@ const audit = require('./e36-visual-audit.cjs')
 
 /* ---- E35 三文件锁值（§五十七登记；E41 按铁律 23 补 2 项夹具后同步更新前两项，变更来源见 c46 §六十三；
        E44 按铁律 23 补只读 geometryProbe 字段后同步更新 e35-data-pageshots.cjs，变更来源见 c46 §六十六；
-       E45 按铁律 23 补组内双探针（before/after）后再次同步更新 e35-data-pageshots.cjs，变更来源见 c46 §六十七） ---- */
+       E45 按铁律 23 补组内双探针（before/after）后再次同步更新 e35-data-pageshots.cjs，变更来源见 c46 §六十七；
+       E95 按铁律 23 接入可选渲染视口覆盖（新增 tools/lib/cdp-viewport-override.cjs）后同步更新 e35-data-pageshots.cjs，变更来源见 c46 §一百一十七） ---- */
 const E35_LOCKED = [
   ['tools/e35-data-fixture.cjs', 'EA172A722AD137C9B098631055BFE3AEA6AE7C0F50EAFDA37B8314593F8464EC'],
-  ['tools/e35-data-pageshots.cjs', 'AF3DAB3C9D4D140A5B2308BD09A082106693881A34C521E9240F4888D23F1D72'],
+  ['tools/e35-data-pageshots.cjs', '1DC98744A7555510BF129032EA11668F346712A2958160235E5A70EBD76B5376'],
   ['tools/e35-data-selftest.cjs', '5CB15836ABCA48EF55353C6492E762CBC920C0CD0EA113DADC622CCD6E06300F']
 ]
 

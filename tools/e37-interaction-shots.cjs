@@ -556,6 +556,25 @@ async function runInteractionShots(opts) {
     }
     await sleep(2000)
 
+    /* E95：可选的**渲染视口覆盖**（零显示模式改动 / 零 OS 窗口外框改动 / 可逆）
+       —— 目的：让本轮交互态截图落到指定 PNG 像素格（几何家族内的未测格）。
+       不传 viewportOverride ⇒ 行为与从前逐字不变。覆盖是否落地以**真实截图的 PNG 像素**为准。 */
+    let clearViewport = null
+    if (o.viewportOverride && o.viewportOverride.targetPng) {
+      const { applyViewportOverride, clearViewportOverride } = require('./lib/cdp-viewport-override.cjs')
+      const vo = await applyViewportOverride({
+        c,
+        targetPng: o.viewportOverride.targetPng
+      })
+      report.viewportOverride = vo
+      if (!vo.exact) {
+        report.error = '视口覆盖未命中目标 PNG：' + (vo.error || JSON.stringify(vo))
+        return report
+      }
+      clearViewport = () => clearViewportOverride(c)
+      await sleep(1500)
+    }
+
     /* E44：窗口几何探针（渲染侧 window / screen / document / visualViewport / devicePixelRatio）
        —— 只记录几何事实（E36 据此推「PNG 尺寸 = 视口 CSS × DPR」，工作区夹窗口 ⇒ 尺寸漂移），不参与判据
        E45：同一分组在「首张前」与「末张后」各采一次 ⇒ 组内几何变化（屏幕/工作区中途切换）可见 */
@@ -696,6 +715,11 @@ async function runInteractionShots(opts) {
       } catch {
         /* 解析失败：忽略本次探针 */
       }
+    }
+    /* E95：末张后清除视口覆盖（复原宿主真实视口；取证期内的覆盖态已由 before/after 探针记录） */
+    if (clearViewport) {
+      const cleared = await clearViewport()
+      report.viewportOverrideCleared = cleared
     }
   } catch (e) {
     report.error = '交互态阶段失败：' + String((e && e.stack) || e)

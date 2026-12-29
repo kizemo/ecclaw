@@ -2959,7 +2959,8 @@ async function captureCleanState(o) {
       desktopName: o.desktop,
       exePath: o.exePath || '',
       skipFixture: true,
-      skipPrime: true
+      skipPrime: true,
+      viewportOverride: o.viewportOverride || null
     })
   } finally {
     if (report && report.instancePid) stopSandboxInstance(report.instancePid)
@@ -2987,7 +2988,8 @@ async function captureDataState(o) {
     userDataDir: path.resolve(o.userDataDir),
     downloadsDir: path.resolve(o.downloadsDir),
     desktopName: o.desktop,
-    exePath: o.exePath || ''
+    exePath: o.exePath || '',
+    viewportOverride: o.viewportOverride || null
   })
   if (report.instancePid) stopSandboxInstance(report.instancePid)
   report.state = 'data'
@@ -3013,7 +3015,8 @@ async function captureInteractionState(o) {
     downloadsDir: path.resolve(o.downloadsDir),
     desktopName: o.desktop,
     exePath: o.exePath || '',
-    withData: Boolean(o.withData)
+    withData: Boolean(o.withData),
+    viewportOverride: o.viewportOverride || null
   })
   report.staleShotsRemoved = stale
   return report
@@ -3029,6 +3032,10 @@ async function runVisualAudit(opts) {
   const o = opts || {}
   /* E58：状态条矩形掩膜默认开启（库层同样默认开；显式传 false 才关） */
   const maskOn = o.statusBarMask === undefined ? true : Boolean(o.statusBarMask)
+  /* E95：可选的渲染视口覆盖（目标 PNG 像素格，如 2520x1558）。
+     不给 ⇒ 逐页 / 交互态取证行为与从前逐字不变。 */
+  const targetPng = o.targetPng ? String(o.targetPng) : ''
+  const viewportOverride = targetPng ? { targetPng } : null
   const startedAt = new Date().toISOString()
   const outDir = path.resolve(String(o.outDir || path.join(TMP, 'e36-audit')))
   fs.mkdirSync(outDir, { recursive: true })
@@ -3036,6 +3043,8 @@ async function runVisualAudit(opts) {
   const report = {
     ok: false,
     startedAt,
+    targetPng,
+    viewportOverride,
     finishedAt: '',
     exe: String(o.exePath || ''),
     outDir,
@@ -3087,7 +3096,8 @@ async function runVisualAudit(opts) {
         desktop: L.desktop,
         port: L.port,
         primePort: L.primePort,
-        exePath: o.exePath
+        exePath: o.exePath,
+        viewportOverride
       })
       const jc = judgeShots(report.clean.shots, {
         required: MAIN_KEYS,
@@ -3112,7 +3122,8 @@ async function runVisualAudit(opts) {
         desktop: L.desktop,
         port: L.port,
         primePort: L.primePort,
-        exePath: o.exePath
+        exePath: o.exePath,
+        viewportOverride
       })
       const jd = judgeShots(report.data.shots, {
         required: MAIN_KEYS,
@@ -3140,7 +3151,8 @@ async function runVisualAudit(opts) {
         port: LC.port,
         primePort: LC.primePort,
         exePath: o.exePath,
-        withData: false
+        withData: false,
+        viewportOverride
       })
       const jc = judgeInteractionShots(rc.shots, {
         required: INTERACTION_REQUIRED_CLEAN,
@@ -3163,7 +3175,8 @@ async function runVisualAudit(opts) {
         port: LD.port,
         primePort: LD.primePort,
         exePath: o.exePath,
-        withData: true
+        withData: true,
+        viewportOverride
       })
       const jd = judgeInteractionShots(rd.shots, {
         required: INTERACTION_REQUIRED_DATA,
@@ -3266,6 +3279,7 @@ function usage() {
     '                                 [--interaction-clean-ref <交互态干净参考目录>]',
     '                                 [--compare <参考图目录>] [--clean-ref <干净态参考目录>]',
     '                                 [--status-bar-mask] [--no-status-bar-mask] [--strict-baseline]',
+    '                                 [--target-png <宽x高>]',
     '',
     '参数：',
     '  --exe <path>       被测安装件 exe 绝对路径（不给 ⇒ 共享库默认）',
@@ -3281,6 +3295,8 @@ function usage() {
     '  --status-bar-mask  E57 兼容写法（E58 起状态条矩形掩膜默认开启，本开关可省略）',
     '  --no-status-bar-mask  关闭状态条矩形掩膜（差异像素全留 diffContent，回到 E57 引入时的旧行为；不影响 E60 白名单区域掩膜，后者始终开启）',
     '  --strict-baseline  门禁计数与基线不一致即判失败（默认只记录不判失败）',
+    '  --target-png <WxH> E95：把渲染视口覆盖到指定 PNG 像素格（如 2520x1558；零显示模式改动、零窗口外框改动、可逆）；',
+    '                      覆盖未命中 ⇒ 该轮判失败（fail-closed），不给 ⇒ 行为与从前逐字不变',
     '',
     '口径（E42 几何降级提示）：对照两侧 PNG 像素尺寸集合不同时，该份对照记 geometryMismatch / downgraded，',
     '报告与 stdout 显式提示「sha256 diff 主要由窗口几何导致，不应当作内容回归」；只提示、不判失败、不改 ok。',
@@ -3420,6 +3436,7 @@ async function main() {
   const report = await runVisualAudit({
     exePath: args.exe || '',
     outDir: args.out,
+    targetPng: args['target-png'] || '',
     skipGates: Boolean(args['skip-gates']),
     skipClean: Boolean(args['skip-clean']),
     skipData: Boolean(args['skip-data']),
