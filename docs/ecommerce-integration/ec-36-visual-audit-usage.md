@@ -1017,3 +1017,22 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
   - docs(ledger) `b173a293b6e3207b00085aba904089d7fafd7490`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 4/5 未触发）；`handoff-ecclaw-ecommerce-e95-2026-12-29.md` 按家规**不入库**（gitignored）。
+
+## 五十七、L1 全量回归轮：差分四栏成文 + 跑批期抖动单跑复核（E96）
+
+> 日期：2026-12-29 · 批次：E96 顺延批次 · 性质：**零代码改动回归轮**（零产品代码改动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等）· 报告：`ec-96-report.md` · 登记：`docs/relay/c46-gate-baseline.md` §一百一十八
+
+- **为什么有这一节**：E92–E95 连续四个阶段未跑 L1 全量，本轮（E96）条件② 累计到 **5 / 5** ⇒ **必须**跑 122 套全量。本节记的是**回归轮怎么判**：跑批 → 逐套差分 → 四栏成文 → 红点单跑复核 → 结论落到台账。E95 新增的 `--target-png`（渲染视口覆盖）本轮**未使用**，属几何轮能力，与本轮无关。
+- **触发判定**：探针 EXIT 0（JSON **3,474 B** · `3A4CD817AAB4DCFB` · generated_at `2026-12-29T04:17:11.527Z`）：上次 L1 = E91 序 312（122 套 3969/0/5）· 已闭合 314 · 自上次 L1 已过 已闭合 4（E92 序 313 / E93 序 314 / E94 序 315 / E95 序 316）+ 在飞 1（E96 序 317）= **5 / 5** · 条件① 未触发（三文件 changed [] · git_status ok）· 条件② **已触发** · 判定 **TRIGGERED**。
+- **跑批**：`node tools/run-gui-suites.cjs --l1-stage=E96 --stage-ordinal=317`（后台 · `ECCLAW_SANDBOX=1`）· 目录 `C:/Temp/ecclaw-verify/runs/2026-12-29T04-18-24-818Z-54180/`（04:18:24.818Z → 04:53:17.389Z · 约 34 分 53 秒）· **ALL: 3968 PASS / 2 FAIL / 4 SKIP（1 个套件有红）** · ZERO 0 / 缺段 0 / 豁免 0 / SKIP_HEAVY 0 · summary 5,343 B / 126 行 / sha16 `8A743F3F6169379E` · scope 6,559 B / 255 行 / sha16 `048741A4770BB348`（selected 122 = ran 122 · targeted false ⇒ 全量）· SKIP 明细 phase89 1 · phase95 2 · phase96 1 · 跑批器自动登记 E96（序 317 · 122 套 · 3968/2/4）⇒ `l1-full-runs.json` 现 6 条。
+- **差分**：`node tools/regress-diff.cjs <E91>/gui-summary.txt <E96>/gui-summary.txt --logs=<E96 目录> --prev-logs=<E91 目录> --json=…` ⇒ EXIT 0（JSON 56,798 B / 1,892 行 / sha16 `7F0CFA65C2EF9A8E`）：**新增 1**（phase196 · 归属档 ②′ 同名数不同）· **消失 0** · **计数变化 1 套**（phase96 PASS 59→60 / SKIP 2→1，读原始日志确认 = 条件断言转实际执行并 PASS ⇒ 非回归）· **红点归属 ②′ ⇒ 必须单跑复核**。
+- **单跑复核**：`node tools/run-gui-suites.cjs phase196` ⇒ **57 / 0 / 0 全绿** ⇒ **跑批期抖动**（不是产品回归）。判据：① 单跑同流程全绿 ② 批量里同流程前后步骤全 PASS ③ 两条红读的都是 `ecvk-kb-inject-result` 的「尚未注入」占位。本轮**未改产品、未改断言**。
+- **验证**：e36 **985 / 0** · e35 **102 / 0** · out **99 / 0** · gui **245 / 0** · ecommerce **1574 / 0 / WARN 3** · L1 探针 **110 / 0** · 登记工具 **56 / 0** · 差分器 **198 / 0** —— **八项逐项恒等**（L1 探针自测在跑批后一度 exit=1：登记表已有 E96 序 317 而 task.md 未落本阶段 ⇒ 补台账后复跑转绿）。
+- **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件 · 未跑端到端视觉审计 · 未出包 · 未起接力链 · 未改 `AGENTS.md` · 未改显示模式（仍是 2560×1600@60 / 原始 2560×1440@59）。详见 `docs/ecommerce-integration/ec-96-report.md`。
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；4 个 commit（**不 amend**）：
+  - docs(verify) @@H1@@（1 文件：`docs/ecommerce-integration/ec-96-report.md`）
+  - docs(verify) @@H2@@（2 文件：`docs/ecommerce-integration/ec-36-visual-audit-usage.md` + `docs/relay/l1-full-runs.json`）
+  - docs(ledger) @@H3@@（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e96-2026-12-29.md` 按家规**不入库**（gitignored）。
