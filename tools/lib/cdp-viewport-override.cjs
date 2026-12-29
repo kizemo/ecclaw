@@ -16,7 +16,9 @@
  * 已知副作用（必须随结论一起说清）：
  *   - 覆盖只改**渲染视口**，OS 窗口外框不动（`outerWidth/outerHeight` 保持原值）⇒ 零窗口副作用；
  *   - 覆盖期间 `screen.availWidth/availHeight` 会被 CDP 改成整屏高度（本机 867 → 915），
- *     因为 `avail*` 无法通过该接口指定 ⇒ 覆盖档下报告里的「工作区」一列**不等于真实桌面工作区**；
+ *     因为 `avail*` 无法通过该接口指定 ⇒ 覆盖档下探针读到的「工作区」**不等于真实桌面工作区**；
+ *     **E98 起已在覆盖生效前记录真实桌面工作区**（`applyViewportOverride` 返回的
+ *     `preOverrideScreen`）⇒ 报告可同时给出「覆盖档读数」与「真实桌面工作区」两个值；
  *   - `Emulation.clearDeviceMetricsOverride` 可完全复原（实测复原到 2522×1518）。
  *
  * 口径：
@@ -154,6 +156,46 @@ async function measureViewport(c) {
 }
 
 /**
+ * 量一次屏幕信息（渲染侧）：`screen.width/height` + `availWidth/availHeight/availLeft/availTop`。
+ *
+ * E98：覆盖生效后 `avail*` 会被 CDP 改成整屏值（`avail*` 无法通过
+ * `Emulation.setDeviceMetricsOverride` 指定）⇒ 必须在**覆盖生效前**读一次，
+ * 作为「真实桌面工作区」的取值。本函数**不外露**（库导出集合恒 9 项），
+ * 只经 `applyViewportOverride` 的返回值 `preOverrideScreen` 对外。
+ *
+ * @param {{evaluate:Function}} c CDP client
+ * @returns {Promise<{w:number,h:number,aw:number,ah:number,al:number,at:number}>}
+ */
+async function measureScreen(c) {
+  let raw = null
+  try {
+    raw = await c.evaluate(
+      '(() => { const s = window.screen || {}; return { w: Number(s.width) || 0, h: Number(s.height) || 0, aw: Number(s.availWidth) || 0, ah: Number(s.availHeight) || 0, al: Number(s.availLeft) || 0, at: Number(s.availTop) || 0 }; })()',
+      20000
+    )
+  } catch {
+    raw = null
+  }
+  let v = raw
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      v = null
+    }
+  }
+  if (!v || typeof v !== 'object') return { w: 0, h: 0, aw: 0, ah: 0, al: 0, at: 0 }
+  return {
+    w: Number(v.w) || 0,
+    h: Number(v.h) || 0,
+    aw: Number(v.aw) || 0,
+    ah: Number(v.ah) || 0,
+    al: Number(v.al) || 0,
+    at: Number(v.at) || 0
+  }
+}
+
+/**
  * 应用视口覆盖并**用真实截图**校验落地尺寸。
  *
  * @param {object} opts
@@ -180,6 +222,7 @@ async function applyViewportOverride(opts) {
     attempts: [],
     candidates: [],
     dontSetVisibleSize: null,
+    preOverrideScreen: null,
     error: ''
   }
   if (!c || typeof c.send !== 'function') {
@@ -194,6 +237,8 @@ async function applyViewportOverride(opts) {
   const before = await measureViewport(c)
   result.dpr = before.dpr || 0
   result.measuredViewport = before
+  /* E98：覆盖生效前先读一次真实屏幕/工作区（覆盖后 `avail*` 会被 CDP 改成整屏值） */
+  result.preOverrideScreen = await measureScreen(c)
   if (!result.dpr) {
     result.error = '读不到 devicePixelRatio'
     return result

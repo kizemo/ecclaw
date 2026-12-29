@@ -13,6 +13,7 @@
  *   T6 假 CDP 客户端：命中 ⇒ exact=true；不命中 ⇒ **fail-closed**（error 非空）
  *   T7 清除覆盖（clearViewportOverride：成功 / 报错 / 抛错 / 缺 client 四条路径）
  *   T8 接线契约（e35 / e37 / e36 三处源码里必须存在 fail-closed 与 --target-png 口径）
+ *   T9 覆盖生效前记录真实桌面工作区（E98：preOverrideScreen）
  *
  * 用法：node tools/cdp-viewport-override-selftest.cjs
  * 退出码：0 = 全过；1 = 有失败项。
@@ -237,6 +238,48 @@ async function main() {
       .sort()
       .join(',')
   )
+
+  /* ================= T9 覆盖前记录真实桌面工作区（E98） ================= */
+  function fakeScreenClient(opts) {
+    const o = opts || {}
+    const calls = []
+    let overridden = false
+    return {
+      calls,
+      async evaluate(expr) {
+        const s = String(expr || '')
+        if (s.indexOf('window.screen') >= 0) {
+          return JSON.stringify({
+            w: o.screenW || 1463,
+            h: o.screenH || 915,
+            aw: overridden ? (o.screenW || 1463) : (o.realAw || 1463),
+            ah: overridden ? (o.screenH || 915) : (o.realAh || 867),
+            al: 0,
+            at: 0
+          })
+        }
+        return JSON.stringify({ w: o.innerW || 1441, h: o.innerH || 867, dpr: o.dpr || 1.75, vvW: 0, vvH: 0 })
+      },
+      async send(method, params) {
+        calls.push({ method, params })
+        if (method === 'Emulation.setDeviceMetricsOverride') {
+          overridden = true
+          return { result: {} }
+        }
+        if (method === 'Page.captureScreenshot') {
+          return { result: { data: fakePng(o.pngW || 2520, o.pngH || 1558).toString('base64') } }
+        }
+        return { result: {} }
+      }
+    }
+  }
+  const cs9 = fakeScreenClient({})
+  const rs9 = await applyViewportOverride({ c: cs9, targetPng: '2520x1558', settleMs: 1, maxAttempts: 1 })
+  eq('T9:覆盖前记录真实工作区宽', (rs9.preOverrideScreen || {}).aw, 1463)
+  eq('T9:覆盖前记录真实工作区高', (rs9.preOverrideScreen || {}).ah, 867)
+  ok('T9:覆盖生效动作已发出（记录的是覆盖前值）', cs9.calls.some((x) => x.method === 'Emulation.setDeviceMetricsOverride'))
+  ok('T9:库头写明 E98 覆盖档工作区口径', lib.includes('preOverrideScreen'))
+  eq('T9:库导出集合仍为 9 项（measureScreen 不外露）', Object.keys(require('./lib/cdp-viewport-override.cjs')).length, 9)
 
   console.log('')
   console.log(`PASS=${pass} FAIL=${fail}`)

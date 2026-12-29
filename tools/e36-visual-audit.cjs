@@ -2185,6 +2185,46 @@ function geometryNum(n) {
 }
 
 /**
+ * 从报告里取「真实桌面工作区」（E98）。
+ *
+ * 覆盖生效期间 `screen.avail*` 会被 CDP 改成整屏值 ⇒ 几何探针读到的 aw/ah 不是真实桌面工作区。
+ * 真实值在**覆盖生效前**由 `tools/lib/cdp-viewport-override.cjs` 记在
+ * 各取证状态的 `viewportOverride.preOverrideScreen` 里 ⇒ 这里取回供报告标注。
+ *
+ * @param {object} report
+ * @returns {{w:number,h:number,aw:number,ah:number,al:number,at:number,source:string}|null}
+ */
+function resolveRealWorkArea(report) {
+  const r = report || {}
+  const states = [
+    ['干净态', r.clean],
+    ['有数据态', r.data],
+    ['交互态·干净态', r.interaction && r.interaction.clean],
+    ['交互态·有数据态', r.interaction && r.interaction.data]
+  ]
+  for (const pair of states) {
+    const label = pair[0]
+    const st = pair[1]
+    const vo = st && st.viewportOverride
+    const s = vo && vo.preOverrideScreen
+    if (!s || typeof s !== 'object') continue
+    const aw = geometryNum(s.aw)
+    const ah = geometryNum(s.ah)
+    if (!(aw > 0 && ah > 0)) continue
+    return {
+      w: geometryNum(s.w),
+      h: geometryNum(s.h),
+      aw,
+      ah,
+      al: geometryNum(s.al),
+      at: geometryNum(s.at),
+      source: label
+    }
+  }
+  return null
+}
+
+/**
  * 把「窗口/屏幕/DPR 探针 + 实测 PNG 尺寸」换算成几何成因摘要（E44）。
  *
  * 口径：PNG 像素 = round(visualViewport CSS × DPR)（无 visualViewport 时退回 ceil(inner × DPR)）；
@@ -2193,9 +2233,10 @@ function geometryNum(n) {
  *
  * @param {object|null} probe 渲染侧探针（E35 / E37 采集）
  * @param {{w?:number,h?:number}|null} [png] 实测 PNG 像素尺寸
+ * @param {{realScreen?:object|null}} [opts] E98：真实桌面工作区（覆盖生效前记录）
  * @returns {object|null}
  */
-function summarizeGeometryProbe(probe, png) {
+function summarizeGeometryProbe(probe, png, opts) {
   if (!probe || typeof probe !== 'object') return null
   const inner = probe.inner || {}
   const outer = probe.outer || {}
@@ -2216,12 +2257,18 @@ function summarizeGeometryProbe(probe, png) {
   const hasPng = pngW > 0 && pngH > 0
   const aw = geometryNum(scr.aw)
   const ah = geometryNum(scr.ah)
+  /* E98：真实桌面工作区（覆盖生效前记录）；覆盖档读数仍是 aw/ah（夹住判定按它算，见下） */
+  const realScreen = opts && opts.realScreen ? opts.realScreen : null
+  const realAw = realScreen ? geometryNum(realScreen.aw) : 0
+  const realAh = realScreen ? geometryNum(realScreen.ah) : 0
+  const workAreaOverridden = realAw > 0 && realAh > 0 && (realAw !== aw || realAh !== ah)
   const widthClamped = aw > 0 && innerW >= aw - 1
   const heightClamped = ah > 0 && innerH >= ah - 1
   const parts = []
   parts.push('内视口 ' + innerW + '×' + innerH + ' CSS')
   if (aw > 0 && ah > 0) {
-    parts.push('屏幕 ' + geometryNum(scr.w) + '×' + geometryNum(scr.h) + ' / 工作区 ' + aw + '×' + ah + ' CSS')
+    parts.push('屏幕 ' + geometryNum(scr.w) + '×' + geometryNum(scr.h) + ' / 工作区 ' + aw + '×' + ah + ' CSS' +
+      (workAreaOverridden ? '（覆盖档读数 · 真实桌面工作区 ' + realAw + '×' + realAh + ' CSS）' : ''))
   }
   parts.push('DPR ' + dpr)
   parts.push('⇒ 期望 PNG ' + expectedW + '×' + expectedH + '（= 视口 CSS × DPR）')
@@ -2238,7 +2285,20 @@ function summarizeGeometryProbe(probe, png) {
     outer: { w: geometryNum(outer.w), h: geometryNum(outer.h) },
     screenXY: probe.screenXY || null,
     dpr,
-    screen: { w: geometryNum(scr.w), h: geometryNum(scr.h), aw, ah, al: geometryNum(scr.al), at: geometryNum(scr.at) },
+    screen: {
+      w: geometryNum(scr.w),
+      h: geometryNum(scr.h),
+      aw,
+      ah,
+      al: geometryNum(scr.al),
+      at: geometryNum(scr.at),
+      realAw,
+      realAh,
+      workAreaOverridden
+    },
+    realWorkArea: realAw > 0 && realAh > 0
+      ? { aw: realAw, ah: realAh, source: realScreen && realScreen.source ? String(realScreen.source) : '' }
+      : null,
     docClient: probe.docClient ? { w: geometryNum(probe.docClient.w), h: geometryNum(probe.docClient.h) } : null,
     visualViewport: vv ? { w: vvW, h: vvH, scale: geometryNum(vv.scale) } : null,
     png: hasPng ? { w: pngW, h: pngH } : null,
@@ -2333,6 +2393,8 @@ function uniqueScreenList(entries) {
  */
 function collectGeometryProbes(report) {
   const r = report || {}
+  /* E98：真实桌面工作区（覆盖生效前记录）⇒ 摘要里同时给覆盖档读数与真实值 */
+  const realScreen = resolveRealWorkArea(r)
   const groups = {
     clean: r.clean,
     data: r.data,
@@ -2356,7 +2418,7 @@ function collectGeometryProbes(report) {
       const probe = item && item.probe ? item.probe : item
       const isLast = i === rawList.length - 1
       const png = rawList.length > 1 && isLast ? lastPng : firstPng
-      const s = summarizeGeometryProbe(probe, png)
+      const s = summarizeGeometryProbe(probe, png, { realScreen })
       if (!s) continue
       entries.push(Object.assign({ label: item.label || 'probe' + i, at: item.at || null }, s))
     }
@@ -2405,6 +2467,7 @@ function summarizeGeometryCause(probes) {
       timeline: [],
       switches: [],
       changedGroups: [],
+      realScreen: null,
       explanation: '未采集到窗口几何探针（旧版工具或 CDP 取值失败）'
     }
   }
@@ -2444,10 +2507,17 @@ function summarizeGeometryCause(probes) {
   }
   const changedGroups = list.filter((p) => p.changed).map((p) => ({ key: p.key, label: p.label }))
   const screens = uniqueScreenList(flat.map((f) => f.probe))
+  /* E98：真实桌面工作区（覆盖生效前记录） */
+  const realAw = first.screen ? geometryNum(first.screen.realAw) : 0
+  const realAh = first.screen ? geometryNum(first.screen.realAh) : 0
   const parts = []
   parts.push('视口 CSS ' + first.inner.w + '×' + first.inner.h + ' × DPR ' + first.dpr +
     ' ⇒ PNG ' + first.expectedPng.w + '×' + first.expectedPng.h)
   parts.push('屏幕 ' + first.screen.w + '×' + first.screen.h + ' / 工作区 ' + first.screen.aw + '×' + first.screen.ah + ' CSS')
+  if (realAw > 0 && realAh > 0) {
+    parts.push('真实桌面工作区 ' + realAw + '×' + realAh + ' CSS（覆盖生效前记录 · 覆盖档读数 ' +
+      first.screen.aw + '×' + first.screen.ah + '）')
+  }
   if (widthClamped || heightClamped) {
     parts.push('窗口被工作区夹住（' + [widthClamped ? '宽' : '', heightClamped ? '高' : ''].filter(Boolean).join('+') + '）')
   } else {
@@ -2484,6 +2554,7 @@ function summarizeGeometryCause(probes) {
     timeline,
     switches,
     changedGroups,
+    realScreen: realAw > 0 && realAh > 0 ? { aw: realAw, ah: realAh } : null,
     explanation: parts.join(' · ')
   }
 }
@@ -2884,6 +2955,7 @@ function renderMarkdown(report) {
   L.push('- 静态守卫其余边界（E76）：① 操作数与运算符之间夹注释裁剪 —— 操作数首尾注释 / 空白按 trimArgRangeFullForAudit 裁掉（(null /*c*/ || []) ⇒ region-arg-array、(true /*c*/ || []) ⇒ region-arg-boolean，行注释与尾随注释同样裁剪，字符串 / 正则里的 `*/` 不误裁）；② 函数 / 类 / 箭头表达式左值恒真 —— (function(){}) / (class {}) / (() => {}) 作 && / || / ?? 左操作数按 truthy 归约（(function(){}) && [] ⇒ region-arg-array；箭头函数表达式分类归 other，箭头函数体里的三元不折叠）；③ 常量条件三元折叠 —— 顶层三元条件可静态确定（truthy / falsy / nullish）时折叠到真实命中分支（(true ? [] : []) ⇒ region-arg-array、(false ? {} : []) ⇒ region-arg-array，原 E75「常量条件三元不折叠」口径升级为折叠）；条件未知的三元照旧记 conditional；④ 导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- imgA / imgB 字符串形态列禁（E80）：REGION_ENGINE_ARG_CHECKS 的 diffNoiseRegions imgA（第 1 参）/ imgB（第 2 参）forbiddenForms 增列 string —— 字面量字符串记 badCalls reason=arg-1-string / arg-2-string（E71 时为保 21.17 既有断言零改动而不列禁，E80 起列禁）；三元两分支均含禁用字面量时仍按 E72 口径记 arg-<N>-conditional；E68 21.17「字符串内逗号不切分」、E71「字符串占位不列禁」、E72 / E73「imgB 三元字符串分支放行」四条既有断言已按新口径迁移；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 窗口几何探针（E44）：只取渲染侧 `window / screen / document / visualViewport / devicePixelRatio`，推「PNG 像素 = 视口 CSS × DPR」与「工作区是否夹住窗口」；屏幕分辨率/工作区/DPI/虚拟显示器属**外部环境**，本工具不改窗口、不写 problems、不改 ok。')
+  L.push('- 覆盖档工作区口径修正（E98）：`Emulation.setDeviceMetricsOverride` **无法指定** `screen.avail*` ⇒ 覆盖生效期间探针读到的「工作区」是整屏值（本机 1463×915），**不等于真实桌面工作区**；真实值已在**覆盖生效前**记录（`viewportOverride.preOverrideScreen`）⇒ 报告同时给出「覆盖档读数」与「真实桌面工作区」；「是否被工作区夹住」的判定**仍按覆盖档读数**（覆盖是显式设定视口，本就不存在被系统夹住）。')
   L.push('- 组内双探针与切换时序（E45）：每个取证分组在「首张前 / 末张后」各采一次几何探针，报告给出探测时序与几何/屏幕切换次数；只提示、不写 problems、不改 ok。')
   L.push('- 门禁基线只作**对照列**；只有显式 `--strict-baseline` 才把基线不一致判成失败（基线演进不会让本工具变砖）。')
   L.push('')
@@ -3045,6 +3117,7 @@ async function runVisualAudit(opts) {
     startedAt,
     targetPng,
     viewportOverride,
+    viewportOverrideRealScreen: null,
     finishedAt: '',
     exe: String(o.exePath || ''),
     outDir,
@@ -3243,6 +3316,8 @@ async function runVisualAudit(opts) {
   /* E44：窗口几何探针成因（只进报告提示清单，不写 problems、不改 ok） */
   report.geometryProbes = collectGeometryProbes(report)
   report.geometryCause = summarizeGeometryCause(report.geometryProbes)
+  /* E98：真实桌面工作区单列（覆盖生效前记录） */
+  report.viewportOverrideRealScreen = resolveRealWorkArea(report)
   report.finishedAt = new Date().toISOString()
   report.ok = !report.error && report.problems.length === 0
   return report

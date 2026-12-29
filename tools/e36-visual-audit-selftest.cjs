@@ -1590,6 +1590,35 @@ function eq(name, actual, expected) {
   ok('e44:stdout 摘要含 geometryCause 字段', src.indexOf('geometryCause: report.geometryCause,') >= 0)
   ok('e44:usage 写明 E44 口径', src.indexOf('口径（E44 窗口几何探针）') >= 0)
   ok('e44:几何成因不写进 problems', !/problems\.push\([^)]*几何成因/.test(src) && !/problems\.push\([^)]*geometryProbe/i.test(src))
+
+  /* ================= E98 覆盖档工作区口径修正 ================= */
+  const ovrProbe = {
+    inner: { w: 1440, h: 901 },
+    outer: { w: 1454, h: 874 },
+    screen: { w: 1463, h: 915, aw: 1463, ah: 915, al: 0, at: 0 },
+    dpr: 1.75,
+    visualViewport: { w: 1440, h: 901, scale: 1 }
+  }
+  const ovrReal = { w: 1463, h: 915, aw: 1463, ah: 867, al: 0, at: 0, source: '干净态' }
+  const ovrSum = audit.summarizeGeometryProbe(ovrProbe, { w: 2520, h: 1577 }, { realScreen: ovrReal })
+  ok('e98:探针摘要带真实桌面工作区', (ovrSum.screen || {}).realAh === 867 && (ovrSum.screen || {}).realAw === 1463)
+  ok('e98:摘要文案点明真实桌面工作区', String(ovrSum.explanation).indexOf('真实桌面工作区') >= 0)
+  ok('e98:覆盖档读数仍单列', String(ovrSum.explanation).indexOf('覆盖档读数') >= 0)
+  ok('e98:夹住判定仍按覆盖档读数（未误判被夹住）', ovrSum.heightClamped === false && ovrSum.widthClamped === false)
+  const ovrPlain = audit.summarizeGeometryProbe(ovrProbe, { w: 2520, h: 1577 })
+  ok('e98:不给真实工作区时口径与从前一致', String(ovrPlain.explanation).indexOf('真实桌面工作区') < 0 && (ovrPlain.screen || {}).realAh === 0 && (ovrPlain.screen || {}).workAreaOverridden === false)
+  const ovrReport = {
+    clean: {
+      shots: [{ width: 2520, height: 1577 }],
+      viewportOverride: { ok: true, preOverrideScreen: ovrReal },
+      geometryProbes: [{ label: 'before', at: 't0', probe: ovrProbe }]
+    }
+  }
+  const ovrGroups = audit.collectGeometryProbes(ovrReport)
+  ok('e98:collectGeometryProbes 带上真实工作区', ovrGroups.length === 1 && (ovrGroups[0].screen || {}).realAh === 867)
+  const ovrCause = audit.summarizeGeometryCause(ovrGroups)
+  ok('e98:几何成因文案带真实桌面工作区', String(ovrCause.explanation).indexOf('真实桌面工作区') >= 0 && (ovrCause.realScreen || {}).ah === 867)
+  ok('e98:编排器写入 viewportOverrideRealScreen', src.indexOf('report.viewportOverrideRealScreen = resolveRealWorkArea(report)') >= 0)
   ok('e44:几何探针不进入 judge/ok 计算', src.indexOf('report.ok = !report.error && report.problems.length === 0') >= 0)
   const src35 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e35-data-pageshots.cjs'), 'utf8')
   const src37 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e37-interaction-shots.cjs'), 'utf8')
