@@ -2659,4 +2659,9 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **本轮验证登记**：① 显示模式现状只读复核 = **2560×1600@60**（CIM + `EnumDisplaySettings` 双重一致；原始 2560×1440@59 ⇒ E93 副作用**仍未还原**）② 驱动 `NV_R&T` 仍含 `2560,1440` 不含 `2560,1600` ⇒ 重启回落前提仍成立（推断，未实测重启）③ 只读枚举 **132** 模式 / 30 组 (w,h) · 2560 宽仅 {1440@59/60 · 1600@29/30/50/59/60}（idx 109/110 · 111–125），与 E93 独立快照逐项一致 ④ 家族（宽 2520–2522 × 高 1355–1577）内可得 PNG 仅 2522×1357（E90 覆盖）与 2522×1518（E93 覆盖）⇒ **枚举模式下无家族内未测格可达** ⑤ 反解 pngH 1577 ≈ 物理 1658.6 · pngH 1355 ≈ 物理 1438（均未枚举 ⇒ 需自定义分辨率）⑥ axe-census EXIT 0（JSON 14,396 B · `CDD345EF4DDA2455`）。
 - **成文结论**：① E93 交接卡 §五 候选 3「家族内另一格非参考几何（如 2520×1577）」**按原法（改显示模式）不可达** ⇒ 本轮降级并给出替代路径（改窗口高度 ⇒ PNG ≈ 2520×1514 · 零显示模式改动 · 属工具代码轮，落 E95）② 新增 `docs/ecommerce-integration/ec-94-display-mode-sop.md` 沉淀 E93 失败矩阵 + 两条兜底 + 失败即停 + 四项授权前置 ③ §四 遗留「显示模式未还原」**仍未闭环**（只读复核，兜底前提成立）。
 - **诚实清单**：未跑 L0 受影响族（零代码改动 ⇒ 无受影响族）· 未跑 L1 全量（未触发）· 未跑 GUI 套件 · 未跑端到端审计 · 未跑真站套件 · 未出包 · 未起接力链 · 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 未改显示模式与显示缩放；「重启自动回落」「取消最大化 ⇒ 2520×1514」「pngH 线性模型（2 锚点 ±1 px）」均为**推断未实测**，已逐条标注。
-- __E94_RECEIPT__
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `e242bee246497e7e08c92f67d91732011fad5865`（3 文件：`docs/ecommerce-integration/ec-94-report.md` + `docs/ecommerce-integration/ec-94-display-mode-sop.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `040b02e64ac99b65c127d397426d7eef6fe4676f`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（6 文件：上述 6 文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 3/5 未触发）；`handoff-ecclaw-ecommerce-e94-2026-12-29.md` 按家规**不入库**（gitignored）。

@@ -5465,7 +5465,12 @@ node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census.json
 - **处置 SOP 成文**：新增 `docs/ecommerce-integration/ec-94-display-mode-sop.md` —— §零 先决判据（能不能不改显示模式）· §一 切换前记录 · §二 唯一可用配方（flags=1 持久化）· §三 15 s 采样守卫 · §四 失败矩阵（E93 全部 rc：ChangeDisplaySettings 全变体 rc=-1 / -99 · SetDisplayConfig 第二版 0xC0000005 已停试 · UIA 打不进设置窗口 · computer_* 独立桌面不可见）+ 两条兜底（重启回落 / 手动改分辨率）+ §五 失败即停 · §六 四项授权前置。
 - **验证**：e36 自测 **985 / 0**（实跑 · EXIT 0）· 探针 EXIT 0 · 只读枚举脚本 EXIT 0 · axe-census EXIT 0（JSON 14,396 B）；未跑 GUI 套件 / L1 全量（未触发、无受影响族）· 未跑端到端审计（本轮只读）。
 - **边界与标注**：零代码改动 ⇒ 无需 build；未改显示模式（只读）· 未改显示缩放（175%）· 未改 `AGENTS.md`（家规未改，SOP 落 `docs/`）· 未改历史台账条目（只追加）· 未选真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在 ⇒ 无链在跑）；台账数字全部盘上回读；「重启自动回落」「取消最大化 ⇒ 2520×1514」「pngH 线性模型（2 锚点 ±1 px）」均为**推断未实测**，已在报告 §八逐条标注。
-- __E94_RECEIPT__
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `e242bee246497e7e08c92f67d91732011fad5865`（3 文件：`docs/ecommerce-integration/ec-94-report.md` + `docs/ecommerce-integration/ec-94-display-mode-sop.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `040b02e64ac99b65c127d397426d7eef6fe4676f`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（6 文件：上述 6 文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 3/5 未触发）；`handoff-ecclaw-ecommerce-e94-2026-12-29.md` 按家规**不入库**（gitignored）。
 
 ## 6. 技能与文件库` 之前。
 

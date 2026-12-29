@@ -6517,4 +6517,9 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **门禁基线（铁律 23）**：本轮零断言 / 零常量变更 ⇒ 基线逐项恒等（e36 **985 / 0**（本轮实跑）· e35 102/0 · out 99/0（E93 端到端内嵌实跑值，本轮未跑端到端）· gui 245/0（同）· ecommerce 1574/0/WARN 3（同）· L1 探针 110/0 · 登记工具 56/0 · 差分器 198/0）；c46 §一百一十六 登记本轮验证与可达性结论；`l1-full-runs.json` 仍 **5 条**（尾条 E91 序 312）⇒ 下次 L1 基线不变；条件② 推演：E94 = **3 / 5**（实测）· E95 = 4/5 · **E96（序 316）预计 5/5 触发 L1 全量**（推演，未实测）。
 - **交付（盘上回读）**：新增 `docs/ecommerce-integration/ec-94-report.md` · 新增 `docs/ecommerce-integration/ec-94-display-mode-sop.md` · 改 `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §五十五 · 改 `docs/relay/c46-gate-baseline.md` §一百一十六 · 改 `README.md` §5.307 + 索引行改截至 §5.307 · 改 `task.md` 第三百一十五阶段 · 新增 `handoff-ecclaw-ecommerce-e94-2026-12-29.md`（仓库根，gitignored 不入库）；`docs/relay/l1-full-runs.json` 未变。
 - **边界**：**显示模式仍未还原**（当前 2560×1600@60 / 原始 2560×1440@59）—— 本轮只读、未做任何切换尝试；「重启自动回落」与「取消最大化 ⇒ 2520×1514」均为**推断未实测**（已在报告 §八与 SOP 中逐条标注）；枚举结构体 `dmDeviceName` 读回伪影 `CDD`（不参与判定，判定字段与 E93 快照 + CIM 双重互证）；pngH 线性模型仅 2 锚点（±1 px）；未改历史台账条目（只追加）· 未选真站套件 · 未跑 L0 受影响族（无受影响族）· 未出包 · 未起接力链（`docs/relay.json` 不存在 ⇒ 无链在跑）；运行期产物全部落 `C:\Temp\ecclaw-verify\e94`。
-- __E94_RECEIPT__
+- 
+- **入库回执（2026-12-29）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `e242bee246497e7e08c92f67d91732011fad5865`（3 文件：`docs/ecommerce-integration/ec-94-report.md` + `docs/ecommerce-integration/ec-94-display-mode-sop.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `040b02e64ac99b65c127d397426d7eef6fe4676f`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（6 文件：上述 6 文件）
+  - `docs/relay/l1-full-runs.json` 本轮未变（未跑 L1 全量，条件② 3/5 未触发）；`handoff-ecclaw-ecommerce-e94-2026-12-29.md` 按家规**不入库**（gitignored）。
