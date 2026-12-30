@@ -146,4 +146,8 @@
 - **改**：`docs/ecommerce-integration/ec-36-visual-audit-usage.md` §七十八 · `docs/relay/c46-gate-baseline.md` §一百三十九 · `README.md` §5.330 + 索引行改截至 §5.330 · `task.md` 第三百三十八阶段
 - **不入库**：`handoff-ecclaw-ecommerce-e117-2026-12-30.md`（`.gitignore` handoff-*.md）
 
-<<<E117-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `4a5d5304acfa62eb8a27f5b403557fa3bcdbc725`（2 文件：`docs/ecommerce-integration/ec-117-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `66d6cf1373bc885ff7b880387449af4711821368`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 10 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e117-2026-12-30.md` 按家规**不入库**（gitignored）。

@@ -6997,4 +6997,8 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **产物**：新增 docs/ecommerce-integration/ec-117-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §七十八 · 改 docs/relay/c46-gate-baseline.md §一百三十九 · 改 README.md §5.330 + 索引行改截至 §5.330 · 改 `task.md` 第三百三十八阶段 · 新增 handoff-ecclaw-ecommerce-e117-2026-12-30.md（仓库根，gitignored 不入库）。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**未跑 L1 全量**（探针 NOT_TRIGGERED · 条件② 1/5）；**家族其余 202 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 54 / 256 ≈ **21.1%**）；全新高度仍余 101 个未测（104 − 3）；掩膜逃逸本轮 0 条（E116 的 1468 两格逃逸仍在 · 非内容回归）；`expectedPngFromInner` 六格全部相等（E116 的 1468 两格仍差 1 px · E111 §3.4 已裁决）。
 
-<<<E117-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `4a5d5304acfa62eb8a27f5b403557fa3bcdbc725`（2 文件：`docs/ecommerce-integration/ec-117-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `66d6cf1373bc885ff7b880387449af4711821368`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 10 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e117-2026-12-30.md` 按家规**不入库**（gitignored）。
