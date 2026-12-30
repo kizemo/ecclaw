@@ -9420,4 +9420,8 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **观测（非缺陷）**：本轮六格 `knownNoiseRegionEscapes=0 / 0 / 0 / 0 / 0 / 0` + `diffStatusBarNoise=2 / 2 / 2 / 2 / 2 / 2` 全中（被掩膜吸收），`expectedPngFromInner` 与期望相等 ⇒ 与「逃逸与 fromInner≠expected 的 1 px 差同现」观察一致（fromInner 等于期望的已测高度 10 个全部 escapes=0；差 1 px 的 1468、1566 均 escapes=2）；成因推断、未验证。
 - **边界**：零代码改动 · 未跑 L0 · 未跑真站 · 未出包 · 未起接力链 · 未改 AGENTS.md · 未改历史台账（只追加）；未跑 L1 全量；家族其余 **184** 格仍未实测 ⇒ 覆盖仍是推断（72 / 256 ≈ **28.1%**）；全新高度仍余 92 个；详见 docs/ecommerce-integration/ec-120-report.md。
 
-<<<E120-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `b5dee44d7a914051e71d4b5daab8d53057fc6423`（2 文件：`docs/ecommerce-integration/ec-120-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `c360fc811b3b3036c66cfeb0e880af92204eeb44`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 10 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e120-2026-12-30.md` 按家规**不入库**（gitignored）。
