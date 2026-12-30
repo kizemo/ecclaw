@@ -1408,5 +1408,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **门禁基线（铁律 23）**：**零代码改动轮** ⇒ 无新增断言组、无基线变更登记；十二项既有门禁逐项**恒等复核**（与 E112 后基线逐项相同）。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮内未改窗口 · 本轮未改显示设置；**家族其余 220 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 36 / 256 ≈ 14.1%）；噪声掩膜 1 行逃逸仍在（2 条/格 · 只提示、不改 ok/problems · 非内容回归）；`expectedPngFromInner` 与 `expectedPng` 在覆盖路径下仍差 1 px（E111 §3.4 已裁决）；本轮未新发现口径缺陷。详见 docs/ecommerce-integration/ec-113-report.md。
 
-- **入库回执（2026-12-30 · 待回填）**：
-  - 待回填
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push；3 个 commit（**不 amend**）：
+  - docs(verify) `17db7b97e1bb9c48e9e96ce3c4b6a77e0ecd7319`（2 文件：`docs/ecommerce-integration/ec-113-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `d710e37f28fd514b8e47f5a1e762496e24ea16b2`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e113-2026-12-30.md` 按家规**不入库**（gitignored）。
