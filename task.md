@@ -6880,7 +6880,7 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **边界**：只动 `tools/**` ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 本轮内未改窗口 · 本轮未改显示设置；RUN A / B 的 `pngMatch=false` **只来自 `expectedPng` 的分数 vv 反推**（诊断字段 · 不喂门禁）⇒ **非几何回归**；RUN A / B 已知噪声区域掩膜 `escaped=2`（各 11 px）⇒ 属新高度上的掩膜边界贴合问题 · **非内容回归**；**家族其余 223 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。
 
 - **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push；3 个 commit（**不 amend**）：
-  - docs(verify) `<COMMIT1>`（2 文件：`docs/ecommerce-integration/ec-111-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `<COMMIT2>`（4 文件：`docs/relay/c46-gate-baseline.md` + `docs/relay/l1-full-runs.json` + `README.md` + `task.md`）
+  - docs(verify) `b0154e5a9396aa1de5c483bbb9291c644f861f47`（2 文件：`docs/ecommerce-integration/ec-111-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `cc6ead7996b3dcead5c8a3818e07c5e6f9b601ea`（4 文件：`docs/relay/c46-gate-baseline.md` + `docs/relay/l1-full-runs.json` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（上述带回执占位符的文件 + `docs/ecommerce-integration/ec-111-report.md`）
   - `handoff-ecclaw-ecommerce-e111-2026-12-30.md` 按家规**不入库**（gitignored）。

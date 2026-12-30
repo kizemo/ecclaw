@@ -238,5 +238,8 @@ const fromInnerH = Math.ceil(innerH * dpr)
 
 ## 九、入库回执
 
-<!-- 【待回填：三段 commit hash · 逐文件点名 git add -- · push 结果】 -->
+- `docs(verify)` `b0154e5a9396aa1de5c483bbb9291c644f861f47`（8 文件：6 个 `tools/**` 代码/自测 + `docs/ecommerce-integration/ec-111-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - `docs(ledger)` `cc6ead7996b3dcead5c8a3818e07c5e6f9b601ea`（4 文件：`docs/relay/c46-gate-baseline.md` + `docs/relay/l1-full-runs.json` + `README.md` + `task.md`）
+  - `docs(ledger)` 回填本回执（5 文件：上述带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e111-2026-12-30.md` 按家规**不入库**（gitignored）。
 
