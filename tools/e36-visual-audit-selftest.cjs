@@ -2901,6 +2901,78 @@ function eq(name, actual, expected) {
   fs.rmSync(tmp, { recursive: true, force: true })
 }
 
+/* ================= 22. E112 覆盖路径期望 PNG 口径（整数覆盖视口 × DPR · round） ================= */
+{
+  /* E111 实测（2520×1363）：inner 1440×779 · vv 1440×779.4285888671875 · dpr 1.75
+     ⇒ 旧口径 round(vv×dpr) = 2520×1364，而真实 PNG = round(779×1.75) = 2520×1363 ⇒ 差 1 px。 */
+  const ovrProbe = {
+    inner: { w: 1440, h: 779 },
+    outer: { w: 2195, h: 1235 },
+    dpr: 1.75,
+    screen: { w: 2195, h: 1235, aw: 2195, ah: 1235, al: 0, at: 0 },
+    visualViewport: { w: 1440, h: 779.4285888671875, scale: 1 },
+    ua: 'ecclaw/0.2.0 Chrome/156.0.8078.75 Electron/45.2.1'
+  }
+  const src112 = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'e36-visual-audit.cjs'), 'utf8')
+
+  const withOv = audit.summarizeGeometryProbe(ovrProbe, { w: 2520, h: 1363 }, { overrideViewport: { w: 1440, h: 779 } })
+  ok('e112:覆盖路径期望 PNG = round(覆盖视口 × DPR) = 2520×1363', Boolean(withOv) && withOv.expectedPng.w === 2520 && withOv.expectedPng.h === 1363)
+  ok('e112:覆盖路径实测 PNG 与期望一致 ⇒ pngMatch=true', Boolean(withOv) && withOv.pngMatch === true)
+  ok('e112:期望值来源标为 override-viewport', Boolean(withOv) && withOv.expectedPngSource === 'override-viewport')
+  ok('e112:覆盖路径文案写明「覆盖视口 CSS × DPR · round」', Boolean(withOv) && withOv.explanation.indexOf('覆盖视口 CSS × DPR · round') >= 0)
+
+  const noOv = audit.summarizeGeometryProbe(ovrProbe, { w: 2520, h: 1363 })
+  ok('e112:不给覆盖视口 ⇒ 沿用 E44 旧口径 round(vv × DPR) = 2520×1364', Boolean(noOv) && noOv.expectedPng.w === 2520 && noOv.expectedPng.h === 1364)
+  ok('e112:旧口径下期望值来源标为 visual-viewport', Boolean(noOv) && noOv.expectedPngSource === 'visual-viewport')
+  ok('e112:旧口径下 pngMatch 仍为 false（口径未变时不掩盖差异）', Boolean(noOv) && noOv.pngMatch === false)
+
+  const noVv112 = audit.summarizeGeometryProbe(
+    { inner: { w: 1441, h: 775 }, dpr: 1.75, screen: { w: 1463, h: 823, aw: 1463, ah: 775 } },
+    { w: 2522, h: 1357 }
+  )
+  ok('e112:无 visualViewport 且无覆盖 ⇒ 退回 ceil(inner × DPR) 且来源标 inner-ceil', Boolean(noVv112) && noVv112.expectedPng.w === 2522 && noVv112.expectedPng.h === 1357 && noVv112.expectedPngSource === 'inner-ceil')
+
+  /* collectGeometryProbes：分组报告带 viewportOverride（exact）时按覆盖视口推导 */
+  const ovrReport112 = {
+    clean: {
+      shots: [{ skipped: false, width: 2520, height: 1363 }],
+      viewportOverride: { exact: true, viewport: { w: 1440, h: 779 }, preOverrideScreen: { aw: 2195, ah: 1187 } },
+      geometryProbes: [{ label: 'before', at: '2026-12-30T00:00:00.000Z', probe: ovrProbe }]
+    }
+  }
+  const g112 = audit.collectGeometryProbes(ovrReport112)
+  ok('e112:collectGeometryProbes 覆盖路径期望 PNG 2520×1363 且 pngMatch=true', g112.length === 1 && g112[0].expectedPng.w === 2520 && g112[0].expectedPng.h === 1363 && g112[0].pngMatch === true)
+  ok('e112:collectGeometryProbes 覆盖路径来源标为 override-viewport', g112.length === 1 && g112[0].expectedPngSource === 'override-viewport')
+
+  /* 未命中（exact=false）的覆盖 ⇒ 不套用覆盖视口口径，回退旧口径 */
+  const notExact112 = {
+    clean: {
+      shots: [{ skipped: false, width: 2520, height: 1363 }],
+      viewportOverride: { exact: false, viewport: { w: 1440, h: 779 } },
+      geometryProbes: [{ label: 'before', at: '2026-12-30T00:00:00.000Z', probe: ovrProbe }]
+    }
+  }
+  const gNot112 = audit.collectGeometryProbes(notExact112)
+  ok('e112:覆盖未命中（exact=false）⇒ 回退旧口径 2520×1364', gNot112.length === 1 && gNot112[0].expectedPng.h === 1364 && gNot112[0].expectedPngSource === 'visual-viewport')
+
+  /* 物理窗口路径口径不变（E44 夹住场景 1441×775 ⇒ 2522×1357） */
+  const phys112 = {
+    inner: { w: 1441, h: 775 },
+    dpr: 1.75,
+    screen: { w: 1463, h: 823, aw: 1463, ah: 775, al: 0, at: 0 },
+    visualViewport: { w: 1441.1428, h: 775.4286, scale: 1 }
+  }
+  const p112 = audit.summarizeGeometryProbe(phys112, { w: 2522, h: 1357 })
+  ok('e112:物理窗口路径口径不变 ⇒ 2522×1357 且 pngMatch=true', Boolean(p112) && p112.expectedPng.w === 2522 && p112.expectedPng.h === 1357 && p112.pngMatch === true)
+  ok('e112:物理窗口路径来源标为 visual-viewport', Boolean(p112) && p112.expectedPngSource === 'visual-viewport')
+
+  ok('e112:expectedPngFromInner 口径不变（ceil，仍是 E44 物理窗口路径真值）', Boolean(withOv) && withOv.expectedPngFromInner.w === 2520 && withOv.expectedPngFromInner.h === 1364)
+  ok('e112:stdout 摘要带 expectedPngSource 字段', src112.indexOf('expectedPngSource: p.expectedPngSource || null') >= 0)
+  ok('e112:usage 含 E112 口径且顺序在 E44 之前', src112.indexOf('口径（E112 覆盖路径期望 PNG）') >= 0 && src112.indexOf('口径（E112 覆盖路径期望 PNG）') < src112.indexOf('口径（E44 窗口几何探针）'))
+  ok('e112:诚实口径清单含 E112 覆盖路径期望 PNG 整行', src112.indexOf('覆盖路径期望 PNG 口径（E112）') >= 0 && src112.indexOf('expectedPngSource') >= 0)
+  ok('e112:导出数仍为 63（未新增导出）', Object.keys(audit).length === 63)
+}
+
 console.log(failures.length ? failures.map((f) => 'FAIL ' + f).join('\n') : '')
 console.log('PASS=' + pass + ' FAIL=' + fail)
 process.exit(fail ? 1 : 0)

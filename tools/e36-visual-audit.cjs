@@ -2232,13 +2232,22 @@ function resolveRealWorkArea(report) {
 /**
  * 把「窗口/屏幕/DPR 探针 + 实测 PNG 尺寸」换算成几何成因摘要（E44）。
  *
- * 口径：PNG 像素 = round(visualViewport CSS × DPR)（无 visualViewport 时退回 ceil(inner × DPR)）；
+ * 口径（两条物理路径，E112 订正）：
+ *   - **覆盖路径**（CDP 设备尺寸覆盖生效，`opts.overrideViewport` 给出整数覆盖视口）
+ *     ⇒ PNG 像素 = **round(覆盖视口 CSS × DPR)**（与 `tools/lib/cdp-viewport-override.cjs`
+ *     的 `planViewports` 同源；E111 实测 8/8 命中，E112 再实测坐实）。
+ *     **不用** visualViewport 反推：Chromium 在覆盖期间把设备像素上取整后再除回 CSS，
+ *     使 `visualViewport` 高度变成分数（如视口 779 ⇒ vv 779.4286 ⇒ round(vv×1.75)=1364），
+ *     而真实 PNG 是 round(779×1.75)=1363 ⇒ 差 1 px（E111 实测 `pngMatch=false` 的根因）。
+ *   - **物理窗口路径**（无覆盖）⇒ 沿用 E44 口径：PNG 像素 = round(visualViewport CSS × DPR)
+ *     （无 visualViewport 时退回 ceil(inner × DPR)）。
  * 当内视口达到屏幕工作区尺寸（±1 CSS）⇒ 判「被工作区夹住」（窗口请求尺寸被系统裁到可用区域）。
  * 只做事实推导与提示，不判失败。
  *
  * @param {object|null} probe 渲染侧探针（E35 / E37 采集）
  * @param {{w?:number,h?:number}|null} [png] 实测 PNG 像素尺寸
- * @param {{realScreen?:object|null}} [opts] E98：真实桌面工作区（覆盖生效前记录）
+ * @param {{realScreen?:object|null,overrideViewport?:{w?:number,h?:number}|null}} [opts]
+ *        E98：真实桌面工作区（覆盖生效前记录）· E112：覆盖路径的整数覆盖视口
  * @returns {object|null}
  */
 function summarizeGeometryProbe(probe, png, opts) {
@@ -2253,8 +2262,15 @@ function summarizeGeometryProbe(probe, png, opts) {
   if (!(innerW > 0 && innerH > 0 && dpr > 0)) return null
   const vvW = vv ? geometryNum(vv.w) : 0
   const vvH = vv ? geometryNum(vv.h) : 0
-  const expectedW = vvW > 0 ? Math.round(vvW * dpr) : Math.ceil(innerW * dpr)
-  const expectedH = vvH > 0 ? Math.round(vvH * dpr) : Math.ceil(innerH * dpr)
+  /* E112：覆盖路径的期望值由**整数覆盖视口 × DPR** 推导（round，与 planViewports 同源）；
+     无覆盖路径沿用 E44 口径：round(visualViewport × DPR)（无 vv 时退回 ceil(inner × DPR)）。 */
+  const ov = opts && opts.overrideViewport ? opts.overrideViewport : null
+  const ovW = ov ? geometryNum(ov.w) : 0
+  const ovH = ov ? geometryNum(ov.h) : 0
+  const hasOverride = ovW > 0 && ovH > 0
+  const expectedW = hasOverride ? Math.round(ovW * dpr) : (vvW > 0 ? Math.round(vvW * dpr) : Math.ceil(innerW * dpr))
+  const expectedH = hasOverride ? Math.round(ovH * dpr) : (vvH > 0 ? Math.round(vvH * dpr) : Math.ceil(innerH * dpr))
+  const expectedPngSource = hasOverride ? 'override-viewport' : (vvW > 0 ? 'visual-viewport' : 'inner-ceil')
   const fromInnerW = Math.ceil(innerW * dpr)
   const fromInnerH = Math.ceil(innerH * dpr)
   const pngW = png ? geometryNum(png.w) : 0
@@ -2276,7 +2292,8 @@ function summarizeGeometryProbe(probe, png, opts) {
       (workAreaOverridden ? '（覆盖档读数 · 真实桌面工作区 ' + realAw + '×' + realAh + ' CSS）' : ''))
   }
   parts.push('DPR ' + dpr)
-  parts.push('⇒ 期望 PNG ' + expectedW + '×' + expectedH + '（= 视口 CSS × DPR）')
+  parts.push('⇒ 期望 PNG ' + expectedW + '×' + expectedH +
+    (hasOverride ? '（= 覆盖视口 CSS × DPR · round）' : '（= 视口 CSS × DPR）'))
   if (hasPng) {
     parts.push('实测 PNG ' + pngW + '×' + pngH + (pngW === expectedW && pngH === expectedH ? ' ✓' : ' ✗ 与期望不符'))
   }
@@ -2308,6 +2325,7 @@ function summarizeGeometryProbe(probe, png, opts) {
     visualViewport: vv ? { w: vvW, h: vvH, scale: geometryNum(vv.scale) } : null,
     png: hasPng ? { w: pngW, h: pngH } : null,
     expectedPng: { w: expectedW, h: expectedH },
+    expectedPngSource,
     expectedPngFromInner: { w: fromInnerW, h: fromInnerH },
     pngMatch: hasPng ? pngW === expectedW && pngH === expectedH : null,
     widthClamped,
@@ -2388,6 +2406,27 @@ function uniqueScreenList(entries) {
 }
 
 /**
+ * 取某分组的「覆盖视口」（E112）：CDP 设备尺寸覆盖生效时记录的**整数** CSS 视口。
+ *
+ * 覆盖路径下 `visualViewport` 高度是**分数**（Chromium 把设备像素上取整后再除回 DPR），
+ * 用它反推期望 PNG 会差 1 px ⇒ 期望值必须由**请求的整数覆盖视口**推导。
+ *
+ * @param {object} rep 分组报告（clean / data / interaction.*）
+ * @returns {{w:number,h:number}|null}
+ */
+function resolveOverrideViewport(rep) {
+  const vo = rep && rep.viewportOverride
+  if (!vo || typeof vo !== 'object') return null
+  if (vo.exact !== true) return null
+  const vp = vo.viewport
+  if (!vp || typeof vp !== 'object') return null
+  const w = geometryNum(vp.w)
+  const h = geometryNum(vp.h)
+  if (!(w > 0 && h > 0)) return null
+  return { w, h }
+}
+
+/**
  * 从报告里摘出各分组的窗口几何探针摘要（E44）。
  * E45：每个分组可带多次探针（`geometryProbes` 数组：首张前 before + 末张后 after），
  *      首点对应该组首张截图、末点对应该组末张截图 ⇒ 组内几何变化可见。
@@ -2417,13 +2456,15 @@ function collectGeometryProbes(report) {
     if (!rawList.length) continue
     const firstPng = geometryRepPng(rep)
     const lastPng = geometryLastPng(rep)
+    /* E112：覆盖路径 ⇒ 期望 PNG 由整数覆盖视口推导（不用分数的 visualViewport 反推） */
+    const overrideViewport = resolveOverrideViewport(rep)
     const entries = []
     for (let i = 0; i < rawList.length; i++) {
       const item = rawList[i] || {}
       const probe = item && item.probe ? item.probe : item
       const isLast = i === rawList.length - 1
       const png = rawList.length > 1 && isLast ? lastPng : firstPng
-      const s = summarizeGeometryProbe(probe, png, { realScreen })
+      const s = summarizeGeometryProbe(probe, png, { realScreen, overrideViewport })
       if (!s) continue
       entries.push(Object.assign({ label: item.label || 'probe' + i, at: item.at || null }, s))
     }
@@ -2977,6 +3018,7 @@ function renderMarkdown(report) {
   L.push('- imgA / imgB 字符串形态列禁（E80）：REGION_ENGINE_ARG_CHECKS 的 diffNoiseRegions imgA（第 1 参）/ imgB（第 2 参）forbiddenForms 增列 string —— 字面量字符串记 badCalls reason=arg-1-string / arg-2-string（E71 时为保 21.17 既有断言零改动而不列禁，E80 起列禁）；三元两分支均含禁用字面量时仍按 E72 口径记 arg-<N>-conditional；E68 21.17「字符串内逗号不切分」、E71「字符串占位不列禁」、E72 / E73「imgB 三元字符串分支放行」四条既有断言已按新口径迁移；导出数仍 63；只做静态文本扫描、不改运行期行为。')
   L.push('- 窗口几何探针（E44）：只取渲染侧 `window / screen / document / visualViewport / devicePixelRatio`，推「PNG 像素 = 视口 CSS × DPR」与「工作区是否夹住窗口」；屏幕分辨率/工作区/DPI/虚拟显示器属**外部环境**，本工具不改窗口、不写 problems、不改 ok。')
   L.push('- 覆盖档工作区口径修正（E98）：`Emulation.setDeviceMetricsOverride` **无法指定** `screen.avail*` ⇒ 覆盖生效期间探针读到的「工作区」是整屏值（本机 1463×915），**不等于真实桌面工作区**；真实值已在**覆盖生效前**记录（`viewportOverride.preOverrideScreen`）⇒ 报告同时给出「覆盖档读数」与「真实桌面工作区」；「是否被工作区夹住」的判定**仍按覆盖档读数**（覆盖是显式设定视口，本就不存在被系统夹住）。')
+  L.push('- 覆盖路径期望 PNG 口径（E112）：CDP 覆盖生效时，期望 PNG = **round(整数覆盖视口 CSS × DPR)**（与 `tools/lib/cdp-viewport-override.cjs` 的 `planViewports` 同源）；**不用** `visualViewport` 反推 —— Chromium 把设备像素上取整后再除回 DPR，使 `visualViewport` 高度变成分数（视口 779 ⇒ vv 779.4286 ⇒ round(vv×1.75)=1364），而真实 PNG 是 round(779×1.75)=1363；报告字段 `expectedPngSource` 标出期望值来源（`override-viewport` / `visual-viewport` / `inner-ceil`）；只影响诊断字段，不写 problems、不改 ok。')
   L.push('- 组内双探针与切换时序（E45）：每个取证分组在「首张前 / 末张后」各采一次几何探针，报告给出探测时序与几何/屏幕切换次数；只提示、不写 problems、不改 ok。')
   L.push('- 门禁基线只作**对照列**；只有显式 `--strict-baseline` 才把基线不一致判成失败（基线演进不会让本工具变砖）。')
   L.push('')
@@ -3558,6 +3600,13 @@ function usage() {
     '不可达 ⇒ 该轮 fail-fast：直接判失败、跳过取证（不起实例）、给出「最近可达替代」（PNG 像素，按 |Δ| 升序、逐条回库复核）；--force-unreachable-target 可跳过预判拦截（覆盖步仍按页面实时 devicePixelRatio fail-closed）；',
     '预判只作提前告知，最终落地仍以覆盖步实测 PNG 像素为准；只判该轮成败，不改既有取证与判据口径。',
     '',
+    '口径（E112 覆盖路径期望 PNG）：CDP 设备尺寸覆盖生效时，期望 PNG 由**整数覆盖视口**推导 ——',
+    'round(覆盖视口 CSS × DPR)（与 tools/lib/cdp-viewport-override.cjs 的 planViewports 同源）；',
+    '**不用** visualViewport 反推：Chromium 在覆盖期间把设备像素上取整后再除回 DPR，',
+    '使 visualViewport 高度变成分数（视口 779 ⇒ vv 779.4286 ⇒ round(vv×1.75)=1364），',
+    '而真实 PNG 是 round(779×1.75)=1363 ⇒ 差 1 px；报告字段 expectedPngSource 标出本次期望值来源',
+    '（override-viewport / visual-viewport / inner-ceil）；只影响诊断字段，不写 problems、不改 ok。',
+    '',
     '口径（E44 窗口几何探针）：每个取证分组的隔离实例启动后采集渲染侧几何（inner / outer / screen / avail /',
     'docClient / visualViewport / DPR），报告与 stdout 给出 geometryProbes / geometryCause：',
     'PNG 像素 = 视口 CSS × DPR，工作区高度不足时窗口被系统夹住 ⇒ PNG 尺寸随屏幕配置漂移；',
@@ -3694,6 +3743,7 @@ async function main() {
       screen: p.screen,
       dpr: p.dpr,
       expectedPng: p.expectedPng,
+      expectedPngSource: p.expectedPngSource || null,
       png: p.png,
       pngMatch: p.pngMatch,
       widthClamped: p.widthClamped,
