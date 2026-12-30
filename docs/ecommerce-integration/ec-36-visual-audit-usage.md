@@ -1519,4 +1519,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **验证与门禁基线（铁律 23）**：**零代码改动轮** ⇒ 无新增断言组、无基线变更登记；十三项门禁 —— e36 **1011/0** · 视口覆盖库 **76/0** · 可达格清单 **53/0** · 新增可达性 **99/0** · e35 **102/0** · out **EXIT 0** · gui **245/0** · ecommerce **1574/0 WARN 3** · ps-decode **35/0** · L1 探针自测 **110/0（ALL GREEN）** · 登记工具 **56/0（ALL GREEN）** · 差分器 **198/0** · relay-capture-encoding **237/0**；导出数 e36 恒 63 · 覆盖库 9 · 新增可达性库 5 · GUI 套件 122 · 宿主 MCP 工具 27。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 196 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 60 / 256 ≈ **23.4%**）；全新高度仍有 98 个未测（101 − 3）；本轮未跑 L1 全量；掩膜逃逸 E/F 两格各 2 条（非内容回归）；`expectedPngFromInner` E/F 两格差 1 px（E111 §3.4 已裁决不改）。详见 docs/ecommerce-integration/ec-118-report.md。
 
-<<<E118-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `744e0dce6f5bddb7bf7aafc73871c9cdc1f4d13d`（2 文件：`docs/ecommerce-integration/ec-118-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `7f4474e4073d48d62c0a04f66184aa3fee733f59`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 10 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e118-2026-12-30.md` 按家规**不入库**（gitignored）。
