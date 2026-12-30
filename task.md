@@ -7079,4 +7079,8 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **产物**：新增 docs/ecommerce-integration/ec-121-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §八十二 · 改 docs/relay/c46-gate-baseline.md §一百四十三 · 改 README.md §5.334 + 索引行改截至 §5.334 · 改 `task.md` 第三百四十二阶段 · 机器改 docs/relay/l1-full-runs.json（跑批器自动追加第 11 条 E121 序 342）· 新增 handoff-ecclaw-ecommerce-e121-2026-12-31.md（仓库根，gitignored 不入库）。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 178 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 78 / 256 ≈ **30.5%**）；全新高度仍余 89 个未测（92 − 3）；掩膜逃逸本轮 0 / 0 / 0 / 0 / 0 / 0 条；`expectedPngFromInner` 六格全部相等（E117 的 1468 与 E118 的 1566 仍差 1 px · E111 §3.4 已裁决）；L1 探针自测首轮 EXIT 1 属时序自洽（台账落盘后复跑通过）。
 
-<<<E121-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `3d2885b720bc1dd36de28d9c67f59551708d3b30`（2 文件：`docs/ecommerce-integration/ec-121-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `9e3a3b32581c0a20f2fa25ab86be0ed714d2e29a`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`；本轮已跑 L1 全量并由跑批器自动追加登记 E121 序 342）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e121-2026-12-31.md` 按家规**不入库**（gitignored）。

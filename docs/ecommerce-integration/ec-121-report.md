@@ -172,4 +172,8 @@
 - **机器改（登记）**：`docs/relay/l1-full-runs.json`（跑批器自动追加第 11 条 E121 序 342）
 - **不入库**：`handoff-ecclaw-ecommerce-e121-2026-12-31.md`（`.gitignore` handoff-*.md）
 
-<<<E121-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `3d2885b720bc1dd36de28d9c67f59551708d3b30`（2 文件：`docs/ecommerce-integration/ec-121-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `9e3a3b32581c0a20f2fa25ab86be0ed714d2e29a`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`；本轮已跑 L1 全量并由跑批器自动追加登记 E121 序 342）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e121-2026-12-31.md` 按家规**不入库**（gitignored）。
