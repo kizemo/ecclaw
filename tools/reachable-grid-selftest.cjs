@@ -6,7 +6,7 @@
  * 直接调用 `tools/reachable-grid.cjs` 的导出函数做判定级断言,
  * 再以子进程跑一遍 CLI 断言退出码与 JSON 落盘结构。
  *
- * 断言组(T1-T16):
+ * 断言组(T1-T17):
  *   T1  工具可加载、导出齐全
  *   T2  默认家族范围(E94 声明值)
  *   T3  宽度可达性(2520 → v1440 / 2521 不可达 / 2522 → v1441)
@@ -23,6 +23,7 @@
  *   T14 不变式(视口覆盖库导出 9 项 / e36 导出 63 项)
  *   T15 清单随 DPR 变(DPR 1 时 2521 变为可达 ⇒ E100「清单随 DPR 变」由推断转实测)
  *   T16 注册表缩放源实读(返回 {dpi,key};源优先级 LogPixels 优先于 WindowMetrics\AppliedDPI)
+ *   T17 round 取整口径(1356/1559/1573 可达 · 1357/1557/1574 不可达;每格满足 round(视口×DPR)=高度)
  *
  * 跑法:node tools/reachable-grid-selftest.cjs
  * 退出码:0 全过 / 1 有失败。
@@ -205,8 +206,10 @@ const cli = (args, cwd) => {
 {
   const g = 'T11'
   const e = G.enumerateRange({ minW: 2520, maxW: 2522, minH: 1355, maxH: 1577, dpr: 1.75 })
+  /* E111：已测清单改用 **round 口径下真能打** 的高度（原清单里的 2522x1357 / 2522x1518
+   * 属 ceil 口径的幻影高度，round 口径下根本打不出 ⇒ 只进 unmatched、不占余额） */
   const measured = G.parseMeasured(
-    '2520x1355,2520x1514,2520x1558,2520x1577,2522x1357,2522x1514,2522x1518'
+    '2520x1355,2520x1514,2520x1558,2520x1577,2522x1356,2522x1514,2522x1517'
   ).valid
   const rem = G.computeRemaining(e, measured)
   check(g, '可达格总数 256(余额基数)', rem.total === 256, String(rem.total))
@@ -215,6 +218,10 @@ const cli = (args, cwd) => {
   const rem2 = G.computeRemaining(e, [{ w: 9999, h: 9999 }])
   check(g, '不在可达集合内的格标 unmatched', rem2.unmatched.length === 1 && rem2.remainingCount === 256,
     JSON.stringify(rem2.unmatched))
+  /* E111 回归守卫：ceil 口径的幻影高度在 round 口径下必须落在可达集合外 */
+  const phantom = G.computeRemaining(e, G.parseMeasured('2522x1357,2522x1518').valid)
+  check(g, '幻影高度(1357/1518)在 round 口径下判 unmatched', phantom.unmatched.length === 2 &&
+    phantom.remainingCount === 256, JSON.stringify(phantom.unmatched))
 }
 
 /* ---------------- T12 CLI 行为 ---------------- */
@@ -301,6 +308,27 @@ console.log('')
     JSON.stringify(reg))
   check(g, '缩放源优先级 = LogPixels 优先(不取 WindowMetrics 陈旧值)',
     !!raw && String(raw.key).indexOf('LogPixels') >= 0, raw ? String(raw.key) : 'null')
+}
+
+/* ---------------- T17 round 取整口径(E111:可达高度成员随口径换 32 格) ---------------- */
+{
+  const g = 'T17'
+  const e = G.enumerateRange({ minW: 2520, maxW: 2522, minH: 1355, maxH: 1577, dpr: 1.75 })
+  const hs = e.reachableHeights.map((x) => x.size)
+  const has = (h) => hs.indexOf(h) >= 0
+  /* round 口径下真能打的高度(旧 ceil 口径误判不可达) */
+  check(g, 'round 口径下 1356 / 1559 / 1573 可达',
+    has(1356) && has(1559) && has(1573), JSON.stringify([1356, 1559, 1573].map(has)))
+  /* round 口径下真打不出的高度(旧 ceil 口径判可达 ⇒ 幻影高度) */
+  check(g, 'round 口径下 1357 / 1557 / 1574 不可达(幻影高度)',
+    !has(1357) && !has(1557) && !has(1574), JSON.stringify([1357, 1557, 1574].map(has)))
+  /* 总格数不变(2 宽 × 128 高 = 256),但成员与旧 ceil 口径不同 */
+  check(g, '可达格总数仍 256(2 宽 × 128 高)',
+    e.totalGrids === 256 && e.reachableWidthCount === 2 && e.reachableHeightCount === 128,
+    e.totalGrids + '/' + e.reachableWidthCount + '×' + e.reachableHeightCount)
+  /* 口径自证:每个可达高度都存在整数视口 v 使 round(v × DPR) === 该高度 */
+  const bad = e.reachableHeights.filter((x) => !x.viewports.some((v) => Math.round(v * 1.75) === x.size))
+  check(g, '每个可达高度都满足 round(视口 × DPR) === 高度', bad.length === 0, JSON.stringify(bad.slice(0, 3)))
 }
 
 console.log(`=== 自测结果:PASS ${passCount} / FAIL ${failures.length}`)

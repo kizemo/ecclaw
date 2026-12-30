@@ -281,6 +281,20 @@ async function main() {
   ok('T9:库头写明 E98 覆盖档工作区口径', lib.includes('preOverrideScreen'))
   eq('T9:库导出集合仍为 9 项（measureScreen 不外露）', Object.keys(require('./lib/cdp-viewport-override.cjs')).length, 9)
 
+  /* ================= T10 round 取整口径（E111） ================= */
+  const pr1 = planViewports({ w: 2520, h: 1357 }, 1.75)
+  ok('T10:幻影高度 1357 不可达', pr1.reachable === false, pr1.reason)
+  const pr2 = planViewports({ w: 2520, h: 1574 }, 1.75)
+  ok('T10:幻影高度 1574 不可达', pr2.reachable === false, pr2.reason)
+  const pr3 = planViewports({ w: 2520, h: 1363 }, 1.75)
+  ok('T10:round-only 高度 1363 可达', pr3.reachable === true, pr3.reason)
+  eq('T10:高 1363 视口候选 779', JSON.stringify(pr3.hs), JSON.stringify([779]))
+  const pr4 = planViewports({ w: 2520, h: 1573 }, 1.75)
+  ok('T10:round-only 高度 1573 可达', pr4.reachable === true, pr4.reason)
+  eq('T10:高 1573 视口候选 899', JSON.stringify(pr4.hs), JSON.stringify([899]))
+  ok('T10:库头写明 round 取整口径', lib.includes('round(视口 CSS × DPR)'))
+  ok('T10:库内 pick 用 round 精确复核', lib.includes('Math.round(v * d) !== T'))
+
   console.log('')
   console.log(`PASS=${pass} FAIL=${fail}`)
   if (fail > 0) {

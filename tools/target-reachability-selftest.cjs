@@ -6,15 +6,15 @@
  * 直接调用 `tools/lib/target-reachability.cjs` 的导出函数做判定级断言，
  * 再以子进程跑一遍 e36 的 CLI 断言「预判不可达 ⇒ fail-fast 退出码与报错文案」。
  *
- * 断言组（T1-T15）：
+ * 断言组（T1-T16）：
  *   T1  库可加载、导出齐全（5 项）
  *   T2  目标不可达判定（2521×1558 @1.75 ⇒ 宽 2521 整列不可达）
  *   T3  目标可达判定（2520×1558 ⇒ 视口 1440×890）
  *   T4  目标可达判定（2522×1558 ⇒ 视口 1441×890）
- *   T5  高不可达判定（2520×1559）
+ *   T5  高不可达判定（2520×1557；E111 起 1559 在 round 口径下已可达）
  *   T6  非法目标（字符串 / 对象 / null / 零尺寸）
  *   T7  DPR 非法兜底（0 / 负数 / 字符串 ⇒ 1，与库口径一致）
- *   T8  最近可达替代内容（2521 ⇒ 2520/2522/2519/2524；逐条回库复核）
+ *   T8  最近可达替代内容（2521 ⇒ 2520/2522/2518/2524；逐条回库复核）
  *   T9  摘要文案（formatReachability 含「不可达」「最近可达替代」「对应视口」）
  *   T10 与 E101 `enumerateRange` 交叉一致（2 可达宽 × 128 可达高 = 256 格）
  *   T11 逐尺寸与库口径 `planViewports` 一致（抽样 12 个尺寸）
@@ -22,6 +22,7 @@
  *   T13 不变式（e36 导出 63 项 / 视口覆盖库导出 9 项 / 新库导出 5 项）
  *   T14 e36 CLI 行为（--help 含新参数；--target-png 不可达 ⇒ 退出码 1 + 报错文案 + 不起实例）
  *   T15 Markdown 条件块（有 reachability 才出现该块；无则不出现）
+ *   T16 round 取整口径（1356/1559/1573 可达 · 1357/1557/1574 不可达）
  *
  * 跑法：node tools/target-reachability-selftest.cjs
  * 退出码：0 全过 / 1 有失败。
@@ -133,15 +134,19 @@ const cli = (args) => {
   check(g, '对应视口 1441×890', v.viewport && v.viewport.w === 1441 && v.viewport.h === 890, JSON.stringify(v.viewport))
 }
 
-/* ---------------- T5 高不可达判定 ---------------- */
+/* ---------------- T5 高不可达判定（E111：目标换成 round 口径下真不可达的 1557） ---------------- */
 {
   const g = 'T5'
-  const v = R.judgeTargetReachability('2520x1559', 1.75)
-  check(g, '2520×1559 不可达', v.reachable === false, JSON.stringify(v.reachable))
+  const v = R.judgeTargetReachability('2520x1557', 1.75)
+  check(g, '2520×1557 不可达', v.reachable === false, JSON.stringify(v.reachable))
   check(g, '宽 2520 仍可达（视口 1440）', v.width && v.width.reachable === true &&
     v.width.viewports[0] === 1440, JSON.stringify(v.width))
-  check(g, '高 1559 判不可达', v.height && v.height.reachable === false, JSON.stringify(v.height))
-  check(g, '原因点名高 1559 且不含宽', v.reason.indexOf('高 1559') >= 0 && v.reason.indexOf('宽 2520') < 0, v.reason)
+  check(g, '高 1557 判不可达', v.height && v.height.reachable === false, JSON.stringify(v.height))
+  check(g, '原因点名高 1557 且不含宽', v.reason.indexOf('高 1557') >= 0 && v.reason.indexOf('宽 2520') < 0, v.reason)
+  /* E111：1559 在旧 ceil 口径下被判不可达，round 口径下真能打（视口 891） */
+  const w = R.judgeTargetReachability('2520x1559', 1.75)
+  check(g, '2520×1559 在 round 口径下已可达（视口 1440×891）', w.reachable === true &&
+    w.viewport && w.viewport.w === 1440 && w.viewport.h === 891, JSON.stringify(w.viewport))
 }
 
 /* ---------------- T6 非法目标 ---------------- */
@@ -177,18 +182,19 @@ const cli = (args) => {
   const v = R.judgeTargetReachability('2521x1558', 1.75)
   const alt = v.alternatives || []
   check(g, '替代条数 = 4', alt.length === 4, String(alt.length))
-  eq(g, '替代内容 = 2520/2522/2519/2524（按 |Δ| 升序、同距按尺寸升序）',
+  eq(g, '替代内容 = 2520/2522/2518/2524（按 |Δ| 升序、同距按尺寸升序）',
     alt.map((a) => a.w + 'x' + a.h),
-    ['2520x1558', '2522x1558', '2519x1558', '2524x1558'])
+    ['2520x1558', '2522x1558', '2518x1558', '2524x1558'])
   const wAlt = (v.width && v.width.alternatives) || []
   check(g, '宽维度替代带视口与 Δ', wAlt.length === 4 && wAlt[0].viewport === 1440 && wAlt[0].delta === 1 &&
     wAlt[1].viewport === 1441 && wAlt[1].delta === 1, JSON.stringify(wAlt))
   const notReachable = wAlt.filter((a) => !(planViewports({ w: a.png, h: a.png }, 1.75).ws || []).length)
   check(g, '每条替代都回库复核为可达', notReachable.length === 0, JSON.stringify(notReachable))
-  const vh = R.judgeTargetReachability('2520x1559', 1.75)
+  /* E111：round 口径下 1559 已可达（视口 891）⇒ 改用真不可达的 1557 做「高不可达」样本 */
+  const vh = R.judgeTargetReachability('2520x1557', 1.75)
   eq(g, '高不可达时替代保持原宽',
     (vh.alternatives || []).map((a) => a.w + 'x' + a.h),
-    ['2520x1558', '2520x1560', '2520x1561', '2520x1556'])
+    ['2520x1556', '2520x1558', '2520x1559', '2520x1554'])
   const lim = R.judgeTargetReachability('2521x1558', 1.75, { altLimit: 2 })
   check(g, 'altLimit=2 ⇒ 只给 2 条', (lim.alternatives || []).length === 2, String((lim.alternatives || []).length))
   const zero = R.judgeTargetReachability('2521x1558', 1.75, { altLimit: 0 })
@@ -354,6 +360,36 @@ const cli = (args) => {
   check(g, '块内含 DPR 与来源', withRc.includes('1.75') && withRc.includes('flag'))
   check(g, '块内含替代尺寸', withRc.includes('2520×1558') && withRc.includes('2522×1558'))
   check(g, '块内含原因', withRc.includes('宽 2521 在 DPR 1.75 下无整数视口可达'))
+}
+
+/* ---------------- T16 round 取整口径（E111：可达成员随口径换 32 格） ---------------- */
+{
+  const g = 'T16'
+  const r1356 = R.judgeTargetReachability('2520x1356', 1.75)
+  check(g, '2520×1356 可达（视口 1440×775）', r1356.reachable === true &&
+    r1356.viewport && r1356.viewport.w === 1440 && r1356.viewport.h === 775, JSON.stringify(r1356.viewport))
+  const r1357 = R.judgeTargetReachability('2520x1357', 1.75)
+  check(g, '2520×1357 不可达（幻影高度）', r1357.reachable === false &&
+    r1357.reason.indexOf('高 1357') >= 0, r1357.reason)
+  const r1573 = R.judgeTargetReachability('2520x1573', 1.75)
+  check(g, '2520×1573 可达（视口 1440×899）', r1573.reachable === true &&
+    r1573.viewport && r1573.viewport.w === 1440 && r1573.viewport.h === 899, JSON.stringify(r1573.viewport))
+  const r1574 = R.judgeTargetReachability('2520x1574', 1.75)
+  check(g, '2520×1574 不可达（幻影高度）', r1574.reachable === false &&
+    r1574.reason.indexOf('高 1574') >= 0, r1574.reason)
+  const both = R.judgeTargetReachability('2521x1557', 1.75)
+  check(g, '宽高双不可达 ⇒ 原因同时点名宽 2521 与高 1557',
+    both.reachable === false && both.reason.indexOf('宽 2521') >= 0 && both.reason.indexOf('高 1557') >= 0,
+    both.reason)
+  /* 口径自证：库头写明 round 口径 + 库内以 Math.round 精确复核 */
+  const cdpSrc = fs.readFileSync(CDP_LIB, 'utf8')
+  check(g, '视口覆盖库口径行写明 round(视口 CSS × DPR)',
+    cdpSrc.indexOf('round(视口 CSS × DPR)') >= 0, '')
+  check(g, '视口覆盖库以 Math.round(v * d) !== T 精确复核',
+    cdpSrc.indexOf('Math.round(v * d) !== T') >= 0, '')
+  const trSrc = fs.readFileSync(LIB, 'utf8')
+  check(g, '本库最近可达替代用 Math.round(v * d) 换算',
+    trSrc.indexOf('Math.round(v * d)') >= 0, '')
 }
 
 console.log('')

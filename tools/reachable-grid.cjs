@@ -13,8 +13,8 @@
  *   - 目标模式:回答「某个 PNG 尺寸在当前 DPR 下能不能命中、对应视口是多少」。
  *
  * 口径唯一真源:可达性判定直接调用 `tools/lib/cdp-viewport-override.cjs` 的
- * `planViewports`(PNG 像素 = `ceil(视口 CSS × DPR)`;目标 T 在 DPR d 下可达
- * ⟺ 存在整数视口 v 满足 `(T−1)/d < v ≤ T/d`)⇒ 本工具**不另立口径**,
+ * `planViewports`(PNG 像素 = `round(视口 CSS × DPR)`;目标 T 在 DPR d 下可达
+ * ⟺ 存在整数视口 v 满足 `T−0.5 ≤ v × d < T+0.5`)⇒ 本工具**不另立口径**,
  * 库导出集合恒 9 项不变。
  *
  * 只读保证:本工具**只读**宿主文件、**只写** `--json=` 指定的路径(默认不落盘),

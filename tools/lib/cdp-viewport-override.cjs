@@ -22,7 +22,9 @@
  *   - `Emulation.clearDeviceMetricsOverride` 可完全复原（实测复原到 2522×1518）。
  *
  * 口径：
- *   - PNG 像素 = `ceil(视口 CSS × DPR)`（与 e36 的 E44 几何探针同一口径）；
+ *   - PNG 像素 = `round(视口 CSS × DPR)`（**E111 起**：运行时实测取整是 round；
+ *     原按 `ceil` 建模 ⇒ 多判出 32 个「打不出的幻影高度」、漏判 32 个真能打的高度；
+ *     与 e36 的 E44 几何探针同一口径）；
  *   - 目标 PNG 尺寸不一定在该 DPR 下可达（如 DPR 1.75 时 PNG 高 2500 无整数视口可得）
  *     ⇒ `planViewports` 只给出**可达区间**内的候选，不可达时如实报 `reachable:false`；
  *   - 落地与否以**真实截图的 PNG 像素**为准（不靠公式自证）。
@@ -64,7 +66,13 @@ function parseTargetPng(text) {
 /**
  * 给定目标 PNG 尺寸与 DPR，算出**可达**的视口 CSS 候选（整数）。
  *
- * 推导：PNG = ceil(v × d) = T ⟺ (T−1)/d < v ≤ T/d ⇒ 整数 v ∈ {⌊(T−1)/d⌋+1 … ⌊T/d⌋}。
+ * 推导（**E111 修正**）：运行时实测 PNG 像素 = `round(视口 CSS × DPR)`
+ * （E110 用 8 个实测点拟合：ceil 不符 1/8、floor 不符 5/8、round 不符 0/8）
+ * ⇒ `round(v × d) = T` ⟺ `T − 0.5 ≤ v × d < T + 0.5`
+ * ⇒ `(T−0.5)/d ≤ v < (T+0.5)/d`
+ * ⇒ 整数 v ∈ `[ceil((T−0.5)/d) … ceil((T+0.5)/d) − 1]`。
+ * 两侧各放宽 1 档后逐个用 `Math.round(v × d) === T` 精确复核（防浮点误差），
+ * 复核不过的直接剔除 ⇒ 返回的候选**一定**能落到目标 PNG 像素。
  * 区间为空 ⇒ 该尺寸在本 DPR 下**不可达**（如实报不可达，不硬凑）。
  *
  * @param {{w:number,h:number}} targetPng
@@ -76,11 +84,13 @@ function planViewports(targetPng, dpr) {
   const t = targetPng && Number(targetPng.w) > 0 && Number(targetPng.h) > 0 ? targetPng : null
   if (!t) return { ws: [], hs: [], reachable: false, reason: '目标 PNG 尺寸非法' }
   const pick = (T) => {
-    const lo = Math.floor((T - 1) / d) + 1
-    const hi = Math.floor(T / d)
+    const lo = Math.ceil((T - 0.5) / d) - 1
+    const hi = Math.ceil((T + 0.5) / d)
     const out = []
     for (let v = hi; v >= lo; v--) {
-      if (v >= MIN_VIEWPORT.w && v <= MAX_VIEWPORT.w) out.push(v)
+      if (v < MIN_VIEWPORT.w || v > MAX_VIEWPORT.w) continue
+      if (Math.round(v * d) !== T) continue
+      out.push(v)
     }
     return out
   }

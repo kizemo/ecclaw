@@ -10,8 +10,8 @@
  *   ①「能不能命中」②「对应哪个视口」③「打不出来的话，最近的可达替代是什么」。
  *
  * 口径唯一真源：可达性判定直接调用 `tools/lib/cdp-viewport-override.cjs` 的
- * `planViewports`（PNG 像素 = `ceil(视口 CSS × DPR)`；目标 T 在 DPR d 下可达
- * ⟺ 存在整数视口 v 满足 `(T−1)/d < v ≤ T/d`）⇒ 本模块**不另立口径**，
+ * `planViewports`（PNG 像素 = `round(视口 CSS × DPR)`；目标 T 在 DPR d 下可达
+ * ⟺ 存在整数视口 v 满足 `T−0.5 ≤ v × d < T+0.5`）⇒ 本模块**不另立口径**，
  * 视口覆盖库的导出集合恒 9 项不变。
  *
  * 「最近可达替代」（E102 新增能力）：E101 只枚举可达家族，不给出
@@ -69,7 +69,9 @@ function probeDim(size, dpr, dim) {
  * 单维「最近可达替代」：在 `floor(T / DPR)` 附近找视口，换算成 PNG 尺寸后**回库复核**。
  *
  * 候选视口 v ∈ `[floor(T/d) − radius, floor(T/d) + radius]`，
- * 对应 PNG 尺寸 = `ceil(v × d)`；每个候选回 `planViewports` 复核（越视口边界的剔除）。
+ * 对应 PNG 尺寸 = `round(v × d)`（**E111 起**：与运行时取整同源；
+ * 原用 `ceil` ⇒ 会把根本打不出的尺寸报成「最近可达替代」）；
+ * 每个候选回 `planViewports` 复核（越视口边界的剔除）。
  * 排序：`|Δ|` 升序 ⇒ 同距时按 PNG 尺寸升序 ⇒ 取前 N 条。
  *
  * @param {number} size 目标 PNG 像素尺寸
@@ -89,7 +91,7 @@ function nearestReachableSizes(size, dpr, limit, radius) {
   const out = []
   for (let v = base - r; v <= base + r; v++) {
     if (v < 1) continue
-    const png = Math.ceil(v * d)
+    const png = Math.round(v * d)
     if (seen.has(png)) continue
     seen.add(png)
     /* 回库复核：该 PNG 尺寸必须真的可达（库口径 + 视口边界） */
