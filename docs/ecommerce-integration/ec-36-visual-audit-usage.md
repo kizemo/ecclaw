@@ -1343,8 +1343,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **口径缺陷登记在案（本轮不改）**：修 `planViewports` 的取整口径属**代码轮**工作（要同步 `tools/reachable-grid.cjs` / `tools/target-reachability.cjs` 两套自测基线）⇒ 建议 **E111 起**单独开一轮代码轮修复；未修之前按库口径选题仍可能选中幻影高度（每格白跑约 135 s）。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 本轮内未再改窗口 · 本轮未改显示设置（开工实测显示模式已为 3840×2160@60，E108 记录为 2560×1600@60 / 原始 2560×1440@59，属本轮之前的外部变化、非本轮改动）；本轮宿主机真实桌面工作区 **2195×1187**、覆盖档读数 **2195×1235**、外框 **1455×909** · `heightClamped` A2=false / B2=false / C2=false · 修正后三格 PNG 尺寸仍逐张命中目标（`pngMatch=true`）；三格报告里的 `geometryMismatch=true` **只来自参考目录比对**（`e33-shots` 11 张 / `e35-shots` 14 张，盘上实测全部 2520×1577 ⇒ 几何不同 ⇒ 工具自带「几何不一致 ⇒ 不应当作内容回归」的降级提示），**不是内容回归**；锚定公式验证范围仍限**已知家族**（宽 2520–2522 × 高 1355–1577）；**家族真值口径其余 161 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。详见 `docs/ecommerce-integration/ec-110-report.md`。
 
-- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
-  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-110-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@HASH_LEDGER@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `4e9eaa44c7cba486986f776fbef8f6d51c851277`（2 文件：`docs/ecommerce-integration/ec-110-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `c6cac822d7be6d0997730bbe7c9ad1b2e2759df4`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e110-2026-12-30.md` 按家规**不入库**（gitignored）。

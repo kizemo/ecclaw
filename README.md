@@ -9234,8 +9234,8 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **产物**：新增 `docs/ecommerce-integration/ec-110-report.md` · 改 `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §七十一 · 改 `docs/relay/c46-gate-baseline.md` §一百三十二 · 改 `README.md` §5.323 + 索引行改截至 §5.323 · 改 `task.md` 第三百三十一阶段 · 新增 `handoff-ecclaw-ecommerce-e110-2026-12-30.md`（仓库根，gitignored 不入库）。
 - **边界与标注**：零产品代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md`（家规未改）· 未改历史台账条目（只追加）· 本轮内未再改窗口 · 本轮未改显示设置（开工实测显示模式已为 3840×2160@60，E108 记录为 2560×1600@60 / 原始 2560×1440@59，属本轮之前的外部变化、非本轮改动）；本轮宿主真实桌面工作区 **2195×1187**、覆盖档读数 **2195×1235**、外框 **1455×909** · PNG 尺寸仍逐张命中目标（`pngMatch=true`）；三格报告里的 `geometryMismatch=true` **只来自参考目录比对**（`e33-shots` 11 张 / `e35-shots` 14 张 ⇒ 几何不同 ⇒ 工具自带「几何不一致 ⇒ 不应当作内容回归」的降级提示）⇒ **非内容回归**；锚定公式验证范围仍限**已知家族**（宽 2520–2522 × 高 1355–1577）；**真值口径其余 161 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。
 
-- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 @@PUSH@@；3 个 commit（**不 amend**）：
-  - docs(verify) `@@HASH_VERIFY@@`（2 文件：`docs/ecommerce-integration/ec-110-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
-  - docs(ledger) `@@HASH_LEDGER@@`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `4e9eaa44c7cba486986f776fbef8f6d51c851277`（2 文件：`docs/ecommerce-integration/ec-110-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `c6cac822d7be6d0997730bbe7c9ad1b2e2759df4`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
   - docs(ledger) 回填本回执（5 文件：上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e110-2026-12-30.md` 按家规**不入库**（gitignored）。
