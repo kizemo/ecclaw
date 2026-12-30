@@ -151,4 +151,8 @@
 
 ### 8.1 入库回执（2026-12-30）
 
-<<<E115-RECEIPT>>>
+逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `a154bba3b3531d9c3d932b25967e8106b054b7de`（2 文件：`docs/ecommerce-integration/ec-115-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `915397690f847fc35fe93103ad0d2c2733f34287`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e115-2026-12-30.md` 按家规**不入库**（gitignored）。
