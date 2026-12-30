@@ -160,4 +160,7 @@ const expectedW = hasOverride ? Math.round(ovW * dpr)
 
 ### 8.1 入库回执（2026-12-30）
 
-- **E112_RECEIPT**
+- 逐文件点名 `git add --`（禁 `git add -A` / `git add .`）入库并已 push；3 个 commit（**不 amend**）：
+  - fix(tools) `da3da54e351c1b3b9932545db4ec8cd77c992edc`（4 文件：`tools/e36-visual-audit.cjs` + `tools/e36-visual-audit-selftest.cjs` + `docs/ecommerce-integration/ec-112-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `32a0359cdca412e930ec0bd84dd86abe5d939e4b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（上述带回执占位符的文件 + docs/ecommerce-integration/ec-112-report.md）

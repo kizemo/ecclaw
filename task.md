@@ -6898,4 +6898,8 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **产物**：新增 docs/ecommerce-integration/ec-112-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §七十三 · 改 docs/relay/c46-gate-baseline.md §一百三十四 · 改 README.md §5.325 + 索引行改截至 §5.325 · 改 `task.md` 第三百三十三阶段 · 新增 handoff-ecclaw-ecommerce-e112-2026-12-30.md（仓库根，gitignored 不入库）。
 - **边界**：只动 `tools/**` ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮内未改窗口 · 本轮未改显示设置；本轮**未改任何可达性判定**、**未改家族成员**（可达 256 / 已测 33 / 未测 223 保持 E111 结论）；**家族其余 223 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**。
 
-- **入库回执（2026-12-30）**：逐文件点名 git add --（**禁 git add -A / git add .**）入库并已 push；3 个 commit（**不 amend**）：**E112_RECEIPT**
+- **入库回执（2026-12-30）**：逐文件点名 git add --（**禁 git add -A / git add .**）入库并已 push；3 个 commit（**不 amend**）：
+  - fix(tools) `da3da54e351c1b3b9932545db4ec8cd77c992edc`（4 文件：`tools/e36-visual-audit.cjs` + `tools/e36-visual-audit-selftest.cjs` + `docs/ecommerce-integration/ec-112-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `32a0359cdca412e930ec0bd84dd86abe5d939e4b`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（上述带回执占位符的文件 + `docs/ecommerce-integration/ec-112-report.md`）
+  - `handoff-ecclaw-ecommerce-e112-2026-12-30.md` 按家规**不入库**（gitignored）。
