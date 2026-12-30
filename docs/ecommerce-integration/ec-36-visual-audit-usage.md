@@ -1479,4 +1479,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **工具坑（已处置）**：六格首轮跑批在 RUN A 成功后 RUN B 挂死 —— e36 审计用**固定端口**（9424/9425 · 9414/9415），RUN A 的 Electron 未及时退出占住端口 ⇒ 处置：`task_stop` 旧链 → 新脚本每格前清理 `e36-audit-*userdata` 残留进程 + 预置目录侧移留证 + 每格 **420 s 硬超时**（超时重试一次）⇒ 六格全部 `attempt=1 exit=0` 重跑完成。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 208 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 48 / 256 ≈ **18.8%**）；全新高度仍有 104 个未测（107 − 3）· 掩膜 1 行差仍在（C/D 各 2 条 · 非内容回归）· `expectedPngFromInner` 与 `expectedPng` 仍差 1 px（仅 1468 · E111 §3.4 已裁决）。详见 docs/ecommerce-integration/ec-116-report.md。
 
-<<<E116-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `0d90aed7bd9591fd363c85e00d7581e4a85ce3f0`（2 文件：`docs/ecommerce-integration/ec-116-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `3c0c001e4b9d0afe146c46fd2d9d5a2de03d7517`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`（跑批器自动追加第 10 条 E116 序 337））
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e116-2026-12-30.md` 按家规**不入库**（gitignored）。
