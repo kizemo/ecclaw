@@ -3078,4 +3078,8 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **门禁基线（铁律 23）**：**零代码改动轮** ⇒ 无新增断言组、**无基线变更登记**；十三项既有门禁逐项**恒等复核** —— e36 **1011/0** · 视口覆盖库 **76/0** · 可达格清单 **53/0** · 新增可达性自测 **99/0** · e35 **102/0** · out **EXIT 0**（单独跑 `tools/out-consistency-check.cjs` 输出「OK：out/ 与当前工作树一致」· 资源指纹 342 文件）· gui **245/0** · ecommerce **1574/0 WARN 3** · ps-decode **35/0** · L1 探针 **110/0** · 登记工具 **56/0** · 差分器 **198/0** · relay-capture-encoding **237/0**。导出数 e36 恒 63 / 覆盖库恒 9 / 新增可达性库恒 5 / GUI 套件恒 122 / 宿主 MCP 工具数恒 27。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族（无源码改动）· 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md（家规未改）· 未改历史台账条目（只追加）· 本轮未改窗口 · 本轮未改显示设置；**家族其余 217 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（已测 39 / 256 ≈ **15.2%**）；噪声掩膜 1 行逃逸仍在（2 条/格 · 只提示、不改 ok/problems · 非内容回归）；`expectedPngFromInner` 与 `expectedPng` 在覆盖路径下仍差 1 px（E111 §3.4 已裁决）；本轮未新发现口径缺陷（新增的是环境层面观测：视口高于真实工作区仍成立）；剩余配对补齐候选 2 个（1572@2520 · 1573@2522）本轮未打（取舍，非遗漏）。详见 docs/ecommerce-integration/ec-114-report.md。
 
-- **入库回执（2026-12-30）**：<<<E114-RECEIPT>>>
+- **入库回执（2026-12-30）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `ec80f74fd112b5e5880f54bdf4a69db950bd036e`（2 文件：`docs/ecommerce-integration/ec-114-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `45d87c3325d131dbbb9a3d225176d34bf711d237`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e114-2026-12-30.md` 按家规**不入库**（gitignored）。
