@@ -1,3 +1,62 @@
+# ecclaw · agents.md 项目说明（供任意 AI 编码助手通读）
+
+> ecclaw —— 基于 OpenClaw 内核的电商 AI 桌面端，开放自定义大模型接入（Electron + React + TypeScript + pnpm）。
+> 本段是 **agents.md 标准**结构（Setup commands / Project layout / Code style / Testing instructions / PR & commit conventions / Security），
+> 目的是让任何助手 30 秒读懂「这个仓怎么干活」；**下半部分是 ecclaw 项目级 Agent 铁律（唯一源），原文一字未改**，冲突时以铁律为准。
+
+## Setup commands
+
+- Install deps: `pnpm install`（本仓用 pnpm，锁文件 `pnpm-lock.yaml`；**刻意不在 package.json 写 `packageManager`** —— pnpm 12 会把自身各平台二进制写进锁文件，等于新增依赖，违反家规「无新增依赖」）
+- Start dev: `pnpm dev`（electron-vite dev；**仅用于开发调试，不可作界面验收**，验收走打包产物）
+- Build: `pnpm build`（electron-vite build → `out/`）；`pnpm dist` 额外出 Windows 安装包到 `release/`
+- Test: `pnpm test`（聚合 `tools/*-selftest.cjs`；**本仓无 vitest / jest，也没有传统 `npm test`**）
+- Lint: 无独立 linter；用 `pnpm typecheck` 代替
+- Typecheck: `pnpm typecheck`（`tsc -p tsconfig.node.json` + `tsc -p tsconfig.web.json`）
+
+## Project layout
+
+- `electron/` — 主进程与 preload：`main/document-preview.ts`（文档预览核心）、`main/ecommerce/`（电商能力主进程）、`shared/types.ts`（**共享契约**，改动即触发 L1 全量）
+- `src/views/` — 渲染层视图层
+- `resources/` — 生产资源：`ecommerce/`（含 OCR vendor 与 PROVENANCE）、`skills/`（电商技能包）、`platform-packages/searchpush/`
+- `tools/` — 仓内工具与自测：`*-selftest.cjs`（**真实测试入口**）、`suites/`（GUI 套件）、`lib/`（共享库）、`guard-git-usage.cjs`（MCode 项目 Hook 守护）
+- `docs/` — 台账与文档：`ecommerce-integration/`（逐轮报告 + usage 台账）、`relay/`（c46 门禁基线 + 接力装置）、`archive/`（历史交接卡归档：`archive/handoffs/` · gitignored · 仓根只留当前轮）、`PS-ENCODING-SOP.md`（编码唯一真源）
+- `out/` — 构建产物（gitignored）；`release/` — 安装包（gitignored）；`reports/` — 证据产物（gitignored）
+- `.minimax/` — **MCode 项目级 Hook**（官方路径 `.minimax/hooks.json`）；`.claude/` 为 Claude Code 本地副本（gitignored）
+
+## Code style
+
+- TypeScript strict；缩进 2 空格；camelCase（JS/TS）；函数带类型注解
+- `.ps1` 一律 **UTF-8 无 BOM**；换行由仓根 `.gitattributes`（`*.ps1 text eol=lf`）保证，**禁改 `core.autocrlf`**
+- 编码规程唯一真源：`docs/PS-ENCODING-SOP.md`（配套只读工具 `tools/read-run-log.ps1`）
+- 改 `electron/main/*.ts` 后必须 `pnpm build`，再用 `tools/start-sandbox-electron.ps1` 脱离会话重启 Electron
+- 文档台账只追加、不改历史；每轮新增小节自带证据与边界
+
+## Testing instructions
+
+- **单元 / 自测入口 = `pnpm test`**（11 个静态自测：`tools/*-selftest.cjs`，含 `guard-git-usage-selftest.cjs` 护栏自测）；重型门禁另跑 `pnpm run test:encoding`（编码自测，约 60 s）与 `pnpm run test:ecommerce`（电商门禁）
+- **L0 受影响族**（默认每轮）：只跑与本轮改动文件相关的套件，映射见下方家规「回归分级」
+- **L1 全量**（86 套 / 约 25 分钟）：**触发判定一律走探针** `node tools/l1-stage-count.cjs`；跑完**必须**用 `tools/l1-record-run.cjs` 登记到 `docs/relay/l1-full-runs.json`
+- GUI 回归必须在沙箱虚拟桌面跑（`tools/start-sandbox-electron.ps1` / `stop-sandbox-electron.ps1`），**禁止抢用户前台**；禁跑真站套件 `phase3s` / `phase3q`
+- 探针 / 自测 / 临时产物只写 `C:\Temp\ecclaw-verify\`；跑批期禁碰用户应用数据
+
+## PR & commit conventions
+
+- Conventional Commits（`feat:` / `fix:` / `docs:` / `refactor:` / `chore:`）
+- **禁 `git add -A` / `git add .`**，只逐文件点名 `git add -- <path>`（MCode 项目 Hook 亦会拦截，脚本见 `tools/guard-git-usage.cjs`）
+- 收官提交序列：`docs(verify)` → `docs(ledger)` → `docs(ledger)` 回填 hash（**不 amend**）
+- `handoff-*.md` / `prompt-*.md` **不入库**；接力 prompt **会话内直出**，不落盘（<30 行、只写指针）
+- 交接卡落仓根 `handoff-<topic>-<date>.md`（多会话串行不覆盖）；**历史交接卡归档到 `docs/archive/handoffs/`**（gitignored · 不入库），仓根只留当前轮一份
+
+## Security
+
+- **禁删用户文件**：`rm` / 批量通配删除 / `git reset --hard` / `git clean -fd` 一律需用户点名具体文件清单并二次确认
+- `F:\soft` 下真实 Office / PDF **只读**（是探针语料，不是工作对象）；探针产物只写 `C:\Temp\ecclaw-verify\`
+- 跑批期禁碰用户应用数据；不抢用户前台；`F:\soft` 下不得写入
+- 禁跑真站套件（会操作真实淘宝 / 生意参谋登录态）；不硬编码密钥
+- 宿主 MCP 工具数恒 **27**，未获用户批准不得增减；无新增 npm 依赖
+
+---
+
 # ecclaw · 项目级 Agent 铁律（唯一源）
 
 > 本文件是 ecclaw 仓库稳定规则的唯一权威源，CLAUDE.md 通过 `@AGENTS.md` 引入。
@@ -81,6 +140,8 @@
 
 24. **打包产物与中间件一律留在项目目录内（用户 2026-12-15 要求固化）**：安装包及其 staging / 解包目录**禁止**只落在项目外（如 `C:\Temp\ecclaw-pack`）——项目外产物可能被系统或他人误删，也不便统一清理。`tools/build-win-package.cjs` 的默认产物根已改为 **`<仓库根>\release\`**（已在 `.gitignore`，不入库）；发版后安装包与 `.sha256` 留档在 `release\` 根目录。如需外部盘缓存可用 `ECCLAW_PACK_ROOT` 覆盖，但**每次发版必须把最终安装包复制回 `release\`**。
 
+25. **仓根文档卫生（E124 · 2026-12-31 固化）**：仓根只留**当前轮**交接卡 + `AGENTS.md` + 工具入口；历史交接卡归档到 `docs/archive/handoffs/`（gitignored · 不入库）；**`prompt-*.md` 一律不落盘**（接力 prompt 会话内直出，见「文档分工」）；冗余 / 重复文档删除**必须**逐文件点名 + 用户二次确认（全局红线），**禁通配符批量删除**；`git worktree` 陈旧实例清理前须确认① 分支 `ahead=0`（无未合并提交）② 该 worktree 的未跟踪文件已留底。
+
 ## 八步法（每阶段流程）
 探针先行 → 选题 → 改码 → 自测 → build → 回归（L0 受影响族；达触发条件再跑 L1 全量）→ 文档收官（README §5.x + task.md 交付表与状态段）→ 提交。
 - 选题前必跑 `node tools/axe-census.cjs F:/soft --json C:/Temp/ecclaw-verify/axe-census-NN.json`（结构元素频次普查），不要再手写一次性探针。
@@ -91,7 +152,7 @@
 - `docs/PS-ENCODING-SOP.md`：Windows 编码规程**唯一真源**（PS 读日志/捕获输出的人工规程 + 改 `.ps1` 铁律）；配套只读工具 `tools/read-run-log.ps1`。
 - 仓根 `.gitattributes`：`*.ps1 text eol=lf`（**仓级换行约束唯一真源**）⇒ `.ps1` 换行由仓库保证，不再只靠人工纪律；**禁改 `core.autocrlf`**（任何级别）。
 - `docs/relay/relay-watch.ps1`：接力链**环静默死亡看门狗**（判活 = sidecar 进程存在，心跳过期仅告警；`-AutoRespawn` 按 C17 配方重启死环；只清 `C:/Temp/ecclaw-verify` 下的跑批残留实例，不碰用户实例）。
-- `README.md` §5.x：逐阶段交付记录与覆盖矩阵（CRLF，收尾脚本按 EOL 自适应）。
+- `README.md` §5.x：逐阶段交付记录与覆盖矩阵（**LF** —— 实测 HEAD blob 与工作树均为纯 LF；收尾脚本按 EOL 自适应）。
 - `task.md`：任务台账 + 状态段（LF）。
 - `handoff-*.md`：跨会话交接，多会话串行不覆盖；写路径索引，不复述全文。
 - 接力 prompt：**不落盘**（用户 2026-11-10 定）—— 任务收尾时直接写在会话里给出，不再生成 `prompt-*-next.md` 文件；内容仍按 <30 行、只写指针（承接哪份 handoff + 本轮变化）的口径，具体内容以 handoff 为准。
