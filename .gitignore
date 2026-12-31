@@ -24,6 +24,8 @@ pnpm-debug.log*
 # 会话交接与接力提示词（不入库，仅本地保留）
 handoff-*.md
 prompt-*.md
+# 历史交接卡归档区（E124 · 仓根文档卫生：559 份历史交接卡留底但不入库）
+docs/archive/handoffs/
 docs/relay/next-relay-prompt*.txt
 docs/relay/ACTIVATION-PROMPT.txt
 
