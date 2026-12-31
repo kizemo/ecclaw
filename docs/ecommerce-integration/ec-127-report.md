@@ -106,4 +106,9 @@ node tools/l1-stage-count.cjs --stage=E127 --stage-ordinal=348 --json=C:/Temp/ec
 - `handoff-ecclaw-ecommerce-e127-2026-12-31.md` 按家规**不入库**（gitignored）。
 - **下一棒提醒**：E128 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E128 --stage-ordinal=349`（E127 闭合后条件② 预期 2 / 5）；视觉审计可继续**全新高度第十二批六格**（从 `C:/Temp/ecclaw-verify/e127/reachable-grid-e127-final.json` 盘上反推）。
 
-<<<E127-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `f2e8ec6`（2 文件：`docs/ecommerce-integration/ec-127-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `07bf188`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）——本轮探针 **NOT_TRIGGERED**（条件② 1/5），未跑 L1 全量、未改 `docs/relay/l1-full-runs.json`
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e127-2026-12-31.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E128 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E128 --stage-ordinal=349`；视觉审计可继续**全新高度第十二批六格**（从 `C:/Temp/ecclaw-verify/e127/reachable-grid-e127-final.json` 盘上反推）。
