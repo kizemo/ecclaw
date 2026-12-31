@@ -7152,4 +7152,10 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **边界**：零产品代码改动（`src/**` / `electron/**` / `resources/**` 全未动）⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 160 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（96 / 256 ≈ 37.5%）；全新高度仍有 80 个未测；`expectedPngFromInner` 1 px 差格数 2；掩膜逃逸合计 4 条；**E126 条件② 将达 5 / 5 ⇒ 必跑 L1 全量并用 `tools/l1-record-run.cjs` 登记**。
 - **产物**：新增 docs/ecommerce-integration/ec-125-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §八十六 · 改 docs/relay/c46-gate-baseline.md §一百四十七 · 改 README.md §5.338 + 索引行改截至 §5.338 · 改 task.md 第三百四十六阶段 · 归位入库 E124 遗留护栏加固补丁 3 文件（`.minimax/README.md` + `tools/guard-git-usage-selftest.cjs` + `tools/guard-git-usage.cjs`，单独 `fix(tools)` 提交）· 本轮未跑 L1 ⇒ docs/relay/l1-full-runs.json 未动（仍 11 条）· handoff-ecclaw-ecommerce-e125-2026-12-31.md 按家规不入库（gitignored）。
 
-<<<E125-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；4 个 commit（**不 amend**）：
+  - fix(tools) `9f97fd540bb0cc4cb0c88d2983fe08c0c07607ed`（3 文件：`.minimax/README.md` + `tools/guard-git-usage-selftest.cjs` + `tools/guard-git-usage.cjs`；**E124 收尾后遗留的护栏加固补丁**，本轮开工前归位，非 E125 写集）
+  - docs(verify) `8510dd9a17062beeb03276b9426b0b0c73ac9ae1`（2 文件：`docs/ecommerce-integration/ec-125-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `8e84ea2b5c2a7b6d4df901387f96e31e483876a1`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e125-2026-12-31.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：**E126 条件② 达 5 / 5 ⇒ 必跑 L1 全量**并用 `node tools/l1-record-run.cjs --summary=<跑批 summary> --stage=E126 --stage-ordinal=<E126 阶段序> [--scope=<gui-run-scope.json>]` 登记到 `docs/relay/l1-full-runs.json`。

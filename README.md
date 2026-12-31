@@ -9505,4 +9505,10 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **边界**：零产品代码改动 · 未跑 L0 · 未跑真站 · 未出包 · 未起接力链 · 未改 AGENTS.md · 未改历史台账（只追加）；另归位入库 E124 遗留护栏加固补丁 3 文件（单独 `fix(tools)` 提交）；**家族其余 160 格仍未实测** ⇒ 覆盖仍是推断（96 / 256 ≈ 37.5%）；全新高度仍有 80 个未测。详见 docs/ecommerce-integration/ec-125-report.md。
 
 - **下一棒（E126）**：条件② 达 **5 / 5**（E125 闭合后 closed 4 + E126 在飞 1）⇒ **必跑 L1 全量**并用 `node tools/l1-record-run.cjs --summary=<跑批 summary> --stage=E126 --stage-ordinal=<E126 序> [--scope=<gui-run-scope.json>]` **登记**到 `docs/relay/l1-full-runs.json`。
-<<<E125-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；4 个 commit（**不 amend**）：
+  - fix(tools) `9f97fd540bb0cc4cb0c88d2983fe08c0c07607ed`（3 文件：`.minimax/README.md` + `tools/guard-git-usage-selftest.cjs` + `tools/guard-git-usage.cjs`；**E124 收尾后遗留的护栏加固补丁**，本轮开工前归位，非 E125 写集）
+  - docs(verify) `8510dd9a17062beeb03276b9426b0b0c73ac9ae1`（2 文件：`docs/ecommerce-integration/ec-125-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `8e84ea2b5c2a7b6d4df901387f96e31e483876a1`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e125-2026-12-31.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：**E126 条件② 达 5 / 5 ⇒ 必跑 L1 全量**并用 `node tools/l1-record-run.cjs --summary=<跑批 summary> --stage=E126 --stage-ordinal=<E126 阶段序> [--scope=<gui-run-scope.json>]` 登记到 `docs/relay/l1-full-runs.json`。
