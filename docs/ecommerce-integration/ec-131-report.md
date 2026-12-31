@@ -120,4 +120,9 @@ node tools/l1-stage-count.cjs --stage=E131 --stage-ordinal=352 --json=C:/Temp/ec
 - `handoff-ecclaw-ecommerce-e131-2026-12-31.md` 按家规**不入库**（gitignored）。
 - **下一棒提醒**：E132 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E132 --stage-ordinal=353`（E131 已实跑 L1 全量并登记 ⇒ 条件② 计数重新起算，以 E131 闭合后探针实跑输出为准）；视觉审计可继续**全新高度第十六批六格**（从 `C:/Temp/ecclaw-verify/e131/reachable-grid-e131-final.json` 盘上反推）。
 
-<<<E131-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `09a63ca`（2 文件：`docs/ecommerce-integration/ec-131-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `5af5cbe`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`（L1 登记追加 12 → 13 条））——本轮探针 **TRIGGERED**（条件② 5/5），已实跑 L1 全量（122 套 · 3968/1/5）并用 `tools/l1-record-run.cjs` 登记；新增红点 `phase95-e2e.cjs` 单跑复现 560/1/2 ⇒ 判复现遗留间歇红点、非本轮引入
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e131-2026-12-31.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E132 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E132 --stage-ordinal=353`（E131 已实跑 L1 全量并登记 ⇒ 条件② 计数重新起算，以 E131 闭合后探针实跑输出为准）；视觉审计可继续**全新高度第十六批六格**（从 `C:/Temp/ecclaw-verify/e131/reachable-grid-e131-final.json` 盘上反推）。
