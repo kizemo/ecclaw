@@ -7084,3 +7084,16 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
   - docs(ledger) `9e3a3b32581c0a20f2fa25ab86be0ed714d2e29a`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`；本轮已跑 L1 全量并由跑批器自动追加登记 E121 序 342）
   - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
   - `handoff-ecclaw-ecommerce-e121-2026-12-31.md` 按家规**不入库**（gitignored）。
+
+## 第三百四十三阶段、E122：全新高度第七批六格（2520/2522 × 1376 / 1463 / 1559）+ 余额 78 → 84 + 42 高度双宽全配 · 零代码改动验证轮（2026-12-31）
+
+- **背景与选题**：承 E121 交接卡 §四 候选 1（建议 · 主候选）——「E122 = 全新高度第七批六格（不跑 L1 全量，探针预期 `NOT_TRIGGERED`：上次 L1 = E121 序 342 ⇒ 条件② = 1 / 5）」；用户指令「继续推进下一阶段任务，如需要进行方向选择，不要询问，自动采用你的推荐方案」⇒ 未发问卷，直接按推荐候选推进。
+- **开工判定（探针）**：`node tools/l1-stage-count.cjs --stage=E122 --stage-ordinal=343 --json=C:/Temp/ecclaw-verify/e122/l1-stage-count-e122.json` ⇒ **EXIT 0**（**4,064 B** / 174 行 / sha16 `E5F0D73E2B73771D` · `verdict = NOT_TRIGGERED` · generated_at 2026-12-31T00:14:51.248Z）· 条件① 未触发 · 条件② **1 / 5** ⇒ 不跑 L1 全量、不登记 `docs/relay/l1-full-runs.json`（仍 11 条 / 3,228 B / 117 行 / sha256 `5670C8499D8ACCFF710EAAC6D6F8FC494274A68494D16AAD16D4AD71295C3F5C`）。
+- **六格选题（全新高度第七批）**：盘上 `C:/Temp/ecclaw-verify/e121/reachable-grid-e121-final.json` 反推 ⇒ 已测 78 / 未测 178 / 全新高度 89 个 / 配对补齐候选 0 / 单侧缺口 0；选题规则（`candidates122.json` · `pick122.cjs`）= 最低未测 **1376**（v786）· 未测中位 **1463**（v836 · index 44）· 最高未测 **1559**（v891）× 两宽（2520 ⇒ v1440 · 2522 ⇒ v1441）⇒ 与 E121 交接卡 §四 预测**完全一致**。
+- **六格端到端实测**：RUN A 2520x1376（视口 1440x786） · RUN B 2522x1376 · RUN C 2520x1463 · RUN D 2522x1463 · RUN E 2520x1559 · RUN F 2522x1559—— 全部 **EXIT 0 / `ok=true` / `problems=[]` / `error=""`**（墙钟 199.6 / 191.2 / 196.5 / 198.3 / 189.8 / 201.5 s · 六格 `attempt=1`）· `pngMatch=true` 六格 · `expectedPngFromInner` 存在 1 px 差 · `heightClamped` false / false / false / false / false / false · 截图各 28 张全中 · 锚定矩形与 E62 公式一致 · `knownNoiseRegionEscapes` 0 / 0 / 0 / 0 / 2 / 2。
+- **余额更新（实跑复核）**：84 格名单（78 格 + 本轮 6 格）⇒ `reachable-grid-e122-final.json` **EXIT 0**（**56,970 B** / **3514 行** / sha16 `736F531980DAD8F6` · generatedAt 2026-12-31T00:38:10.188Z）· 可达格总数 **256** · matched **84** · **remainingCount 172** · `unmatched []` · `invalid []` ⇒ 已测 **78 → 84**、未测 **178 → 172**；已测高度 **39 → 42** · 同高度双宽对 **39 → 42** · **单侧缺口 0 → 0**。
+- **验证与门禁基线（铁律 23）**：**零代码改动轮** ⇒ 无新增断言组、无基线变更登记；十三项门禁 —— e36 **1011/0** · 视口覆盖库 **76/0** · 可达格清单 **EXIT 0** · 新增可达性 **EXIT 0** · e35 **102/0** · out **OK：out/ 与当前工作树一致（构建指纹逐文件核对通过；resources/ 资源清单亦一致）。** · gui **EXIT 0** · ecommerce **1574/0** · ps-decode **EXIT 0** · L1 探针自测 **EXIT 0** · 登记工具 **EXIT 0** · 差分器 **EXIT 0** · relay-capture-encoding **EXIT 0**。导出数 e36 恒 63 · 覆盖库 9 · 新增可达性库 5 · GUI 套件 122 · 宿主 MCP 工具 27。
+- **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 172 格仍未实测** ⇒ 覆盖仍是推断（84 / 256 ≈ 32.8%）；全新高度仍有 86 个未测（89 − 3）。
+- **产物**：新增 docs/ecommerce-integration/ec-122-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §八十三 · 改 docs/relay/c46-gate-baseline.md §一百四十四 · 改 README.md §5.335 + 索引行改截至 §5.335 · 改 task.md 第三百四十三阶段 · 本轮未跑 L1 ⇒ docs/relay/l1-full-runs.json 未动（仍 11 条）· handoff-ecclaw-ecommerce-e122-2026-12-31.md 按家规不入库（gitignored）。
+
+<<<E122-RECEIPT>>>
