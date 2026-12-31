@@ -154,4 +154,8 @@ node tools/l1-stage-count.cjs --stage=E123 --stage-ordinal=344 --json=C:/Temp/ec
   - `handoff-ecclaw-ecommerce-e123-2026-12-31.md` 按家规**不入库**（gitignored）
 - **提交序列**（三段 · 逐文件点名 `git add --` · 不 amend）：docs(verify) → docs(ledger) → docs(ledger 回填 hash)。
 
-<<<E123-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `cddb295382dd755828ce2349ba41569c2c14d1f9`（2 文件：`docs/ecommerce-integration/ec-123-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `38b12b3df6243b733aeec70071e33d3fd8e12c72`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e123-2026-12-31.md` 按家规**不入库**（gitignored）。

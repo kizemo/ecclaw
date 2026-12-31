@@ -1620,4 +1620,8 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **观测（非缺陷）**：本轮六格 `knownNoiseRegionEscapes`=0 / 0 / 2 / 2 / 0 / 0（按高度 1379:0 · 1475:4 · 1556:0）+ `diffStatusBarNoise`=2 / 2 / 0 / 0 / 2 / 2、`diffContent`=10 / 10 / 14 / 14 / 10 / 10，`expectedPngFromInner` 仅在高度 **1475** 与期望存在 1 px 差（高度 1379 / 1556 两者相等）⇒ 与 E118 / E122 的「逃逸与 fromInner≠expected 的 1 px 差同现」观察**第四例同现**（本例 = 高度 1475；累计：fromInner 等于期望的已测高度均 `escapes=0`；fromInner 差 1 px 的 1468、1566、1559、**1475** 高度**每格** `escapes=2`）⇒ 逃逸行恰为**锚定下沿 + 1 px**（本轮 y1468 = 锚定 y1 1467 + 1 · E122 轮 y1552 = 锚定 y1 1551 + 1）⇒ 仍为**推断**（未验证）且首次在**中位高度**复现；不改 `ok`/`problems`，非内容回归。
 - **边界**：零代码改动 ⇒ 无需 build · 未跑 L0 受影响族 · 未跑真站套件（家规禁用）· 未出包 · 未起接力链（docs/relay.json 不存在）· 未改 AGENTS.md · 未改历史台账条目（只追加）· 本轮未改窗口 · 未改显示设置；**家族其余 166 格仍未实测** ⇒「覆盖能力覆盖整个可达家族」**仍是推断**（90 / 256 ≈ 35.2%）；全新高度仍有 83 个未测；掩膜逃逸本轮 0 / 0 / 2 / 2 / 0 / 0 条；`expectedPngFromInner` 存在 1 px 差（仅高度 1475）。详见 docs/ecommerce-integration/ec-123-report.md。
 
-<<<E123-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `cddb295382dd755828ce2349ba41569c2c14d1f9`（2 文件：`docs/ecommerce-integration/ec-123-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `38b12b3df6243b733aeec70071e33d3fd8e12c72`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e123-2026-12-31.md` 按家规**不入库**（gitignored）。
