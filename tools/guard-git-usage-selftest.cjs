@@ -10,6 +10,9 @@
  * 为什么要有这层自测：E124 首轮曾用 PowerShell 管道测法误判「护栏全失效」（假阴性），
  *   —— 测法不可靠时，护栏就等于没有护栏。故改为 spawnSync 确定性喂参，并入 `pnpm test`。
  *
+ * E124 收尾后补丁：新增 5 组盲区用例（git 全局选项前缀 / commit 合并短参 / 通配 pathspec /
+ *   restore / switch --discard-changes）+ 1 组误伤用例（引号内的提交信息不是命令）。
+ *
  * 用法：node tools/guard-git-usage-selftest.cjs
  * 退出码：0 全过 / 1 有失败
  */
@@ -22,6 +25,7 @@ const GUARD = path.join(repoRoot, 'tools', 'guard-git-usage.cjs')
 
 /** [命令, 是否应当拦截] */
 const CASES = [
+  // —— 原有 8 组禁用写法 ——
   ['git add -A', true],
   ['git add --all', true],
   ['git add .', true],
@@ -33,12 +37,36 @@ const CASES = [
   ['git checkout -- AGENTS.md', true],
   ['git add -A && git commit -m x', true],
   ['git status && git add .', true],
+  // —— 补丁①：git 全局选项前缀不再绕过判定 ——
+  ['git -C F:\\soft\\00selfmade\\ecclaw add -A', true],
+  ['git --git-dir=F:\\tmp\\x\\.git add --all', true],
+  ['git -C . clean -fd', true],
+  ['git -C . reset --hard', true],
+  // —— 补丁②：commit 合并短参 -am ——
+  ['git commit -am "docs: ledger"', true],
+  // —— 补丁③：通配 pathspec ——
+  ["git add '*'", true],
+  ['git add "*"', true],
+  // —— 补丁④⑤：restore / switch ——
+  ['git restore AGENTS.md', true],
+  ['git restore', true],
+  ['git switch --discard-changes main', true],
+  ['git switch -f main', true],
+  // —— 补丁⑥：会被执行的引号内容仍要判定 ——
+  ['sh -c "git add -A"', true],
+  // —— 放行组：点名写法 / 只读命令 ——
   ['git add -- AGENTS.md', false],
   ['git add -- package.json tools/run-selftests.cjs', false],
   ['git commit -m "docs: ledger"', false],
   ['git status --porcelain', false],
   ['git diff --stat', false],
-  ['git log --oneline -5', false]
+  ['git log --oneline -5', false],
+  ['git restore --staged AGENTS.md', false],
+  ['git switch main', false],
+  ['git -C . status', false],
+  ['git -C F:\\soft\\00selfmade\\ecclaw add -- AGENTS.md', false],
+  ['git commit -m "docs: 记录禁 git add -A 的规则"', false],
+  ['git commit -m "docs: 记录 git reset --hard 需二次确认"', false]
 ]
 
 let failed = 0
