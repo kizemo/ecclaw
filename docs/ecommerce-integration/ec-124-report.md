@@ -72,12 +72,13 @@
 - **本轮产物**：`docs/ecommerce-integration/ec-124-report.md`（本文件）· `docs/ecommerce-integration/ec-36-visual-audit-usage.md` §八十五 · `docs/relay/c46-gate-baseline.md` §一百四十六 · `README.md` §5.337 + 索引行改截至 §5.337 · `task.md` 第三百四十五阶段 · `AGENTS.md`（顶部六段 + 铁律 25）· `.minimax/*` · `tools/guard-git-usage*.cjs` · `tools/run-selftests.cjs` · `docs/archive/README.md` · 删除 44 份 `plan-relay-next*.md` + 1 份 `hero-v2.png` + 13 worktree + 13 分支 · 回收站 141 prompt + 32 空壳 · 归档 559 份交接卡。· **删除合计 244 项**（141 + 32 + 44 + 1 + 13 + 13）。
 - **提交序列**：`chore(tools)` → `docs(agents)` → `chore(docs)` → **docs(verify)** → **docs(ledger)** → **docs(ledger) 回填 hash**（三段收官序列逐文件点名 `git add --` · **禁 `git add -A` / `git add .`** · **不 amend**）。
 - `docs/relay/l1-full-runs.json` **未动**（本轮未跑 L1，仍 11 条）。`handoff-ecclaw-ecommerce-e124-2026-12-31.md` 按家规**不入库**（gitignored）。
-- **入库回执**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push；提交序列 **chore(tools) → docs(agents) → chore(docs) → docs(verify) → docs(ledger) → docs(ledger) 回填 hash**（**不 amend**）；逐文件清单与 hash 见本节末回填块。
-  - **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；**6 个 commit（不 amend）**：
+- **入库回执**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push；提交序列 **chore(tools) → docs(agents) → chore(docs) → docs(verify) → docs(ledger) → docs(ledger) 回填 hash（首批 3 份）→ docs(ledger) 回填 hash（末批 2 份）**（**不 amend**）；逐文件清单与 hash 见本节末回填块。
+  - **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；**7 个 commit（不 amend）**：
     - chore(tools) `7ccf5644058288b077c331fcc43cc8373c1df904`（6 文件：`.minimax/hooks.json` + `.minimax/README.md` + `tools/guard-git-usage.cjs` + `tools/guard-git-usage-selftest.cjs` + `tools/run-selftests.cjs` + `package.json`）
     - docs(agents) `848c0fe7a136680ac78525b96c7d07225facf717`（1 文件：`AGENTS.md`：agents.md spec 六段 + 铁律 25 + README §5.x 换行口径订正为 LF）
     - chore(docs) `1f5b28af466cd20696b25b0106d75d5584599d26`（47 文件：`.gitignore` + `docs/archive/README.md` + 44 份 `docs/plan-relay-next*.md` 与 `docs/hero-v2.png` 删除）
     - docs(verify) `30f9b2126661d868a7c5c7838d5bc042c2e3b0bb`（2 文件：`docs/ecommerce-integration/ec-124-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
     - docs(ledger) `2a69b0de82f18702a6bfc8dc045a41d593a84505`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
-    - docs(ledger) 回填本回执（上述 3 份带回执占位符的文件：`ec-124-report.md` + `ec-36-visual-audit-usage.md` + `c46-gate-baseline.md`）
+    - docs(ledger) 回填本回执 `9006a6681a134999929c3d771bad6c1b0b0db63b`（首批 3 份：`ec-124-report.md` + `ec-36-visual-audit-usage.md` + `c46-gate-baseline.md`）
+    - docs(ledger) 回填本回执（末批 2 份：`README.md` §5.337 + `task.md` 第三百四十五阶段）—— 本次提交
     - `handoff-ecclaw-ecommerce-e124-2026-12-31.md` 按家规**不入库**（gitignored）；`docs/archive/handoffs/`（559 份历史交接卡）已 gitignore。
