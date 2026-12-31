@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "ecclaw git 护栏",
+            "command": "node tools/guard-git-usage.cjs",
+            "commandWindows": "node tools/guard-git-usage.cjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
