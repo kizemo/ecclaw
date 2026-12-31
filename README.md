@@ -9454,4 +9454,8 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **十三项门禁**：e36 1011/0 · 覆盖库 76/0 · 可达格清单 EXIT 0 · 可达性 EXIT 0 · e35 102/0 · out OK：out/ 与当前工作树一致（构建指纹逐文件核对通过；resources/ 资源清单亦一致）。 · gui EXIT 0 · ecommerce 1574/0 · ps-decode EXIT 0 · L1 探针自测 EXIT 0 · 登记工具 EXIT 0 · 差分器 EXIT 0 · relayenc EXIT 0。
 - **边界**：零代码改动 · 未跑 L0 · 未跑真站 · 未出包 · 未起接力链 · 未改 AGENTS.md · 未改历史台账（只追加）；**家族其余 172 格仍未实测** ⇒ 覆盖仍是推断（84 / 256 ≈ 32.8%）；全新高度仍有 86 个未测。详见 docs/ecommerce-integration/ec-122-report.md。
 
-<<<E122-RECEIPT>>>
+- **入库回执（2026-12-31）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main` 成功）；3 个 commit（**不 amend**）：
+  - docs(verify) `a79fc8deddadf5cada1c6051f2a8a8e24138a89c`（2 文件：`docs/ecommerce-integration/ec-122-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `283e7c01cfff82d1b5ab99c604bc0500786c77a1`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`；本轮未跑 L1 ⇒ `docs/relay/l1-full-runs.json` 未动，仍 11 条）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e122-2026-12-31.md` 按家规**不入库**（gitignored）。
