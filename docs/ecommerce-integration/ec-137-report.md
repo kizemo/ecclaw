@@ -110,4 +110,9 @@ node tools/l1-stage-count.cjs --stage=E137 --stage-ordinal=358 --json=C:/Temp/ec
 - `handoff-ecclaw-ecommerce-e137-2027-01-01.md` 按家规**不入库**（gitignored）。
 - **下一棒提醒**：E138 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E138 --stage-ordinal=359`（E136 已实跑 L1 全量并登记 ⇒ 条件② 自 E136 起重新起算；E137 闭合后条件② 预期 2 / 5，以探针实跑输出为准）；视觉审计可继续**全新高度第二十二批六格**（从 `C:/Temp/ecclaw-verify/e137/reachable-grid-e137-final.json` 盘上反推）。
 
-<<<E137-RECEIPT>>>
+- **入库回执（2027-01-01）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `e576d11`（2 文件：`docs/ecommerce-integration/ec-137-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `37d56d3`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）——本轮探针 **NOT_TRIGGERED**（条件② 1 / 5），未跑 L1 全量、未改 `docs/relay/l1-full-runs.json`（仍 14 条，末条 E136）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e137-2027-01-01.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E138 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E138 --stage-ordinal=359`（E136 已实跑 L1 全量并登记 ⇒ 条件② 自 E136 起重新起算；E137 闭合后条件② 预期 2 / 5，以探针实跑输出为准；若 TRIGGERED 则必跑 L1 全量并按 `tools/l1-record-run.cjs` 登记）；视觉审计可继续**全新高度第二十二批六格**（从 `C:/Temp/ecclaw-verify/e137/reachable-grid-e137-final.json` 盘上反推）。
