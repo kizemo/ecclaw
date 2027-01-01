@@ -9652,4 +9652,9 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **十四项门禁**：e36 视觉审计自测 PASS=1011 FAIL=0 · 视口覆盖库 PASS=76 FAIL=0 · 可达格清单 === 全部通过 · 新增可达性 === 全部通过 · e35 数据 PASS=102 FAIL=0 · out 一致性 OK：out/ 与当前工作树一致（构建指纹逐文件核对通过；resources/ 资源清单亦一致）。 · GUI 套件 没有匹配的套件：zzz-nonexistent-suite · ecommerce 门禁 PASS=1574 FAIL=0 WARN=3 · ps-decode === 全部通过 · L1 探针自测 ALL GREEN · 登记工具 参数不完整：缺 --stage-ordinal=<阶段序> · 差分器 === 全部通过 · relay-capture-encoding === 全部通过 · 护栏自测 [guard-selftest] 合计 37 个用例，失败 0 个。
 - **边界**：零产品代码改动 · 未跑真站 · 未出包 · 未起接力链 · 未改 AGENTS.md · 未改历史台账（只追加）；**家族其余 106 格仍未实测** ⇒ 覆盖仍是推断（150 / 256 ≈ 58.6%）；全新高度仍有 53 个未测。详见 docs/ecommerce-integration/ec-134-report.md。
 
-<<<E134-RECEIPT>>>
+- **入库回执（2027-01-01）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `15715f0`（2 文件：`docs/ecommerce-integration/ec-134-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `c80107d`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）——本轮探针 **NOT_TRIGGERED**（条件② 3/5），未跑 L1 全量、未改 `docs/relay/l1-full-runs.json`
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e134-2027-01-01.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E135 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E135 --stage-ordinal=356`（E134 闭合后条件② 预期 4 / 5 ⇒ 未达阈值，仍以探针实跑输出为准）；视觉审计可继续**全新高度第十九批六格**（从 `C:/Temp/ecclaw-verify/e134/reachable-grid-e134-final.json` 盘上反推）。
