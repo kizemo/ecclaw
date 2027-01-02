@@ -2053,3 +2053,18 @@ button.link:hover { text-decoration: underline; }
 .ecsp-chip[data-status="confirmed"] { color: var(--danger); border-color: var(--danger); }
 .ecsp-chip[data-status="cleared"] { color: var(--ok); border-color: var(--ok); }
 .ecsp-btn[data-kind="danger"] { color: var(--danger); border-color: var(--danger); }
+
+/* 第一百四十四阶段：文件库右键菜单（重命名 / 复制副本 / 在文件夹中显示 / 删除） */
+.file-more { margin-left: 6px; padding: 0 4px; }
+.file-rename { display: inline-flex; gap: 6px; align-items: center; }
+.file-rename input { min-width: 120px; }
+.file-ctx-backdrop { position: fixed; inset: 0; z-index: 90; }
+.file-ctx-menu {
+  position: fixed; z-index: 91; min-width: 176px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px;
+}
+.file-ctx-menu button {
+  text-align: left; background: none; border: 0; color: inherit; padding: 6px 10px; border-radius: 4px; cursor: pointer;
+}
+.file-ctx-menu button:hover:not(:disabled) { background: var(--line); }
+.file-ctx-menu button:disabled { opacity: 0.5; cursor: default; }

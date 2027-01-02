@@ -2550,6 +2550,14 @@ export interface EcclawApi {
     /** 文件库目录（只读）：根目录 + 实际放文件的子目录 */
     libraryDir(): Promise<LibraryDirInfo>
     read(path: string): Promise<string>
+    /** 第一百四十四阶段：重命名（只改基名、保留扩展名；同名已存在拒绝覆盖） */
+    rename(path: string, newBase: string): Promise<FileEntry>
+    /** 第一百四十四阶段：复制副本（`base-副本.ext` 递增，不覆盖已有文件） */
+    duplicate(path: string): Promise<FileEntry>
+    /** 第一百四十四阶段：删除（移入系统回收站，可恢复） */
+    remove(path: string): Promise<FileEntry[]>
+    /** 第一百四十四阶段：在系统文件管理器中显示该文件 */
+    reveal(path: string): Promise<void>
     preview(path: string): Promise<DocumentPreview>
     renderPage(path: string, page?: number, scale?: number): Promise<DocumentPageImage>
     renderThumbs(path: string, pages?: number[], width?: number): Promise<DocumentPageThumbs>

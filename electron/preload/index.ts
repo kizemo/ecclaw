@@ -653,6 +653,11 @@ const api: EcclawApi & {
     list: (): Promise<FileEntry[]> => ipcRenderer.invoke('files:list'),
     libraryDir: (): Promise<LibraryDirInfo> => ipcRenderer.invoke('files:library-dir'),
     read: (path: string): Promise<string> => ipcRenderer.invoke('files:read', path),
+    rename: (path: string, newBase: string): Promise<FileEntry> =>
+      ipcRenderer.invoke('files:rename', path, newBase),
+    duplicate: (path: string): Promise<FileEntry> => ipcRenderer.invoke('files:duplicate', path),
+    remove: (path: string): Promise<FileEntry[]> => ipcRenderer.invoke('files:delete', path),
+    reveal: (path: string): Promise<void> => ipcRenderer.invoke('files:reveal', path),
     preview: (path: string): Promise<DocumentPreview> => ipcRenderer.invoke('files:preview', path),
     renderPage: (path: string, page?: number, scale?: number): Promise<DocumentPageImage> =>
       ipcRenderer.invoke('files:preview-image', path, page, scale),

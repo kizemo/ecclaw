@@ -107,6 +107,63 @@ export function readFile(filePath: string): string | null {
   }
 }
 
+/** 把路径解析到文件库内并确认是现存文件（防越界）；越界抛「路径越界」，不存在抛 code FILE_NOT_FOUND */
+export function resolveLibraryFile(filePath: string): string {
+  const root = path.resolve(path.join(paths.fileLibraryDir(), 'files'))
+  const resolved = path.resolve(typeof filePath === 'string' ? filePath : '')
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) throw new Error('路径越界')
+  let stat: fs.Stats
+  try {
+    stat = fs.statSync(resolved)
+  } catch {
+    throw Object.assign(new Error('文件不存在'), { code: 'FILE_NOT_FOUND' })
+  }
+  if (!stat.isFile()) throw new Error('不是文件')
+  return resolved
+}
+
+function fileEntryOf(target: string): FileEntry {
+  const stat = fs.statSync(target)
+  return {
+    name: path.basename(target),
+    path: target,
+    size: stat.size,
+    modifiedAt: stat.mtime.toISOString()
+  }
+}
+
+/**
+ * 文件库右键重命名：只改基名、保留原扩展名；基名走 assertSafeFileBase 校验。
+ * 目标已存在时拒绝覆盖（code `FILE_EXISTS`）。
+ */
+export function renameLibraryFile(filePath: string, newBase: string): FileEntry {
+  const from = resolveLibraryFile(filePath)
+  const safeBase = assertSafeFileBase(newBase)
+  const ext = path.extname(from)
+  const to = path.join(path.dirname(from), `${safeBase}${ext}`)
+  if (to !== from && fs.existsSync(to)) {
+    throw Object.assign(new Error('同名文件已存在'), { code: 'FILE_EXISTS' })
+  }
+  if (to !== from) fs.renameSync(from, to)
+  return fileEntryOf(to)
+}
+
+/** 文件库右键复制副本：`base-副本.ext`、`base-副本-2.ext`… 递增，不覆盖已有文件 */
+export function duplicateLibraryFile(filePath: string): FileEntry {
+  const from = resolveLibraryFile(filePath)
+  const ext = path.extname(from)
+  const base = path.basename(from, ext)
+  const dir = path.dirname(from)
+  let name = `${base}-副本${ext}`
+  for (let i = 2; i < 1000; i++) {
+    if (!fs.existsSync(path.join(dir, name))) break
+    name = `${base}-副本-${i}${ext}`
+  }
+  const target = path.join(dir, name)
+  fs.copyFileSync(from, target)
+  return fileEntryOf(target)
+}
+
 /** 文件名非法（C61 · Y3）：路径穿越/非法字符/Windows 保留名 */
 const INVALID_FILE_BASE_CHARS = /[\\/:*?"<>|\u0000-\u001f]/
 const WINDOWS_RESERVED_BASE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i

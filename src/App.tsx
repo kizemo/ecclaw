@@ -1669,6 +1669,79 @@ function FilesView({
   const [thumbBusy, setThumbBusy] = useState(false)
   const [thumbError, setThumbError] = useState('')
   const thumbsRef = useRef<Record<number, DocumentPageImage>>({})
+  /** 文件右键菜单（第一百四十四阶段）：重命名 / 复制副本 / 在文件夹中显示 / 删除（移入回收站） */
+  const [ctx, setCtx] = useState<{ file: FileEntry; x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState<{ file: FileEntry; value: string } | null>(null)
+  const [confirmDel, setConfirmDel] = useState('')
+  const [opBusy, setOpBusy] = useState(false)
+  const [opMsg, setOpMsg] = useState('')
+  const [opError, setOpError] = useState('')
+
+  const runFileOp = async (fn: () => Promise<unknown>): Promise<void> => {
+    if (opBusy) return
+    setOpBusy(true)
+    setOpError('')
+    setOpMsg('')
+    try {
+      await fn()
+      onChange(await api.files.list())
+    } catch (e) {
+      setOpError(String(e instanceof Error ? e.message : e).slice(0, 200))
+    } finally {
+      setOpBusy(false)
+    }
+  }
+
+  const submitRename = async (): Promise<void> => {
+    if (!renaming) return
+    const { file, value } = renaming
+    if (!value.trim()) {
+      setOpError('文件名非法：不能为空')
+      return
+    }
+    await runFileOp(async () => {
+      const next = await api.files.rename(file.path, value)
+      setRenaming(null)
+      if (current === file.name) setCurrent(next.name)
+      setOpMsg(`已重命名为 ${next.name}`)
+    })
+  }
+
+  const duplicateFile = async (file: FileEntry): Promise<void> => {
+    setCtx(null)
+    setConfirmDel('')
+    await runFileOp(async () => {
+      const next = await api.files.duplicate(file.path)
+      setOpMsg(`已复制副本：${next.name}`)
+    })
+  }
+
+  const deleteFile = async (file: FileEntry): Promise<void> => {
+    if (confirmDel !== file.path) {
+      setConfirmDel(file.path)
+      return
+    }
+    setCtx(null)
+    setConfirmDel('')
+    await runFileOp(async () => {
+      await api.files.remove(file.path)
+      if (current === file.name) {
+        setCurrent('')
+        setContent('')
+        setPreview(null)
+      }
+      setOpMsg(`已移入回收站：${file.name}`)
+    })
+  }
+
+  const revealFile = (file: FileEntry): void => {
+    setCtx(null)
+    setConfirmDel('')
+    void runFileOp(async () => {
+      await api.files.reveal(file.path)
+      setOpMsg(`已在文件夹中显示：${file.name}`)
+    })
+  }
 
   const showPage = async (filePath: string, page: number, scale = zoom): Promise<void> => {
     setImageBusy(true)
@@ -1780,9 +1853,61 @@ function FilesView({
         <ul className="list">
           {files.length === 0 ? <li className="empty">文件库为空</li> : null}
           {files.map((file) => (
-            <li key={file.path}>
-              <button className="link" onClick={() => void open(file)}>
-                {file.name}
+            <li
+              key={file.path}
+              data-testid={`file-item-${file.name}`}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setConfirmDel('')
+                setCtx({ file, x: e.clientX, y: e.clientY })
+              }}
+            >
+              {renaming?.file.path === file.path ? (
+                <span className="file-rename">
+                  <input
+                    autoFocus
+                    data-testid="file-rename-input"
+                    value={renaming.value}
+                    disabled={opBusy}
+                    onChange={(e) => setRenaming({ file, value: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void submitRename()
+                      if (e.key === 'Escape') setRenaming(null)
+                    }}
+                  />
+                  <button
+                    className="link"
+                    data-testid="file-rename-save"
+                    disabled={opBusy}
+                    onClick={() => void submitRename()}
+                  >
+                    保存
+                  </button>
+                  <button
+                    className="link"
+                    data-testid="file-rename-cancel"
+                    disabled={opBusy}
+                    onClick={() => setRenaming(null)}
+                  >
+                    取消
+                  </button>
+                </span>
+              ) : (
+                <button className="link" onClick={() => void open(file)}>
+                  {file.name}
+                </button>
+              )}
+              <button
+                className="link file-more"
+                title="文件操作"
+                data-testid={`file-more-${file.name}`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setConfirmDel('')
+                  setCtx({ file, x: r.left, y: r.bottom + 4 })
+                }}
+              >
+                ⋯
               </button>
               <span className="tag">{file.size} B</span>
               {PREVIEW_EXTS.filter((t) => new RegExp(`\\.${t.ext}$`, 'i').test(file.name)).map((t) => (
@@ -1971,6 +2096,78 @@ function FilesView({
           {!preview && !previewing ? <textarea rows={18} readOnly value={content} /> : null}
         </div>
       </div>
+      {opMsg ? (
+        <p className="hint" data-testid="file-op-msg">
+          {opMsg}
+        </p>
+      ) : null}
+      {opError ? (
+        <p className="error-text" data-testid="file-op-error">
+          {opError}
+        </p>
+      ) : null}
+      {ctx ? (
+        <>
+          <div
+            className="file-ctx-backdrop"
+            data-testid="file-ctx-backdrop"
+            onClick={() => {
+              setCtx(null)
+              setConfirmDel('')
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setCtx(null)
+              setConfirmDel('')
+            }}
+          />
+          <div
+            className="file-ctx-menu"
+            role="menu"
+            data-testid="file-ctx-menu"
+            style={{ left: ctx.x, top: ctx.y }}
+          >
+            <button
+              role="menuitem"
+              data-testid="file-ctx-rename"
+              onClick={() => {
+                const ext = /\.[^./\\]+$/.exec(ctx.file.name)?.[0] ?? ''
+                setRenaming({
+                  file: ctx.file,
+                  value: ctx.file.name.slice(0, ctx.file.name.length - ext.length)
+                })
+                setCtx(null)
+                setOpError('')
+              }}
+            >
+              重命名
+            </button>
+            <button
+              role="menuitem"
+              data-testid="file-ctx-duplicate"
+              disabled={opBusy}
+              onClick={() => void duplicateFile(ctx.file)}
+            >
+              复制副本
+            </button>
+            <button
+              role="menuitem"
+              data-testid="file-ctx-reveal"
+              onClick={() => revealFile(ctx.file)}
+            >
+              在文件夹中显示
+            </button>
+            <button
+              role="menuitem"
+              data-testid="file-ctx-delete"
+              disabled={opBusy}
+              onClick={() => void deleteFile(ctx.file)}
+            >
+              {confirmDel === ctx.file.path ? '确认删除（移入回收站）' : '删除（移入回收站）'}
+            </button>
+          </div>
+        </>
+      ) : null}
     </section>
   )
 }

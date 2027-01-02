@@ -284,6 +284,159 @@ async function main() {
   const pdfBitmapBack = await c.evaluate(pickBigPdf)
   check('打开后 PDF 自动渲染首页位图（恢复旧行为）', pdfBitmapBack.hasBitmap === true, pdfBitmapBack.clicked || '')
 
+  /* ---------- 7. 文件库右键菜单（第一百四十四阶段）：重命名 / 复制副本 / 在文件夹中显示 / 删除 ---------- */
+  const renameBase = 'phase81-ren-' + Date.now()
+  const ctxMenu = await c.evaluate(`(async () => {
+    const li = [...document.querySelectorAll('.list li')].find((x) => {
+      const b = x.querySelector('button.link');
+      return b && /[.][a-z0-9]+$/i.test((b.textContent || '').trim());
+    });
+    if (!li) return { error: 'no file row' };
+    const name = li.querySelector('button.link').textContent.trim();
+    li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setTimeout(r, 150));
+    const menu = document.querySelector('[data-testid=file-ctx-menu]');
+    const items = menu ? [...menu.querySelectorAll('[role=menuitem]')].map((b) => (b.textContent || '').trim()) : [];
+    const backdrop = document.querySelector('[data-testid=file-ctx-backdrop]');
+    if (backdrop) backdrop.click();
+    await new Promise((r) => setTimeout(r, 100));
+    const closedByBackdrop = !document.querySelector('[data-testid=file-ctx-menu]');
+    const more = document.querySelector('[data-testid^=file-more-]');
+    if (more) more.click();
+    await new Promise((r) => setTimeout(r, 120));
+    const openedByMore = !!document.querySelector('[data-testid=file-ctx-menu]');
+    const bd2 = document.querySelector('[data-testid=file-ctx-backdrop]');
+    if (bd2) bd2.click();
+    return { name, menuOpen: !!menu, items, closedByBackdrop, openedByMore };
+  })()`)
+  check('右键文件行弹出菜单', ctxMenu.menuOpen === true, JSON.stringify(ctxMenu))
+  check(
+    '菜单含重命名/复制副本/在文件夹中显示/删除',
+    ['重命名', '复制副本', '在文件夹中显示', '删除（移入回收站）'].every((t) => (ctxMenu.items || []).some((i) => i.includes(t))),
+    JSON.stringify(ctxMenu.items)
+  )
+  check('点遮罩关闭菜单', ctxMenu.closedByBackdrop === true)
+  check('行内「⋯」按钮也能打开菜单', ctxMenu.openedByMore === true)
+
+  const dup = await c.evaluate(`(async () => {
+    const li = [...document.querySelectorAll('.list li')].find((x) => {
+      const b = x.querySelector('button.link');
+      return b && /[.][a-z0-9]+$/i.test((b.textContent || '').trim()) && !/-副本/.test(b.textContent || '');
+    });
+    if (!li) return { error: 'no file row' };
+    const name = li.querySelector('button.link').textContent.trim();
+    li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setTimeout(r, 150));
+    const btn = document.querySelector('[data-testid=file-ctx-duplicate]');
+    if (!btn) return { error: 'no duplicate item', name };
+    btn.click();
+    const base = name.replace(/[.][a-z0-9]+$/i, '');
+    let copyName = null;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      const names = [...document.querySelectorAll('.list li button.link')].map((b) => (b.textContent || '').trim());
+      copyName = names.find((n) => n !== name && n.startsWith(base + '-副本')) || null;
+      if (copyName) break;
+    }
+    const msgEl = document.querySelector('[data-testid=file-op-msg]');
+    return { name, base, copyName, msg: msgEl ? msgEl.textContent : null };
+  })()`)
+  check('复制副本生成 base-副本.ext', !!dup.copyName, JSON.stringify(dup))
+
+  const ren = await c.evaluate(`(async () => {
+    const copyName = ${JSON.stringify(dup.copyName)};
+    const row = [...document.querySelectorAll('.list li')].find((li) => {
+      const b = li.querySelector('button.link');
+      return b && (b.textContent || '').trim() === copyName;
+    });
+    if (!row) return { error: 'no copy row' };
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setTimeout(r, 150));
+    document.querySelector('[data-testid=file-ctx-rename]').click();
+    await new Promise((r) => setTimeout(r, 120));
+    const input = document.querySelector('[data-testid=file-rename-input]');
+    if (!input) return { error: 'no rename input' };
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(renameBase)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 80));
+    document.querySelector('[data-testid=file-rename-save]').click();
+    let newName = null;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      const names = [...document.querySelectorAll('.list li button.link')].map((b) => (b.textContent || '').trim());
+      newName = names.find((n) => n.startsWith(${JSON.stringify(renameBase)} + '.') || n === ${JSON.stringify(renameBase)}) || null;
+      if (newName) break;
+    }
+    const names = [...document.querySelectorAll('.list li button.link')].map((b) => (b.textContent || '').trim());
+    const msgEl = document.querySelector('[data-testid=file-op-msg]');
+    return { newName, oldGone: !names.includes(copyName), msg: msgEl ? msgEl.textContent : null };
+  })()`)
+  check('重命名副本为新基名且保留扩展名', !!ren.newName && ren.oldGone === true, JSON.stringify(ren))
+
+  const conflict = await c.evaluate(`(async () => {
+    const target = ${JSON.stringify(ren.newName)};
+    const origBase = ${JSON.stringify(dup.base)};
+    const row = [...document.querySelectorAll('.list li')].find((li) => {
+      const b = li.querySelector('button.link');
+      return b && (b.textContent || '').trim() === target;
+    });
+    if (!row) return { error: 'no renamed row' };
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setTimeout(r, 150));
+    document.querySelector('[data-testid=file-ctx-rename]').click();
+    await new Promise((r) => setTimeout(r, 120));
+    const input = document.querySelector('[data-testid=file-rename-input]');
+    if (!input) return { error: 'no rename input' };
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, origBase);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 80));
+    document.querySelector('[data-testid=file-rename-save]').click();
+    let err = null;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      const el = document.querySelector('[data-testid=file-op-error]');
+      if (el) { err = el.textContent; break; }
+    }
+    const cancel = document.querySelector('[data-testid=file-rename-cancel]');
+    if (cancel) cancel.click();
+    await new Promise((r) => setTimeout(r, 100));
+    const names = [...document.querySelectorAll('.list li button.link')].map((b) => (b.textContent || '').trim());
+    return { err, stillExists: names.includes(target) };
+  })()`)
+  check('重命名撞名被拒（同名文件已存在）且文件仍在', /同名文件已存在/.test(conflict.err || '') && conflict.stillExists === true, JSON.stringify(conflict))
+
+  const del = await c.evaluate(`(async () => {
+    const target = ${JSON.stringify(ren.newName)};
+    const findRow = () => [...document.querySelectorAll('.list li')].find((li) => {
+      const b = li.querySelector('button.link');
+      return b && (b.textContent || '').trim() === target;
+    });
+    const row = findRow();
+    if (!row) return { error: 'no renamed row' };
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setTimeout(r, 150));
+    const btn = document.querySelector('[data-testid=file-ctx-delete]');
+    if (!btn) return { error: 'no delete item' };
+    btn.click();
+    await new Promise((r) => setTimeout(r, 150));
+    const btn2 = document.querySelector('[data-testid=file-ctx-delete]');
+    const label1 = btn2 ? (btn2.textContent || '').trim() : null;
+    const stillThereAfterFirst = !!findRow();
+    if (btn2) btn2.click();
+    let gone = false;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      gone = !findRow();
+      if (gone) break;
+    }
+    const msgEl = document.querySelector('[data-testid=file-op-msg]');
+    return { label1, stillThereAfterFirst, gone, msg: msgEl ? msgEl.textContent : null };
+  })()`)
+  check('删除需二次确认（首次点击变确认文案且不删）', /确认删除/.test(del.label1 || '') && del.stillThereAfterFirst === true, JSON.stringify(del))
+  check('确认删除后副本从列表消失（移入回收站）', del.gone === true, JSON.stringify(del))
+
   } finally {
     // 第一百一十一阶段：无条件还原全局设置（不依赖上面的 UI 流程是否成功）
     try {

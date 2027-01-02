@@ -252,7 +252,18 @@ import type {
   HostViewportBounds,
   WriteGuardMode
 } from '../shared/types'
-import { listFiles, libraryDir, listSkills, readFile, readSkill, saveSkill, deleteSkill } from './library'
+import {
+  listFiles,
+  libraryDir,
+  listSkills,
+  readFile,
+  readSkill,
+  saveSkill,
+  deleteSkill,
+  renameLibraryFile,
+  duplicateLibraryFile,
+  resolveLibraryFile
+} from './library'
 import { previewDocument, renderDocumentPage, renderDocumentThumbs } from './document-preview'
 import { registerCanvasIpc } from './canvas'
 import { installCanvasSkill } from './canvas/skill'
@@ -1150,6 +1161,19 @@ function registerIpc(): void {
   ipcMain.handle('files:list', () => listFiles())
   ipcMain.handle('files:library-dir', () => libraryDir())
   ipcMain.handle('files:read', (_e, filePath: string) => readFile(filePath))
+  ipcMain.handle('files:rename', (_e, filePath: string, newBase: string) =>
+    renameLibraryFile(filePath, newBase)
+  )
+  ipcMain.handle('files:duplicate', (_e, filePath: string) => duplicateLibraryFile(filePath))
+  ipcMain.handle('files:delete', async (_e, filePath: string) => {
+    const target = resolveLibraryFile(filePath)
+    await shell.trashItem(target)
+    return listFiles()
+  })
+  ipcMain.handle('files:reveal', (_e, filePath: string) => {
+    const target = resolveLibraryFile(filePath)
+    shell.showItemInFolder(target)
+  })
   ipcMain.handle('files:preview', (_e, filePath: string) => previewDocument({ path: filePath }))
   ipcMain.handle('files:preview-image', (_e, filePath: string, page?: number, scale?: number) =>
     renderDocumentPage({ path: filePath, page, scale })
