@@ -35,7 +35,9 @@ const SUITES = [
   'cdp-viewport-override-selftest.cjs',
   'ps-decode-selftest.cjs',
   'run-gui-suites-selftest.cjs',
-  'guard-git-usage-selftest.cjs'
+  'guard-git-usage-selftest.cjs',
+  // 可选包门控自测：.mjs（顶层 await + node:module registerHooks），且不在 tools/ 下 —— 走相对仓库根的路径
+  'electron/main/platform-package/optional-packages.selftest.mjs'
 ]
 
 const env = { ...process.env }
@@ -43,7 +45,8 @@ env.NODE_PATH = env.NODE_PATH ? `${env.NODE_PATH}${sep}${nodeModules}` : nodeMod
 
 let failed = 0
 for (const name of SUITES) {
-  const file = path.join(repoRoot, 'tools', name)
+  // 裸文件名 = tools/ 下的自测；带路径分隔符 = 相对仓库根（.mjs 自测不在 tools/ 下）
+  const file = /[\\/]/.test(name) ? path.join(repoRoot, name) : path.join(repoRoot, 'tools', name)
   const t0 = Date.now()
   const r = spawnSync(process.execPath, [file], { cwd: repoRoot, env, stdio: 'inherit' })
   const ms = Date.now() - t0

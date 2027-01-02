@@ -1,0 +1,314 @@
+{
+  "schemaVersion": 1,
+  "packageId": "doudian-compass",
+  "displayName": "抖店罗盘",
+  "version": "0.0.22",
+  "platform": "douyin-family",
+  "sites": [
+    "jinritemai"
+  ],
+  "pages": [
+    {
+      "id": "builtin:doudian-compass-logistics-diagnosis",
+      "path": "shop/logistics/diagnosis/index",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-competitor-overview",
+      "path": "shop/chance/competitor-overview",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-experience-score",
+      "path": "shop/ecology/experience-score",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-logistics-overview",
+      "path": "shop/logistics/optimize",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-logistics-analysis",
+      "path": "shop/logistics/optimize/multidimensional-analyze",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-user-sound",
+      "path": "shop/service/user-sound",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-customer-analysis",
+      "path": "shop/service/customer-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-aftersales-analysis",
+      "path": "shop/service/aftersales-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/service.md"
+    },
+    {
+      "id": "builtin:doudian-compass-live-list",
+      "path": "shop/live-overview",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/live.md"
+    },
+    {
+      "id": "builtin:doudian-compass-tools-analysis",
+      "path": "shop/sell-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/marketing.md"
+    },
+    {
+      "id": "builtin:doudian-compass-war-room",
+      "path": "shop/market/workbench",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/marketing.md"
+    },
+    {
+      "id": "builtin:doudian-compass-activity-overview",
+      "path": "shop/activity-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/marketing.md"
+    },
+    {
+      "id": "builtin:doudian-compass-user-buy",
+      "path": "shop/biz-center/business-center/crowd/user-buy",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/user-buy.md"
+    },
+    {
+      "id": "builtin:doudian-compass-product-users",
+      "path": "shop/goods-user-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/product-users.md"
+    },
+    {
+      "id": "builtin:doudian-compass-core-users",
+      "path": "shop/core-users",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/core-users.md"
+    },
+    {
+      "id": "builtin:doudian-compass-talent-recommend-live",
+      "path": "shop/talent-prefer-live",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/talent.md"
+    },
+    {
+      "id": "builtin:doudian-compass-talent-recommend-video",
+      "path": "shop/talent-prefer-video",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/talent.md"
+    },
+    {
+      "id": "builtin:doudian-compass-talent-list",
+      "path": "shop/talent-list",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/talent.md"
+    },
+    {
+      "id": "builtin:doudian-compass-talent",
+      "path": "shop/talent-core-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/talent.md"
+    },
+    {
+      "id": "builtin:doudian-compass-industry-search",
+      "path": "shop/search/drainage-terms",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/search.md"
+    },
+    {
+      "id": "builtin:doudian-compass-search-overview",
+      "path": "shop/search/traffic-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/search.md"
+    },
+    {
+      "id": "builtin:doudian-compass-after-viewing",
+      "path": "shop/search/after-viewing",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/search.md"
+    },
+    {
+      "id": "builtin:doudian-compass-product-contrast",
+      "path": "shop/product-contrast",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/merchandise-ranking.md"
+    },
+    {
+      "id": "builtin:doudian-compass-race-contrast",
+      "path": "shop/race-contrast",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/merchandise-ranking.md"
+    },
+    {
+      "id": "builtin:doudian-compass-merchandise-product-ranking",
+      "path": "shop/chance/(merchandise-product-rank|product-rank)",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/merchandise-ranking.md"
+    },
+    {
+      "id": "builtin:doudian-compass-merchandise-shop-ranking",
+      "path": "shop/chance/merchandise-shop-rank",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/merchandise-ranking.md"
+    },
+    {
+      "id": "builtin:doudian-compass-traffic-analysis",
+      "path": "shop/traffic-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/traffic-analysis.md"
+    },
+    {
+      "id": "builtin:doudian-compass-commodity-traffic-analysis",
+      "path": "shop/commodity/traffic-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/commodity-traffic-analysis.md"
+    },
+    {
+      "id": "builtin:doudian-compass-product-list",
+      "path": "shop/commodity/product-list",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/product-list.md"
+    },
+    {
+      "id": "builtin:doudian-compass-product-card-list",
+      "path": "shop/merchandise-traffic",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/product-card-list.md"
+    },
+    {
+      "id": "builtin:doudian-compass-search-ranking",
+      "path": "shop/chance/rank-search",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-category-mining",
+      "path": "shop/chance/(category-mining|product-chance)",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-graphic",
+      "path": "shop/graphic/graphic-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-cooperate-video",
+      "path": "shop/video/cooperate",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-self-video",
+      "path": "shop/video/self",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-video-ranking",
+      "path": "shop/chance/video-rank",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-video-talent-ranking",
+      "path": "shop/chance/video-talent-rank",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-shop-overview",
+      "path": "shop",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/shop-overview.md"
+    },
+    {
+      "id": "builtin:doudian-compass-video-overview",
+      "path": "shop/video/overview",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/video.md"
+    },
+    {
+      "id": "builtin:doudian-compass-business-part",
+      "path": "shop/business-part",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/trade.md"
+    },
+    {
+      "id": "builtin:doudian-compass-refund-analysis",
+      "path": "shop/refund-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/trade.md"
+    },
+    {
+      "id": "builtin:doudian-compass-account-analysis",
+      "path": "shop/account-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/trade.md"
+    },
+    {
+      "id": "builtin:doudian-compass-settlement-analysis",
+      "path": "shop/settlement-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/trade.md"
+    },
+    {
+      "id": "builtin:doudian-compass-category-overview",
+      "path": "shop/chance/category-overview",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-content-ranking",
+      "path": "shop/chance/rank-video",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-video-detail",
+      "path": "shop/chance/rank-video/detail",
+      "type": "content",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-live-detail",
+      "path": "shop/chance/rank-live/detail",
+      "type": "content",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-product-ranking",
+      "path": "shop/chance/rank-product",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-shop-ranking",
+      "path": "shop/chance/rank-shop",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    },
+    {
+      "id": "builtin:doudian-compass-talent-ranking",
+      "path": "shop/chance/rank-talent",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian-compass/market.md"
+    }
+  ],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

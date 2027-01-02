@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "packageId": "crm",
+  "displayName": "CRM",
+  "version": "0.0.3",
+  "platform": "generic",
+  "sites": [
+    "generic"
+  ],
+  "pages": [
+    {
+      "id": "builtin:crm-student-status",
+      "path": "student-status",
+      "type": "report",
+      "docs": "docs/xs/crm/student-status.md"
+    },
+    {
+      "id": "builtin:crm-retraining-status",
+      "path": "retraining-status",
+      "type": "report",
+      "docs": "docs/xs/crm/retraining-status.md"
+    },
+    {
+      "id": "builtin:crm-data-analysis",
+      "path": "data-analysis",
+      "type": "report",
+      "docs": "docs/xs/crm/data-analysis.md"
+    },
+    {
+      "id": "builtin:crm-audit-list",
+      "path": "audit-list",
+      "type": "report",
+      "docs": "docs/xs/crm/audit-list.md"
+    },
+    {
+      "id": "builtin:crm-student-management",
+      "path": "student-management",
+      "type": "report",
+      "docs": "docs/xs/crm/student-management.md"
+    }
+  ],
+  "minClientVersion": "3.0.1",
+  "runtime": "runtime.cjs"
+}

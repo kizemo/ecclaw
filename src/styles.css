@@ -528,6 +528,16 @@ button.link:hover { color: var(--accent); }
 .card header { display: flex; align-items: center; gap: 6px; }
 .card p { margin: 6px 0 0; font-size: var(--fs-125); color: var(--muted); }
 
+/* 可选包（随安装包分发，默认未启用） */
+.opt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: var(--dens-pad) 0 6px; }
+.opt-head strong { color: var(--text-strong); }
+.opt-head .actions { margin-left: auto; }
+.opt-detail { margin-top: 4px; }
+.opt-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text); font-size: var(--fs-125); }
+.hint.err { color: var(--danger); }
+.tag.risk { color: var(--warn); border-color: var(--warn-fill); }
+.tag.warn { color: var(--warn); border-color: var(--warn-fill); }
+
 .chat { height: 100%; }
 .messages { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: var(--dens-gap); padding-right: 6px; }
 .msg { max-width: 78%; padding: 9px 13px; border-radius: 8px; white-space: pre-wrap; }

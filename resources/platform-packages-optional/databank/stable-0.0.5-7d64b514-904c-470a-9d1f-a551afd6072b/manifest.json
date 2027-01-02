@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "packageId": "databank",
+  "displayName": "天猫数据银行",
+  "version": "0.0.5",
+  "platform": "taobao-family",
+  "sites": [
+    "tmall"
+  ],
+  "pages": [],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

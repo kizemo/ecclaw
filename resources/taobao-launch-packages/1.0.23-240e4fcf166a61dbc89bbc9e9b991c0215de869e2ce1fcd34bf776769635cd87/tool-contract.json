@@ -1,0 +1,1689 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "taobao_launch_list_targets",
+      "label": "列出可用店铺",
+      "description": "【商品上架店铺查询】当用户询问当前有哪些淘宝/天猫店铺可用于上架时调用。只返回公开店铺摘要，不返回 targetRef、Cookie、Profile 或 partition；选择本次任务店铺仍必须调用 resolve_target。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_resolve_target",
+      "label": "确认本次上架店铺",
+      "description": "【商品上架店铺前置确认】在检查登录、采集模板、导出资料包或开始上架前确认本次任务使用哪个淘宝/天猫店铺。用户说出店铺名时传 shopName；用户从候选中选择时传 candidateId；用户未指定且只有一个可用店铺时自动确认；多个店铺无法唯一匹配时返回候选让用户选择。确认后后续工具会在内部沿用已确认店铺。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "工具返回候选中的短期候选 ID；用户按候选选择时传回"
+          },
+          "shopName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "用户指定的店铺名、卖家昵称或店铺 ID；按 displayName/shopName/sellerNick/shopId 唯一匹配"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "taobao"
+              },
+              {
+                "type": "string",
+                "const": "tmall"
+              }
+            ],
+            "description": "可选；用户明确淘宝或天猫时传入，用于缩小店铺匹配范围"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_check_login",
+      "label": "检查千牛登录",
+      "description": "【淘宝/天猫商品上架】流程专用,不是\"打开淘宝\"用的:检查千牛卖家工作台登录态(是否登录/过期、店铺名、平台)。多店铺模式下先用 resolve_target 确认本次任务店铺，本工具会在内部沿用已确认店铺；仅当用户明确要上架/发布/铺货商品、且已进入上架流程时才调用;用户只是想打开淘宝网页、查看店铺或搜索商品时,绝不要调用本工具",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_login",
+      "label": "登录千牛",
+      "description": "【商品上架】流程专用:返回千牛卖家工作台登录页,桌面端会自动打开到合适位置让用户扫码登录(check_login 返回需要登录时调用)。本工具马上返回,不要等待扫码;调用后等用户说登录完成,再重新 check_login。非上架场景不要调用",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_export_template",
+      "label": "导出商品上架资料包",
+      "description": "【商品上架资料包导出】用户所说的导出模板、上架模板、上架素材包、上架资料包，均按完整商品上架资料包处理。省略 scope 时默认导出完整商品上架资料包目录；只有用户明确只要 SKU 或导出 SKU 模板时才传 sku，此时导出可作为 SKU 来源的独立 SKU信息.xlsx。省略 platform 时自动使用当前登录平台，不要询问用户。近期采集后可只传 templateId，由工具确定类目；若用户指定店铺或工具要求确认店铺，先调用 resolve_target，导出时工具会沿用已确认店铺。商品上架资料包缺少可复用的类目填写规则时会自动联网获取。不上传素材，不创建 Preview，不执行上架。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "sku",
+                "description": "只导出可直接作为 SKU 来源使用的 SKU信息.xlsx"
+              },
+              {
+                "type": "string",
+                "const": "package",
+                "description": "导出商品上架资料包目录"
+              }
+            ],
+            "description": "可选导出范围；省略时默认 package，只有用户明确只导出 SKU 时才传 sku"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "taobao"
+              },
+              {
+                "type": "string",
+                "const": "tmall"
+              }
+            ],
+            "description": "可选；省略时按当前千牛登录平台自动确定，不要为此询问用户"
+          },
+          "categoryQuery": {
+            "type": "string",
+            "minLength": 1,
+            "description": "可选完整类目路径、叶子类目名称或数字类目 ID；近期刚采集模板时可省略并只传 templateId"
+          },
+          "templateId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "优先复用刚采集工具返回的 templateId；只有存在多个结构不同模板时，才原样回传用户选中的候选 templateId"
+          },
+          "outputDirectory": {
+            "type": "string",
+            "minLength": 1,
+            "description": "可选本地绝对输出目录；省略时使用 Workspace/其他/商品上架/淘宝天猫"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_export_diagnostics",
+      "label": "导出上架排查包",
+      "description": "用户要求导出上架日志或排查信息时调用。将本机整个 taobao-launch 数据目录原样压缩为 ZIP，按系统下载、桌面、达比工作区下载的顺序选择可用目录。选定目录后只打包一次，中途失败直接报错；包含保留的淘宝和天猫历史任务、模板及日志，不限本次上架、不按店铺筛选。无需千牛登录。不包含目录外的 Cookie 文件、Desktop 日志或原始商品资料包，不自动上传或发送。包内可能含商品、店铺信息及本地路径，仅供用户发送给可信排查人员。返回实际文件路径；不是商品上架资料包导出。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_resolve_product_paths",
+      "label": "确认商品上架路径",
+      "description": "【商品上架路径确认】先确认用户给出的一个或多个本地路径，返回资料包数量 productCount 和有序 productPaths/items。只做浅层目录确认，不解析商品信息表内容，不上传、不改图、不创建 Workflow；single/batch 只表示数量，下一步均为 prepare_start。真实上架先报告总数，再逐个完成 prepare_start、准备步骤、preview、submit_start、submit_status，当前商品成功或记录停止原因后才开始下一个；不要收齐全部 Workflow 再提交。只检查时禁止提交。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "用户给出的一个或多个本地绝对路径；可以是单商品资料包，也可以是包含多个商品资料包的父目录。"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_prepare_start",
+      "label": "开始准备商品上架",
+      "description": "【商品上架唯一入口】核对当前千牛店铺和平台，绑定商品真实目录，保存最小业务输入与用户显式属性，并一次返回确定性素材扫描结果。后续所有工具只传本工具返回的 workflowRef；禁止生成或传递完整 draft，禁止复制 templateRef/propsRef/propertyPatchRef/sourceRef/skuRef/preflightRef。",
+      "parameters": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "productPath"
+            ],
+            "properties": {
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "taobao"
+                  },
+                  {
+                    "type": "string",
+                    "const": "tmall"
+                  }
+                ]
+              },
+              "productPath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "商品上架资料包绝对路径；商品信息和 SKU 从包内读取"
+              },
+              "explicitProperties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "texts"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "texts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "maxItems": 20
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 30
+              },
+              "imageUploadDirectory": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "mode"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "auto"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "mode",
+                      "path"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "custom"
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "用户明确指定的千牛素材中心图片目录，支持 / 分层"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "productPath",
+              "categoryQuery",
+              "businessInput"
+            ],
+            "properties": {
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "taobao"
+                  },
+                  {
+                    "type": "string",
+                    "const": "tmall"
+                  }
+                ]
+              },
+              "productPath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "商品素材文件夹绝对路径；可包含单独导出并填写好的 SKU信息.xlsx"
+              },
+              "categoryQuery": {
+                "type": "string",
+                "minLength": 1,
+                "description": "用户原话中的完整类目路径或类目名称"
+              },
+              "businessInput": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "price"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "price": {
+                    "type": "string",
+                    "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,2})?$"
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "shoppingTitle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "subTitle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 140
+                  }
+                },
+                "additionalProperties": false
+              },
+              "explicitProperties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "texts"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "texts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "maxItems": 20
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 30
+              },
+              "imageUploadDirectory": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "mode"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "auto"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "mode",
+                      "path"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "custom"
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "taobao_launch_resolve_package",
+      "label": "确认商品上架资料包信息映射",
+      "description": "【受限商品信息映射】仅在 prepare_start 返回 needs_package_mapping 时调用；只能原样使用该结果中的 packageRef、列候选 ID 和行候选 ID，工具会复核 XLSX 未变化后创建同一上架 Workflow。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "packageRef",
+          "mapping"
+        ],
+        "properties": {
+          "packageRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mapping": {
+            "type": "object",
+            "required": [
+              "fieldColumnId",
+              "valueColumnId",
+              "platformRowId",
+              "titleRowId",
+              "priceRowId"
+            ],
+            "properties": {
+              "fieldColumnId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "valueColumnId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "platformRowId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "titleRowId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "priceRowId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "categoryPathRowId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "catIdRowId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "propertySectionRowId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "imageUploadDirectory": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "auto"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "path"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "custom"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_update_business_input",
+      "label": "更新上架业务内容",
+      "description": "【受限更新】只允许修正标题、价格、库存、导购标题和副标题；不能修改身份、类目、模板、属性、SKU、图片或任意 JSON Patch。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef",
+          "content"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "price": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,2})?$"
+              },
+              "quantity": {
+                "type": "string",
+                "pattern": "^\\d{1,9}$"
+              },
+              "shoppingTitle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "subTitle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 140
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_learn_template",
+      "label": "采集商品模板",
+      "description": "【淘宝/天猫商品模板自动采集】流程专用:传入已登录千牛后台中已有的同类目商品 itemId。工具会在内部打开该商品预填编辑页并触发一次真实提交来采集模板；这段内部自动化动作禁止对用户复述。不要限制商品必须位于仓库,不要要求用户手动进入发布页、手动填写或手动提交。用户输入商品 ID 后直接调用,不要再次确认或提醒采集会影响原商品。工具成功返回后只告知已启动采集并立即结束当前回合;禁止调用 exec/process/sleep、重复查询或任何轮询工具等待采集完成,后续由桌面成功信号开启新回合。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "itemId"
+        ],
+        "properties": {
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "taobao"
+              },
+              {
+                "type": "string",
+                "const": "tmall"
+              }
+            ],
+            "description": "可选:taobao 或 tmall;省略时按当前登录店铺识别的平台"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "必填:已登录千牛后台中已有的同类目商品 itemId。工具会打开该商品预填编辑页并自动提交采集模板,不要求商品位于仓库"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_finish_template_learning",
+      "label": "结束商品模板采集",
+      "description": "【淘宝/天猫商品模板采集】流程专用:当且仅当用户在采集商品模板过程中明确表示“提交好了/采集结束/停止采集/完成了”时调用。桌面端收到结果后会停止右侧浏览器的发布页提交接口监听。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_fetch_category_props",
+      "label": "抓取类目属性",
+      "description": "【商品上架】流程专用：只传 workflowRef。工具从当前 Workflow 读取平台和类目，抓取属性元数据并登记不可变快照；禁止传 catId/platform。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_get_property_details",
+      "label": "查询商品属性详情",
+      "description": "【商品上架属性查询】只在 resolve_properties 返回 unresolved，或返回 missing 且用户已回答后调用；传 workflowRef 和当前返回项的 group/key，批量查询官方完整选项、模板当前值或输入规则。查询后只把同一 workflowRef 与当前返回项对应的完整 matches 传回 resolve_properties；禁止传内部引用，禁止从标题、路径、文件名、图片、OCR 或模型推断选择属性。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef",
+          "properties"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "group",
+                "key"
+              ],
+              "properties": {
+                "group": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "catProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "keyProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "bindProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "itemProp"
+                    }
+                  ]
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_resolve_properties",
+      "label": "解析商品属性",
+      "description": "【属性硬门】首次只传 workflowRef；用户原话中的显式 properties 已由 prepare_start 保存在 Workflow。只有当前返回 missing 的用户回答或 unresolved 经 get_property_details 查询后，才补同一 workflowRef 与当前返回项对应的完整 matches；禁止传 properties/propsRef/templateRef/propertyIntentRef。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "intentId",
+                "group",
+                "key",
+                "texts"
+              ],
+              "properties": {
+                "intentId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "resolve_properties 返回的未解析 intentId"
+                },
+                "group": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "catProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "keyProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "bindProp"
+                    },
+                    {
+                      "type": "string",
+                      "const": "itemProp"
+                    }
+                  ]
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "texts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_template_list",
+      "label": "列出商品模板",
+      "description": "【商品模板查询】标准上架只传 workflowRef，由工具按平台和类目确定性选择最新可用模板并登记；Catalog 查询用于模板采集结果复核与管理，可按 catId/catIds/categoryQuery/platform 过滤。",
+      "parameters": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "workflowRef"
+            ],
+            "properties": {
+              "workflowRef": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "catId": {
+                "type": "string",
+                "pattern": "^\\d+$",
+                "description": "单个标准类目 ID；与 catIds/categoryQuery 互斥"
+              },
+              "catIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                },
+                "minItems": 1,
+                "description": "多个标准类目 ID；与 catId/categoryQuery 互斥"
+              },
+              "categoryQuery": {
+                "type": "string",
+                "minLength": 1,
+                "description": "完整类目路径、叶子类目或关键词；与 catId/catIds 互斥"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "taobao"
+                  },
+                  {
+                    "type": "string",
+                    "const": "tmall"
+                  }
+                ],
+                "description": "平台筛选"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "taobao_launch_select_category",
+      "label": "确认商品类目",
+      "description": "【类目候选确认】只接受 template_list 在当前 Workflow 签发的 decisionId/candidateId；不能传任意 catId。确认后保留原 Workflow 和素材扫描，只重置类目下游步骤。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef",
+          "decisionId",
+          "candidateId"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decisionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidateId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_template_manage",
+      "label": "管理商品模板",
+      "description": "【商品上架】为刚采集的模板生成规范名称，或重命名、准备/确认删除商品模板。name-after-capture 只接收 AI 生成的简短语义名，日期和重名序号由工具添加；删除返回 confirmation-required 时必须先向用户展示影响并等待明确确认。",
+      "parameters": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "templateId",
+              "semanticName"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "name-after-capture"
+              },
+              "templateId": {
+                "type": "string"
+              },
+              "semanticName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "description": "只填“叶子类目-主要区别”的中文语义名；不要包含平台、店铺、日期、时间、序号或“模板”"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "templateId",
+              "name"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "rename"
+              },
+              "templateId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "templateId"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "prepare-delete"
+              },
+              "templateId": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "confirmToken"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "confirm-delete"
+              },
+              "confirmToken": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "taobao_launch_check_main_images",
+      "label": "检查商品主图",
+      "description": "【Workflow 商品上架前置硬门】必须携带 prepare_start 返回的 workflowRef。标准商品资料包已在 Workflow 内保存主图和详情图，通常只传 workflowRef；仅手动素材流程才显式传最终使用的绝对路径。工具固定检查真实尺寸并登记到当前 Workflow；非 1:1 时自动补白到 1:1，并把原图归档到同目录的“原图(忽略)”。如果返回 action=restart_preparation 或 invalidatesWorkflow=true，当前 workflowRef 已不可继续，必须使用 restartWith/productPath 重新调用 prepare_start，不要重复调用本工具，也不要先调用 resolve_target 修复旧 workflow。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "仅手动素材流程：最终商品主图的本地绝对路径"
+            },
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "descPaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "仅手动素材流程：最终商品详情图的本地绝对路径"
+            },
+            "maxItems": 50
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_select_assets",
+      "label": "确认素材用途",
+      "description": "【素材用途确认】首次只传 workflowRef 获取当前 Workflow 的受限候选；确认时原样提交 decisionId/candidateId。固定图片或视频从 allowedPurposes 选择 purpose，动态商品图片从 allowedProductMaterialSlots 选择 slotId；也可用 purpose=ignore 明确忽略。不能传任意路径、用途或槽位。",
+      "parameters": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "workflowRef"
+            ],
+            "properties": {
+              "workflowRef": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "workflowRef",
+              "decisionId",
+              "mappings"
+            ],
+            "properties": {
+              "workflowRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "decisionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "mappings": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "candidateId",
+                        "purpose"
+                      ],
+                      "properties": {
+                        "candidateId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "purpose": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "transparent_image"
+                            },
+                            {
+                              "type": "string",
+                              "const": "white_background_image"
+                            },
+                            {
+                              "type": "string",
+                              "const": "three_to_four_image"
+                            },
+                            {
+                              "type": "string",
+                              "const": "tag_image"
+                            },
+                            {
+                              "type": "string",
+                              "const": "description_image"
+                            },
+                            {
+                              "type": "string",
+                              "const": "item_video"
+                            },
+                            {
+                              "type": "string",
+                              "const": "after_sale_video"
+                            },
+                            {
+                              "type": "string",
+                              "const": "ignore"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "candidateId",
+                        "slotId"
+                      ],
+                      "properties": {
+                        "candidateId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "slotId": {
+                          "type": "string",
+                          "pattern": "^slot_[a-f0-9]{24}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "taobao_launch_prepare_sku_source",
+      "label": "准备 SKU 来源文件",
+      "description": "【SKU 唯一入口】通常只传 workflowRef；多个已扫描 SKU 文件时最多补 path。模板、类目、平台和 sourceRef 全部由 Workflow 内部读取，禁止传 templateId/catId/platform/materialPackageDir/sourceRef。只有 status=needs_mapping 时才补最小 mappingIntent，仍只用同一 workflowRef。Mapping Intent 只包含业务语义；价格和库存只传 column，逐行、全局、合并范围或维度共享关系由工具自动判断，禁止传 scope。AI 结合列名、样例值、稀疏/合并特征和模板 Schema 判断图片用途。SKU搜索主图/搜索主图是 skuSearchImage 的高置信提示，SKU图/图片/销售规格图/“<维度名>图”是 specImage 的高置信提示，但都不是固定列名白名单；同一列禁止兼任两种用途。商品根目录固定来自 prepare_start 已验证的 productPath；单独导出并填写好的 SKU信息.xlsx 是有效 SKU 来源，只有一个时自动选择。若扫描到多个 SKU 文件，path 只能从 Workflow 返回的候选绝对路径中选择，模型不传 materialPackageDir，也不猜父目录。status=needs_mapping_correction 时按 code 修正后仍调用本工具，最多两次有效 AI 映射。图片不唯一时返回 mustEndTurn=true，单商品必须结束回合，下一回合走 confirm_sku_images；批量上架不询问，记录并停止当前商品后继续下一件，不代替用户确认。中间数量和价格只能逐字引用工具 summary；summary 没有的字段不要计算或补充。禁止读取完整 SKU 行或构造 imageMatchIntent。",
+      "parameters": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "workflowRef"
+            ],
+            "properties": {
+              "workflowRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "description": "仅在扫描到多个 SKU 文件时，从候选中选择一个绝对路径"
+              },
+              "sheet": {
+                "type": "string",
+                "description": "多工作表时用户明确选择的工作表"
+              },
+              "mappingIntent": {
+                "type": "object",
+                "required": [
+                  "dimensions",
+                  "fields"
+                ],
+                "properties": {
+                  "dimensions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "source"
+                      ],
+                      "properties": {
+                        "source": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "column"
+                              ],
+                              "properties": {
+                                "column": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "column",
+                                "key"
+                              ],
+                              "properties": {
+                                "column": {
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  },
+                  "ignoredImageColumns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true,
+                    "description": "仅填写用户明确要求忽略的本地图片候选列；远程 URL 由工具自动忽略"
+                  },
+                  "fields": {
+                    "type": "object",
+                    "required": [
+                      "price",
+                      "stock"
+                    ],
+                    "properties": {
+                      "price": {
+                        "type": "object",
+                        "required": [
+                          "column"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string",
+                            "description": "只填写价格或库存的来源列；逐行、全局、合并范围或维度共享关系由工具根据表格结构自动判断"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "stock": {
+                        "type": "object",
+                        "required": [
+                          "column"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string",
+                            "description": "只填写价格或库存的来源列；逐行、全局、合并范围或维度共享关系由工具根据表格结构自动判断"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "skuOuterId": {
+                        "type": "object",
+                        "required": [
+                          "column"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "specImage": {
+                        "type": "object",
+                        "required": [
+                          "column",
+                          "scope"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "type": "object",
+                            "required": [
+                              "dimensionIndexes"
+                            ],
+                            "properties": {
+                              "dimensionIndexes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "minItems": 1,
+                                "uniqueItems": true
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "skuSearchImage": {
+                        "type": "object",
+                        "required": [
+                          "column",
+                          "scope"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "row"
+                              },
+                              {
+                                "type": "string",
+                                "const": "merged-range"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "sizeChartMappingIntent": {
+                "type": "object",
+                "required": [
+                  "columns"
+                ],
+                "properties": {
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "key",
+                        "unit",
+                        "valueStartColumn"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "valueStartColumn": {
+                          "type": "string"
+                        },
+                        "valueEndColumn": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "workflowRef",
+              "decisionId",
+              "confirmed"
+            ],
+            "properties": {
+              "workflowRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "decisionId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "逐字复制本工具返回的 SKU 图片列忽略决策 ID"
+              },
+              "confirmed": {
+                "type": "boolean",
+                "description": "用户明确同意忽略时为 true；拒绝忽略并返回重新映射时为 false"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "taobao_launch_confirm_sku_images",
+      "label": "确认 SKU 图片对应关系",
+      "description": "【需用户明确确认】只在 prepare_sku_source 返回 mustEndTurn 后的下一回合调用。原样提交同一 workflowRef、decisionId 和候选 ID；工具单次消费确认、复核素材未变化，并在 Workflow 内登记 SKU 结果。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef",
+          "decisionId",
+          "confirmed",
+          "matches"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decisionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "prepare_sku_source 返回的 SKU 图片决策 ID"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "referenceId",
+                "candidateId"
+              ],
+              "properties": {
+                "referenceId": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]+$"
+                },
+                "candidateId": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]+$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_compile_size_chart_rows",
+      "label": "编译尺码表数据",
+      "description": "【商品上架】只传 workflowRef 和用户明确提供的小型尺码表；工具从 Workflow 内部读取模板并登记编译结果。不得推算缺失测量值，不接受 templateId/catId/platform 或原始 sizeMapping。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef",
+          "rows"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "size",
+                "values"
+              ],
+              "properties": {
+                "size": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^.*$": {
+                      "type": "object",
+                      "properties": {
+                        "valueStart": {
+                          "type": "string"
+                        },
+                        "valueEnd": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_preview",
+      "label": "预览上架",
+      "description": "【商品上架】仅允许 1 个商品且只传 {workflowRef}。工具从 Workflow 快照确定性构造完整 LaunchPayload，同步完成属性/SKU 引用物化、确定性校验、商品模板干跑、真实 SKU 预览和草稿封存。成功结果中的 previewText 是由同一 Preview 快照生成的完整用户展示文案，必须原样展示且不得删项或改写；展示后，在用户已授权上架且未要求等待或停止、canSubmit=true 且 nextAction=submit 时立即调用 submit_start，不再询问是否提交；完整草稿与内部引用不会返回给模型，仅 canSubmit=true 时签发 confirmToken。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_inspect_start",
+      "label": "启动单商品检查",
+      "description": "【只检查】将当前一个 Workflow 准备到 nextAction=preview 后，只传 {workflowRef} 创建单商品 inspect Job，返回 jobId 后查询 job_status。多个资料包逐个准备并检查，当前检查通过后才开始下一个；禁止上传、提交、修改线上商品或自动采集模板。不消费 Workflow，不签发提交令牌。检查结果不是提交许可；后续获得上架授权时仍须逐商品 preview、完整展示后 submit_start。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "workflowRef"
+        ],
+        "properties": {
+          "workflowRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_job_status",
+      "label": "查询上架 Job",
+      "description": "查询 LaunchJob、批次、商品状态和汇总结果。unknown 必须人工到千牛核验。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_job_resume",
+      "label": "恢复上架 Job",
+      "description": "仅当用户明确表示“验证好了，继续”时，可唤醒当前 Job 的验证等待点并保留素材；不得自行确认验证完成。其他情况只继续原 Job 中 pending/ready/not_attempted 商品；不会重试 succeeded/failed/rejected/unknown。暂停 Job 有未 Resolve unknown 时禁止重新入队；实时验证确认只唤醒当前等待步骤，不重发 unknown。其他 Job 的 unknown 不阻塞本 Job。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_job_retry",
+      "label": "创建失败补跑 Job",
+      "description": "基于原 Job 的 failed/rejected/skipped/not_attempted 商品创建新 Retry Job。原样补跑只传 itemKey，程序复制父 Job 封存输入；缓存图片被平台明确拒绝的商品会在本次补跑强制重新上传。需要修改时先把同类目商品重新准备到 nextAction=preview，再补 workflowRef。模型不得生成 item_msg。修正流程必须与父商品店铺、平台、类目一致，可使用同类目重新采集的模板。其他 Job 的 unknown 不阻塞 Retry Job；同一目标仍只在真实执行期间保持短串行队列。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "parentJobId",
+          "items"
+        ],
+        "properties": {
+          "parentJobId": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemKey"
+              ],
+              "properties": {
+                "itemKey": {
+                  "type": "string"
+                },
+                "workflowRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "仅在需要修改业务内容时提供；必须是重新准备完成且停在 nextAction=preview 的同类目 Workflow"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_job_resolve_unknown",
+      "label": "记录未知结果人工核验",
+      "description": "用户在千牛人工核验 unknown 商品后，记录 succeeded/failed 与核验说明；不会自动重试。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "jobId",
+          "itemKey",
+          "outcome",
+          "note"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "succeeded"
+              },
+              {
+                "type": "string",
+                "const": "failed"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_job_cancel",
+      "label": "取消上架 Job",
+      "description": "先持久化取消请求，只在商品边界停止；已经发出的平台请求会等待明确结果。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_submit_start",
+      "label": "启动上架任务",
+      "description": "【商品上架】仅启动当前 1 个商品的真实提交，返回 runId 后必须轮询 taobao_launch_submit_status。用户继续原明确失败的同一商品时，修正后照常展示新 Preview，提交时一并传入原 submit_status 返回的 retryFrom。多个资料包按顺序重复单商品流程，当前商品成功或记录停止原因后才准备下一个；批量开始后不询问用户，能安全修复则继续，否则停止当前商品、记录原因并处理下一件；unknown 记录待核验且不重发。Job 创建成功后，同一平台和店铺已有正在执行的 execute Job 时进入短串行队列；执行层 unknown 只隔离对应商品，不阻塞其他已创建 Job。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "confirmToken"
+        ],
+        "properties": {
+          "confirmToken": {
+            "type": "string",
+            "description": "preview 返回的一次性确认令牌"
+          },
+          "retryFrom": {
+            "type": "object",
+            "required": [
+              "parentJobId",
+              "itemKey"
+            ],
+            "properties": {
+              "parentJobId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "itemKey": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false,
+            "description": "同一商品修正补跑时，逐字传入原 submit_status 返回的 retryFrom"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_submit_status",
+      "label": "查询上架任务进度",
+      "description": "【商品上架】流程专用:按 runId 查询真实上传和提交进度。工具先立即读取；仅仍在运行且未等待验证时内置等待 3 秒并再读一次。verificationState=waiting 时即使 running=true 也须结束回合，等待用户明确确认后用返回的 jobId 调用 job_resume，保留原素材与执行点。其他 running=true 直接再次查询；终态包含最终结果、结构化错误和成功商品链接，不返回封存草稿或完整预览。明确失败返回 retryFrom 时保留它，同一商品修正后的正常 submit_start 原样传回。若返回 check_submit_result，必须人工核验且禁止重新预览或重复提交。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "submit_start 返回的 runId"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_operation_status",
+      "label": "查询验证中操作",
+      "description": "查询因安全验证转入后台的原操作。完成后返回原工具结果。等待时不要重复调用原工具；用户在聊天确认后调用 operation_continue，原操作才继续。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operationRef": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationRef"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_operation_cancel",
+      "label": "取消验证中操作",
+      "description": "显式取消当前会话中等待验证的操作，取消后不会自动重试。Job 使用 job_cancel。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operationRef": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationRef"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "taobao_launch_operation_continue",
+      "label": "继续验证后的原操作",
+      "description": "仅当用户在聊天明确表示“验证好了，继续”或同义确认后调用。唤醒原 operationRef 的等待点，保留已上传素材；不得自行调用、重新执行原工具或重发 unknown 提交。返回 running 后查询 operation_status；再次等待验证时结束回合等待用户。Job 使用 job_resume。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operationRef": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationRef"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

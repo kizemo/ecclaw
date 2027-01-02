@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "packageId": "1688-sycm",
+  "displayName": "1688生意参谋",
+  "version": "0.0.1",
+  "platform": "1688",
+  "sites": [
+    "1688"
+  ],
+  "pages": [
+    {
+      "id": "builtin:1688-market-industry-groups",
+      "path": "market-industry-groups",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-industry-groups.md"
+    },
+    {
+      "id": "builtin:1688-market-search-query",
+      "path": "market-search-query",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-search-query.md"
+    },
+    {
+      "id": "builtin:1688-market-search-rank",
+      "path": "market-search-rank",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-search-rank.md"
+    },
+    {
+      "id": "builtin:1688-market-shop-rank",
+      "path": "market-shop-rank",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-shop-rank.md"
+    },
+    {
+      "id": "builtin:1688-market-industry",
+      "path": "market-industry",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-industry.md"
+    },
+    {
+      "id": "builtin:1688-market-product-rank",
+      "path": "market-product-rank",
+      "type": "search",
+      "docs": "docs/tx/1688-sycm/market-product-rank.md"
+    }
+  ],
+  "minClientVersion": "3.0.24",
+  "runtime": "runtime.cjs"
+}

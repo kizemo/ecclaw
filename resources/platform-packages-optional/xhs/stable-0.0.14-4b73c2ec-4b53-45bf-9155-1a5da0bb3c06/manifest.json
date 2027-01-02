@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "packageId": "xhs",
+  "displayName": "小红书",
+  "version": "0.0.14",
+  "platform": "xhs",
+  "sites": [
+    "xhs"
+  ],
+  "pages": [
+    {
+      "id": "builtin:xhs-current-note",
+      "path": "current-note",
+      "type": "content",
+      "docs": "docs/xhs/xhs/current-note.md"
+    },
+    {
+      "id": "builtin:xhs-creator-profile",
+      "path": "creator-profile",
+      "type": "creator",
+      "docs": "docs/xhs/xhs/creator-profile.md"
+    },
+    {
+      "id": "builtin:xhs-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/xhs/xhs/search.md"
+    }
+  ],
+  "minClientVersion": "3.0.24",
+  "runtime": "runtime.cjs"
+}

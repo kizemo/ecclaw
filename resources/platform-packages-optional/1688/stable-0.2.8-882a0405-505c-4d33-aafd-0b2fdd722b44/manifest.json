@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "packageId": "1688",
+  "displayName": "1688",
+  "version": "0.2.8",
+  "platform": "1688",
+  "sites": [
+    "1688"
+  ],
+  "pages": [
+    {
+      "id": "builtin:1688-detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/tx/1688/product-detail.md"
+    },
+    {
+      "id": "builtin:1688-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/tx/1688/search-results.md"
+    },
+    {
+      "id": "builtin:1688-factory-search",
+      "path": "factory-search",
+      "type": "search",
+      "docs": "docs/tx/1688/factory-search.md"
+    },
+    {
+      "id": "builtin:1688-company-search",
+      "path": "company-search",
+      "type": "search",
+      "docs": "docs/tx/1688/company-search.md"
+    },
+    {
+      "id": "builtin:1688-factory-detail",
+      "path": "factory-detail",
+      "type": "shop",
+      "docs": "docs/tx/1688/factory-detail.md"
+    },
+    {
+      "id": "builtin:1688-factory-products",
+      "path": "factory-products",
+      "type": "shop",
+      "docs": "docs/tx/1688/factory-products.md"
+    },
+    {
+      "id": "builtin:1688-shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/tx/1688/shop.md"
+    }
+  ],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

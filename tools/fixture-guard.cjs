@@ -183,7 +183,14 @@ function detectPortOwner(port) {
     out = decodePsOutput(
       execFileSync('powershell.exe', ['-NoProfile', '-Command', script], {
         encoding: 'buffer',
-        timeout: 20000,
+        // E140（2027-01-02）：探测超时上限 20000 → 60000。
+        // 实测本机（E140 跑批 preflight 实证据）：`powershell.exe` 冷启动 **4183 ms** +
+        // `Get-CimInstance Win32_Process` 单 pid 查询 **~9 s**（WmiPrvSE 累计 CPU 异常高）
+        // ⇒ 探测单体 **13358 ms**，对 20 s 上限只剩 6.5 s 余量 ⇒ 机器一有并发负载就
+        // ETIMEDOUT ⇒ 被判「属主不可判定」⇒ preflight fail-closed 整批中止
+        // （本轮实证：端口 8897 的属主**就是本轮自己起的夹具** pid 939384，却因探测超时被误判）。
+        // 只放宽**探测的耐心**，探测语义 / 输出格式 / 解析口径 / fail-closed 判定逐字不变。
+        timeout: 60000,
         windowsHide: true
       })
     )

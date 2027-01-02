@@ -1,0 +1,350 @@
+{
+  "packages": [
+    {
+      "packageId": "1688",
+      "displayName": "1688",
+      "version": "0.2.8",
+      "channel": "stable",
+      "match": [
+        "1688.com",
+        "*.1688.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.2.8",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "1688-sycm",
+      "displayName": "1688生意参谋",
+      "version": "0.0.1",
+      "channel": "stable",
+      "match": [
+        "sycm.1688.com"
+      ],
+      "matchPriority": 30,
+      "installedVersion": "0.0.1",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "amazon",
+      "displayName": "Amazon",
+      "version": "0.0.6",
+      "channel": "stable",
+      "match": [
+        "amazon.com",
+        "www.amazon.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.0.6",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "bi",
+      "displayName": "BI系统",
+      "version": "1.0.96",
+      "channel": "stable",
+      "match": [
+        "ecbis.cn",
+        "*.ecbis.cn",
+        "ecbis.com",
+        "*.ecbis.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "1.0.96",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "crm",
+      "displayName": "边界CRM",
+      "version": "0.0.3",
+      "channel": "stable",
+      "match": [
+        "ltly.abujlb.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.3",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "dabi-publish",
+      "displayName": "达比发布",
+      "version": "0.0.5",
+      "channel": "stable",
+      "match": [],
+      "matchPriority": 10,
+      "installedVersion": "0.0.4",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "databank",
+      "displayName": "天猫数据银行",
+      "version": "0.0.5",
+      "channel": "stable",
+      "match": [
+        "databank.tmall.com"
+      ],
+      "matchPriority": 30,
+      "installedVersion": "0.0.5",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "dmp",
+      "displayName": "达摩盘",
+      "version": "0.0.21",
+      "channel": "stable",
+      "match": [
+        "dmp.taobao.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.21",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "doudian",
+      "displayName": "抖店",
+      "version": "0.0.14",
+      "channel": "stable",
+      "match": [
+        "fxg.jinritemai.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.14",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "doudian-compass",
+      "displayName": "抖店罗盘",
+      "version": "0.0.22",
+      "channel": "stable",
+      "match": [
+        "compass.jinritemai.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.22",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "douyin",
+      "displayName": "抖音",
+      "version": "0.1.22",
+      "channel": "stable",
+      "match": [
+        "douyin.com",
+        "*.douyin.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.1.22",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "fliggy",
+      "displayName": "飞猪",
+      "version": "0.0.2",
+      "channel": "stable",
+      "match": [
+        "*.fliggy.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.0.2",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "jd",
+      "displayName": "京东",
+      "version": "0.0.23",
+      "channel": "stable",
+      "match": [
+        "*.jd.com",
+        "jd.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.0.23",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "pddmms",
+      "displayName": "拼多多商家后台",
+      "version": "0.0.14",
+      "channel": "stable",
+      "match": [
+        "mms.pinduoduo.com",
+        "fuwu.pinduoduo.com",
+        "yingxiao.pinduoduo.com",
+        "live.pinduoduo.com",
+        "pifa.pinduoduo.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.0.14",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "qianchuan",
+      "displayName": "千川",
+      "version": "0.0.3",
+      "channel": "stable",
+      "match": [
+        "qianchuan.jinritemai.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.3",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "qianniu",
+      "displayName": "千牛",
+      "version": "0.0.30",
+      "channel": "stable",
+      "match": [
+        "myseller.taobao.com",
+        "qn.taobao.com"
+      ],
+      "matchPriority": 30,
+      "installedVersion": "0.0.30",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "shang-ang-co-workbench",
+      "displayName": "上昂原产地证书工作台",
+      "version": "0.3.10",
+      "channel": "stable",
+      "match": [
+        "declare.ecoccpit.net"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.3.10",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "shang-ang-purchase-workbench",
+      "displayName": "上昂采购合同工作台",
+      "version": "0.2.1",
+      "channel": "stable",
+      "match": [
+        "127.0.0.1"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "0.2.1",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "sycm",
+      "displayName": "生意参谋",
+      "version": "1.1.1",
+      "channel": "stable",
+      "match": [
+        "sycm.taobao.com",
+        "*.sycm.taobao.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "1.1.1",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "taobao",
+      "displayName": "淘宝/天猫",
+      "version": "1.0.87",
+      "channel": "stable",
+      "match": [
+        "taobao.com",
+        "*.taobao.com",
+        "tmall.com",
+        "*.tmall.com",
+        "tmall.hk",
+        "*.tmall.hk",
+        "*.jiyoujia.com"
+      ],
+      "matchPriority": 10,
+      "installedVersion": "1.0.87",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "txsale",
+      "displayName": "淘宝营销",
+      "version": "0.0.5",
+      "channel": "stable",
+      "match": [
+        "sale.taobao.com"
+      ],
+      "matchPriority": 30,
+      "installedVersion": "0.0.5",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "web",
+      "displayName": "通用网页",
+      "version": "0.0.2",
+      "channel": "stable",
+      "match": [
+        "*"
+      ],
+      "matchPriority": -100,
+      "installedVersion": "0.0.2",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "web-translation",
+      "displayName": "网页翻译",
+      "version": "0.1.11",
+      "channel": "stable",
+      "match": [
+        "www.youtube.com",
+        "www.bilibili.com"
+      ],
+      "matchPriority": 0,
+      "installedVersion": "0.1.11",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "wxt",
+      "displayName": "万相台",
+      "version": "0.0.24",
+      "channel": "stable",
+      "match": [
+        "one.alimama.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.24",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    },
+    {
+      "packageId": "xhs",
+      "displayName": "小红书",
+      "version": "0.0.14",
+      "channel": "stable",
+      "match": [
+        "xiaohongshu.com",
+        "*.xiaohongshu.com",
+        "rednote.com",
+        "*.rednote.com"
+      ],
+      "matchPriority": 20,
+      "installedVersion": "0.0.14",
+      "installedChannel": "stable",
+      "installStatus": "installed"
+    }
+  ]
+}

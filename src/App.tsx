@@ -15,6 +15,7 @@ import {
   type HostEvent,
   type HostProfileState,
   type ModelProvider,
+  type OptionalPackageInfo,
   type PlatformPackageCapabilities,
   type PlatformPackageInfo,
   type PlatformPackageSkillSyncResult,
@@ -230,6 +231,8 @@ export default function App(): JSX.Element {
   const [gateway, setGateway] = useState<GatewayStatus | null>(null)
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const [packages, setPackages] = useState<PlatformPackageInfo[]>([])
+  /** 可选包清单（随安装包分发、默认未启用；含未启用项，供界面勾选） */
+  const [optionalPackages, setOptionalPackages] = useState<OptionalPackageInfo[]>([])
   const [files, setFiles] = useState<FileEntry[]>([])
   const [busy, setBusy] = useState(false)
   const [approvals, setApprovals] = useState<WriteApproval[]>([])
@@ -280,6 +283,7 @@ export default function App(): JSX.Element {
   const refreshShell = useCallback(async (): Promise<void> => {
     setSkills(await api.skills.list())
     setPackages(await api.packages.list())
+    setOptionalPackages(await api.packages.optionalList())
     setFiles(await api.files.list())
     setProviders(await api.providers.list())
     setMessages(await api.chat.history())
@@ -290,6 +294,7 @@ export default function App(): JSX.Element {
     void refreshGateway()
     void api.skills.list().then(setSkills)
     void api.packages.list().then(setPackages)
+    void api.packages.optionalList().then(setOptionalPackages)
     void api.files.list().then(setFiles)
     void refreshShell()
     const timer = setInterval(() => void refreshGateway(), 5000)
@@ -678,7 +683,13 @@ export default function App(): JSX.Element {
               <SkillsView skills={skills} onChange={setSkills} />
             )}
             {view === 'packages' && (
-              <PackagesView packages={packages} onChange={setPackages} guardEpoch={guardEpoch} />
+              <PackagesView
+                packages={packages}
+                onChange={setPackages}
+                optionalPackages={optionalPackages}
+                onOptionalChange={setOptionalPackages}
+                guardEpoch={guardEpoch}
+              />
             )}
             {view === 'automation' && <AutomationScripts />}
             {view === 'ecommerce' && <Ecommerce />}
@@ -835,14 +846,24 @@ function SkillsView({
 function PackagesView({
   packages,
   onChange,
+  optionalPackages,
+  onOptionalChange,
   guardEpoch
 }: {
   packages: PlatformPackageInfo[]
   onChange: (p: PlatformPackageInfo[]) => void
+  /** 可选包清单（随安装包分发、默认未启用；含未启用项，供界面勾选） */
+  optionalPackages: OptionalPackageInfo[]
+  onOptionalChange: (p: OptionalPackageInfo[]) => void
   /** 每次批准写操作后 +1 → 重拉信任规则（批准可能顺带写入新规则） */
   guardEpoch: number
 }): JSX.Element {
   const [caps, setCaps] = useState<PlatformPackageCapabilities[]>([])
+  /** 可选包勾选操作态：包 id（'' = 当前没有操作在途） */
+  const [optionalBusy, setOptionalBusy] = useState('')
+  /** 可选包勾选的结果提示 */
+  const [optionalMsg, setOptionalMsg] = useState('')
+  const [optionalMsgKind, setOptionalMsgKind] = useState<'ok' | 'err'>('ok')
   const [probing, setProbing] = useState(false)
   const [syncResults, setSyncResults] = useState<PlatformPackageSkillSyncResult[]>([])
   const [syncing, setSyncing] = useState(false)
@@ -1053,6 +1074,79 @@ function PackagesView({
       </button>
     </span>
   )
+
+  /** 可选包勾选：主进程返回刷新后的全量列表，就地更新 */
+  const applyOptional = async (list: OptionalPackageInfo[]): Promise<void> => {
+    onOptionalChange(list)
+    // 已勾选的可选包会进匹配面 → 平台包清单同步刷新
+    onChange(await api.packages.list())
+  }
+
+  const toggleOptional = async (packageId: string, enabled: boolean): Promise<void> => {
+    setOptionalBusy(packageId)
+    try {
+      await applyOptional(await api.packages.optionalSetEnabled(packageId, enabled))
+      setOptionalMsg(`${enabled ? '已启用' : '已停用'} ${packageId}`)
+      setOptionalMsgKind('ok')
+    } catch (err) {
+      setOptionalMsg(`切换失败：${(err as Error).message}`)
+      setOptionalMsgKind('err')
+    } finally {
+      setOptionalBusy('')
+    }
+  }
+
+  /**
+   * 批量启用「安全项」：ok=true 且既非风险包（catch-all / loopback）也非覆盖内置的包。
+   * 风险包与覆盖内置的包一律不批量带上 —— 逐个手动勾选（types.ts 对 risk 的约定）。
+   */
+  const enableSafeOptional = async (): Promise<void> => {
+    const safe = optionalPackages.filter((p) => p.ok && !p.risk && !p.overridesBundled && !p.enabled)
+    if (safe.length === 0) {
+      setOptionalMsg('没有可批量启用的安全项')
+      setOptionalMsgKind('ok')
+      return
+    }
+    setOptionalBusy('__bulk__')
+    try {
+      let list = optionalPackages
+      for (const p of safe) {
+        list = await api.packages.optionalSetEnabled(p.packageId, true)
+      }
+      await applyOptional(list)
+      setOptionalMsg(`已批量启用 ${safe.length} 套安全项（不含风险包与覆盖内置的包）`)
+      setOptionalMsgKind('ok')
+    } catch (err) {
+      setOptionalMsg(`批量启用失败：${(err as Error).message}`)
+      setOptionalMsgKind('err')
+    } finally {
+      setOptionalBusy('')
+    }
+  }
+
+  const disableAllOptional = async (): Promise<void> => {
+    const on = optionalPackages.filter((p) => p.enabled)
+    if (on.length === 0) {
+      setOptionalMsg('当前没有已启用的可选包')
+      setOptionalMsgKind('ok')
+      return
+    }
+    setOptionalBusy('__bulk__')
+    try {
+      let list = optionalPackages
+      for (const p of on) {
+        list = await api.packages.optionalSetEnabled(p.packageId, false)
+      }
+      await applyOptional(list)
+      setOptionalMsg(`已停用 ${on.length} 套可选包`)
+      setOptionalMsgKind('ok')
+    } catch (err) {
+      setOptionalMsg(`全部停用失败：${(err as Error).message}`)
+      setOptionalMsgKind('err')
+    } finally {
+      setOptionalBusy('')
+    }
+  }
 
   return (
     <section className="view">
@@ -1416,7 +1510,9 @@ function PackagesView({
               <header>
                 <strong>{pkg.manifest.displayName}</strong>
                 <span className="tag">{pkg.manifest.version}</span>
-                <span className="tag">{pkg.origin === 'bundled' ? '内置' : '本地'}</span>
+                <span className="tag">
+                  {pkg.origin === 'bundled' ? '内置' : pkg.origin === 'optional' ? '可选' : '本地'}
+                </span>
               </header>
               <p className="mono">{pkg.manifest.packageId}</p>
               <p>
@@ -1452,6 +1548,98 @@ function PackagesView({
                   ))}
                 </>
               ) : null}
+            </article>
+          )
+        })}
+      </div>
+
+      {/* 可选包（随安装包分发，默认未启用）：勾选后才进匹配面 */}
+      <div className="opt-head">
+        <strong>可选包（随安装包分发，默认未启用）</strong>
+        <span className="hint">
+          共 {optionalPackages.length} 套 · 已启用{' '}
+          {optionalPackages.filter((p) => p.enabled).length} 套
+        </span>
+        <div className="actions">
+          <button
+            disabled={optionalBusy !== ''}
+            data-testid="opt-enable-safe"
+            title="只启用 ok=true 且既非风险包、也非覆盖内置同 id 包的包"
+            onClick={() => void enableSafeOptional()}
+          >
+            批量启用安全项
+          </button>
+          <button
+            disabled={optionalBusy !== ''}
+            data-testid="opt-disable-all"
+            onClick={() => void disableAllOptional()}
+          >
+            全部停用
+          </button>
+        </div>
+      </div>
+      <p className="hint">
+        这些包随安装包一起分发，默认全部未启用；勾选后才会参与站点匹配。带「全站兜底 / 本机回环」标记的风险包、
+        以及会顶替内置同 id 包的包，一律不参与批量启用，需要逐个手动勾选。
+      </p>
+      {optionalMsg ? (
+        <p className={optionalMsgKind === 'err' ? 'hint err' : 'hint'}>{optionalMsg}</p>
+      ) : null}
+      <div className="cards">
+        {optionalPackages.length === 0 ? <p className="empty">未发现可选包</p> : null}
+        {optionalPackages.map((p) => {
+          const actionCount = p.pages.reduce(
+            (n, page) => n + new Set([...page.actions, ...page.automationActions]).size,
+            0
+          )
+          return (
+            <article key={p.packageId} className="card">
+              <header>
+                <strong>{p.displayName}</strong>
+                <span className="tag">{p.version}</span>
+                <span className="tag">{p.kind === 'business' ? '业务包' : '平台包'}</span>
+                {p.risk ? (
+                  <span className="tag risk">{p.risk === 'catch-all' ? '全站兜底' : '本机回环'}</span>
+                ) : null}
+                {p.overridesBundled ? <span className="tag warn">覆盖内置</span> : null}
+              </header>
+              <p className="mono">{p.packageId}</p>
+              <p>
+                站点：{p.match.join('、') || '—'}
+                {p.kind === 'platform' ? `（优先级 ${p.matchPriority}）` : ''}
+              </p>
+              {p.riskDetail ? <p className="hint opt-detail">{p.riskDetail}</p> : null}
+              {p.overridesBundled ? (
+                <p className="hint opt-detail">勾选后会顶替内置的同 id 包。</p>
+              ) : null}
+              {p.kind === 'business' ? (
+                <p className="hint">
+                  业务包（不参与站点匹配）
+                  {p.packageFormatVersion ? ` · 格式 ${p.packageFormatVersion}` : ''}
+                  {p.hostApiVersion ? ` · 宿主 API ${p.hostApiVersion}` : ''}
+                </p>
+              ) : (
+                <p className="hint">
+                  能力 {actionCount} 项 · 页面 {p.pages.length} 个
+                  {p.minClientVersion ? ` · 声明最低客户端 ${p.minClientVersion}` : ''}
+                </p>
+              )}
+              {!p.ok ? (
+                <p className="hint err">
+                  不可挂载：
+                  {p.issues.map((i) => `${i.code}（${i.severity}）${i.detail}`).join('；')}
+                </p>
+              ) : null}
+              <label className="opt-toggle">
+                <input
+                  type="checkbox"
+                  checked={p.enabled}
+                  disabled={!p.ok || optionalBusy !== ''}
+                  data-testid={`opt-toggle-${p.packageId}`}
+                  onChange={(e) => void toggleOptional(p.packageId, e.target.checked)}
+                />
+                <span>{p.enabled ? '已启用' : '未启用'}</span>
+              </label>
             </article>
           )
         })}

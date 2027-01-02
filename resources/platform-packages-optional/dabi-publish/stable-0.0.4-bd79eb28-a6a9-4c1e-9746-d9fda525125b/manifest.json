@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "packageId": "dabi-publish",
+  "displayName": "达比发布",
+  "version": "0.0.4",
+  "platform": "dabi",
+  "sites": [
+    "douyin",
+    "xiaohongshu",
+    "kuaishou",
+    "wechat-channels",
+    "alipay",
+    "bilibili",
+    "weibo",
+    "zhihu",
+    "guanghe",
+    "baijiahao",
+    "hupu",
+    "dayu",
+    "xueqiu",
+    "tiktok"
+  ],
+  "pages": [],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

@@ -1,0 +1,23 @@
+{
+  "packageId": "taobao-launch-business",
+  "version": "1.0.23",
+  "packageFormatVersion": 1,
+  "hostApiVersion": 2,
+  "runtime": "runtime.cjs",
+  "files": {
+    "runtime.cjs": "82bc7e2f6be9e5e91e64ae4bec4c8c274d38cad9327872aadc40cd1cd08c9f0c",
+    "sku-source-parser-worker.js": "22142eccb5bb3120fc44c35f5115b7a2ef09c91c3e781c35db346ca80b6035e2",
+    "tool-contract.json": "57bbcf0ac4e66b2d6ae90ac6e76615d955d138e33da80a64cb077593e16397b2"
+  },
+  "toolContractHash": "4dd58af906ee5e1010760d0941f9aa8de5bc9517da519d9c2b971fbf5d83a7a9",
+  "requiredRuntimeFeatures": [
+    "node:sqlite",
+    "sharp",
+    "fetch",
+    "FormData",
+    "Blob"
+  ],
+  "sourceRevision": "e4f13166b993700ad7d05db73619ac4ec1dd1a76",
+  "dirty": false,
+  "packageHash": "240e4fcf166a61dbc89bbc9e9b991c0215de869e2ce1fcd34bf776769635cd87"
+}

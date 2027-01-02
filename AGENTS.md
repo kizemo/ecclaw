@@ -33,7 +33,7 @@
 
 ## Testing instructions
 
-- **单元 / 自测入口 = `pnpm test`**（11 个静态自测：`tools/*-selftest.cjs`，含 `guard-git-usage-selftest.cjs` 护栏自测）；重型门禁另跑 `pnpm run test:encoding`（编码自测，约 60 s）与 `pnpm run test:ecommerce`（电商门禁）
+- **单元 / 自测入口 = `pnpm test`**（12 个静态自测：11 个 `tools/*-selftest.cjs`（含 `guard-git-usage-selftest.cjs` 护栏自测）+ 1 个 `electron/main/platform-package/optional-packages.selftest.mjs` 可选包门控自测）；重型门禁另跑 `pnpm run test:encoding`（编码自测，约 60 s）与 `pnpm run test:ecommerce`（电商门禁）
 - **L0 受影响族**（默认每轮）：只跑与本轮改动文件相关的套件，映射见下方家规「回归分级」
 - **L1 全量**（86 套 / 约 25 分钟）：**触发判定一律走探针** `node tools/l1-stage-count.cjs`；跑完**必须**用 `tools/l1-record-run.cjs` 登记到 `docs/relay/l1-full-runs.json`
 - GUI 回归必须在沙箱虚拟桌面跑（`tools/start-sandbox-electron.ps1` / `stop-sandbox-electron.ps1`），**禁止抢用户前台**；禁跑真站套件 `phase3s` / `phase3q`

@@ -193,6 +193,95 @@ async function main() {
     defUi.nameText || ''
   )
 
+  /* ---------- 4. 平台包视图 → 可选包（达比随包分发）勾选界面（只读断言） ---------- */
+  const openedPackages = await c.evaluate(`(async () => {
+    const b = document.querySelector('[data-testid=act-packages]');
+    if (!b) return false;
+    b.click();
+    await new Promise((r) => setTimeout(r, 1800));
+    return true;
+  })()`)
+  check('能切到「平台包」视图', openedPackages === true)
+
+  const optTruth = await c.evaluate(`(async () => {
+    try {
+      const list = await window.ecclaw.packages.optionalList();
+      return {
+        n: list.length,
+        enabled: list.filter((p) => p.enabled).map((p) => p.packageId),
+        risk: list.filter((p) => p.risk).map((p) => p.packageId + ':' + p.risk),
+        overrides: list.filter((p) => p.overridesBundled).map((p) => p.packageId),
+        bad: list.filter((p) => !p.ok).map((p) => p.packageId)
+      };
+    } catch (e) { return { error: String(e && e.message || e) } }
+  })()`)
+  check('可选包清单接口可用（packages.optionalList）', !optTruth.error && optTruth.n >= 26, `n=${optTruth.n} err=${optTruth.error || ''}`)
+
+  const optUi = await c.evaluate(`(() => {
+    const head = document.querySelector('.opt-head');
+    const cards = [...document.querySelectorAll('.opt-head ~ .cards .card')];
+    const byId = {};
+    let boxes = 0;
+    for (const c of cards) {
+      const id = ((c.querySelector('.mono') || {}).textContent || '').trim();
+      const box = c.querySelector('input[type=checkbox]');
+      if (box) boxes++;
+      byId[id] = {
+        text: (c.textContent || '').trim(),
+        checked: !!(box && box.checked),
+        disabled: !!(box && box.disabled)
+      };
+    }
+    return {
+      hasSection: !!head,
+      headText: head ? head.textContent.trim() : '',
+      cardCount: cards.length,
+      boxCount: boxes,
+      byId,
+      enableSafeBtn: !!document.querySelector('[data-testid=opt-enable-safe]'),
+      disableAllBtn: !!document.querySelector('[data-testid=opt-disable-all]')
+    };
+  })()`)
+  check('平台包视图下方有「可选包」区', optUi.hasSection === true && /可选包/.test(optUi.headText), optUi.headText.slice(0, 120))
+  check('可选包卡片数与 optionalList 真数据一致', optUi.cardCount === optTruth.n, `ui=${optUi.cardCount} real=${optTruth.n}`)
+  check('可选包数量达到 25 套平台包 + 1 套业务包', optUi.cardCount >= 26, `cards=${optUi.cardCount}`)
+  check('每张可选包卡片都有勾选框', optUi.boxCount === optUi.cardCount, `boxes=${optUi.boxCount} cards=${optUi.cardCount}`)
+  check(
+    '风险包显式标出（web=全站兜底 / shang-ang-purchase-workbench=本机回环）',
+    /全站兜底/.test((optUi.byId.web || {}).text || '') &&
+      /本机回环/.test((optUi.byId['shang-ang-purchase-workbench'] || {}).text || ''),
+    JSON.stringify(optTruth.risk || [])
+  )
+  check(
+    '覆盖内置的包显式标出（1688 / douyin / taobao）',
+    ['1688', 'douyin', 'taobao'].every((id) => /覆盖内置/.test((optUi.byId[id] || {}).text || '')),
+    JSON.stringify(optTruth.overrides || [])
+  )
+  check(
+    '勾选态与后端 enabled 真数据一致',
+    (optTruth.enabled || []).every((id) => (optUi.byId[id] || {}).checked === true),
+    `enabled=${JSON.stringify(optTruth.enabled || [])}`
+  )
+  check('批量启用 / 全部停用按钮在位', optUi.enableSafeBtn === true && optUi.disableAllBtn === true)
+  check(
+    '不可挂载的包禁用勾选并列出 issues',
+    (optTruth.bad || []).length === 0 ||
+      (optTruth.bad || []).every((id) => (optUi.byId[id] || {}).disabled === true),
+    JSON.stringify(optTruth.bad || [])
+  )
+
+  const originTruth = await c.evaluate(`(async () => {
+    try {
+      const l = await window.ecclaw.packages.list();
+      return l.filter((p) => p.origin === 'optional').map((p) => p.manifest.packageId);
+    } catch (e) { return [] }
+  })()`)
+  check(
+    '已启用的可选包在平台包清单里 origin=optional',
+    (optTruth.enabled || []).length === 0 || (optTruth.enabled || []).every((id) => originTruth.includes(id)),
+    `enabled=${JSON.stringify(optTruth.enabled || [])} originOptional=${JSON.stringify(originTruth)}`
+  )
+
   ws.close()
   console.log(`\n=== phase82 e2e: ${pass} PASS / ${fail} FAIL ===`)
   process.exit(fail ? 1 : 0)

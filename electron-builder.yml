@@ -32,6 +32,9 @@ files:
   - 'resources/ecommerce/**/*'
   - 'resources/mcp/**/*'
   - 'resources/platform-packages/**/*'
+  # 可选包（随包分发、默认不启用；启用状态在 ecclaw-settings.json 的 optionalPackages.enabled）
+  - 'resources/platform-packages-optional/**/*'
+  - 'resources/taobao-launch-packages/**/*'
   - 'resources/skills/**/*'
   - 'resources/icon.ico'
   - 'resources/icon.png'
@@ -71,6 +74,9 @@ files:
   - '!resources/ecommerce/vendor/ocr/core/**'
   - '!resources/ecommerce/vendor/ocr/tesseract.min.js'
   - '!resources/ecommerce/vendor/ocr/worker.min.js'
+  # E8 同规则：可选平台包内嵌 node_modules/@dabi/plugins 是包内 runtime.cjs 的依赖，
+  # 会被自动插入的 '!**/node_modules/**' 挡掉 ⇒ 必须在 files 末尾显式 include（靠后 = 胜出）。
+  - 'resources/platform-packages-optional/**/node_modules/**/*'
 afterPack: ./tools/after-pack-trim.cjs
 win:
   icon: resources/icon.ico

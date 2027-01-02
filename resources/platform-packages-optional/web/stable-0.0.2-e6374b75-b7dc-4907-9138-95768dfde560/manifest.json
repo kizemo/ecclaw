@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "packageId": "web",
+  "displayName": "通用网页",
+  "version": "0.0.2",
+  "platform": "dabi",
+  "sites": [
+    "generic"
+  ],
+  "pages": [
+    {
+      "id": "web:page",
+      "path": "page",
+      "type": "unknown",
+      "docs": "docs/dabi/web/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.30",
+  "runtime": "runtime.cjs"
+}

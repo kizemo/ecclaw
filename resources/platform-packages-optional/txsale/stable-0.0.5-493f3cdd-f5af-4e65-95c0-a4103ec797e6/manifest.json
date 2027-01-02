@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "packageId": "txsale",
+  "displayName": "淘宝营销",
+  "version": "0.0.5",
+  "platform": "taobao-family",
+  "sites": [
+    "taobao"
+  ],
+  "pages": [],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

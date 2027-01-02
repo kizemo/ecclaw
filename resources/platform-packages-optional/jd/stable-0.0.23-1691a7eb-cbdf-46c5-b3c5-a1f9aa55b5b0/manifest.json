@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "packageId": "jd",
+  "displayName": "京东",
+  "version": "0.0.23",
+  "platform": "jd",
+  "sites": [
+    "jd"
+  ],
+  "pages": [
+    {
+      "id": "builtin:jd-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/jd/jd/search-results.md"
+    },
+    {
+      "id": "builtin:jd-detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/jd/jd/product-detail.md"
+    },
+    {
+      "id": "builtin:jd-shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/jd/jd/shop.md"
+    }
+  ],
+  "minClientVersion": "3.0.2",
+  "runtime": "runtime.cjs"
+}

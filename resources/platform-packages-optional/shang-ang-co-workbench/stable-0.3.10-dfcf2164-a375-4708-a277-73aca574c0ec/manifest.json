@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "packageId": "shang-ang-co-workbench",
+  "displayName": "上昂原产地证",
+  "version": "0.3.10",
+  "platform": "shang-ang",
+  "sites": [
+    "declare.ecoccpit.net"
+  ],
+  "pages": [
+    {
+      "id": "shang-ang-co-workbench",
+      "path": "src/index.ts",
+      "type": "generic",
+      "docs": "README.md"
+    }
+  ],
+  "runtime": "runtime.cjs"
+}

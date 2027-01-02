@@ -16,8 +16,26 @@ import path from 'node:path'
 import {
   validatePackageManifest,
   type PackageIssue,
+  type PackageIssueSeverity,
   type PackageManifestV1
 } from './protocol'
+
+/**
+ * docs 指针悬空（清单声明了、包内没有文件）时的级别 —— **按包根来源区分**。
+ *
+ * 缺省 'error'（fail-closed）：我们自己的内置包与用户本地包，声明了文档就必须有文档。
+ * 只有 `optional` 根（随包分发的达比包）降级为 'warning'：达比原包**不随包分发站点知识文档**
+ * （manifest 只留指针字符串，runtime.cjs 里也没有内嵌正文），一律判 error 会让整批包永远不可挂载。
+ * 降级只影响这一条 issue，**不放宽**任何其它 error（page_path_missing / action_missing_handler / 指针越界等）。
+ */
+export function missingDocsSeverityFor(origin: string | undefined): PackageIssueSeverity {
+  return origin === 'optional' ? 'warning' : 'error'
+}
+
+/** 载入选项（只影响上面那一条 docs 悬空级别）。 */
+export interface LoadPackageOptions {
+  missingDocsSeverity?: PackageIssueSeverity
+}
 
 /**
  * 注册表条目（<root>/index.json 的 packages[] 一项）——
@@ -122,8 +140,10 @@ function statFile(file: string): { exists: boolean; bytes: number } {
  */
 export function loadPackageDir(
   dir: string,
-  registryEntry?: PackageRegistryEntry
+  registryEntry?: PackageRegistryEntry,
+  options?: LoadPackageOptions
 ): LoadedPackage | null {
+  const missingDocsSeverity = options?.missingDocsSeverity ?? 'error'
   const manifestFile = path.join(dir, 'manifest.json')
   let raw: unknown
   try {
@@ -188,8 +208,11 @@ export function loadPackageDir(
         if (!stat.exists) {
           issues.push({
             code: 'docs_missing',
-            severity: 'error',
-            detail: `页面 ${page.id} 的站点知识文档不存在：${page.docs}`
+            severity: missingDocsSeverity,
+            detail:
+              missingDocsSeverity === 'warning'
+                ? `页面 ${page.id} 的站点知识文档不存在：${page.docs}（达比原包不随包分发站点知识文档）`
+                : `页面 ${page.id} 的站点知识文档不存在：${page.docs}`
           })
         } else if (stat.bytes === 0) {
           issues.push({
@@ -245,7 +268,8 @@ function manifestPackageId(dir: string): string | null {
 /** 扫描一个根目录下的全部包（直布局 + 版本化布局），跳过读不出清单的目录。 */
 export function loadPackagesFromRoot(
   root: string,
-  registry?: Map<string, PackageRegistryEntry>
+  registry?: Map<string, PackageRegistryEntry>,
+  options?: LoadPackageOptions
 ): LoadedPackage[] {
   const out: LoadedPackage[] = []
   let entries: string[] = []
@@ -261,7 +285,7 @@ export function loadPackagesFromRoot(
     // 注册表按 **清单里的 packageId** 取（版本化布局下目录名 ≠ packageId）；
     // 取不到再回落到目录名。
     const registryEntry = registry?.get(manifestPackageId(dir) ?? id) ?? registry?.get(id)
-    const loaded = loadPackageDir(dir, registryEntry)
+    const loaded = loadPackageDir(dir, registryEntry, options)
     if (loaded) out.push(loaded)
   }
   return out

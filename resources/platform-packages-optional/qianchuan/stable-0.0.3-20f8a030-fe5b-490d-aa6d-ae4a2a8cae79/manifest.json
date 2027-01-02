@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "packageId": "qianchuan",
+  "displayName": "巨量千川",
+  "version": "0.0.3",
+  "platform": "douyin-family",
+  "sites": [
+    "jinritemai"
+  ],
+  "pages": [
+    {
+      "id": "builtin:qianchuan-home",
+      "path": "home",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-product",
+      "path": "dataV3/roi2-product-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-material",
+      "path": "dataV3/roi2-material-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-search",
+      "path": "dataV3/roi2-search-traffic",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-promotion",
+      "path": "dataV2/overall-promotion",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-site-promotion",
+      "path": "dataV2/bidding/site-promotion",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-live",
+      "path": "dataV3/roi2-live-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand",
+      "path": "brand_bid/data/overview",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-material",
+      "path": "brand_bid/data/material-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-goods",
+      "path": "brand_bid/data/goods-analyse",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-crowd",
+      "path": "brand_bid/data/crowd-analysis",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-long",
+      "path": "brand_bid/data/long-transfer",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-shop",
+      "path": "brand_bid/data/new-shop-boost",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-creative-ranking",
+      "path": "creative/creative-ranking/ad",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-creative-nature",
+      "path": "creative/creative-ranking/nature",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-comments",
+      "path": "tools/comment-management/comment-content",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-brand-promotion",
+      "path": "brand_bid/promotion/standard",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-overall-promotion",
+      "path": "overall-prom",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-uni-promotion",
+      "path": "uni-prom",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    },
+    {
+      "id": "builtin:qianchuan-standard-promotion",
+      "path": "promotion-v2/standard",
+      "type": "seller-admin",
+      "docs": "docs/dy/qianchuan/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.40",
+  "runtime": "runtime.cjs"
+}

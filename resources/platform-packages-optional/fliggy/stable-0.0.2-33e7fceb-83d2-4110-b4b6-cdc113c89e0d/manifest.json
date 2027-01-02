@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "packageId": "fliggy",
+  "displayName": "飞猪",
+  "version": "0.0.2",
+  "platform": "taobao-family",
+  "sites": [
+    "fliggy"
+  ],
+  "pages": [
+    {
+      "id": "builtin:fliggy-shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/tx/fliggy/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.27",
+  "runtime": "runtime.cjs"
+}

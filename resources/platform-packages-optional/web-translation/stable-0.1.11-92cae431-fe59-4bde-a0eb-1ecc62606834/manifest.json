@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "packageId": "web-translation",
+  "displayName": "网页翻译",
+  "version": "0.1.11",
+  "platform": "dabi",
+  "sites": [],
+  "pages": [
+    {
+      "id": "dabi:web-translation",
+      "path": "/",
+      "type": "browser",
+      "docs": "docs/dabi/web-translation/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.40",
+  "runtime": "runtime.cjs"
+}

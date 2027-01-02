@@ -88,6 +88,7 @@ import type {
   HostWatch,
   DefaultModelInfo,
   ModelProvider,
+  OptionalPackageInfo,
   PlatformPackageCapabilities,
   PlatformPackageInfo,
   PlatformPackageSkillSyncResult,
@@ -149,6 +150,11 @@ const api: EcclawApi & {
   packages: {
     list: (): Promise<PlatformPackageInfo[]> => ipcRenderer.invoke('packages:list'),
     reload: (): Promise<PlatformPackageInfo[]> => ipcRenderer.invoke('packages:reload'),
+    /** 列出全部可选包（含未启用），供界面勾选与能力目录呈现 */
+    optionalList: (): Promise<OptionalPackageInfo[]> => ipcRenderer.invoke('packages:optional-list'),
+    /** 勾选 / 停用单个可选包，返回刷新后的全量列表 */
+    optionalSetEnabled: (packageId: string, enabled: boolean): Promise<OptionalPackageInfo[]> =>
+      ipcRenderer.invoke('packages:optional-set-enabled', packageId, enabled),
     capabilities: (): Promise<PlatformPackageCapabilities[]> =>
       ipcRenderer.invoke('packages:capabilities'),
     syncSkills: (): Promise<PlatformPackageSkillSyncResult[]> =>

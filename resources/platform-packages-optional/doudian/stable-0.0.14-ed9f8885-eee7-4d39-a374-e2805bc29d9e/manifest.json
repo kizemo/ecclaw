@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "packageId": "doudian",
+  "displayName": "抖店",
+  "version": "0.0.14",
+  "platform": "douyin-family",
+  "sites": [
+    "jinritemai"
+  ],
+  "pages": [
+    {
+      "id": "builtin:doudian-member-benefits",
+      "path": "member-benefits",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/member-benefits.md"
+    },
+    {
+      "id": "builtin:doudian-after-sale-management",
+      "path": "after-sale-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/after-sale-management.md"
+    },
+    {
+      "id": "builtin:doudian-after-sale-auto-audit",
+      "path": "after-sale-auto-audit",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/after-sale-auto-audit.md"
+    },
+    {
+      "id": "builtin:doudian-after-sale-redeem",
+      "path": "after-sale-redeem",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/after-sale-redeem.md"
+    },
+    {
+      "id": "builtin:doudian-service-ticket",
+      "path": "service-ticket",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/service-ticket.md"
+    },
+    {
+      "id": "builtin:doudian-small-payment",
+      "path": "small-payment",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/small-payment.md"
+    },
+    {
+      "id": "builtin:doudian-card-voucher",
+      "path": "card-voucher",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/card-voucher.md"
+    },
+    {
+      "id": "builtin:doudian-package-center",
+      "path": "package-center",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/package-center.md"
+    },
+    {
+      "id": "builtin:doudian-order-management",
+      "path": "order-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/order-management.md"
+    },
+    {
+      "id": "builtin:doudian-bill-management",
+      "path": "bill-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/bill-management.md"
+    },
+    {
+      "id": "builtin:doudian-intercept-management",
+      "path": "intercept-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/intercept-management.md"
+    },
+    {
+      "id": "builtin:doudian-comment-management",
+      "path": "comment-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/comment-management.md"
+    },
+    {
+      "id": "builtin:doudian-product-management",
+      "path": "product-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/product-management.md"
+    },
+    {
+      "id": "builtin:doudian-product-diagnosis",
+      "path": "product-diagnosis",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/product-diagnosis.md"
+    },
+    {
+      "id": "builtin:doudian-product-growth",
+      "path": "product-growth",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/product-growth.md"
+    },
+    {
+      "id": "builtin:doudian-search-operation",
+      "path": "search-operation",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/search-operation.md"
+    },
+    {
+      "id": "builtin:doudian-homepage",
+      "path": "homepage",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/homepage.md"
+    },
+    {
+      "id": "builtin:doudian-marketing-data",
+      "path": "marketing-data",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/marketing-data.md"
+    },
+    {
+      "id": "builtin:doudian-short-video",
+      "path": "short-video",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/short-video.md"
+    },
+    {
+      "id": "builtin:doudian-mall-data",
+      "path": "mall-data",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/mall-data.md"
+    },
+    {
+      "id": "builtin:doudian-shop-live",
+      "path": "shop-live",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/shop-live.md"
+    },
+    {
+      "id": "builtin:doudian-graphic-data",
+      "path": "graphic-data",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/graphic-data.md"
+    },
+    {
+      "id": "builtin:doudian-limit-sales",
+      "path": "limit-sales",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/limit-sales.md"
+    },
+    {
+      "id": "builtin:doudian-limit-sales-data",
+      "path": "limit-sales-data",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/limit-sales-data.md"
+    },
+    {
+      "id": "builtin:doudian-coupon-data",
+      "path": "coupon-data",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/coupon-data.md"
+    },
+    {
+      "id": "builtin:doudian-channel-goods",
+      "path": "channel-goods",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/channel-goods.md"
+    },
+    {
+      "id": "builtin:doudian-stock-management",
+      "path": "stock-management",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/stock-management.md"
+    },
+    {
+      "id": "builtin:doudian-business-opportunity",
+      "path": "business-opportunity",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/business-opportunity.md"
+    },
+    {
+      "id": "builtin:doudian-market-ranking",
+      "path": "market-ranking",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/market-ranking.md"
+    },
+    {
+      "id": "builtin:doudian-user-operation",
+      "path": "user-operation",
+      "type": "seller-admin",
+      "docs": "docs/dy/doudian/user-operation.md"
+    }
+  ],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

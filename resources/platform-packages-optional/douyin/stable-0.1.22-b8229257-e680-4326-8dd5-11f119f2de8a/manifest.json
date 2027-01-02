@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "packageId": "douyin",
+  "displayName": "抖音",
+  "version": "0.1.22",
+  "platform": "douyin-family",
+  "sites": [
+    "douyin"
+  ],
+  "pages": [
+    {
+      "id": "builtin:douyin-live-room",
+      "path": "live-room",
+      "type": "live",
+      "docs": "docs/dy/douyin/live-room-realtime-research.md"
+    },
+    {
+      "id": "builtin:douyin-result-list",
+      "path": "result-list",
+      "type": "search",
+      "docs": "docs/dy/douyin/search-results.md"
+    },
+    {
+      "id": "builtin:douyin-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/dy/douyin/search-results.md"
+    },
+    {
+      "id": "builtin:douyin-featured",
+      "path": "featured",
+      "type": "content",
+      "docs": "docs/dy/douyin/featured.md"
+    },
+    {
+      "id": "builtin:douyin-current-video",
+      "path": "current-video",
+      "type": "content",
+      "docs": "docs/dy/douyin/current-video.md"
+    },
+    {
+      "id": "builtin:douyin-creator-profile",
+      "path": "creator-profile",
+      "type": "creator",
+      "docs": "docs/dy/douyin/creator-profile.md"
+    }
+  ],
+  "minClientVersion": "3.0.26",
+  "runtime": "runtime.cjs"
+}

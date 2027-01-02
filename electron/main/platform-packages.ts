@@ -1,11 +1,18 @@
 import { paths } from './paths'
+import { readSettings, writeSettings } from './openclaw-config'
 import {
   listPackagesFromRoots,
   matchPackagesByHost,
   readPackageDocFromRoots,
   type PackageRoot
 } from './platform-package/adapter'
-import type { PlatformPackageInfo } from '../shared/types'
+import {
+  listOptionalPackagesFromRoots,
+  readEnabledOptionalPackageIds,
+  withOptionalPackageEnabled,
+  type OptionalRoot
+} from './platform-package/optional-packages'
+import type { OptionalPackageInfo, PlatformPackageInfo } from '../shared/types'
 
 /**
  * 平台技能包（platform-package）旧入口 —— **C56 环 3 已收敛为适配层**。
@@ -37,12 +44,24 @@ import type { PlatformPackageInfo } from '../shared/types'
  * packages[] 里。ecclaw 因此以注册表为匹配规则的权威来源，manifest.match 仅作自有扩展兼容。
  */
 
-/** 包根目录（内置 + 用户本地；顺序 = 优先级顺序，后者的同 id 包覆盖前者）。 */
-function packageRoots(): PackageRoot[] {
-  return [
-    { root: paths.bundledPackagesDir(), origin: 'bundled' },
-    { root: paths.localPackagesDir(), origin: 'local' }
-  ]
+/**
+ * 包根目录（顺序 = 优先级顺序，后者的同 id 包覆盖前者）：
+ *   bundled（内置） < optional（随包分发、**仅已勾选启用**） < local（用户本地）
+ *
+ * 可选包默认全部未启用 ⇒ 未勾选任何包时本数组与改动前逐字一致，老用户升级行为不变。
+ * 勾选后同 id 的可选包会**覆盖内置包**（内置 1688 / douyin / taobao 与达比包同 id）。
+ *
+ * 导出给 host-service 用：站点匹配 / 挂载闸门必须走**同一条**根链，否则已勾选的可选包
+ * 进得了包清单却进不了挂载面。
+ */
+export function packageRoots(): PackageRoot[] {
+  const roots: PackageRoot[] = [{ root: paths.bundledPackagesDir(), origin: 'bundled' }]
+  const enabled = readEnabledOptionalPackageIds(readSettings())
+  if (enabled.length > 0) {
+    roots.push({ root: paths.optionalPackagesDir(), origin: 'optional', onlyPackageIds: enabled })
+  }
+  roots.push({ root: paths.localPackagesDir(), origin: 'local' })
+  return roots
 }
 
 /** 列出全部平台包：内置优先，用户本地覆盖同 id */
@@ -61,4 +80,46 @@ export function matchPackages(hostname: string): PlatformPackageInfo[] {
 /** 读取包内清单声明的站点知识文档正文 */
 export function readPackageDoc(pkgId: string, docRel: string): string | null {
   return readPackageDocFromRoots(pkgId, docRel, packageRoots())
+}
+
+/** 可选包根（平台包 + 业务包；业务包格式不同，只用于清单呈现，不进包根优先级链）。 */
+function optionalRoots(): OptionalRoot[] {
+  return [
+    { root: paths.optionalPackagesDir(), kind: 'platform' },
+    { root: paths.optionalBusinessPackagesDir(), kind: 'business' }
+  ]
+}
+
+/**
+ * 列出全部可选包（**含未启用**），按 packageId 升序 —— 界面勾选与能力目录呈现的数据源。
+ * 刻意不做启用过滤：过滤掉就看不到「还能勾哪些」。
+ */
+export function listOptionalPackages(): OptionalPackageInfo[] {
+  const bundledIds = listPackagesFromRoots([{ root: paths.bundledPackagesDir(), origin: 'bundled' }]).map(
+    (pkg) => pkg.manifest.packageId
+  )
+  return listOptionalPackagesFromRoots(
+    optionalRoots(),
+    readEnabledOptionalPackageIds(readSettings()),
+    bundledIds
+  )
+}
+
+/**
+ * 勾选 / 停用单个可选包，返回刷新后的全量列表。
+ * 未知 packageId 直接拒绝 —— 不把垃圾 id 写进设置（fail-closed）。
+ * `ok=false` 的包**不允许启用**：启用后它会顶掉同 id 的内置包，把本来能用的站点变成不能用。
+ */
+export function setOptionalPackageEnabled(packageId: string, enabled: boolean): OptionalPackageInfo[] {
+  const known = listOptionalPackages().find((pkg) => pkg.packageId === packageId)
+  if (!known) throw new Error(`未知的可选包：${packageId}`)
+  if (enabled && !known.ok) {
+    const reason = known.issues
+      .filter((issue) => issue.severity === 'error')
+      .map((issue) => issue.detail)
+      .join('；')
+    throw new Error(`可选包 ${packageId} 不可挂载，不能启用：${reason || '清单校验未通过'}`)
+  }
+  writeSettings(withOptionalPackageEnabled(readSettings(), packageId, enabled))
+  return listOptionalPackages()
 }

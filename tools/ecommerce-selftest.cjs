@@ -1908,7 +1908,9 @@ for (const [dst, srcRel] of Object.entries({
       'icon.png',
       'mcp',
       'platform-packages',
+      'platform-packages-optional',
       'skills',
+      'taobao-launch-packages',
     ].sort();
     ok(
       JSON.stringify(e26ActualTop) === JSON.stringify(e26ExpectedTop),

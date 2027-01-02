@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "packageId": "dmp",
+  "displayName": "达摩盘",
+  "version": "0.0.21",
+  "platform": "dmp",
+  "sites": [
+    "dmp"
+  ],
+  "pages": [
+    {
+      "id": "dmp:universal-insight",
+      "path": "universal-insight/index",
+      "type": "report",
+      "docs": "docs/tx/dmp/universal-insight.md"
+    },
+    {
+      "id": "dmp:item-insight",
+      "path": "items/item-insight",
+      "type": "report",
+      "docs": "docs/tx/dmp/item-assets.md"
+    },
+    {
+      "id": "dmp:market-opportunity",
+      "path": "compete/market-opportunity",
+      "type": "report",
+      "docs": "docs/tx/dmp/market-opportunity.md"
+    },
+    {
+      "id": "dmp:category-insight",
+      "path": "items/pinxian/index",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:shop-insight",
+      "path": "items/shop-insight",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:home",
+      "path": "home-new/index",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:market-rank",
+      "path": "compete/market-rank",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:compete",
+      "path": "compete/compete-situation",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:compete-detect",
+      "path": "compete/compete-detect",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:growup-path",
+      "path": "items/growup-path",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    },
+    {
+      "id": "dmp:audience",
+      "path": "audience",
+      "type": "report",
+      "docs": "docs/tx/dmp/FUNCTION_INVENTORY.md"
+    }
+  ],
+  "minClientVersion": "3.0.22",
+  "runtime": "runtime.cjs"
+}

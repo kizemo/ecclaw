@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "packageId": "taobao",
+  "displayName": "淘宝/天猫",
+  "version": "1.0.87",
+  "platform": "taobao-family",
+  "sites": [
+    "taobao",
+    "tmall"
+  ],
+  "pages": [
+    {
+      "id": "builtin:taobao-detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/tx/taobao/product-detail.md"
+    },
+    {
+      "id": "builtin:taobao-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/tx/taobao/search-results.md"
+    },
+    {
+      "id": "builtin:taobao-shop",
+      "path": "shop",
+      "type": "shop",
+      "docs": "docs/tx/taobao/shop.md"
+    }
+  ],
+  "minClientVersion": "3.0.32",
+  "runtime": "runtime.cjs"
+}

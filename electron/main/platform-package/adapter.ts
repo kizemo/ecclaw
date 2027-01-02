@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import {
   loadPackagesFromRoot,
+  missingDocsSeverityFor,
   readPackageRegistry,
   type LoadedPackage,
   type PackageRegistryEntry
@@ -32,10 +33,15 @@ import type {
   PlatformPackageRegistryEntry
 } from '../../shared/types'
 
-/** 一个包根目录（内置包根 / 用户本地包根）。 */
+/** 一个包根目录（内置包根 / 可选包根 / 用户本地包根）。 */
 export interface PackageRoot {
   root: string
   origin: PlatformPackageInfo['origin']
+  /**
+   * 只保留这些 packageId（按**清单里的** packageId 过滤；undefined = 不过滤）。
+   * 空数组 = 一个都不保留 —— 可选包门控靠它把未勾选的包挡在匹配 / 挂载面之外。
+   */
+  onlyPackageIds?: string[]
 }
 
 /** 载入结果：按 roots 顺序展开（后者覆盖前者的同 id 包）。 */
@@ -57,10 +63,17 @@ function loadRoots(roots: PackageRoot[]): LoadedRoot[] {
   for (const entry of roots) {
     if (!entry.root) continue
     const registry = readPackageRegistry(entry.root)
+    const packages = loadPackagesFromRoot(entry.root, registry, {
+      missingDocsSeverity: missingDocsSeverityFor(entry.origin)
+    })
     out.push({
       origin: entry.origin,
       registry,
-      packages: loadPackagesFromRoot(entry.root, registry)
+      // onlyPackageIds 按清单里的 packageId 过滤（版本化布局下目录名 ≠ packageId）；
+      // 空数组 = 一个都不保留，undefined = 不过滤。
+      packages: entry.onlyPackageIds
+        ? packages.filter((pkg) => entry.onlyPackageIds!.includes(pkg.manifest.packageId))
+        : packages
     })
   }
   return out

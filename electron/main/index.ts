@@ -149,7 +149,7 @@ import {
   workflowTerminate,
   workflowConfirm
 } from './ecommerce/workflows/workflow-panel'
-import { listPackages } from './platform-packages'
+import { listOptionalPackages, listPackages, setOptionalPackageEnabled } from './platform-packages'
 import { fetchRepoIndex, installRemotePackage, localRolloutInfo } from './package-repository'
 import { loadAllCapabilities } from './platform-runtime'
 import {
@@ -680,6 +680,11 @@ function registerIpc(): void {
 
   ipcMain.handle('packages:list', () => listPackages())
   ipcMain.handle('packages:reload', () => listPackages())
+  // 可选包（随包分发、默认不启用）：列出全部（含未启用）+ 勾选 / 停用单个包
+  ipcMain.handle('packages:optional-list', () => listOptionalPackages())
+  ipcMain.handle('packages:optional-set-enabled', (_e, packageId: string, enabled: boolean) =>
+    setOptionalPackageEnabled(packageId, enabled === true)
+  )
   ipcMain.handle('packages:capabilities', () => loadAllCapabilities())
   ipcMain.handle('packages:sync-skills', () => syncPackageSkills())
   ipcMain.handle('packages:repo-index', (_e, baseUrl: string) => fetchRepoIndex(baseUrl))

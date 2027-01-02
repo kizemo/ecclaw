@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 1,
+  "packageId": "wxt",
+  "displayName": "万相台",
+  "version": "0.0.24",
+  "platform": "taobao-family",
+  "sites": [
+    "generic"
+  ],
+  "pages": [
+    {
+      "id": "wxt:keyword-association",
+      "path": "main/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/keyword-association.md"
+    },
+    {
+      "id": "wxt:hky-manage",
+      "path": "manage/hky",
+      "type": "report",
+      "docs": "docs/tx/wxt/hky-manage.md"
+    },
+    {
+      "id": "wxt:shortvideo-manage",
+      "path": "manage/content",
+      "type": "report",
+      "docs": "docs/tx/wxt/shortvideo-manage.md"
+    },
+    {
+      "id": "wxt:union-manage",
+      "path": "manage/content",
+      "type": "report",
+      "docs": "docs/tx/wxt/union-manage.md"
+    },
+    {
+      "id": "wxt:display-manage",
+      "path": "manage/display",
+      "type": "report",
+      "docs": "docs/tx/wxt/display-manage.md"
+    },
+    {
+      "id": "wxt:shop-manage",
+      "path": "manage/shop",
+      "type": "report",
+      "docs": "docs/tx/wxt/shop-manage.md"
+    },
+    {
+      "id": "wxt:search-manage",
+      "path": "manage/search",
+      "type": "report",
+      "docs": "docs/tx/wxt/search-manage.md"
+    },
+    {
+      "id": "wxt:home",
+      "path": "index.html",
+      "type": "report",
+      "docs": "docs/tx/wxt/home.md"
+    },
+    {
+      "id": "wxt:creative-rank",
+      "path": "tool/creative/rank",
+      "type": "report",
+      "docs": "docs/tx/wxt/creative-rank.md"
+    },
+    {
+      "id": "wxt:scene-shop-insight",
+      "path": "dmp/item-insight",
+      "type": "report",
+      "docs": "docs/tx/wxt/shop-insight.md"
+    },
+    {
+      "id": "wxt:scene-universal-insight",
+      "path": "universal-insight/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-grass-effect",
+      "path": "cross-bp/grass-planting-effect/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-channel-insight",
+      "path": "insight-new/channel-launch/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-item-insight",
+      "path": "cross-bp/item-insight/detail",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-crowd-management",
+      "path": "dmp/crowds",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-crowd-insight",
+      "path": "cross-bp/crowd-insight/insight",
+      "type": "report",
+      "docs": "docs/tx/wxt/insight-pages.md"
+    },
+    {
+      "id": "wxt:scene-traffic-analysis",
+      "path": "insight/search/traffic-analysis/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/traffic-analysis.md"
+    },
+    {
+      "id": "wxt:scene-market-competition",
+      "path": "insight/search/compete-analysis/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/market-competition.md"
+    },
+    {
+      "id": "wxt:scene-industry-flow",
+      "path": "insight/search/industry-analysis/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/industry-analysis.md"
+    },
+    {
+      "id": "wxt:scene-industry-opportunity",
+      "path": "insight/search/industry-analysis/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/industry-analysis.md"
+    },
+    {
+      "id": "wxt:scene-union-daily",
+      "path": "report/union_daily",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-best",
+      "path": "report/bidword/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-intention",
+      "path": "report/bidword/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-potential",
+      "path": "report/bidword/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-cpse",
+      "path": "report/cpse/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-competition",
+      "path": "report/hangxian",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-competition-item",
+      "path": "report/hangxian",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-starshop",
+      "path": "report/star-shop/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-video-value",
+      "path": "report/brix_container",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:scene-content-theme",
+      "path": "report/content_theme/index",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "alimama:acquisition-report",
+      "path": "report/shop_crowd",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "alimama:custom-promotion-report",
+      "path": "report/shop_crowd",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "alimama:shortvideo-report",
+      "path": "report/short_video_migrate",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "alimama:union-report",
+      "path": "report/union_migrate",
+      "type": "report",
+      "docs": "docs/tx/wxt/scene-research-plan.md"
+    },
+    {
+      "id": "wxt:site-growth",
+      "path": "report/brix/b_brix_report_all_scene",
+      "type": "report",
+      "docs": "docs/tx/wxt/fullsite-reports.md"
+    },
+    {
+      "id": "alimama:site-report",
+      "path": "report/site",
+      "type": "report",
+      "docs": "docs/tx/wxt/fullsite-reports.md"
+    },
+    {
+      "id": "alimama:onesite",
+      "path": "manage/onesite",
+      "type": "report",
+      "docs": "docs/tx/wxt/onesite.md"
+    },
+    {
+      "id": "alimama:campaign-report",
+      "path": "report/campaign",
+      "type": "report",
+      "docs": "docs/tx/wxt/campaign-report.md"
+    },
+    {
+      "id": "alimama:crowd-report",
+      "path": "report/crowd",
+      "type": "report",
+      "docs": "docs/tx/wxt/crowd-report.md"
+    },
+    {
+      "id": "alimama:item-report",
+      "path": "report/item_promotion",
+      "type": "report",
+      "docs": "docs/tx/wxt/promotion-reports.md"
+    },
+    {
+      "id": "alimama:content-report",
+      "path": "report/other_promotion",
+      "type": "report",
+      "docs": "docs/tx/wxt/promotion-reports.md"
+    },
+    {
+      "id": "alimama:keyword-report",
+      "path": "report/bidword",
+      "type": "report",
+      "docs": "docs/tx/wxt/expanded-reports.md"
+    },
+    {
+      "id": "alimama:adgroup-report",
+      "path": "report/adgroup",
+      "type": "report",
+      "docs": "docs/tx/wxt/expanded-reports.md"
+    },
+    {
+      "id": "alimama:realtime-report",
+      "path": "report/real_time",
+      "type": "report",
+      "docs": "docs/tx/wxt/expanded-reports.md"
+    },
+    {
+      "id": "alimama:area-report",
+      "path": "report/area",
+      "type": "report",
+      "docs": "docs/tx/wxt/expanded-reports.md"
+    },
+    {
+      "id": "alimama:creative-report",
+      "path": "report/creative",
+      "type": "report",
+      "docs": "docs/tx/wxt/expanded-reports.md"
+    },
+    {
+      "id": "alimama:account-report",
+      "path": "report/account",
+      "type": "report",
+      "docs": "docs/tx/wxt/account-report.md"
+    }
+  ],
+  "minClientVersion": "3.0.31",
+  "runtime": "runtime.cjs"
+}

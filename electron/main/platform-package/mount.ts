@@ -13,7 +13,13 @@
  */
 
 import fs from 'node:fs'
-import { loadPackagesFromRoot, readPackageRegistry, type LoadedPackage } from './loader'
+import {
+  loadPackagesFromRoot,
+  missingDocsSeverityFor,
+  readPackageRegistry,
+  type LoadedPackage
+} from './loader'
+import type { PackageRoot } from './adapter'
 import { resolvePackagesForUrl, type MountablePackage } from './site-match'
 
 /** 单篇站点知识文档注入上限（防上下文炸裂；超出部分截断并在产物里如实标注）。 */
@@ -63,15 +69,28 @@ export interface MountResult {
 }
 
 /**
+ * 挂载根：字符串（= 不过滤、docs 悬空按 error 判）或 adapter 的 PackageRoot
+ * （带 origin / onlyPackageIds —— 可选包根靠它只放行已勾选的包）。
+ */
+export type MountRoot = string | PackageRoot
+
+/**
  * 载入可挂载的包。
  * roots 顺序 = 优先级顺序（后者覆盖前者的同 id 包：本地包覆盖内置包）。
  */
-export function loadMountedPackages(roots: string[]): LoadedPackage[] {
+export function loadMountedPackages(roots: MountRoot[]): LoadedPackage[] {
   const byId = new Map<string, LoadedPackage>()
-  for (const root of roots) {
+  for (const entry of roots) {
+    const root = typeof entry === 'string' ? entry : entry.root
     if (!root) continue
+    const only = typeof entry === 'string' ? undefined : entry.onlyPackageIds
     const registry = readPackageRegistry(root)
-    for (const pkg of loadPackagesFromRoot(root, registry)) {
+    const options = {
+      missingDocsSeverity: missingDocsSeverityFor(typeof entry === 'string' ? undefined : entry.origin)
+    }
+    for (const pkg of loadPackagesFromRoot(root, registry, options)) {
+      // 空数组 = 一个都不放行（与 adapter 的 onlyPackageIds 口径一致）
+      if (only && !only.includes(pkg.manifest.packageId)) continue
       byId.set(pkg.manifest.packageId, pkg)
     }
   }
@@ -105,7 +124,7 @@ function viewOf(pkg: LoadedPackage): MountedPackageView {
  * 站点匹配 → 挂载结果。
  * 未命中任何包 ⇒ null（fail-closed：调用方不挂任何东西）。
  */
-export function resolveMountForUrl(url: string, roots: string[]): MountResult | null {
+export function resolveMountForUrl(url: string, roots: MountRoot[]): MountResult | null {
   const loaded = loadMountedPackages(roots)
   const byId = new Map(loaded.map((pkg) => [pkg.manifest.packageId, pkg]))
   const candidates: MountablePackage[] = loaded

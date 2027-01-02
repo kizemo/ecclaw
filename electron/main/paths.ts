@@ -31,6 +31,20 @@ export const paths = {
   localPackagesDir: () =>
     process.env.ECCLAW_LOCAL_PACKAGES_DIR ||
     path.join(app.getPath('userData'), 'platform-packages'),
+  /**
+   * 可选平台包（随包分发、默认不启用；可用 ECCLAW_OPTIONAL_PACKAGES_DIR 覆盖）。
+   * 启用状态在 ecclaw-settings.json 的 optionalPackages.enabled，见 platform-package/optional-packages.ts。
+   */
+  optionalPackagesDir: () =>
+    process.env.ECCLAW_OPTIONAL_PACKAGES_DIR ||
+    path.join(app.getAppPath(), 'resources', 'platform-packages-optional'),
+  /**
+   * 可选业务包（达比业务包格式，随包分发、默认不启用；可用 ECCLAW_OPTIONAL_BUSINESS_PACKAGES_DIR 覆盖）。
+   * 与平台包**分开放**：业务包无 schemaVersion / pages，不能喂给平台包 loader。
+   */
+  optionalBusinessPackagesDir: () =>
+    process.env.ECCLAW_OPTIONAL_BUSINESS_PACKAGES_DIR ||
+    path.join(app.getAppPath(), 'resources', 'taobao-launch-packages'),
 
   /** 内置自动化脚本（C62，随包；可用 ECCLAW_AUTOMATION_SCRIPTS_DIR 覆盖） */
   bundledAutomationScriptsDir: () =>

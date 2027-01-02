@@ -1,0 +1,282 @@
+{
+  "schemaVersion": 1,
+  "packageId": "bi",
+  "displayName": "BI 系统",
+  "version": "1.0.96",
+  "platform": "bi",
+  "sites": [
+    "bi"
+  ],
+  "pages": [
+    {
+      "id": "builtin:bi-channel-overview",
+      "path": "channel-overview",
+      "type": "report",
+      "docs": "docs/xs/bi/channel-overview.md"
+    },
+    {
+      "id": "builtin:bi-channel-analysis",
+      "path": "channel-analysis",
+      "type": "report",
+      "docs": "docs/xs/bi/channel-detail.md"
+    },
+    {
+      "id": "builtin:bi-channel-analysis-new",
+      "path": "channel-analysis-new",
+      "type": "report",
+      "docs": "docs/xs/bi/channel-analysis-new.md"
+    },
+    {
+      "id": "builtin:bi-product-overview",
+      "path": "product-overview",
+      "type": "report",
+      "docs": "docs/xs/bi/product-overview.md"
+    },
+    {
+      "id": "builtin:bi-product-panorama",
+      "path": "product-panorama",
+      "type": "report",
+      "docs": "docs/xs/bi/product-panorama.md"
+    },
+    {
+      "id": "builtin:bi-product-operation",
+      "path": "product-operation",
+      "type": "report",
+      "docs": "docs/xs/bi/product-operation.md"
+    },
+    {
+      "id": "builtin:bi-product-stock",
+      "path": "product-stock",
+      "type": "report",
+      "docs": "docs/xs/bi/product-stock.md"
+    },
+    {
+      "id": "builtin:bi-hp-overview",
+      "path": "hp-overview",
+      "type": "report",
+      "docs": "docs/xs/bi/REPORT_MODULE_ARCHITECTURE.md"
+    },
+    {
+      "id": "builtin:bi-hp-panorama",
+      "path": "hp-panorama",
+      "type": "report",
+      "docs": "docs/xs/bi/REPORT_MODULE_ARCHITECTURE.md"
+    },
+    {
+      "id": "builtin:bi-team-overview",
+      "path": "team-overview",
+      "type": "report",
+      "docs": "docs/xs/bi/REPORT_MODULE_ARCHITECTURE.md"
+    },
+    {
+      "id": "builtin:bi-team-member-detail",
+      "path": "team-member-detail",
+      "type": "report",
+      "docs": "docs/xs/bi/REPORT_MODULE_ARCHITECTURE.md"
+    },
+    {
+      "id": "builtin:bi-product-development",
+      "path": "product-development",
+      "conversationActions": [
+        {
+          "actionId": "bi-product-development-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/README.md"
+    },
+    {
+      "id": "builtin:bi-title-optimize",
+      "path": "title-optimize",
+      "conversationActions": [
+        {
+          "actionId": "bi-title-optimize-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/title-optimize.md"
+    },
+    {
+      "id": "builtin:bi-demand-trend",
+      "path": "demand-trend",
+      "conversationActions": [
+        {
+          "actionId": "bi-demand-trend-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        },
+        {
+          "actionId": "bi-demand-trend-year-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/demand-trend.md"
+    },
+    {
+      "id": "builtin:bi-market-cap",
+      "path": "market-cap",
+      "type": "report",
+      "docs": "docs/xs/bi/market-cap.md"
+    },
+    {
+      "id": "builtin:bi-market-competition",
+      "path": "market-competition",
+      "type": "report",
+      "docs": "docs/xs/bi/market-competition.md"
+    },
+    {
+      "id": "builtin:bi-market-competition-daily",
+      "path": "market-competition-daily",
+      "type": "report",
+      "docs": "docs/xs/bi/market-competition-daily.md"
+    },
+    {
+      "id": "builtin:bi-market-insight",
+      "path": "market-insight",
+      "conversationActions": [
+        {
+          "actionId": "bi-market-insight-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/market-insight.md"
+    },
+    {
+      "id": "builtin:bi-market-ranking",
+      "path": "market-ranking",
+      "conversationActions": [
+        {
+          "actionId": "bi-market-ranking-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/stream-ai-component-api.md"
+    },
+    {
+      "id": "builtin:bi-evaluation",
+      "path": "evaluation",
+      "conversationActions": [
+        {
+          "actionId": "bi-evaluation-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/evaluation.md"
+    },
+    {
+      "id": "builtin:bi-category-layout",
+      "path": "category-layout",
+      "conversationActions": [
+        {
+          "actionId": "bi-category-layout-analysis",
+          "authorization": {
+            "provider": "bi",
+            "defaultSource": "web"
+          }
+        }
+      ],
+      "type": "report",
+      "docs": "docs/xs/bi/category-layout.md"
+    },
+    {
+      "id": "builtin:bi-new-monitoring",
+      "path": "new-monitoring",
+      "type": "report",
+      "docs": "docs/xs/bi/new-monitoring.md"
+    },
+    {
+      "id": "builtin:bi-price-monitoring",
+      "path": "price-monitoring",
+      "type": "report",
+      "docs": "docs/xs/bi/price-monitoring.md"
+    },
+    {
+      "id": "builtin:bi-multi-channel-promotion",
+      "path": "multi-channel-promotion",
+      "type": "report",
+      "docs": "docs/xs/bi/multi-channel-promotion.md"
+    },
+    {
+      "id": "builtin:bi-multi-channel-selection",
+      "path": "multi-channel-selection",
+      "type": "report",
+      "docs": "docs/xs/bi/multi-channel-selection.md"
+    },
+    {
+      "id": "builtin:bi-price-segment-analysis",
+      "path": "price-segment-analysis",
+      "type": "report",
+      "docs": "docs/xs/bi/price-segment-analysis.md"
+    },
+    {
+      "id": "builtin:bi-selection-analysis",
+      "path": "selection-analysis",
+      "type": "report",
+      "docs": "docs/xs/bi/selection-analysis.md"
+    },
+    {
+      "id": "builtin:bi-order-inquiry",
+      "path": "order-inquiry",
+      "type": "report",
+      "docs": "docs/xs/bi/order-inquiry.md"
+    },
+    {
+      "id": "builtin:bi-explosive-build-detail",
+      "path": "explosive-build-detail",
+      "type": "report",
+      "docs": "docs/xs/bi/explosive-build-detail.md"
+    },
+    {
+      "id": "builtin:bi-similar-analysis-detail",
+      "path": "similar-analysis-detail",
+      "type": "report",
+      "docs": "docs/xs/bi/similar-analysis-detail.md"
+    },
+    {
+      "id": "builtin:bi-client-manage-open-sea",
+      "path": "client-manage-open-sea",
+      "type": "report",
+      "docs": "docs/xs/bi/client-manage-open-sea.md"
+    },
+    {
+      "id": "builtin:bi-project-board-managed-stores",
+      "path": "project-board-managed-stores",
+      "type": "report",
+      "docs": "docs/xs/bi/project-board-managed-stores.md"
+    },
+    {
+      "id": "builtin:bi-boundary-explore-popular",
+      "path": "boundary-explore-popular",
+      "type": "report",
+      "docs": "docs/xs/bi/boundary-explore-popular.md"
+    }
+  ],
+  "minClientVersion": "3.0.40",
+  "runtime": "runtime.cjs"
+}

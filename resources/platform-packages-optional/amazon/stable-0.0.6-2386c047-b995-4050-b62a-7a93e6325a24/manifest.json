@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "packageId": "amazon",
+  "displayName": "Amazon",
+  "version": "0.0.6",
+  "applicationRuntime": "application.cjs",
+  "platform": "cross-border",
+  "sites": [
+    "amazon"
+  ],
+  "pages": [
+    {
+      "id": "builtin:amazon-detail",
+      "path": "detail",
+      "type": "product",
+      "docs": "docs/cb/amazon/product-detail.md"
+    },
+    {
+      "id": "builtin:amazon-search",
+      "path": "search",
+      "type": "search",
+      "docs": "docs/cb/amazon/search-results.md"
+    },
+    {
+      "id": "builtin:amazon-store",
+      "path": "store",
+      "type": "shop",
+      "docs": "docs/cb/amazon/store-page.md"
+    }
+  ],
+  "minClientVersion": "3.0.32",
+  "runtime": "runtime.cjs"
+}

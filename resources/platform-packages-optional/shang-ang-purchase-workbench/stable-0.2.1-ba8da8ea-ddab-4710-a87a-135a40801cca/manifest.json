@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "packageId": "shang-ang-purchase-workbench",
+  "displayName": "上昂采购合同工作台",
+  "version": "0.2.1",
+  "platform": "shang-ang",
+  "sites": [],
+  "pages": [],
+  "runtime": "runtime.cjs",
+  "applicationRuntime": "application.cjs"
+}

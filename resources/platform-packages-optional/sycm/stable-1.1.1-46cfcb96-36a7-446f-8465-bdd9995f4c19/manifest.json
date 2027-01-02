@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "packageId": "sycm",
+  "displayName": "生意参谋",
+  "version": "1.1.1",
+  "platform": "sycm",
+  "sites": [
+    "sycm"
+  ],
+  "pages": [
+    {
+      "id": "builtin:sycm-home",
+      "path": "home",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-marketing",
+      "path": "marketing",
+      "type": "report",
+      "docs": "docs/tx/sycm/MARKETING_MODULE_REPORTS.md"
+    },
+    {
+      "id": "builtin:sycm-customer",
+      "path": "customer",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-flow",
+      "path": "flow",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-trade",
+      "path": "trade",
+      "type": "report",
+      "docs": "docs/tx/sycm/TRADE_MODULE_REPORTS.md"
+    },
+    {
+      "id": "builtin:sycm-market",
+      "path": "market",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-product",
+      "path": "product",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-business",
+      "path": "business",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    },
+    {
+      "id": "builtin:sycm-service",
+      "path": "service",
+      "type": "report",
+      "docs": "docs/tx/sycm/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.31",
+  "runtime": "runtime.cjs"
+}

@@ -16,7 +16,7 @@ import {
 import { buildSavedMarkdown } from './browser-markdown'
 import { saveMarkdownFile } from './library'
 import type { HostAccount, HostContentExtract, HostSavedMarkdown } from '../shared/types'
-import { listPackages } from './platform-packages'
+import { listPackages, packageRoots } from './platform-packages'
 import { paths } from './paths'
 import { resolveMountForUrl } from './platform-package/mount'
 import { runtimeFile } from './platform-runtime'
@@ -110,7 +110,7 @@ export function initHost(win: BrowserWindow, certWarningBaseUrl: string = ''): v
   // C59 环 3：把站点匹配注入真实浏览器导航事件流（browser-host 不认识平台包，只收一个纯函数）
   host.setNavigateMountResolver((url) => {
     try {
-      return resolveMountForUrl(url, [paths.bundledPackagesDir(), paths.localPackagesDir()])?.packageId ?? null
+      return resolveMountForUrl(url, packageRoots())?.packageId ?? null
     } catch {
       return null
     }
@@ -234,7 +234,7 @@ export interface HostMountInfo {
 export function hostResolveMount(url: string): HostMountInfo | null {
   const target = url.trim()
   if (!target) return null
-  const mount = resolveMountForUrl(target, [paths.bundledPackagesDir(), paths.localPackagesDir()])
+  const mount = resolveMountForUrl(target, packageRoots())
   if (!mount) return null
   return {
     packageId: mount.packageId,
@@ -264,7 +264,7 @@ export function hostResolveMount(url: string): HostMountInfo | null {
  * 站点没命中任何包 ⇒ 拒绝执行（不猜）。
  */
 function assertMounted(url: string, packageId: string, capability: string): void {
-  const mount = resolveMountForUrl(url, [paths.bundledPackagesDir(), paths.localPackagesDir()])
+  const mount = resolveMountForUrl(url, packageRoots())
   if (!mount) throw new Error(`站点未匹配任何平台包，拒绝执行动作（fail-closed）：${url}`)
   const view = mount.packages.find((item) => item.packageId === packageId)
   if (!view) throw new Error(`站点未挂载包 ${packageId}（当前挂载：${mount.packageId}）`)

@@ -62,6 +62,12 @@ electron/shared/*.js
 !resources/ecommerce/vendor/ocr/node/node_modules/
 !resources/ecommerce/vendor/ocr/node/node_modules/**
 
+# 可选平台包（随包分发的达比包）内的 @dabi/plugins 运行时
+# resources/platform-packages-optional/<id>/<version-dir>/node_modules/@dabi/plugins/ 是包内
+# runtime.cjs 的依赖，通用 node_modules/ 规则会把它整棵挡掉 ⇒ 显式反忽略，保证可入库。
+!resources/platform-packages-optional/**/node_modules/
+!resources/platform-packages-optional/**/node_modules/**
+
 # 编辑器 / 系统
 .vscode/
 .idea/

@@ -82,12 +82,61 @@ export interface PlatformPackageInfo {
   manifest: PlatformPackageManifest
   /** 包所在目录 */
   dir: string
-  /** 来源：bundled（内置）| local（用户本地） */
-  origin: 'bundled' | 'local'
+  /** 来源：bundled（内置）| optional（随包分发、已勾选启用）| local（用户本地） */
+  origin: 'bundled' | 'optional' | 'local'
   /** 文档清单（相对包内 docs 目录） */
   docs: string[]
   /** 对应的注册表条目（若根目录有 index.json） */
   registry?: PlatformPackageRegistryEntry
+}
+
+/**
+ * 可选包（随包分发、默认不启用）的一项 —— 界面勾选与能力目录呈现的数据源。
+ * kind=platform 走平台包协议；kind=business 是达比业务包格式（无 pages，不参与站点匹配）。
+ */
+export interface OptionalPackageInfo {
+  kind: 'platform' | 'business'
+  packageId: string
+  displayName: string
+  version: string
+  channel?: string
+  /** 是否已勾选启用（默认 false —— 老用户升级行为不变） */
+  enabled: boolean
+  /** 清单与指针是否全部合规（false = 不可挂载，界面须如实呈现 issues） */
+  ok: boolean
+  issues: Array<{ code: string; severity: string; detail: string }>
+  /** 站点匹配规则（注册表级；业务包恒为空） */
+  match: string[]
+  matchPriority: number
+  /**
+   * 匹配规则风险标记（**只呈现、不改匹配语义**）：
+   * catch-all = 兜底全站（match 含 `*`）；loopback = 本机回环（match 含 127.0.0.1 / localhost / ::1）。
+   * 界面须显式标出，且「全部启用」不得带上它们。
+   */
+  risk?: 'catch-all' | 'loopback'
+  /** 风险标记的人话说明（界面直接显示） */
+  riskDetail?: string
+  /** 勾选后会覆盖内置同 id 包（内置 1688 / douyin / taobao 与达比包同 id） */
+  overridesBundled?: boolean
+  /** 声明的最低客户端版本（ecclaw 不做版本比较，仅呈现） */
+  minClientVersion?: string
+  /** 能力目录（清单声明的页面与动作；业务包为空） */
+  pages: Array<{
+    id: string
+    path: string
+    type?: string
+    docs?: string
+    actions: string[]
+    automationActions: string[]
+  }>
+  /** 业务包格式版本（仅 business） */
+  packageFormatVersion?: string
+  /** 业务包宿主 API 版本（仅 business） */
+  hostApiVersion?: string
+  /** 业务包工具合同哈希（仅 business） */
+  toolContractHash?: string
+  /** 包目录（版本目录） */
+  dir: string
 }
 
 /**
@@ -2103,6 +2152,10 @@ export interface EcclawApi {
   packages: {
     list(): Promise<PlatformPackageInfo[]>
     reload(): Promise<PlatformPackageInfo[]>
+    /** 列出全部可选包（含未启用），供界面勾选与能力目录呈现 */
+    optionalList(): Promise<OptionalPackageInfo[]>
+    /** 勾选 / 停用单个可选包，返回刷新后的全量列表；未知 packageId 直接拒绝 */
+    optionalSetEnabled(packageId: string, enabled: boolean): Promise<OptionalPackageInfo[]>
     /** 探测各包 runtime.cjs 的能力目录 */
     capabilities(): Promise<PlatformPackageCapabilities[]>
     /** 把能力目录写成 openclaw 托管技能 <stateDir>/skills/<packageId>/SKILL.md */

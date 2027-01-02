@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 1,
+  "packageId": "pddmms",
+  "displayName": "拼多多商家后台",
+  "version": "0.0.14",
+  "platform": "pdd",
+  "sites": [
+    "pdd"
+  ],
+  "pages": [
+    {
+      "id": "builtin:pddmms-wholesale-shop",
+      "path": "wholesale-shop",
+      "type": "shop",
+      "docs": "docs/pdd/pddmms/wholesale-shop.md"
+    },
+    {
+      "id": "builtin:pddmms-wholesale-detail",
+      "path": "wholesale-detail",
+      "type": "product",
+      "docs": "docs/pdd/pddmms/wholesale-detail.md"
+    },
+    {
+      "id": "builtin:pddmms-wholesale-search",
+      "path": "wholesale-search",
+      "type": "search",
+      "docs": "docs/pdd/pddmms/wholesale-search.md"
+    },
+    {
+      "id": "builtin:pddmms-promotion-overview",
+      "path": "marketing/promotion-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-live-promotion-overview",
+      "path": "marketing/live-promotion-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-star-promotion-overview",
+      "path": "marketing/star-promotion-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-live-home",
+      "path": "live/home",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-live-data-center",
+      "path": "live/data-center",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/live-data-center.md"
+    },
+    {
+      "id": "builtin:pddmms-live-record",
+      "path": "live/record",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/live-record.md"
+    },
+    {
+      "id": "builtin:pddmms-service-market-orders",
+      "path": "service-market/orders",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/service-market-orders.md"
+    },
+    {
+      "id": "builtin:pddmms-service-market-evaluations",
+      "path": "service-market/evaluations",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/service-market-evaluations.md"
+    },
+    {
+      "id": "builtin:pddmms-video-mall-home",
+      "path": "video/mall-home",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-mall-home.md"
+    },
+    {
+      "id": "builtin:pddmms-video-replay-manage",
+      "path": "video/replay-manage",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-replay-manage.md"
+    },
+    {
+      "id": "builtin:pddmms-video-mall-goods",
+      "path": "video/mall-goods-video",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-mall-goods.md"
+    },
+    {
+      "id": "builtin:pddmms-video-anchor-goods",
+      "path": "video/anchor-goods-video",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-anchor-goods.md"
+    },
+    {
+      "id": "builtin:pddmms-video-goods-data",
+      "path": "video/video-goodsData",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-goods-data.md"
+    },
+    {
+      "id": "builtin:pddmms-video-content-data",
+      "path": "video/video-contentData",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/video-content-data.md"
+    },
+    {
+      "id": "builtin:pddmms-fans-data",
+      "path": "data/fans",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/fans-data.md"
+    },
+    {
+      "id": "builtin:pddmms-traffic-dashboard",
+      "path": "data/traffic-dashboard",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/traffic-dashboard.md"
+    },
+    {
+      "id": "builtin:pddmms-traffic-tabs",
+      "path": "data/traffic-tabs",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/traffic-dashboard.md"
+    },
+    {
+      "id": "builtin:pddmms-operating-overview",
+      "path": "data/operating-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/operating-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-mall-overview",
+      "path": "erp/mall-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-mall-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-profit-statement",
+      "path": "erp/profit-statement",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-profit-statement.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-inventory-report",
+      "path": "erp/inventory-report",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-inventory-report.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-goods-summary",
+      "path": "erp/goods-summary",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-goods-summary.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-goods-inventory",
+      "path": "erp/goods-inventory",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-goods-inventory.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-inventory-status",
+      "path": "erp/inventory-status",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-inventory-status.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-inventory-orders",
+      "path": "erp/inventory-orders",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-inventory-orders.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-after-sale",
+      "path": "erp/after-sale",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-after-sale.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-purchase",
+      "path": "erp/purchase",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-purchase.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-goods",
+      "path": "erp/goods",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-goods.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-waybill",
+      "path": "erp/waybill",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-waybill.md"
+    },
+    {
+      "id": "builtin:pddmms-erp-orders",
+      "path": "erp/orders",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/erp-orders.md"
+    },
+    {
+      "id": "builtin:pddmms-trade-data",
+      "path": "data/trade",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/trade-data.md"
+    },
+    {
+      "id": "builtin:pddmms-brand-price-change",
+      "path": "marketing/brand-price-change",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/brand-price-change.md"
+    },
+    {
+      "id": "builtin:pddmms-marketing-activity",
+      "path": "marketing/activity",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/marketing-activity.md"
+    },
+    {
+      "id": "builtin:pddmms-marketing-tools",
+      "path": "marketing/tools",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/marketing-tools.md"
+    },
+    {
+      "id": "builtin:pddmms-new-customer-discount",
+      "path": "marketing/new-customer-discount",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/new-customer-discount.md"
+    },
+    {
+      "id": "builtin:pddmms-marketing-bidding",
+      "path": "marketing/bidding",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/marketing-bidding.md"
+    },
+    {
+      "id": "builtin:pddmms-platform-purchase",
+      "path": "marketing/platform-purchase",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/platform-purchase.md"
+    },
+    {
+      "id": "builtin:pddmms-limited-time-purchase",
+      "path": "marketing/limited-time-purchase",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/limited-time-purchase.md"
+    },
+    {
+      "id": "builtin:pddmms-full-site-marketing",
+      "path": "marketing/full-site-marketing",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/full-site-marketing.md"
+    },
+    {
+      "id": "builtin:pddmms-all-store-enroll",
+      "path": "marketing/all-store-enroll",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/all-store-enroll.md"
+    },
+    {
+      "id": "builtin:pddmms-limited-quantity",
+      "path": "marketing/limited-quantity",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/limited-quantity.md"
+    },
+    {
+      "id": "builtin:pddmms-snatch-single",
+      "path": "marketing/snatch-single",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/snatch-single.md"
+    },
+    {
+      "id": "builtin:pddmms-goods-chance",
+      "path": "goods/chance",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/goods-chance.md"
+    },
+    {
+      "id": "builtin:pddmms-customer-service-service",
+      "path": "customer-service/service-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/customer-service-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-customer-service-reports",
+      "path": "customer-service/report-tabs",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/customer-service-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-customer-service-live-management",
+      "path": "customer-service/live-management",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/customer-service-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-customer-service-assistant",
+      "path": "customer-service/service-assistant",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/customer-service-overview.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-overview",
+      "path": "marketing/jinbao-overview",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-promotion",
+      "path": "marketing/jinbao-promotion",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-popular-activity",
+      "path": "marketing/jinbao-popular-activity",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-promotion-effect",
+      "path": "marketing/jinbao-promotion-effect",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-captains",
+      "path": "marketing/jinbao-captains",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-jinbao-market-account",
+      "path": "marketing/jinbao-market-account",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-chat-records",
+      "path": "customer-service/chat-records",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/chat-records.md"
+    },
+    {
+      "id": "builtin:pddmms-evaluation",
+      "path": "goods/evaluation",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/evaluation.md"
+    },
+    {
+      "id": "builtin:pddmms-goods-materials",
+      "path": "goods/materials",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/goods-materials.md"
+    },
+    {
+      "id": "builtin:pddmms-goods-price-management",
+      "path": "goods/price-management",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/goods-price-management.md"
+    },
+    {
+      "id": "builtin:pddmms-goods-list",
+      "path": "goods/list",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/goods-list.md"
+    },
+    {
+      "id": "builtin:pddmms-goods-data",
+      "path": "data/goods",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/goods-data.md"
+    },
+    {
+      "id": "builtin:pddmms-home",
+      "path": "home",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/home.md"
+    },
+    {
+      "id": "builtin:pddmms-logistics",
+      "path": "logistics",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/logistics.md"
+    },
+    {
+      "id": "builtin:pddmms-service-quality",
+      "path": "service-quality",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/service-quality.md"
+    },
+    {
+      "id": "builtin:pddmms-mall-quality",
+      "path": "mall-quality",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-service-data",
+      "path": "service-data",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/README.md"
+    },
+    {
+      "id": "builtin:pddmms-quota",
+      "path": "quota",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/quota.md"
+    },
+    {
+      "id": "builtin:pddmms-promised-delivery",
+      "path": "promised-delivery",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/promised-delivery.md"
+    },
+    {
+      "id": "builtin:pddmms-logistics-feedback",
+      "path": "logistics-feedback",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/logistics-feedback.md"
+    },
+    {
+      "id": "builtin:pddmms-aftersale-auto-execute",
+      "path": "aftersale-auto-execute",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/aftersale-auto-execute.md"
+    },
+    {
+      "id": "builtin:pddmms-aftersale-list",
+      "path": "aftersale-list",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/aftersale-list.md"
+    },
+    {
+      "id": "builtin:pddmms-work-order",
+      "path": "work-order",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/work-order.md"
+    },
+    {
+      "id": "builtin:pddmms-merchant-appeal",
+      "path": "merchant-appeal",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/merchant-appeal.md"
+    },
+    {
+      "id": "builtin:pddmms-mall-feed",
+      "path": "mall-feed",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/mall-feed.md"
+    },
+    {
+      "id": "builtin:pddmms-daily-store-check",
+      "path": "daily-store-check",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/daily-store-check.md"
+    },
+    {
+      "id": "builtin:pddmms-security-risk",
+      "path": "security-risk",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/security-risk.md"
+    },
+    {
+      "id": "builtin:pddmms-risk-center",
+      "path": "risk-center",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/risk-center.md"
+    },
+    {
+      "id": "builtin:pddmms-appeal-home",
+      "path": "appeal-home",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/appeal-home.md"
+    },
+    {
+      "id": "builtin:pddmms-order-appeal",
+      "path": "order-appeal",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/order-appeal.md"
+    },
+    {
+      "id": "builtin:pddmms-consumer-compensation",
+      "path": "consumer-compensation",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/consumer-compensation.md"
+    },
+    {
+      "id": "builtin:pddmms-violation-info",
+      "path": "violation-info",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/violation-info.md"
+    },
+    {
+      "id": "builtin:pddmms-speed-refund",
+      "path": "speed-refund",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/speed-refund.md"
+    },
+    {
+      "id": "builtin:pddmms-micro-transfer",
+      "path": "micro-transfer",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/micro-transfer.md"
+    },
+    {
+      "id": "builtin:pddmms-return-freight",
+      "path": "return-freight",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/return-freight.md"
+    },
+    {
+      "id": "builtin:pddmms-retain-order",
+      "path": "retain-order",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/retain-order.md"
+    },
+    {
+      "id": "builtin:pddmms-intercept-express",
+      "path": "intercept-express",
+      "type": "seller-admin",
+      "docs": "docs/pdd/pddmms/intercept-express.md"
+    }
+  ],
+  "minClientVersion": "3.0.23",
+  "runtime": "runtime.cjs"
+}

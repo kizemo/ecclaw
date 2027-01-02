@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "packageId": "qianniu",
+  "displayName": "千牛",
+  "version": "0.0.30",
+  "platform": "taobao-family",
+  "sites": [
+    "taobao"
+  ],
+  "pages": [
+    {
+      "id": "builtin:qianniu-myseller",
+      "path": "home.htm/app-customer-service/toolpage/Message",
+      "type": "seller-admin",
+      "docs": "docs/tx/qianniu/README.md"
+    },
+    {
+      "id": "builtin:qianniu-content-inspiration",
+      "path": "home.htm/guanghe-creator/inspiration",
+      "type": "seller-admin",
+      "docs": "docs/tx/qianniu/content-inspiration.md"
+    },
+    {
+      "id": "builtin:qianniu-evaluation-management",
+      "path": "home.htm/voc-tmall/evaluation/evaluationManagement",
+      "type": "seller-admin",
+      "docs": "docs/tx/qianniu/evaluation-management.md"
+    },
+    {
+      "id": "builtin:qianniu-soutui",
+      "path": "home.htm/material-center/material-management",
+      "type": "seller-admin",
+      "docs": "docs/tx/qianniu/README.md"
+    }
+  ],
+  "minClientVersion": "3.0.30",
+  "runtime": "runtime.cjs"
+}
