@@ -94,4 +94,10 @@ node tools/l1-stage-count.cjs --stage=E140 --stage-ordinal=361 --json=C:/Temp/ec
 
 ## 十、入库回执
 
-- **入库回执（2027-01-02）**：<<<E140-RECEIPT>>>
+- **提交后探针复跑（2027-01-02）**：`node tools/l1-stage-count.cjs --stage=E140 --stage-ordinal=361 --json=C:/Temp/ecclaw-verify/e140/l1-stage-count-e140-postcommit.json` ⇒ **verdict = TRIGGERED**（条件①：自 2027-01-02 起的**已提交**改动命中共享契约三文件 ⇒ changed=3（electron/main/index.ts · electron/preload/index.ts · electron/shared/types.ts）· triggered=是；条件②：closed_count=0 + in_flight_count=0 = 0 / 5 ⇒ triggered=否）⇒ 与开工时的 `NOT_TRIGGERED` 对照成立：**探针只认已提交历史 ⇒ 工作区改动看不见；按家规字面口径改了契约三文件 ⇒ L1 全量必跑并已登记**（JSON 5065 B / sha16 `A672B8C8E916E4CD`）。
+
+- **入库回执（2027-01-02）**：- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - feat(optional-pkg) `525c7ee`（产品代码 + 达比可选包资源 + 门禁装置参数）
+  - docs(ledger) `2f55f66`（L1 登记 + c46 §一百六十三 + 报告 + README §5.353 + task.md §361）
+  - docs(ledger) 回填本回执 + 提交后探针复跑读数（上述 5 份带回执占位符的文件）
+  - `handoff-*.md` 按家规**不入库**（gitignored）。
