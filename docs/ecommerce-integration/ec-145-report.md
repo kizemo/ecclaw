@@ -77,4 +77,10 @@
 - **文档**：新增 `docs/ecommerce-integration/ec-145-report.md`；追加 `docs/plan-ecclaw-function-backlog-2027-01-02.md`（P1 清单进度 + §五 E145 选题）· `docs/relay/c46-gate-baseline.md` §一百六十八 · `README.md` §5.358（含顶部索引行）· `task.md` 第三百六十六阶段正文；`docs/relay/l1-full-runs.json` 由跑批器自动追加（19 → 20 条）。
 - **交接卡**：`handoff-ecclaw-ecommerce-e145-2027-01-03.md`（不入库）；旧卡移入 `docs/archive/handoffs/`。
 - **边界**：未跑真站套件（phase3s / phase3q）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改探针工具 · 未改历史台账条目（只追加）· 精度测试线按用户指示挂起待办（E143 余额 198 / 58 格未测不动）。
-- **入库回执**：<<<E145-RECEIPT>>>
+- **入库回执（2027-01-03）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；4 个 commit（**不 amend**）：
+  - feat `eda91c9`（6 文件：`electron/main/library.ts` + `electron/main/index.ts` + `electron/preload/index.ts` + `electron/shared/types.ts` + `src/App.tsx` + `tools/suites/phase76-e2e.cjs`）
+  - docs(verify) `22631a2`（2 文件：`docs/ecommerce-integration/ec-145-report.md` + `docs/plan-ecclaw-function-backlog-2027-01-02.md`）
+  - docs(ledger) `a2b6fec`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）——探针 **TRIGGERED**（条件① 共享契约三文件改动 · 条件② 1 / 5）⇒ 已跑 L1 全量并登记（l1-full-runs.json 现 20 条，末条 E145 · 序 366 · 2027-01-02 · 122 套 3997/0/5；0 个套件有红）
+  - docs(ledger) 回填本回执（上述 4 份带回执占位符的文件；`docs/relay/l1-full-runs.json` 无占位符）
+  - `handoff-ecclaw-ecommerce-e145-2027-01-03.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E146 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E146 --stage-ordinal=367`（E145 已实跑 L1 全量并登记 ⇒ 条件② 自 E145 起重新起算；注意条件① 同日口径 —— 若 E146 仍在 2027-01-02 UTC 开工，`--since=2027-01-02` 会继续把 E145 的契约提交 `eda91c9` 计入 ⇒ 探针仍报 TRIGGERED，须按探针跑 L1 并登记，或跨日后自然消解）；主线 = 功能开发完善（下一项可做技能管理剩余子项「导入 SKILL.md」/「技能更新」，或 P1 其他项，见 `docs/plan-ecclaw-function-backlog-2027-01-02.md`）。
