@@ -1965,4 +1965,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **观测（非缺陷）**：`expectedPngFromInner` 1 px 差格数 **2**（高度 1447） · 掩膜逃逸合计 **4** 条。
 - **边界**：未跑真站套件（phase3s / phase3q · 家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 未改窗口 / 显示设置 · 家族其余 **76** 格仍未实测 · 本轮未跑 L1 全量（探针 `NOT_TRIGGERED` · 条件② 3 / 5）。详见 docs/ecommerce-integration/ec-139-report.md。
 
-<<<E139-RECEIPT>>>
+- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `8036261`（2 文件：`docs/ecommerce-integration/ec-139-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `8b03027`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）——本轮探针 **NOT_TRIGGERED**（条件② 3 / 5），未跑 L1 全量、未改 `docs/relay/l1-full-runs.json`（仍 14 条，末条 E136）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e139-2027-01-02.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E140 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E140 --stage-ordinal=361`（E136 已实跑 L1 全量并登记 ⇒ 条件② 自 E136 起重新起算；E139 闭合后条件② 预期 4 / 5，以探针实跑输出为准；若 TRIGGERED 则必跑 L1 全量并按 `tools/l1-record-run.cjs` 登记）；视觉审计可继续**全新高度第二十四批六格**（从 `C:/Temp/ecclaw-verify/e139/reachable-grid-e139-final.json` 盘上反推）。
