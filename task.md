@@ -7506,4 +7506,10 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **差分判读四栏（铁律 83）**：新增红点 **0 项**（added=[] · mustRecheck=[] · newSuites=[]）· 红点自愈 0 项（healed=[] · lost=[] · sameNoise=[]）· 计数变化：套件 122 → 122 · PASS 3981 → 3963（phase81 +9 新增断言全过 · phase184 −27 跑批期掉线未打断言）· FAIL 0 → 0 · 红点归属：FAIL 口径无新增；1 项 RC_FAIL（phase184-workbench-entries-e2e.cjs）= 跑批期抖动（单跑 27/0/0 全绿）⇒ 扣除新增红点后 PASS=3963 FAIL=0。
 - **边界**：未跑真站套件（phase3s / phase3q · 家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改探针工具 · 未改历史台账条目（只追加）· 精度测试余额（198 / 58 格未测）不动。
 
-- **入库回执（2027-01-02）**：<<<E144-RECEIPT>>>
+- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；4 个 commit（**不 amend**）：
+  - feat `936deb3`（7 文件：`electron/main/library.ts` + `electron/main/index.ts` + `electron/preload/index.ts` + `electron/shared/types.ts` + `src/App.tsx` + `src/styles.css` + `tools/suites/phase81-e2e.cjs`）
+  - docs(verify) `74e912a`（2 文件：`docs/ecommerce-integration/ec-144-report.md` + `docs/plan-ecclaw-function-backlog-2027-01-02.md`）
+  - docs(ledger) `c3d7f94`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）——探针 **TRIGGERED**（条件① 共享契约三文件改动 · 条件② 1 / 5）⇒ 已跑 L1 全量并登记（l1-full-runs.json 现 19 条，末条 E144 · 序 365 · 2027-01-02 · 122 套 3963/0/5；唯一红点 phase184-workbench-entries-e2e.cjs = 跑批期抖动，单跑复核 27/0/0 全绿）
+  - docs(ledger) 回填本回执（上述 4 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e144-2027-01-02.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E145 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E145 --stage-ordinal=366`；主线 = 功能开发完善（选题见 `docs/plan-ecclaw-function-backlog-2027-01-02.md` 的 P1/P2 清单），界面精度测试按用户指示挂起待办。

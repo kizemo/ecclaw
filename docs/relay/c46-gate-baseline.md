@@ -3679,4 +3679,10 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
 - **L1 全量实跑与登记（E144 · 序 365）**：`node tools/run-gui-suites.cjs --l1-stage=E144 --l1-stage-ordinal=365` ⇒ **122 套 / PASS 3963 / FAIL 0 / SKIP 5 / 1 RC_FAIL（1 个套件有红）**（上轮 E143：122 套 / 3981 / 0 / 5）· ZERO 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；跑批器自动追加 `docs/relay/l1-full-runs.json`（18 → **19 条**，末条 E144/365/122 套/3963-0-5）；summary `C:/Temp/ecclaw-verify/runs/2027-01-02T14-17-54-610Z-368708/gui-summary.txt`（5,356 B / 127 行）；窗口 22:17:54 → 22:59:09（约 41 分 15 秒）· 夹具 8897/8898 与端口 9238 均已回收；**唯一红点 phase184-workbench-entries-e2e.cjs（PASS=0 rc=1 · CDP 目标未就绪：9238 = 跑批期 REAL 实例瞬时掉线）⇒ 单跑复核 PASS=27 FAIL=0 SKIP=0（与 E143 同值）⇒ 判跑批期抖动、非产品缺陷、不回退产品**；差分四栏：新增红点 0 项（FAIL 口径）· 自愈 0 · 计数变化 PASS 3981 → 3963（+9 phase81 新增断言 / −27 phase184 掉线）· FAIL 0 → 0 · 需单跑复核 0 项。
 - **边界**：未跑真站套件（phase3s / phase3q）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改探针工具 · 未改历史台账条目（只追加）· 精度测试余额（E143：198 / 58 格未测）不动。
 
-- **入库回执（2027-01-02）**：<<<E144-RECEIPT>>>
+- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；4 个 commit（**不 amend**）：
+  - feat `936deb3`（7 文件：`electron/main/library.ts` + `electron/main/index.ts` + `electron/preload/index.ts` + `electron/shared/types.ts` + `src/App.tsx` + `src/styles.css` + `tools/suites/phase81-e2e.cjs`）
+  - docs(verify) `74e912a`（2 文件：`docs/ecommerce-integration/ec-144-report.md` + `docs/plan-ecclaw-function-backlog-2027-01-02.md`）
+  - docs(ledger) `c3d7f94`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）——探针 **TRIGGERED**（条件① 共享契约三文件改动 · 条件② 1 / 5）⇒ 已跑 L1 全量并登记（l1-full-runs.json 现 19 条，末条 E144 · 序 365 · 2027-01-02 · 122 套 3963/0/5；唯一红点 phase184-workbench-entries-e2e.cjs = 跑批期抖动，单跑复核 27/0/0 全绿）
+  - docs(ledger) 回填本回执（上述 4 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e144-2027-01-02.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E145 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E145 --stage-ordinal=366`；主线 = 功能开发完善（选题见 `docs/plan-ecclaw-function-backlog-2027-01-02.md` 的 P1/P2 清单），界面精度测试按用户指示挂起待办。
