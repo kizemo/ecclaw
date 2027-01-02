@@ -265,6 +265,8 @@ export interface SkillInfo {
   description: string
   path: string
   origin: 'managed' | 'user'
+  /** 启用状态（停用只记在 ecclaw-settings.json 的 skillsDisabled，不删文件） */
+  enabled: boolean
 }
 
 export interface FileEntry {
@@ -2544,6 +2546,10 @@ export interface EcclawApi {
     list(): Promise<SkillInfo[]>
     read(name: string): Promise<string>
     save(name: string, content: string): Promise<SkillInfo[]>
+    /** 启用 / 停用技能（只落设置，不删文件） */
+    setEnabled(name: string, enabled: boolean): Promise<SkillInfo[]>
+    /** 卸载用户自建技能（托管技能后端拒绝） */
+    remove(name: string): Promise<SkillInfo[]>
   }
   files: {
     list(): Promise<FileEntry[]>

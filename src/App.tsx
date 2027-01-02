@@ -794,6 +794,9 @@ function SkillsView({
 }): JSX.Element {
   const [name, setName] = useState('')
   const [content, setContent] = useState('')
+  const [pendingDel, setPendingDel] = useState('')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
 
   const load = async (skillName: string): Promise<void> => {
     const text = await api.skills.read(skillName)
@@ -804,6 +807,35 @@ function SkillsView({
   const save = async (): Promise<void> => {
     if (!name.trim()) return
     onChange(await api.skills.save(name.trim(), content))
+  }
+
+  const toggle = async (skill: SkillInfo): Promise<void> => {
+    try {
+      onChange(await api.skills.setEnabled(skill.name, !skill.enabled))
+      setErr('')
+      setMsg(skill.enabled ? `已停用 ${skill.name}` : `已启用 ${skill.name}`)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  const remove = async (skill: SkillInfo): Promise<void> => {
+    if (pendingDel !== skill.name) {
+      setPendingDel(skill.name)
+      return
+    }
+    setPendingDel('')
+    try {
+      onChange(await api.skills.remove(skill.name))
+      if (name === skill.name) {
+        setName('')
+        setContent('')
+      }
+      setErr('')
+      setMsg(`已卸载 ${skill.name}`)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
   }
 
   return (
@@ -818,9 +850,42 @@ function SkillsView({
                 {skill.name}
               </button>
               <span className="tag">{skill.origin === 'user' ? '用户' : '托管'}</span>
+              <span className="tag" data-testid={`skill-state-${skill.name}`}>
+                {skill.enabled ? '已启用' : '已停用'}
+              </span>
+              <button
+                className="link"
+                data-testid={`skill-toggle-${skill.name}`}
+                onClick={() => void toggle(skill)}
+              >
+                {skill.enabled ? '停用' : '启用'}
+              </button>
+              {skill.origin === 'user' ? (
+                <button
+                  className="link"
+                  data-testid={`skill-delete-${skill.name}`}
+                  onClick={() => void remove(skill)}
+                >
+                  {pendingDel === skill.name ? '确认卸载' : '卸载'}
+                </button>
+              ) : null}
               <p>{skill.description}</p>
             </li>
           ))}
+          {msg ? (
+            <li>
+              <p className="hint" data-testid="skill-op-msg">
+                {msg}
+              </p>
+            </li>
+          ) : null}
+          {err ? (
+            <li>
+              <p className="error-text" data-testid="skill-op-error">
+                {err}
+              </p>
+            </li>
+          ) : null}
         </ul>
         <div className="editor">
           <input

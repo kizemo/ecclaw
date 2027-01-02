@@ -225,6 +225,106 @@ async function main() {
     await new Promise((r) => setTimeout(r, 600));
     return true;
   })()`)
+
+  /* ---------- 第一百四十五阶段（E145）：技能管理 —— 启用/停用开关 + 卸载用户技能 ---------- */
+  const mgmt = await c.evaluate(`(async () => {
+    const name = 'e145-toggle-demo';
+    const out = {};
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const findRow = () => [...document.querySelectorAll('.list li')].find((li) => {
+      const b = li.querySelector('button.link');
+      return b && (b.textContent || '').trim() === name;
+    });
+    try {
+      await window.ecclaw.skills.save(name, '---\\nname: ' + name + '\\ndescription: E145 开关与卸载测试技能\\n---\\n\\n正文');
+      document.querySelector('[data-testid=act-skills]').click();
+      await wait(400);
+      // 直调 API 落盘不走前端 onChange，点顶栏刷新让 React 重拉技能清单
+      document.querySelector('[data-testid=topbar-refresh]').click();
+      let row = null;
+      for (let i = 0; i < 40; i++) {
+        await wait(150);
+        row = findRow();
+        if (row) break;
+      }
+      out.rowFound = !!row;
+      if (!row) return out;
+      const state0 = row.querySelector('[data-testid=skill-state-' + name + ']');
+      out.state0 = state0 ? state0.textContent.trim() : null;
+      out.hasToggle = !!row.querySelector('[data-testid=skill-toggle-' + name + ']');
+      out.hasDelete = !!row.querySelector('[data-testid=skill-delete-' + name + ']');
+      // 停用
+      const tg = row.querySelector('[data-testid=skill-toggle-' + name + ']');
+      if (tg) tg.click();
+      for (let i = 0; i < 40; i++) {
+        await wait(150);
+        const el = document.querySelector('[data-testid=skill-state-' + name + ']');
+        if (el && /已停用/.test(el.textContent || '')) break;
+      }
+      const s1 = await window.ecclaw.settings.get();
+      out.state1 = (document.querySelector('[data-testid=skill-state-' + name + ']') || {}).textContent || '';
+      out.disabled1 = Array.isArray(s1.skillsDisabled) && s1.skillsDisabled.includes(name);
+      // 重新启用
+      const tg2 = document.querySelector('[data-testid=skill-toggle-' + name + ']');
+      if (tg2) tg2.click();
+      for (let i = 0; i < 40; i++) {
+        await wait(150);
+        const el = document.querySelector('[data-testid=skill-state-' + name + ']');
+        if (el && /已启用/.test(el.textContent || '')) break;
+      }
+      const s2 = await window.ecclaw.settings.get();
+      out.state2 = (document.querySelector('[data-testid=skill-state-' + name + ']') || {}).textContent || '';
+      out.disabled2 = Array.isArray(s2.skillsDisabled) && s2.skillsDisabled.includes(name);
+      // 托管技能不出卸载按钮 + 后端拒绝卸载托管
+      const managedRow = [...document.querySelectorAll('.list li')].find((li) => {
+        const tags = [...li.querySelectorAll('span.tag')].map((x) => x.textContent || '').join(' ');
+        return tags.includes('托管');
+      });
+      out.managedName = managedRow ? ((managedRow.querySelector('button.link') || {}).textContent || '').trim() : null;
+      out.managedHasDelete = managedRow ? !!managedRow.querySelector('[data-testid^=skill-delete-]') : null;
+      if (out.managedName) {
+        try {
+          await window.ecclaw.skills.remove(out.managedName);
+          out.managedRejected = false;
+        } catch (e) {
+          out.managedRejected = /只允许删除用户自建技能/.test(String(e && e.message ? e.message : e));
+        }
+      }
+      // 卸载：二次确认
+      const d1 = document.querySelector('[data-testid=skill-delete-' + name + ']');
+      if (d1) d1.click();
+      await wait(150);
+      const dEl = document.querySelector('[data-testid=skill-delete-' + name + ']');
+      out.delLabel = dEl ? dEl.textContent.trim() : null;
+      out.stillAfterArm = !!findRow();
+      if (dEl) dEl.click();
+      for (let i = 0; i < 40; i++) {
+        await wait(150);
+        if (!findRow()) break;
+      }
+      out.gone = !findRow();
+      out.msg = (document.querySelector('[data-testid=skill-op-msg]') || {}).textContent || '';
+      return out;
+    } finally {
+      try {
+        const list = await window.ecclaw.skills.list();
+        const cur = list.find((s) => s.name === name);
+        if (cur && !cur.enabled) await window.ecclaw.skills.setEnabled(name, true);
+        if (cur) await window.ecclaw.skills.remove(name);
+        const s = await window.ecclaw.settings.get();
+        if (Array.isArray(s.skillsDisabled) && s.skillsDisabled.includes(name)) {
+          await window.ecclaw.settings.set({ skillsDisabled: s.skillsDisabled.filter((x) => x !== name) });
+        }
+      } catch {}
+    }
+  })()`)
+  check('技能页：新建测试技能出现在列表且默认已启用', mgmt.rowFound === true && /已启用/.test(mgmt.state0 || ''), JSON.stringify({ rowFound: mgmt.rowFound, state0: mgmt.state0 }))
+  check('技能页：行内有启用/停用开关与用户技能卸载按钮', mgmt.hasToggle === true && mgmt.hasDelete === true, JSON.stringify({ hasToggle: mgmt.hasToggle, hasDelete: mgmt.hasDelete }))
+  check('技能页：停用开关生效并落盘 skillsDisabled', /已停用/.test(mgmt.state1 || '') && mgmt.disabled1 === true, JSON.stringify({ state1: mgmt.state1, disabled1: mgmt.disabled1 }))
+  check('技能页：重新启用后移出 skillsDisabled', /已启用/.test(mgmt.state2 || '') && mgmt.disabled2 === false, JSON.stringify({ state2: mgmt.state2, disabled2: mgmt.disabled2 }))
+  check('技能页：托管技能无卸载按钮且后端拒绝卸载', mgmt.managedHasDelete === false && mgmt.managedRejected === true, JSON.stringify({ managedName: mgmt.managedName, managedHasDelete: mgmt.managedHasDelete, managedRejected: mgmt.managedRejected }))
+  check('技能页：卸载需二次确认（首次点击变确认卸载且不删）', mgmt.delLabel === '确认卸载' && mgmt.stillAfterArm === true, JSON.stringify({ delLabel: mgmt.delLabel, stillAfterArm: mgmt.stillAfterArm }))
+  check('技能页：确认卸载后从列表消失', mgmt.gone === true, JSON.stringify({ gone: mgmt.gone, msg: mgmt.msg }))
   console.log(`\nsummary: PASS=${pass} FAIL=${fail}`)
   process.exit(fail === 0 ? 0 : 1)
 }

@@ -647,7 +647,10 @@ const api: EcclawApi & {
     list: (): Promise<SkillInfo[]> => ipcRenderer.invoke('skills:list'),
     read: (name: string): Promise<string> => ipcRenderer.invoke('skills:read', name),
     save: (name: string, content: string): Promise<SkillInfo[]> =>
-      ipcRenderer.invoke('skills:save', name, content)
+      ipcRenderer.invoke('skills:save', name, content),
+    setEnabled: (name: string, enabled: boolean): Promise<SkillInfo[]> =>
+      ipcRenderer.invoke('skills:set-enabled', name, enabled),
+    remove: (name: string): Promise<SkillInfo[]> => ipcRenderer.invoke('skills:delete', name)
   },
   files: {
     list: (): Promise<FileEntry[]> => ipcRenderer.invoke('files:list'),

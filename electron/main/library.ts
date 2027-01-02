@@ -2,7 +2,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './paths'
 import { markdownBaseName } from './browser-markdown'
+import { readSettings, writeSettings } from './openclaw-config'
 import type { FileEntry, LibraryDirInfo, SkillInfo } from '../shared/types'
+
+/** 停用技能名单（ecclaw-settings.json 顶层键，按名记录、不删文件） */
+const SKILLS_DISABLED_KEY = 'skillsDisabled'
+
+function readDisabledSkillNames(): Set<string> {
+  const raw = readSettings()[SKILLS_DISABLED_KEY]
+  return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [])
+}
 
 /**
  * 技能与文件库。
@@ -12,7 +21,11 @@ import type { FileEntry, LibraryDirInfo, SkillInfo } from '../shared/types'
  * 每个技能是一个包含 SKILL.md 的目录。
  */
 
-function readSkillMeta(dir: string, origin: SkillInfo['origin']): SkillInfo | null {
+function readSkillMeta(
+  dir: string,
+  origin: SkillInfo['origin'],
+  disabled: Set<string>
+): SkillInfo | null {
   const skillFile = path.join(dir, 'SKILL.md')
   if (!fs.existsSync(skillFile)) return null
   let description = ''
@@ -26,11 +39,13 @@ function readSkillMeta(dir: string, origin: SkillInfo['origin']): SkillInfo | nu
   } catch {
     /* ignore */
   }
-  return { name: path.basename(dir), description, path: dir, origin }
+  const name = path.basename(dir)
+  return { name, description, path: dir, origin, enabled: !disabled.has(name) }
 }
 
 export function listSkills(): SkillInfo[] {
   const out: SkillInfo[] = []
+  const disabled = readDisabledSkillNames()
   for (const [dir, origin] of [
     [paths.managedSkillsDir(), 'managed'],
     [paths.userSkillsDir(), 'user']
@@ -38,11 +53,20 @@ export function listSkills(): SkillInfo[] {
     if (!fs.existsSync(dir)) continue
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
-      const info = readSkillMeta(path.join(dir, entry.name), origin)
+      const info = readSkillMeta(path.join(dir, entry.name), origin, disabled)
       if (info) out.push(info)
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function setSkillEnabled(name: string, enabled: boolean): SkillInfo[] {
+  if (!listSkills().some((s) => s.name === name)) throw new Error('技能不存在')
+  const disabled = readDisabledSkillNames()
+  if (enabled) disabled.delete(name)
+  else disabled.add(name)
+  writeSettings({ [SKILLS_DISABLED_KEY]: [...disabled].sort() })
+  return listSkills()
 }
 
 export function readSkill(name: string): string | null {

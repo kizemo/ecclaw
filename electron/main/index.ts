@@ -260,6 +260,7 @@ import {
   readSkill,
   saveSkill,
   deleteSkill,
+  setSkillEnabled,
   renameLibraryFile,
   duplicateLibraryFile,
   resolveLibraryFile
@@ -1157,6 +1158,9 @@ function registerIpc(): void {
   ipcMain.handle('skills:read', (_e, name: string) => readSkill(name))
   ipcMain.handle('skills:save', (_e, name: string, content: string) => saveSkill(name, content))
   ipcMain.handle('skills:delete', (_e, name: string) => deleteSkill(name))
+  ipcMain.handle('skills:set-enabled', (_e, name: string, enabled: boolean) =>
+    setSkillEnabled(name, enabled)
+  )
 
   ipcMain.handle('files:list', () => listFiles())
   ipcMain.handle('files:library-dir', () => libraryDir())
