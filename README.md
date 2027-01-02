@@ -9790,4 +9790,9 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **L1 全量（探针 `TRIGGERED`）**：`node tools/run-gui-suites.cjs --l1-stage=E142 --l1-stage-ordinal=363` ⇒ **122 套 / PASS 3981 / FAIL 0 / SKIP 5**（上轮 E141：3981-0-5）· ZERO 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；`docs/relay/l1-full-runs.json` 16 → **17 条**（末条 E142 / 序 363）· summary `C:/Temp/ecclaw-verify/runs/2027-01-02T11-57-03-554Z-754496/gui-summary.txt` · 窗口 19:57:03 → 20:34:34（约 37 分 31 秒）；差分：新增红点 0 · 自愈 0 · PASS 3981 → 3981 · 需单跑复核 0。
 - **边界**：未跑真站套件（phase3s / phase3q）· 未出包 · 未改 `AGENTS.md` / 探针工具 / 历史台账 · 家族其余 64 格仍未实测。
 
-<<<E142-RECEIPT>>>
+- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `8b507fe`（2 文件：`docs/ecommerce-integration/ec-142-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `4502108`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）——本轮探针 **TRIGGERED**（条件① 共享契约三文件自 2027-01-02 起改动（E140 同日提交 `525c7ee` 被计入）· 条件② 1 / 5）⇒ 已跑 L1 全量并登记（l1-full-runs.json 现 17 条，末条 E142 · 序 363 · 2027-01-02 · 122 套 3981/0/5）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件；`docs/relay/l1-full-runs.json` 无占位符）
+  - `handoff-ecclaw-ecommerce-e142-2027-01-02.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E143 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E143 --stage-ordinal=364`（E142 已实跑 L1 全量并登记 ⇒ 条件② 自 E142 起重新起算；注意条件① 同日口径 —— 若 E143 仍在 2027-01-02 开工，`--since=2027-01-02` 会继续把 E140 的契约提交 `525c7ee` 计入 ⇒ 探针仍报 TRIGGERED，须按探针跑 L1 并登记，或跨日后自然消解）；视觉审计可继续**全新高度第二十六批六格**（从 `C:/Temp/ecclaw-verify/e142/reachable-grid-e142-final.json` 盘上反推）。
