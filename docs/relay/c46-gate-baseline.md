@@ -3664,3 +3664,19 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
   - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件；`docs/relay/l1-full-runs.json` 无占位符）
   - `handoff-ecclaw-ecommerce-e143-2027-01-02.md` 按家规**不入库**（gitignored）。
   - **下一棒提醒**：E144 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E144 --stage-ordinal=365`（E143 已实跑 L1 全量并登记 ⇒ 条件② 自 E143 起重新起算；注意条件① 同日口径 —— 若 E144 仍在 2027-01-02 开工，`--since=2027-01-02` 会继续把 E140 的契约提交 `525c7ee` 计入 ⇒ 探针仍报 TRIGGERED，须按探针跑 L1 并登记，或跨日后自然消解）；视觉审计可继续**全新高度第二十七批六格**（从 `C:/Temp/ecclaw-verify/e143/reachable-grid-e143-final.json` 盘上反推）。
+
+## 一百六十七、E144 主线计划调整（界面精度测试降级为计划待办）+ 文件库右键菜单（重命名 / 复制副本 / 在文件夹中显示 / 删除移入回收站）· 功能完善主线首轮（L1 探针触发 ⇒ L1 全量实跑与登记）（2027-01-02）
+
+> 日期：2027-01-02 · 批次：E144（阶段序 365）· 性质：**功能轮（含计划调整）**（`src/App.tsx` · `src/styles.css` · `electron/main/library.ts` · `electron/main/index.ts` · `electron/preload/index.ts` · `electron/shared/types.ts` · `tools/suites/phase81-e2e.cjs`）· 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等 · 共享契约三文件改动 ⇒ 必跑 L1 全量。
+
+- **用户 2027-01-02 指示（裁决）**：界面精度测试耗时长、时间浪费 ⇒ **降级为计划待办**（后期再完善），**主线改为功能开发完善**。落盘：`docs/plan-ecclaw-function-backlog-2027-01-02.md`（P1/P2/P3 功能缺口清单；达比站点知识文档与动作执行两项继续挂起等外部输入，不硬造；零网络铁律项不排入）。原交接卡推荐的「全新高度第二十七批六格」作废/降级。
+- **E144 选题**：文件库右键菜单 —— 重命名 / 复制副本 / 在文件夹中显示 / 删除（移入系统回收站，可恢复）；覆盖矩阵「右键菜单 未实现」「复制 部分覆盖」两行。
+- **实现**：`library.ts` 新增 `resolveLibraryFile`（路径越界守卫）/ `renameLibraryFile`（只改基名保留扩展名 · 同名拒绝覆盖 `FILE_EXISTS`）/ `duplicateLibraryFile`（`base-副本.ext` 递增不覆盖）；`index.ts` 新增 IPC `files:rename` / `files:duplicate` / `files:delete`（`shell.trashItem`）/ `files:reveal`（`shell.showItemInFolder`）；preload + shared types 同步 API 契约；`FilesView` 右键与「⋯」按钮菜单、内联重命名、二次确认删除、操作消息/错误提示；样式用主题变量无裸色值。
+- **断言并入既有套件**：`tools/suites/phase81-e2e.cjs` **+9 断言（28 → 37）**（右键弹菜单 · 四项齐全 · 遮罩关闭 · ⋯ 按钮打开 · 复制副本 · 重命名保扩展名 · 撞名拒绝 · 删除二次确认 · 确认删除后消失）；**铁律 23 断言基线登记：`phase81-e2e.cjs` 28 → 37（+9 · 文件库右键菜单）**，来源 = E144 功能实现。
+- **探针**：`node tools/l1-stage-count.cjs --stage=E144 --stage-ordinal=365` ⇒ `verdict=TRIGGERED`（开工时条件① 命中 E140 同日提交 `525c7ee`；本轮实际改了共享契约三文件 ⇒ 条件① 实打实成立 · 条件② 1/5 · 台账体检 noiseMax 228 < 364 `confined`）。
+- **非 L1 门禁**：`pnpm typecheck` EXIT 0 · `pnpm build` EXIT 0 · `pnpm test` 12 自测失败 0（guard 37 用例 · optional-packages 14 项）· `pnpm test:ecommerce` **1574/0/WARN 3** · `pnpm check:outconsistency` **OK**（main 1 / preload 2 / renderer 11 产物一致 + resources 474 文件一致）· `pnpm test:encoding` **PASS 237/0** · 单跑 `run-gui-suites phase81` **PASS=37 FAIL=0 SKIP=0**（真实 profile 虚拟桌面实例 @9238）。
+- **视觉精度门禁按用户指示跳过**（e36 视觉审计 / 可达格网格等已降级计划待办）。
+- **L1 全量实跑与登记（E144 · 序 365）**：`node tools/run-gui-suites.cjs --l1-stage=E144 --l1-stage-ordinal=365` ⇒ **122 套 / PASS 3963 / FAIL 0 / SKIP 5 / 1 RC_FAIL（1 个套件有红）**（上轮 E143：122 套 / 3981 / 0 / 5）· ZERO 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；跑批器自动追加 `docs/relay/l1-full-runs.json`（18 → **19 条**，末条 E144/365/122 套/3963-0-5）；summary `C:/Temp/ecclaw-verify/runs/2027-01-02T14-17-54-610Z-368708/gui-summary.txt`（5,356 B / 127 行）；窗口 22:17:54 → 22:59:09（约 41 分 15 秒）· 夹具 8897/8898 与端口 9238 均已回收；**唯一红点 phase184-workbench-entries-e2e.cjs（PASS=0 rc=1 · CDP 目标未就绪：9238 = 跑批期 REAL 实例瞬时掉线）⇒ 单跑复核 PASS=27 FAIL=0 SKIP=0（与 E143 同值）⇒ 判跑批期抖动、非产品缺陷、不回退产品**；差分四栏：新增红点 0 项（FAIL 口径）· 自愈 0 · 计数变化 PASS 3981 → 3963（+9 phase81 新增断言 / −27 phase184 掉线）· FAIL 0 → 0 · 需单跑复核 0 项。
+- **边界**：未跑真站套件（phase3s / phase3q）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改探针工具 · 未改历史台账条目（只追加）· 精度测试余额（E143：198 / 58 格未测）不动。
+
+- **入库回执（2027-01-02）**：<<<E144-RECEIPT>>>

@@ -181,6 +181,16 @@
       "fail": 0,
       "skip": 5,
       "summary": "C:/Temp/ecclaw-verify/runs/2027-01-02T13-19-36-965Z-645140/gui-summary.txt"
+    },
+    {
+      "stage": "E144",
+      "stage_ordinal": 365,
+      "date": "2027-01-02",
+      "suites": 122,
+      "pass": 3963,
+      "fail": 0,
+      "skip": 5,
+      "summary": "C:/Temp/ecclaw-verify/runs/2027-01-02T14-17-54-610Z-368708/gui-summary.txt"
     }
   ]
 }
