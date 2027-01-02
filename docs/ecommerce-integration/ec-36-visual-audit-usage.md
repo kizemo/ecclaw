@@ -1987,4 +1987,9 @@ node tools/e36-visual-audit.cjs --exe "<exe>" --compare "D:\某目录\e35-shots"
 - **观测（非缺陷）**：`expectedPngFromInner` 1 px 差格数 **0** · 主掩膜逃逸 **0** · `noiseMask` 逃逸合计 **6** 条（每格 1 条 · `page-packages.png` 右缘 x≈2498–2516）。
 - **边界**：未跑真站套件（phase3s / phase3q · 家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 未改窗口 / 显示设置 · 家族其余 **70** 格仍未实测。
 
-<<<E141-RECEIPT>>>
+- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `5d52788`（2 文件：`docs/ecommerce-integration/ec-141-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `dc8983e`（4 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md` + `docs/relay/l1-full-runs.json`）——本轮探针 **TRIGGERED**（条件① 共享契约三文件自 2027-01-02 起改动（E140 同日提交 `525c7ee` 被计入）· 条件② 1 / 5）⇒ 已跑 L1 全量并登记（l1-full-runs.json 现 16 条，末条 E141 · 序 362 · 2027-01-02 · 122 套 3981/0/5）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件；`docs/relay/l1-full-runs.json` 无占位符）
+  - `handoff-ecclaw-ecommerce-e141-2027-01-02.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E142 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E142 --stage-ordinal=363`（E141 已实跑 L1 全量并登记 ⇒ 条件② 自 E141 起重新起算；注意条件① 同日口径 —— 若 E142 仍在 2027-01-02 开工，`--since=2027-01-02` 会继续把 E140 的契约提交 `525c7ee` 计入 ⇒ 探针仍报 TRIGGERED，须按探针跑 L1 并登记，或跨日后自然消解）；视觉审计可继续**全新高度第二十五批六格**（从 `C:/Temp/ecclaw-verify/e141/reachable-grid-e141-final.json` 盘上反推）。
