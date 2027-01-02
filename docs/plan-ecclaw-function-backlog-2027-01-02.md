@@ -39,8 +39,8 @@
 
 | 项 | 现状 | 计划 |
 | --- | --- | --- |
-| 文件库右键菜单（重命名 / 复制副本 / 在文件夹中显示 / 删除） | 覆盖矩阵「右键菜单 未实现」「复制 部分覆盖」 | **E144 已选题**（本阶段实现） |
-| 技能管理：开关 UI / 卸载 / 更新 / 导入 SKILL.md | 覆盖矩阵「技能开关 UI 部分覆盖」「卸载/更新 未实现」「导入 SKILL.md 部分覆盖」 | 后续候选（按子项拆轮） |
+| 文件库右键菜单（重命名 / 复制副本 / 在文件夹中显示 / 删除） | 覆盖矩阵「右键菜单 未实现」「复制 部分覆盖」 | **E144 已完成**（重命名 / 复制副本 / 文件夹中显示 / 删除移入回收站） |
+| 技能管理：开关 UI / 卸载 / 更新 / 导入 SKILL.md | 覆盖矩阵「技能开关 UI 部分覆盖」「卸载/更新 未实现」「导入 SKILL.md 部分覆盖」 | **E145 部分完成**：启用/停用开关 + 卸载用户技能已落地；**剩「导入 SKILL.md」与「更新」留后续轮** |
 | 对话：会话管理面板 / 项目空间 / 文件夹挂载 / 对话内技能选择器 | 覆盖矩阵多为部分覆盖或未实现 | 后续候选（先挑「会话管理面板」） |
 | 设置：开机启动 / 通知策略 / 版本升级完善 | 覆盖矩阵「开机启动 未实现」「通知策略 未实现」「版本升级 部分覆盖」 | 后续候选（零网络铁律下只做本地能力） |
 | 文件库：快速访问与工作区归置 | 覆盖矩阵「部分覆盖」 | 后续候选 |
@@ -64,3 +64,11 @@
 - **文件库右键菜单 + 重命名 / 复制副本 / 在文件夹中显示 / 删除（移入回收站）**。
 - 覆盖矩阵两行：「右键菜单 未实现」「复制 部分覆盖」；同时把「删除」做成可恢复（系统回收站）而非永久删除。
 - 涉及层：`electron/main/library.ts`、`electron/main/index.ts`（IPC）、`electron/preload/index.ts`、`electron/shared/types.ts`（API 类型）、`src/App.tsx`、`src/styles.css`、`tools/suites/phase81-e2e.cjs`（+9 断言）；共享契约三文件改动 ⇒ 必跑 L1 全量并登记。
+
+## 五、E145 选题（本阶段）
+
+- **技能管理（第一轮，按子项拆轮）**：启用/停用开关 + 卸载用户技能。
+  - 停用状态落盘到 `ecclaw-settings.json` 顶层键 `skillsDisabled: string[]`（按名记录、不删技能文件，可重新启用）。
+  - 卸载复用既有 `deleteSkill`（仅允许删除用户自建技能，托管技能前端不显示按钮且后端拒绝）。
+  - 留后续轮：「导入 SKILL.md」与「技能更新」。
+- 涉及层：`electron/shared/types.ts`（`SkillInfo.enabled` + `skills.setEnabled / remove`）、`electron/main/library.ts`（`setSkillEnabled` / 停用名单）、`electron/main/index.ts`（IPC `skills:set-enabled`）、`electron/preload/index.ts`、`src/App.tsx`（SkillsView 状态标签 / 开关 / 二次确认卸载）、`tools/suites/phase76-e2e.cjs`（+7 断言，60 → 67）；共享契约三文件改动 ⇒ 必跑 L1 全量并登记。
