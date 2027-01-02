@@ -3645,3 +3645,17 @@ E11 §十一第 3 项 / E12 §九③ / E13 §十二③ 反复登记的最后一�
   - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件；`docs/relay/l1-full-runs.json` 无占位符）
   - `handoff-ecclaw-ecommerce-e142-2027-01-02.md` 按家规**不入库**（gitignored）。
   - **下一棒提醒**：E143 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E143 --stage-ordinal=364`（E142 已实跑 L1 全量并登记 ⇒ 条件② 自 E142 起重新起算；注意条件① 同日口径 —— 若 E143 仍在 2027-01-02 开工，`--since=2027-01-02` 会继续把 E140 的契约提交 `525c7ee` 计入 ⇒ 探针仍报 TRIGGERED，须按探针跑 L1 并登记，或跨日后自然消解）；视觉审计可继续**全新高度第二十六批六格**（从 `C:/Temp/ecclaw-verify/e142/reachable-grid-e142-final.json` 盘上反推）。
+
+## 一百六十六、E143 全新高度第二十六批六格（2520/2522 × 1412 / 1493 / 1523）+ 余额 192 → 198 · 零产品代码改动验证轮（L1 探针触发 ⇒ L1 全量实跑与登记）（2027-01-02）
+
+> 日期：2027-01-02 · 批次：E143 · 性质：**零产品代码改动验证轮**（`src/**` / `electron/**` / `resources/**` 全未动 · 零新增 npm 依赖 · 宿主 MCP 工具数恒 27 · GUI 套件数 122 恒等 · 视口覆盖库导出数恒 9 · e36 导出数恒 63 · 新增可达性库导出数恒 5）· 上一棒：E142（`docs/relay/c46-gate-baseline.md` §一百六十五）· 报告：`docs/ecommerce-integration/ec-143-report.md`
+
+- **探针判定**：`node tools/l1-stage-count.cjs --stage=E143 --stage-ordinal=364 --json=C:/Temp/ecclaw-verify/e143/l1-stage-count-e143.json` ⇒ EXIT 0（5,342 B / 232 行 / sha16 `BE9728B1E4CF8E75` · generated_at 2027-01-02T12:55:37.970Z）· `verdict = TRIGGERED` · 条件① changed=3（共享契约三文件 · 命中 E140 同日提交 `525c7ee` · triggered=是）· 条件② **1 / 5**（closed_count=0 + in_flight_count=1 · threshold 5 · triggered=否）⇒ 同日程粒度假阳（E140 的契约改动在其 L1 实跑 06:55:54Z 前已覆盖，同日 16:43:08 +08 提交被 `--since=2027-01-02` 计入；E142 的 L1 全量 summary 时间戳 2027-01-02T11-57-03-554Z 已覆同一工作树内容）· 按家规以探针输出为准 ⇒ **跑 L1 全量并登记**（不改探针工具）。
+- **跨文件口径提醒**：E144 若仍在 2027-01-02 开工，`--since=2027-01-02` 继续计入 `525c7ee` ⇒ 探针仍报 `TRIGGERED` ⇒ 仍须按探针跑 L1 并登记（跨日后自然消解）。
+- **六格实测**：A 2520×1412 · B 2522×1412 · C 2520×1493 · D 2522×1493 · E 2520×1523 · F 2522×1523 ⇒ 六格全 `ok=true` · `problems=[]` · `error=""` · `attempt=1` × 6 · `exit=0` · `leftoverKilled=0` · 无重试无超时；锚定矩形 H=1412 ⇒ y1385–1404 · H=1493 ⇒ y1466–1485 · H=1523 ⇒ y1496–1515 × x259–526（E62 公式）· 主掩膜 escaped 0 ×6 · noiseMask 逃逸合计 8 条（A、B 各 2 条：`page-desktop.png` 下缘 y1405 × x268–299 共 11 px + `page-packages.png` 右缘延伸至下缘 x268–2514/2516 · y377–1405；C–F 各 1 条 `page-packages.png` 右缘 x≈2499–2516 · y415–439 / y429–455）· `expectedPngFromInner` 1 px 差格数 2（A、B）· 内嵌门禁 out 99/0 · gui 245/0 · ecom 1574/0 baselineMatch=true。
+- **余额更新**：`C:/Temp/ecclaw-verify/e143/reachable-grid-e143-final.json`（50,814 B / 3058 行 / sha16 `819A8C605D3C8F02` · generatedAt 2027-01-02T13:19:19.508Z）⇒ total 256 · matched **198** · remaining **58** · unmatched [] · invalid [] ⇒ 已测 **192 → 198**、未测 **64 → 58**；已测高度 **96 → 99**（新增 1412 · 1493 · 1523）· 全新高度未测 **32 → 29** · 单侧缺口 0。
+- **门禁基线（铁律 23）**：零产品代码改动轮 ⇒ 无新增断言组、无基线变更登记；**十四项门禁**全 exit=0 且 FAIL=0（e36 1011/0 · cdp 76/0 · reachable 全过 · target 全过 · e35 102/0 · out 一致 · gui 245/0 · ecom 1574/0 WARN 3 · psdecode 全过 · l1probe ALL GREEN · l1record 全过 · regress 全过 · relayenc 全过 · guard 37 用例 0 失败）；导出数 e36 恒 63 · 覆盖库 9 · 新增可达性库 5 · GUI 套件 122 · 宿主 MCP 工具 27。
+- **L1 全量实跑与登记（E143 · 序 364）**：`node tools/run-gui-suites.cjs --l1-stage=E143 --l1-stage-ordinal=364` ⇒ **122 套 / PASS 3981 / FAIL 0 / SKIP 5**（上轮 E142：3981/0/5）· ZERO 0 · 缺段 0 · 豁免 0 · SKIP_HEAVY 0；跑批器自动追加 `docs/relay/l1-full-runs.json`（17 → **18 条**，末条 E143/364/122 套/3981-0-5）；summary `C:/Temp/ecclaw-verify/runs/2027-01-02T13-19-36-965Z-645140/gui-summary.txt`；窗口 21:19:37 → 21:56:20（约 36 分 43 秒）· 夹具 8897/8898 与端口 9238 均已回收；差分四栏：新增红点 **0** · 红点自愈 0 · 计数变化 ±0（PASS 3981 → 3981）· 需单跑复核 0 项。
+- **边界**：未跑真站套件（phase3s / phase3q）· 未出包 · 未起接力链 · 未改 `AGENTS.md` · 未改探针工具 · 未改历史台账条目（只追加）· 未改窗口 / 显示设置 · 家族其余 58 格仍未实测。
+
+<<<E143-RECEIPT>>>
