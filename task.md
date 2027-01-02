@@ -7390,4 +7390,9 @@ op-Process -Force`）** → cookie 来不及落盘 → 补「先 CDP `Browser.cl
 - **边界**：未跑真站套件（phase3s / phase3q · 家规禁用）· 未出包 · 未起接力链（`docs/relay.json` 不存在）· 未改 `AGENTS.md` · 未改历史台账条目（只追加）· 未改窗口 / 显示设置 · 家族其余 **82** 格仍未实测 · 本轮未跑 L1 全量（探针 `NOT_TRIGGERED` · 条件② 2 / 5）。
 - **产物**：新增 docs/ecommerce-integration/ec-138-report.md · 改 docs/ecommerce-integration/ec-36-visual-audit-usage.md §九十九 · 改 docs/relay/c46-gate-baseline.md §一百六十 · 改 README.md §5.351 + 索引行改截至 §5.351 · 改 task.md 第三百五十九阶段 · `docs/relay/l1-full-runs.json` 未改（探针未触发）· handoff-ecclaw-ecommerce-e138-2027-01-01.md 按家规不入库（gitignored）。
 
-<<<E138-RECEIPT>>>
+- **入库回执（2027-01-01）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
+  - docs(verify) `ffd1866`（2 文件：`docs/ecommerce-integration/ec-138-report.md` + `docs/ecommerce-integration/ec-36-visual-audit-usage.md`）
+  - docs(ledger) `c426ba9`（3 文件：`docs/relay/c46-gate-baseline.md` + `README.md` + `task.md`）——本轮探针 **NOT_TRIGGERED**（条件② 2 / 5），未跑 L1 全量、未改 `docs/relay/l1-full-runs.json`（仍 14 条，末条 E136）
+  - docs(ledger) 回填本回执（上述 5 份带回执占位符的文件）
+  - `handoff-ecclaw-ecommerce-e138-2027-01-01.md` 按家规**不入库**（gitignored）。
+  - **下一棒提醒**：E139 开工第一步仍走探针 `node tools/l1-stage-count.cjs --stage=E139 --stage-ordinal=360`（E136 已实跑 L1 全量并登记 ⇒ 条件② 自 E136 起重新起算；E138 闭合后条件② 预期 3 / 5，以探针实跑输出为准；若 TRIGGERED 则必跑 L1 全量并按 `tools/l1-record-run.cjs` 登记）；视觉审计可继续**全新高度第二十三批六格**（从 `C:/Temp/ecclaw-verify/e138/reachable-grid-e138-final.json` 盘上反推）。
