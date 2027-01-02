@@ -9758,5 +9758,5 @@ typecheck/build RC0 · MCP **27** · 9223 **0**）。**未跑全量 L1**（基�
 - **入库回执（2027-01-02）**：- **入库回执（2027-01-02）**：逐文件点名 `git add --`（**禁 `git add -A` / `git add .`**）入库并已 push（`git push --ipv4 origin main`）；3 个 commit（**不 amend**）：
   - feat(optional-pkg) `525c7ee`（产品代码 + 达比可选包资源 + 门禁装置参数）
   - docs(ledger) `2f55f66`（L1 登记 + c46 §一百六十三 + 报告 + README §5.353 + task.md §361）
-  - docs(ledger) 回填本回执 + 提交后探针复跑读数（上述 5 份带回执占位符的文件）
+  - docs(ledger) 回填本回执 + 提交后探针复跑读数（4 份带回执占位符的文件：报告 / c46 §一百六十三 / README §5.353 / task.md §361；`docs/relay/l1-full-runs.json` 本轮未埋回执占位符）
   - `handoff-*.md` 按家规**不入库**（gitignored）。
